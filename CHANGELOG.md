@@ -8,6 +8,19 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - **Dual-IR blending:** Cabinet IR slots can now optionally load a second impulse response (**IR B**) alongside **IR A**, with **Balance** (0–100%), click-free **Invert B** polarity flip, and zero-latency sub-millisecond fractional **Align** (-5 to +5 ms); the dual-IR controls stay dimmed until both IR A and IR B are loaded. IR B supports mono/stereo WAVs, Cabinet and Long IR lengths, library browsing with live audition, folder stepping, moved-file hash relinking, and `.ngrid` preset/project persistence. The Cabinet display now overlays the frequency response (including 12 dB/oct Low/High cut, Balance-weighted raw A/B curves, phase-cancellation shading, a compact legend, and hover frequency/dB readout) over the live output spectrum, while Long IR shows the time-domain envelope with time marks and hover time readout. Existing single-IR rigs keep bit-identical audio and zero extra CPU or memory cost when IR B is empty.
 
+### NAM Grid for Akai MPC (experimental)
+
+- **Seven plugins for standalone Akai MPCs** (MPC OS 3.10.1 or later, 64-bit models such as MPC One G2, Live III and XL), using the same DSP as the desktop plugin. Pedals, Amp, Delay and Cosmic Echo fill a track's four inserts as a guitar rig; Lo-Fi, Mod and Console suit any track or bus:
+  - **NAM Grid Pedals:** one Voice menu with None, Clean Boost, Tube Boost and every Pedal Drive and Pedal Distortion voice, with optional Pedal Comp in front.
+  - **NAM Grid Amp:** Noise Gate, Smart Gate or AI Gate, a NAM capture and a cabinet IR. Captures and IRs go into a **NAM Grid** folder on the MPC's drive, chosen by Folder and File.
+  - **NAM Grid Delay:** the digital, analog, tape, multi-head, diffused, reverse and dual delays behind one Type menu, synced to the MPC's tempo.
+  - **NAM Grid Cosmic Echo:** every Cosmic Echo style.
+  - **NAM Grid Lo-Fi:** LoFi Tape Machine, Airwindows Tape and Bitcrusher.
+  - **NAM Grid Mod:** Juno Chorus, Uni-Vibe, Rotary and Harmonic Tremolo.
+  - **NAM Grid Console:** Console Colour, Outboard Channel and Butter Comp.
+
+  Each page is four columns of four controls, one Q-Link bank each, with a panel and heading per column. They are separate from the desktop plugin. See [NAM Grid on Akai MPC](docs/mpc.md).
+
 ## [0.8.1] - 2026-11-26
 
 ### Cosmic Echo

@@ -1041,25 +1041,12 @@ std::string NeuralAmpModeler::LoadSlotIR2(size_t slot, const char* path)
   return error;
 }
 
-void NeuralAmpModeler::ClearSlotIR2(size_t slot)
+std::string NeuralAmpModeler::ClearSlotIR2(size_t slot)
 {
   const auto guard = _LockControls();
-  if (slot >= FixedNAMGrid::kSlots || mSlotEffects[slot] != SlotEffect::CabinetIR) return;
-  const bool keepA = mSlotIR1Loaded[slot];
-  const std::string pathA = keepA ? mSlotPaths[slot].Get() : "";
-  const std::string hashA = keepA ? mSlotHashes[slot] : "";
-  const std::string missingPathA = !keepA ? mSlotPaths[slot].Get() : "";
-  const std::string missingHashA = !keepA ? mSlotHashes[slot] : "";
-  if (_StageSlot(slot, SlotEffect::CabinetIR, pathA, hashA, "", "").empty())
-  {
-    if (!missingPathA.empty())
-    {
-      mSlotPaths[slot].Set(missingPathA.c_str());
-      mSlotHashes[slot] = missingHashA;
-      SendControlMsgFromDelegate(kCtrlTagGridSlotBase + static_cast<int>(slot), kMsgTagLoadedModel);
-    }
-    _NotifyHostStateChanged();
-  }
+  if (slot >= FixedNAMGrid::kSlots || mSlotEffects[slot] != SlotEffect::CabinetIR)
+    return "Invalid Cabinet IR slot";
+  return LoadSlotIR2(slot, "");
 }
 
 std::string NeuralAmpModeler::BeginSlotPreview(size_t slot)
@@ -1092,59 +1079,55 @@ std::string NeuralAmpModeler::BeginSlotPreview(size_t slot)
 
 std::string NeuralAmpModeler::PreviewSlot(SlotEffect effect, const std::string& path)
 {
-  const auto guard = _LockControls();
-  if (!mPreviewOriginal) return "Preview is unavailable";
-  auto current = _GetSlotConfig(mPreviewSlot);
-  const auto currentChoice = current.effect;
-  const std::string keepPathB = (effect == SlotEffect::CabinetIR && currentChoice == SlotEffect::CabinetIR
-                                 && mSlotIR2Loaded[mPreviewSlot]) ? current.pathB : std::string{};
-  const std::string keepHashB = keepPathB.empty() ? std::string{} : current.hashB;
-  if (effect == currentChoice && path == current.path && keepPathB == current.pathB) return {};
-  mPreviewChoices[{currentChoice, current.path, current.pathB}] = current;
-  try
-  {
-    SlotConfig config{effect};
-    const auto found = mPreviewChoices.find({effect, path, keepPathB});
-    if (found != mPreviewChoices.end()) config = found->second;
-    else
-    {
-      // Keep NAM/IR gain edits while comparing files of the same kind.
-      if (current.effect == effect) config.values = current.values;
-      config.path = path;
-      if (!path.empty()) config.hash = nam_library::ContentHash(std::filesystem::u8path(path));
-      config.pathB = keepPathB;
-      config.hashB = keepHashB;
-    }
-    _CommitSlot(mPreviewSlot, PrepareSlot(std::move(config), mSampleRatePrepared, mMaxBlockPrepared), true, false);
-    return {};
-  }
-  catch (const std::exception& error) { return error.what(); }
+  return _PreviewSlot(effect, path, false);
 }
 
 std::string NeuralAmpModeler::PreviewSlotIR2(const std::string& path)
 {
+  return _PreviewSlot(SlotEffect::CabinetIR, path, true);
+}
+
+std::string NeuralAmpModeler::_PreviewSlot(SlotEffect effect, const std::string& path, bool secondaryIR)
+{
   const auto guard = _LockControls();
   if (!mPreviewOriginal) return "Preview is unavailable";
-  auto current = _GetSlotConfig(mPreviewSlot);
-  const std::string keepPathA = (current.effect == SlotEffect::CabinetIR && mSlotIR1Loaded[mPreviewSlot])
-                                  ? current.path : std::string{};
-  const std::string keepHashA = keepPathA.empty() ? std::string{} : current.hash;
-  if (current.effect == SlotEffect::CabinetIR && keepPathA == current.path && path == current.pathB) return {};
+  const auto current = _GetSlotConfig(mPreviewSlot);
+  const bool cabinet = effect == SlotEffect::CabinetIR;
+  const auto& original = *mPreviewOriginal;
+  const bool restoreCabinet = cabinet && current.effect != effect && original.config.effect == effect;
+  const auto& previous = restoreCabinet ? original.config : current;
+  const bool keepOther = cabinet && previous.effect == effect;
+  const std::string otherPath = keepOther ? (secondaryIR ? previous.path : previous.pathB) : "";
+  const std::string otherHash = keepOther ? (secondaryIR ? previous.hash : previous.hashB) : "";
+  const bool otherLoaded = keepOther && (restoreCabinet
+    ? (secondaryIR ? original.dsp->ir != nullptr : original.dsp->irB != nullptr)
+    : (secondaryIR ? mSlotIR1Loaded[mPreviewSlot] : mSlotIR2Loaded[mPreviewSlot]));
+  const auto& currentPath = secondaryIR ? current.pathB : current.path;
+  const bool selectedLoaded = secondaryIR ? mSlotIR2Loaded[mPreviewSlot] : mSlotIR1Loaded[mPreviewSlot];
+  if (effect == current.effect && path == currentPath && (!cabinet || path.empty() || selectedLoaded))
+    return {};
   mPreviewChoices[{current.effect, current.path, current.pathB}] = current;
   try
   {
-    SlotConfig config{SlotEffect::CabinetIR};
-    const auto found = mPreviewChoices.find({SlotEffect::CabinetIR, keepPathA, path});
+    SlotConfig config{effect};
+    config.path = secondaryIR ? otherPath : path;
+    config.pathB = secondaryIR ? path : otherPath;
+    const auto found = mPreviewChoices.find({effect, config.path, config.pathB});
     if (found != mPreviewChoices.end()) config = found->second;
-    else
-    {
-      if (current.effect == SlotEffect::CabinetIR) config.values = current.values;
-      config.path = keepPathA;
-      config.hash = keepHashA;
-      config.pathB = path;
-      if (!path.empty()) config.hashB = nam_library::ContentHash(std::filesystem::u8path(path));
-    }
-    _CommitSlot(mPreviewSlot, PrepareSlot(std::move(config), mSampleRatePrepared, mMaxBlockPrepared), true, false);
+    else if (previous.effect == effect) config.values = previous.values;
+
+    // The untargeted IR keeps its identity even when its file is still missing.
+    if (otherLoaded && !otherHash.empty() && nam_library::ContentHash(std::filesystem::u8path(otherPath)) != otherHash)
+      return secondaryIR ? "IR A content changed; load the file again" : "IR B content changed; load the file again";
+    const auto selectedHash = path.empty() ? std::string{} : nam_library::ContentHash(std::filesystem::u8path(path));
+    (secondaryIR ? config.hashB : config.hash) = selectedHash;
+    (secondaryIR ? config.hash : config.hashB) = otherHash;
+    auto processing = config;
+    if (!otherLoaded)
+      (secondaryIR ? processing.path : processing.pathB).clear();
+    auto prepared = PrepareSlot(std::move(processing), mSampleRatePrepared, mMaxBlockPrepared);
+    prepared.config = std::move(config);
+    _CommitSlot(mPreviewSlot, std::move(prepared), true, false);
     return {};
   }
   catch (const std::exception& error) { return error.what(); }
@@ -2722,7 +2705,9 @@ void NeuralAmpModeler::_CommitSlot(size_t slot, PreparedSlot prepared, bool upda
   prepared.dsp->noiseEpoch = mNoiseEpochs[slot];
   const bool hasIR1 = prepared.dsp->ir != nullptr;
   const bool hasIR2 = prepared.dsp->irB != nullptr;
-  const size_t maxIRLength = std::max(hasIR1 ? prepared.dsp->ir->Length() : 0, hasIR2 ? prepared.dsp->irB->Length() : 0);
+  size_t maxIRLength = std::max(hasIR1 ? prepared.dsp->ir->Length() : 0, hasIR2 ? prepared.dsp->irB->Length() : 0);
+  if (hasIR1 && hasIR2)
+    maxIRLength += DualIRCombiner::MaxDelaySamples(mSampleRatePrepared);
   mPreparedIRTail[slot] = maxIRLength ? maxIRLength / mSampleRatePrepared + .5 : 0.;
   mNoiseSeen[mEditGrid][slot] = mGrids[mEditGrid].stages[slot].NoiseSequence();
 #ifdef CLAP_API

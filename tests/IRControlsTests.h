@@ -149,22 +149,25 @@ void TestIRControls()
   // Dual-IR blending regression suite ---------------------------------------
   // 1. Single-IR bit-identity and zero extra allocations/resources regardless of dual controls.
   {
-    const auto makeSingle = [](double rate) {
+    const auto makeSingle = [](double rate, bool secondary) {
       auto p = std::make_unique<NAMStage::Prepared>();
       p->effect = SlotEffect::CabinetIR;
       AdaptiveIR::IRData l{{.8f, -.25f, .1f, 0.f, .05f}, rate};
       AdaptiveIR::IRData r{{.6f, .3f, -.15f, .04f}, rate};
-      p->ir = std::make_unique<AdaptiveIR>(l, rate, 256);
-      p->rightIRData = std::make_unique<AdaptiveIR::IRData>(r);
+      (secondary ? p->irB : p->ir) = std::make_unique<AdaptiveIR>(l, rate, 256);
+      (secondary ? p->rightIRBData : p->rightIRData) = std::make_unique<AdaptiveIR::IRData>(r);
       return p;
     };
     const uint64_t beforeSingle = AdaptiveIR::ConstructionCount();
-    auto p1 = makeSingle(48000.), p2 = makeSingle(48000.);
+    auto p1 = makeSingle(48000., false), p2 = makeSingle(48000., true);
+    const auto* secondary = p2.get();
     NAMStage s1, s2;
     s1.Publish(std::move(p1)); s1.ResetStopped(48000., 256);
     s2.Publish(std::move(p2)); s2.ResetStopped(48000., 256);
-    // Each single-IR stage constructs only 2 AdaptiveIRs (left + right), never IR B.
+    // Each stage has only the left/right convolver pair for its one available IR.
     assert(AdaptiveIR::ConstructionCount() - beforeSingle == 4);
+    assert(!secondary->irCombiner && secondary->wetB.empty());
+    assert(!secondary->right->irCombiner && secondary->right->wetB.empty());
     UtilityControls c1, c2;
     c2.irBalance = 100.; c2.irPhaseInvert = true; c2.irAlign = -3.75;
     EQControls eqDual; eqDual.irLevel = -6.;

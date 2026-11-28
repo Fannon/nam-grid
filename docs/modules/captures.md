@@ -46,7 +46,7 @@ Load a mono or stereo impulse response (`.wav`), and optionally add a second imp
 | **Align** | -5 to +5 ms | 0 ms | Sub-millisecond causal time alignment between IR A and IR B with zero added latency. Positive delays IR B; negative delays IR A. |
 | **Mix** | 0–100% | 100% | Linear dry/wet blend; 0% passes the original signal unchanged. |
 
-**Display:** Cabinet shows the loaded response's frequency curve; Long IR shows its peak envelope over time. When IR B is loaded, faint curves show IR A and IR B individually while the bright curve tracks their live blended response with Balance, Invert B and Align applied. Both show the retained IR before wet controls, relative to peak. Hover for duration and blend settings.
+**Display:** Cabinet shows the frequency response, including the effect of Balance, Invert B and Align. Long IR estimates the blended envelope from each file's peak levels using Balance and Align. With both files loaded, faint curves show the individual responses. The plots are relative to peak and show the response before wet controls. Hover for duration and blend settings.
 
 **Tips:**
 

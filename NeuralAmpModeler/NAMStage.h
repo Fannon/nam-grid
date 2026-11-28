@@ -196,12 +196,13 @@ public:
       if (ir)
         drainLimit = static_cast<int64_t>(ir->Length()) + static_cast<int64_t>(rate * 1.5);
       if (irB)
+        drainLimit = std::max(drainLimit, static_cast<int64_t>(irB->Length()) + static_cast<int64_t>(rate * 1.5));
+      if (ir && irB)
       {
         if (!irCombiner) irCombiner = std::make_unique<DualIRCombiner>();
         irCombiner->Reset(rate);
         wetB.assign(block, 0.);
-        drainLimit = std::max(drainLimit, static_cast<int64_t>(irB->Length()) + static_cast<int64_t>(rate * 1.5)
-                                          + DualIRCombiner::MaxDelaySamples(rate));
+        drainLimit += DualIRCombiner::MaxDelaySamples(rate);
       }
       else
       {
@@ -254,7 +255,7 @@ public:
     std::unique_ptr<AdaptiveIR> irB;
     std::unique_ptr<AdaptiveIR::IRData> rightIRBData; // Stereo IR B source survives host resets.
     SlotIR irWet;
-    std::unique_ptr<DualIRCombiner> irCombiner; // Allocated only when IR B is loaded.
+    std::unique_ptr<DualIRCombiner> irCombiner; // Allocated only when both IRs are loaded.
     std::vector<double> input, wet, wetB, dry, delay, dynamicsMonitor;
     size_t delayIndex = 0;
     int latency = 0;
@@ -373,12 +374,14 @@ public:
       {
         if (irB->NeedsReset(rate, block))
           irB = std::make_unique<AdaptiveIR>(irB->GetData(), rate, block, irB->GetMode());
+        drainLimit = std::max(drainLimit, static_cast<int64_t>(irB->Length()) + static_cast<int64_t>(rate * 1.5));
+      }
+      if (ir && irB)
+      {
         if (!irCombiner) irCombiner = std::make_unique<DualIRCombiner>();
         irCombiner->Reset(rate);
         wetB.assign(block, 0.);
-        const int64_t irBDrain = static_cast<int64_t>(irB->Length()) + static_cast<int64_t>(rate * 1.5)
-                                 + DualIRCombiner::MaxDelaySamples(rate);
-        drainLimit = ir ? std::max(drainLimit, irBDrain) : irBDrain;
+        drainLimit += DualIRCombiner::MaxDelaySamples(rate);
       }
       else
       {

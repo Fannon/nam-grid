@@ -1003,6 +1003,48 @@ int main(int argc, char** argv)
     plug->EndSlotPreview(false);
     assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
 
+    // Switching tabs and auditioning another module must preserve B when returning to IR A.
+    assert(plug->BeginSlotPreview(0).empty());
+    assert(plug->PreviewSlot(SlotEffect::Boost, "").empty());
+    assert(plug->PreviewSlot(SlotEffect::CabinetIR, nam_library::PathText(irA)).empty());
+    plug->EndSlotPreview(true);
+    assert(plug->IsSlotIR1Loaded(0) && plug->IsSlotIR2Loaded(0));
+    assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
+    assert(plug->GetParam(SlotUtilityParam(0, uIRBalance))->Value() == 35.);
+
+    // Applying a browse selection for one side must keep the other side available for relinking.
+    for (const bool missingB : {false, true})
+    {
+      auto partial = stateJson;
+      const auto missing = nam_library::PathText(irLib / "missing.wav");
+      const char* paths = missingB ? "SlotIR2Paths" : "SlotPaths";
+      const char* hashes = missingB ? "SlotIR2Hashes" : "SlotHashes";
+      partial[paths][0] = missing;
+      iplug::IByteChunk partialChunk;
+      partialChunk.PutStr("###nam-grid###");
+      partialChunk.PutStr(partial.dump().c_str());
+      assert(plug->UnserializeState(partialChunk, 0) >= 0);
+      assert(plug->IsSlotIR1Loaded(0) == missingB);
+      assert(plug->IsSlotIR2Loaded(0) != missingB);
+
+      assert(plug->BeginSlotPreview(0).empty());
+      if (missingB)
+        assert(plug->PreviewSlot(SlotEffect::CabinetIR, nam_library::PathText(irB)).empty());
+      else
+        assert(plug->PreviewSlotIR2(nam_library::PathText(irA)).empty());
+      plug->EndSlotPreview(true);
+
+      iplug::IByteChunk savedPartial;
+      assert(plug->SerializeState(savedPartial));
+      assert(savedPartial.GetStr(body, savedPartial.GetStr(hdr, 0)) > 0);
+      const auto saved = nlohmann::json::parse(body.Get());
+      assert(saved[paths][0] == missing);
+      assert(saved[hashes][0] == stateJson[hashes][0]);
+      assert(plug->IsSlotIR1Loaded(0) == missingB);
+      assert(plug->IsSlotIR2Loaded(0) != missingB);
+      assert(plug->GetSlotIRPreview(0).valid && !plug->GetSlotIRPreview(0).dual);
+    }
+
     // Legacy schema 35 state without SlotIR2Paths/SlotIR2Hashes or new controls loads cleanly.
     auto legacyJson = stateJson;
     legacyJson["schema"] = 35;
@@ -1054,7 +1096,7 @@ int main(int argc, char** argv)
     assert(plug->GetSlotIRPreview(0).dual);
 
     // ClearSlotIR2 returns cleanly to single-IR mode while preserving IR A.
-    plug->ClearSlotIR2(0);
+    assert(plug->ClearSlotIR2(0).empty());
     assert(plug->IsSlotIR1Loaded(0) && !plug->IsSlotIR2Loaded(0) && plug->GetSlotIR2Path(0).empty());
     assert(!plug->GetSlotIRPreview(0).dual);
 

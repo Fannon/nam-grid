@@ -1,5 +1,6 @@
 #pragma once
 #include "EffectParameters.h"
+#include "IRAlignment.h"
 #include "SlotEQ.h"
 #include <algorithm>
 #include <cmath>
@@ -75,12 +76,12 @@ private:
 };
 
 // Per-channel dual-IR combiner: causal fractional time alignment, smooth polarity
-// inversion on IR B, and linear A/B balance blend. Allocated only when IR B is loaded;
+// inversion on IR B, and linear A/B balance blend. Allocated only when both IRs are loaded;
 // adds zero latency and zero audio-thread allocations.
 class DualIRCombiner
 {
 public:
-  static constexpr double kMaxAlignMs = 5.;
+  static constexpr double kMaxAlignMs = ir_alignment::kMaxDelayMs;
   static int64_t MaxDelaySamples(double rate)
   {
     const double fs = std::isfinite(rate) && rate > 0. ? rate : 48000.;
@@ -147,7 +148,7 @@ public:
   }
 
 private:
-  // Causal 4-point Lagrange fractional delay (exact at integers, flat high end, zero latency).
+  // Exact at integer delays. Subsample settings use the same kernel as the preview.
   static double ReadDelayed(const std::vector<double>& buf, size_t write, double d)
   {
     const size_t size = buf.size();
@@ -158,21 +159,9 @@ private:
     const size_t whole = static_cast<size_t>(d);
     const double frac = d - static_cast<double>(whole);
     if (frac == 0.) return at(whole);
-    if (whole == 0)
-    {
-      const double t = frac;
-      const double w0 = -(t - 1.) * (t - 2.) * (t - 3.) / 6.;
-      const double w1 = t * (t - 2.) * (t - 3.) * .5;
-      const double w2 = -t * (t - 1.) * (t - 3.) * .5;
-      const double w3 = t * (t - 1.) * (t - 2.) / 6.;
-      return w0 * at(0) + w1 * at(1) + w2 * at(2) + w3 * at(3);
-    }
-    const double u = frac;
-    const double wm1 = -u * (u - 1.) * (u - 2.) / 6.;
-    const double w0 = (u + 1.) * (u - 1.) * (u - 2.) * .5;
-    const double w1 = -(u + 1.) * u * (u - 2.) * .5;
-    const double w2 = (u + 1.) * u * (u - 1.) / 6.;
-    return wm1 * at(whole - 1) + w0 * at(whole) + w1 * at(whole + 1) + w2 * at(whole + 2);
+    const auto [firstLag, weights] = ir_alignment::FractionalTaps(whole, frac);
+    return weights[0] * at(firstLag) + weights[1] * at(firstLag + 1) +
+           weights[2] * at(firstLag + 2) + weights[3] * at(firstLag + 3);
   }
   std::vector<double> mDelayA, mDelayB;
   size_t mWrite = 0;

@@ -6,7 +6,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ### Cabinet IR
 
-- **Dual-IR blending:** Cabinet IR slots can now optionally load a second impulse response (**IR B**) alongside **IR A**, with **Balance** (0–100%), click-free **Invert B** polarity flip, and zero-latency sub-millisecond fractional **Align** (-5 to +5 ms). IR B supports mono/stereo WAVs, Cabinet and Long IR lengths, library browsing with live audition, folder stepping, moved-file hash relinking, and `.ngrid` preset/project persistence. The Cabinet IR display now updates live to show the combined frequency or envelope response alongside faint individual IR A and IR B curves. Existing single-IR rigs keep bit-identical audio and zero extra CPU or memory cost when IR B is empty.
+- **Dual-IR blending:** Cabinet IR slots can now optionally load a second impulse response (**IR B**) alongside **IR A**, with **Balance** (0–100%), click-free **Invert B** polarity flip, and zero-latency sub-millisecond fractional **Align** (-5 to +5 ms). IR B supports mono/stereo WAVs, Cabinet and Long IR lengths, library browsing with live audition, folder stepping, moved-file hash relinking, and `.ngrid` preset/project persistence. The display shows the blended frequency response in Cabinet mode and an estimated envelope in Long IR mode, alongside faint individual IR A and IR B curves. Existing single-IR rigs keep bit-identical audio and zero extra CPU or memory cost when IR B is empty.
 
 ## [0.8.1] - 2026-11-26
 

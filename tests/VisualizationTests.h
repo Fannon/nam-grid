@@ -248,12 +248,27 @@ void TestMeasuredVisualizations()
     assert(dualPreview.valid && dualPreview.dual && !dualPreview.longIR);
     for (const auto [balance, invertB, alignMs] : {
            std::tuple{0., false, 0.}, std::tuple{100., false, 0.}, std::tuple{50., false, 0.},
-           std::tuple{30., true, .35}, std::tuple{60., false, -.72}})
+           std::tuple{30., true, .35}, std::tuple{60., false, -.72},
+           std::tuple{30., true, .01}, std::tuple{60., false, -.01}})
     {
       std::array<float, grid_response_fft::kIRBins> actual{};
       grid_response_fft::EvaluateDualIRPreview(dualPreview, balance, invertB, alignMs, actual);
       const double b = balance * .01, gA = 1. - b, gB = (invertB ? -1. : 1.) * b;
-      const double alignSec = alignMs * .001;
+      UtilityControls controls;
+      controls.irBalance = balance;
+      controls.irPhaseInvert = invertB;
+      controls.irAlign = alignMs;
+      const auto combine = [&](const std::vector<float>& a, const std::vector<float>& b) {
+        std::vector<double> wetA(a.begin(), a.end()), wetB(b.begin(), b.end());
+        wetA.resize(std::max(a.size(), b.size()) + DualIRCombiner::MaxDelaySamples(rate), 0.);
+        wetB.resize(wetA.size(), 0.);
+        DualIRCombiner combiner;
+        combiner.Reset(rate);
+        combiner.Process(wetA.data(), wetB.data(), static_cast<int>(wetA.size()), controls);
+        return wetA;
+      };
+      const auto combinedL = combine(irL, irBL);
+      const auto combinedR = combine(irR, irBR);
       std::array<double, grid_response_fft::kIRBins> exactMag{};
       double peakCombined = 0., peakA = 0., peakB = 0.;
       for (size_t i = 0; i < exactMag.size(); ++i)
@@ -261,10 +276,16 @@ void TestMeasuredVisualizations()
         const double hz = 20. * std::pow(dualPreview.upper / 20., static_cast<double>(i) / (exactMag.size() - 1));
         const auto step = std::polar(1., -2. * pi * hz / rate);
         std::complex<double> ph(1., 0.), sAL(0., 0.), sAR(0., 0.), sBL(0., 0.), sBR(0., 0.);
-        for (size_t n = 0; n < irL.size(); ++n)
+        std::complex<double> sL(0., 0.), sR(0., 0.);
+        for (size_t n = 0; n < combinedL.size(); ++n)
         {
-          sAL += static_cast<double>(irL[n]) * ph;
-          sAR += static_cast<double>(irR[n]) * ph;
+          sL += combinedL[n] * ph;
+          sR += combinedR[n] * ph;
+          if (n < irL.size())
+          {
+            sAL += static_cast<double>(irL[n]) * ph;
+            sAR += static_cast<double>(irR[n]) * ph;
+          }
           if (n < irBL.size())
           {
             sBL += static_cast<double>(irBL[n]) * ph;
@@ -274,8 +295,7 @@ void TestMeasuredVisualizations()
         }
         peakA = std::max({peakA, std::abs(sAL), std::abs(sAR)});
         peakB = std::max({peakB, std::abs(sBL), std::abs(sBR)});
-        const auto shift = std::polar(1., -2. * pi * hz * alignSec);
-        const double m = std::max(std::abs(gA * sAL + gB * sBL * shift), std::abs(gA * sAR + gB * sBR * shift));
+        const double m = std::max(std::abs(sL), std::abs(sR));
         exactMag[i] = m;
         peakCombined = std::max(peakCombined, m);
       }
@@ -294,7 +314,33 @@ void TestMeasuredVisualizations()
     std::array<float, grid_response_fft::kIRBins> cancelledCurve{};
     grid_response_fft::EvaluateDualIRPreview(identicalDual, 50., true, 0., cancelledCurve);
     for (float db : cancelledCurve) assert(db < -100.f);
-    // Long IR dual preview updates cleanly across Balance and Align.
+
+    // Mixed file rates use the actual resampled taps, including above the source Nyquist.
+    const std::vector<float> lowRateTaps{.8f, -.25f, .1f, .2f};
+    const auto mixedRates = grid_response_fft::ComputeDualIRPreview(
+      irL, {}, rate, lowRateTaps, {}, rate / 2., rate, false, AdaptiveIR::maximumSeconds);
+    assert(mixedRates.valid && mixedRates.dual);
+    std::array<float, grid_response_fft::kIRBins> mixedCurve{};
+    grid_response_fft::EvaluateDualIRPreview(mixedRates, 100., false, 0., mixedCurve);
+    AdaptiveIR lowRateIR({lowRateTaps, rate / 2.}, rate, 32);
+    std::array<double, 32> sourceImpulse{};
+    sourceImpulse[0] = 1.;
+    auto* source = sourceImpulse.data();
+    const auto* response = lowRateIR.Process(&source, 1, sourceImpulse.size())[0];
+    std::array<double, grid_response_fft::kIRBins> measured{};
+    for (size_t i = 0; i < measured.size(); ++i)
+    {
+      const double hz = 20. * std::pow(mixedRates.upper / 20., static_cast<double>(i) / (measured.size() - 1));
+      std::complex<double> sum(0., 0.);
+      for (size_t n = 0; n < sourceImpulse.size(); ++n)
+        sum += response[n] * std::polar(1., -2. * pi * hz * n / rate);
+      measured[i] = std::abs(sum);
+    }
+    const double mixedPeak = *std::max_element(measured.begin(), measured.end());
+    for (size_t i = 0; i < measured.size(); ++i)
+      assert(std::abs(mixedCurve[i] - 20. * std::log10(measured[i] / mixedPeak)) < .02);
+
+    // Long IR dual preview estimates the envelope from Balance and Align.
     const auto dualLong = grid_response_fft::ComputeDualIRPreview(
       irL, irR, rate, irBL, irBR, rate, rate, true, AdaptiveIR::maximumSeconds);
     assert(dualLong.valid && dualLong.dual && dualLong.longIR);

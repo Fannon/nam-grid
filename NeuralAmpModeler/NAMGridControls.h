@@ -2101,7 +2101,7 @@ public:
     mIRBStepButtons[1]->SetTooltip("Next IR B file in folder.");
     for (auto* button : mIRBStepButtons) mEditor->AddChildControl(button);
     mIRBClearButton = new grid_ui::Button(IRECT(268, grid_layout::optionsTop, 290, grid_layout::optionsBottom),
-                                          [this](IControl*) { PLUG()->ClearSlotIR2(mSlot); Refresh(); }, "x");
+                                          [this](IControl*) { ShowError(PLUG()->ClearSlotIR2(mSlot)); Refresh(); }, "x");
     mIRBClearButton->SetTooltip("Clear IR B and return to single-IR mode.");
     mEditor->AddChildControl(mIRBClearButton);
     mEnabled = new grid_ui::EnableButton(IRECT(0, grid_layout::moduleHeaderTop, 28, grid_layout::moduleHeaderBottom), SlotActiveParam(mSlot));
@@ -2329,7 +2329,7 @@ public:
     }
     else if (item->GetTag() == kClearIRBTag)
     {
-      PLUG()->ClearSlotIR2(mSlot);
+      ShowError(PLUG()->ClearSlotIR2(mSlot));
       Refresh();
     }
     else if (item->GetTag() <= -1000 && item->GetTag() > -1048)
@@ -3131,7 +3131,7 @@ private:
       if (longIR)
       {
         PlotGrid(g, plot);
-        WDL_String axis; axis.SetFormatted(60, "0 - %.3f s | Peak envelope", mIRSeconds);
+        WDL_String axis; axis.SetFormatted(60, "0 - %.3f s | %s", mIRSeconds, dual ? "Estimated peak envelope" : "Peak envelope");
         PlotFooter(g, plot, axis.Get(), "0 / -60 dB");
       }
       else PlotFrequencyAxis(g, plot, mIRUpper, "0 / -36 dB");

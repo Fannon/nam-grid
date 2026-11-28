@@ -228,7 +228,7 @@ public:
   std::string LoadSlot(size_t slot, const char* path);
   std::string LoadSlotIR(size_t slot, const char* path);
   std::string LoadSlotIR2(size_t slot, const char* path);
-  void ClearSlotIR2(size_t slot);
+  std::string ClearSlotIR2(size_t slot);
   std::string BeginSlotPreview(size_t slot);
   std::string PreviewSlot(SlotEffect effect, const std::string& path);
   std::string PreviewSlotIR2(const std::string& path);
@@ -305,6 +305,7 @@ private:
   std::string _StageSlot(size_t slot, SlotEffect effect, const std::string& path, const std::string& expectedHash = {},
                          const std::string& pathB = {}, const std::string& expectedHashB = {});
   void _ResolveLibraryFiles();
+  std::string _PreviewSlot(SlotEffect effect, const std::string& path, bool secondaryIR);
   SlotConfig _GetSlotConfig(size_t slot) const;
   void _CommitSlot(size_t slot, PreparedSlot prepared, bool updateParameters, bool notifyHost = true);
   void _ClearModel(size_t slot, SlotEffect effect = SlotEffect::NAM);

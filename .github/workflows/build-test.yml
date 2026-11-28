@@ -48,7 +48,7 @@ jobs:
       CMAKE_OBJC_COMPILER_LAUNCHER: sccache
       CMAKE_OBJCXX_COMPILER_LAUNCHER: sccache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source-ref || github.sha }}
       - name: Fetch pinned submodules
@@ -58,7 +58,7 @@ jobs:
         run: >-
           git -c "url.https://github.com/eigen-mirror/eigen.insteadOf=https://gitlab.com/libeigen/eigen"
           submodule update --init --recursive --depth=1
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Install Linux build dependencies
@@ -95,7 +95,7 @@ jobs:
       # crash). Supply Mesa's llvmpipe so the editor tests run on a real GL 4.x.
       - name: Cache software OpenGL
         if: runner.os == 'Windows'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/mesa
           key: mesa-llvmpipe-26.2.4
@@ -114,6 +114,53 @@ jobs:
           Get-ChildItem -Recurse build/ci -Filter *.exe | ForEach-Object {
             Copy-Item "$mesa\x64\*.dll" $_.DirectoryName -Force
           }
+      - name: Cache clap-validator
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/clap-validator
+          key: clap-validator-0.4.1-${{ matrix.platform }}
+      - name: Install clap-validator
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/clap-validator"
+          if [ ! -f "$dest/clap-validator" ] && [ ! -f "$dest/clap-validator.exe" ]; then
+            case "$PLATFORM" in
+              windows-x64) asset="clap-validator-0.4.1-127-g152b982-windows.zip" ;;
+              macos-arm64) asset="clap-validator-0.4.1-127-g152b982-macos-15-aarch64.zip" ;;
+              linux-x64) asset="clap-validator-0.4.1-127-g152b982-ubuntu-22.04.zip" ;;
+              *) echo "Unsupported platform: $PLATFORM" >&2; exit 1 ;;
+            esac
+            archive="$RUNNER_TEMP/$asset"
+            curl -fsSL -o "$archive" "https://github.com/free-audio/clap-validator/releases/download/0.4.1/$asset"
+            python scripts/validate-plugins.py --extract-clap-validator "$archive" --dest "$dest"
+          fi
+      - name: Build VST3 SDK validator
+        if: runner.os == 'Windows'
+        run: >-
+          cmake -S build/deps/VST3_SDK -B build/ci-vst3-validator -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ADD_VST3_PLUGINS_SAMPLES=OFF &&
+          cmake --build build/ci-vst3-validator --target validator --parallel 3
+      - name: Build VST3 SDK validator
+        if: runner.os == 'macOS'
+        env:
+          XCODE_VERSION: '16'
+        run: >-
+          cmake -S build/deps/VST3_SDK -B build/ci-vst3-validator -DCMAKE_BUILD_TYPE=Release
+          -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ADD_VST3_PLUGINS_SAMPLES=OFF -DXCODE_VERSION=16 &&
+          cmake --build build/ci-vst3-validator --target validator --parallel 3
+      - name: Build VST3 SDK validator
+        if: runner.os == 'Linux'
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: >-
+          cmake -S build/deps/VST3_SDK -B build/ci-vst3-validator -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ADD_VST3_PLUGINS_SAMPLES=OFF &&
+          cmake --build build/ci-vst3-validator --target validator --parallel 3
       - name: Compiler cache statistics
         run: sccache --show-stats
       - run: ctest --test-dir build/ci -C Release --output-on-failure
@@ -123,11 +170,30 @@ jobs:
       # The Linux editor checks need an X server; Xvfb renders through Mesa llvmpipe.
       - run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build/ci -C Release --output-on-failure
         if: runner.os == 'Linux'
+      - name: Validate CLAP and VST3 plugins
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          cv="$RUNNER_TEMP/clap-validator/clap-validator"
+          [ -f "$cv.exe" ] && cv="$cv.exe"
+          cmd=(python scripts/validate-plugins.py
+            --clap build/ci/out/nam-grid.clap
+            --clap-validator "$cv"
+            --vst3 build/ci/out/nam-grid.vst3
+            --vst3-validator build/ci-vst3-validator)
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" "${cmd[@]}"
+          else
+            "${cmd[@]}"
+          fi
       # Zip before artifact upload: GitHub artifacts otherwise discard the
       # executable permissions required by macOS plugin bundles.
       - name: Archive plugins and notices
         run: python scripts/package-release.py --build-dir build/ci --platform ${{ matrix.platform }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nam-grid-${{ matrix.platform }}
           path: build/ci/nam-grid-${{ matrix.platform }}.zip

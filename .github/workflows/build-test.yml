@@ -122,17 +122,16 @@ jobs:
       - name: Install clap-validator
         shell: bash
         env:
-          PLATFORM: ${{ matrix.platform }}
-          RUNNER_TEMP: ${{ runner.temp }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
           dest="$RUNNER_TEMP/clap-validator"
           if [ ! -f "$dest/clap-validator" ] && [ ! -f "$dest/clap-validator.exe" ]; then
-            case "$PLATFORM" in
+            case "$TARGET_PLATFORM" in
               windows-x64) asset="clap-validator-0.4.1-127-g152b982-windows.zip" ;;
               macos-arm64) asset="clap-validator-0.4.1-127-g152b982-macos-15-aarch64.zip" ;;
               linux-x64) asset="clap-validator-0.4.1-127-g152b982-ubuntu-22.04.zip" ;;
-              *) echo "Unsupported platform: $PLATFORM" >&2; exit 1 ;;
+              *) echo "Unsupported platform: $TARGET_PLATFORM" >&2; exit 1 ;;
             esac
             archive="$RUNNER_TEMP/$asset"
             curl -fsSL -o "$archive" "https://github.com/free-audio/clap-validator/releases/download/0.4.1/$asset"
@@ -173,8 +172,7 @@ jobs:
       - name: Validate CLAP and VST3 plugins
         shell: bash
         env:
-          RUNNER_TEMP: ${{ runner.temp }}
-          RUNNER_OS: ${{ runner.os }}
+          TARGET_OS: ${{ runner.os }}
         run: |
           set -euo pipefail
           cv="$RUNNER_TEMP/clap-validator/clap-validator"
@@ -184,7 +182,7 @@ jobs:
             --clap-validator "$cv"
             --vst3 build/ci/out/nam-grid.vst3
             --vst3-validator build/ci-vst3-validator)
-          if [ "$RUNNER_OS" = "Linux" ]; then
+          if [ "$TARGET_OS" = "Linux" ]; then
             xvfb-run -a -s "-screen 0 1920x1080x24" "${cmd[@]}"
           else
             "${cmd[@]}"

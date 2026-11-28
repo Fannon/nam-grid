@@ -38,7 +38,7 @@ NG Amp looks for files in a **NAM Grid** folder at the top of the drive that hol
     IRs/        your cabinet impulse responses (.wav), in folders
 ```
 
-A **NAM Grid** folder on any other drive (SD card, USB drive) is found too; its folders show the drive's name, such as `MPC_SD: Amps`. Your files keep their place when you update the plugin. A clean factory capture is included, so the Amp plays straight away. Organise files into folders: **Folder** picks a folder and starts at its first file, and **File** steps through that folder. A favourites folder such as `_Top10` sorts first. Files copied while the Amp is loaded appear when you next turn **Folder**.
+A **NAM Grid** folder on any other drive (SD card, USB drive) is found too; its folders show the drive's name, such as `MPC_SD: Amps`. Your files keep their place when you update the plugin. Bring your own `.nam` captures and cabinet IRs; no factory capture is bundled. Organise files into folders: **Folder** picks a folder and starts at its first file, and **File** steps through that folder. A favourites folder such as `_Top10` sorts first. Files copied while the Amp is loaded appear when you next turn **Folder**.
 
 A project remembers each file by its folder and name, so adding files never changes which capture a project uses. If you move or rename a file, the File display shows **Missing:** and the Amp plays dry until the file is back.
 

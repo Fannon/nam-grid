@@ -77,7 +77,8 @@ class MPCBuildTests(unittest.TestCase):
                 return (1, "interrupted compile") if fail[0] else (0, "")
 
             args = argparse.Namespace(debug=False, jobs=1)
-            with patch.object(build, "BUILD", directory), patch.object(build, "run", side_effect=compiler):
+            with patch.object(build, "BUILD", directory), patch.object(build, "run", side_effect=compiler), \
+                 patch.object(build.os.path, "relpath", side_effect=ValueError("different mounts")):
                 self.assertFalse(build.compile_sources(["zig"], "native", [str(source)], args, "test"))
                 fail[0] = False
                 self.assertTrue(build.compile_sources(["zig"], "native", [str(source)], args, "test"))

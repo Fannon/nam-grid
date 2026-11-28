@@ -342,6 +342,7 @@ public:
     for (size_t s = 0; s < mSections.size(); ++s)
     {
       mSections[s].rebuild.store(false);
+      mSections[s].stage.EnableMetering(false); // MPC has no desktop meter/spectrum UI.
       Prepare(static_cast<int>(s));
       mSections[s].stage.ResetStopped(mRate, mBlock);
       latency += mSections[s].stage.Latency();
@@ -1142,21 +1143,21 @@ private:
         if (!ReadWholeFile(config.path, text)) throw std::runtime_error("Cannot read the capture");
         model = nam::get_dsp(nlohmann::json::parse(text));
       }
-      prepared = PrepareSlot(config, mRate, mBlock, std::move(model));
+      prepared = PrepareSlot(config, mRate, mBlock, std::move(model), /*computePreview=*/false);
     }
     catch (const std::exception& e)
     {
       failed = !config.path.empty();
       error = dynamic_cast<const nlohmann::json::parse_error*>(&e) ? "Invalid capture JSON" : e.what();
       config.path.clear();
-      prepared = PrepareSlot(config, mRate, mBlock);
+      prepared = PrepareSlot(config, mRate, mBlock, {}, /*computePreview=*/false);
     }
     catch (...)
     {
       failed = !config.path.empty();
       error = "Cannot load file";
       config.path.clear();
-      prepared = PrepareSlot(config, mRate, mBlock);
+      prepared = PrepareSlot(config, mRate, mBlock, {}, /*computePreview=*/false);
     }
     const auto info = prepared.dsp->Info();
     const bool slimmable = info.slimmable;

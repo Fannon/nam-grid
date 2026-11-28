@@ -240,6 +240,7 @@ void TestLayouts()
           if (choice.effect != SlotEffect::NAM)
             for (int p = 0; p < kUtilityControls; ++p)
               if (effect_presentation::Visible(choice.effect, p, sync) && !effect_presentation::DisplayControl(p)
+                  && !effect_presentation::DualIRControl(p)
                   && effect_presentation::ModeVisible(choice.effect, p, static_cast<int>(values[U(uFeedbackFX)]))
                   && standardControls + p != choice.styleControl && !mapped.count(standardControls + p))
               {

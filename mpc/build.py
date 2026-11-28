@@ -69,10 +69,8 @@ COMMON = ["-std=c++20", "-fPIC", "-fsigned-char", "-fvisibility=hidden", "-fvisi
           "-ffunction-sections", "-fdata-sections", "-Wno-deprecated-declarations", "-Wno-unused-value",
           "-Wno-switch", "-Wno-deprecated-enum-enum-conversion"]
 
-FACTORY_CAPTURE = [(os.path.join(ROOT, "NeuralAmpModeler", "resources", "defaults", "riffsmith-clean.nam"),
-                    os.path.join("Content", "Captures", "riffsmith-clean.nam")),
-                   (os.path.join(ROOT, "NeuralAmpModeler", "resources", "defaults", "riffsmith-LICENSE.txt"),
-                    os.path.join("Content", "Captures", "riffsmith-LICENSE.txt"))]
+# Test/gallery capture fixture (not bundled in shipped plugin folders; users bring their own captures).
+TEST_CAPTURE = os.path.join(ROOT, "tests", "fixtures", "gallery", "riffsmith-clean.nam")
 
 
 VERBOSE = False
@@ -130,6 +128,13 @@ def log(msg=""):
 def run(argv, env=None, timeout=None):
     p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=timeout)
     return p.returncode, p.stdout.decode("utf-8", errors="replace")
+
+
+def display_path(path):
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return os.path.abspath(path)
 
 
 def object_path(target, source):
@@ -222,7 +227,7 @@ def compile_sources(zig, target, sources, args, label, extra_defines=(), obj_tar
                 if VERBOSE and out.strip():
                     log(out.rstrip())
     for source, out in failures:
-        log("ERROR compiling %s:\n%s" % (os.path.relpath(source, ROOT), out.rstrip()))
+        log("ERROR compiling %s:\n%s" % (display_path(source), out.rstrip()))
     return not failures
 
 
@@ -240,7 +245,7 @@ def link(zig, target, objects, output, args, shared=True):
             argv.append("-Wl,-s")
     code, out = run(argv)
     if code != 0:
-        log("ERROR linking %s:\n%s" % (os.path.relpath(output, ROOT), out.rstrip()))
+        log("ERROR linking %s:\n%s" % (display_path(output), out.rstrip()))
         return False
     return True
 
@@ -255,7 +260,7 @@ def build_target(zig, target, plugins, args):
         library = plugin.library(target)
         if not link(zig, target, [object_path(target, s) for s in plugin.sources] + shared, library, args):
             return False
-        log("[%s] %s (%s)" % (target, os.path.relpath(library, ROOT), sdk.human_size(library)))
+        log("[%s] %s (%s)" % (target, display_path(library), sdk.human_size(library)))
     return True
 
 
@@ -449,11 +454,6 @@ def validate(plugin):
 def assemble(plugin):
     os.makedirs(plugin.out, exist_ok=True)
     shutil.copyfile(os.path.join(plugin.dir, "plugin.json"), os.path.join(plugin.out, "plugin.json"))
-    if plugin.uses_captures:
-        for src, rel in FACTORY_CAPTURE:
-            dst = os.path.join(plugin.out, rel)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copyfile(src, dst)
     shutil.copyfile(os.path.join(ROOT, "ThirdPartyNotices.txt"), os.path.join(plugin.out, "ThirdPartyNotices.txt"))
     shutil.copyfile(os.path.join(ROOT, "LICENSE"), os.path.join(plugin.out, "LICENSE.txt"))
 
@@ -487,15 +487,24 @@ def build_unit_tests(zig, args, target="native"):
     return exe
 
 
+def stage_test_plugin_folder(parent):
+    """Creates a temporary plugin folder with the test capture fixture under Content/Captures/."""
+    folder = os.path.join(parent, "test-plugin-folder")
+    dst = os.path.join(folder, "Content", "Captures", "riffsmith-clean.nam")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(TEST_CAPTURE, dst)
+    return folder
+
+
 def run_unit_tests(zig, args, target="native", runner=()):
     exe = build_unit_tests(zig, args, target)
     if exe is None:
         return False
     log("[%s] mpc tests" % target)
-    env = dict(os.environ)
-    # The Amp's factory capture comes from its assembled folder.
-    env["MPC_PLUGIN_FOLDER"] = next(p.out for p in all_plugins() if p.uses_captures)
     scratch = os.path.join(BUILD, "tests", "scratch-" + target)
+    os.makedirs(scratch, exist_ok=True)
+    env = dict(os.environ)
+    env["MPC_PLUGIN_FOLDER"] = stage_test_plugin_folder(scratch)
     p = subprocess.run(list(runner) + [exe, scratch, os.path.join(MPC, "tests", "fixtures")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                        timeout=3600)
     log(p.stdout.decode("utf-8", errors="replace").rstrip())
@@ -518,7 +527,8 @@ def run_gallery(zig, args, destination, plugins):
     snapshot = os.path.abspath(os.path.join(destination, "states.json"))
     amp = next(p for p in all_plugins() if p.uses_captures)
     with tempfile.TemporaryDirectory(prefix="gallery-", dir=scratch_parent) as scratch:
-        env = plugin_env(amp, NAM_GRID_MPC_LIBRARY=scratch, NAM_GRID_MPC_DRIVES="")
+        plugin_folder = stage_test_plugin_folder(scratch)
+        env = plugin_env(amp, MPC_PLUGIN_FOLDER=plugin_folder, NAM_GRID_MPC_LIBRARY=scratch, NAM_GRID_MPC_DRIVES="")
         code, out = run([exe, "--gallery", snapshot], env=env, timeout=120)
         if code:
             log("ERROR capturing gallery: " + out)
@@ -602,7 +612,7 @@ def main(argv=None):
         if not args.emulate:
             if build_unit_tests(zig, args, target) is None:
                 return 1
-            log("[%s] built the tests and %s" % (target, os.path.relpath(target_sim, ROOT)))
+            log("[%s] built the tests and %s" % (target, display_path(target_sim)))
             continue
         runner = EMULATORS[target]
         if runner and shutil.which(runner[0]) is None:

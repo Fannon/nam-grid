@@ -182,7 +182,8 @@ inline Layout BaseLayout(const Choice& choice, const SlotValues& values, bool sl
   for (int p = 0; p < kUtilityControls; ++p)
   {
     if (standardControls + p == choice.styleControl) continue; // Chosen by the Type menu.
-    if (!effect_presentation::Visible(e, p, sync, notch, vibrato, shelf) || effect_presentation::DisplayControl(p)) continue;
+    if (!effect_presentation::Visible(e, p, sync, notch, vibrato, shelf) || effect_presentation::DisplayControl(p)
+        || effect_presentation::DualIRControl(p)) continue;
     if (!effect_presentation::ModeVisible(e, p, feedbackMode)) continue;
     if (effect_presentation::HeaderControl(p) || effect_presentation::DetailPage(e, p) > 0)
     {

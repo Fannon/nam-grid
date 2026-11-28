@@ -152,7 +152,8 @@ def generate(build, snapshots, destination, plugins=None):
                     continue
                 svg, visible = render_page(build, plugin, page, state, params)
                 name = re.sub(r"[^a-zA-Z0-9_-]", "-", plugin.id + "-" + page["name"] + "-" + state["label"]) + ".svg"
-                (output / name).write_text(svg, encoding="utf-8", newline="\n")
+                with open(output / name, "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write(svg)
                 records.append({"file": name, "plugin": plugin.id, "page": page["name"], "state": state["label"],
                                 "visibleControls": visible, "sha256": hashlib.sha256(svg.encode()).hexdigest()})
     index = ET.Element("{" + SVG + "}svg", {"width": "1280", "height": str(((len(records) + 2) // 3) * 270 + 54)})
@@ -163,6 +164,8 @@ def generate(build, snapshots, destination, plugins=None):
         link = element(index, "a", href=record["file"])
         element(link, "image", x=x, y=y, width=416, height=234, href=record["file"])
         text(link, x, y + 235, 416, 30, record["file"][:-4], size=15)
-    (output / "index.svg").write_text(ET.tostring(index, encoding="unicode"), encoding="utf-8", newline="\n")
-    (output / "manifest.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    with open(output / "index.svg", "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(ET.tostring(index, encoding="unicode"))
+    with open(output / "manifest.json", "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(records, indent=2) + "\n")
     return len(records)

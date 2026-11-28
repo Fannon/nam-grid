@@ -9,14 +9,28 @@
 
 namespace grid_ui
 {
-inline void DrawFrequencyCursor(IGraphics& g, const IRECT& bounds, double low, double high, bool logarithmic = true)
+inline void DrawFrequencyCursor(IGraphics& g, const IRECT& bounds, double low, double high, bool logarithmic = true,
+                                const float* curveDB = nullptr, size_t curveCount = 0)
 {
   float x, y; g.GetMouseLocation(x, y);
   if (!bounds.Contains(x, y)) return;
-  const double hz = frequency_readout::Hertz((x - bounds.L) / bounds.W(), low, high, logarithmic);
-  const auto label = frequency_readout::Label(hz);
+  const double pos = std::clamp(static_cast<double>(x - bounds.L) / static_cast<double>(bounds.W()), 0., 1.);
+  const double hz = frequency_readout::Hertz(pos, low, high, logarithmic);
+  auto label = frequency_readout::Label(hz);
+  const bool hasDB = curveDB && curveCount >= 2;
+  if (hasDB)
+  {
+    const double index = pos * static_cast<double>(curveCount - 1);
+    const size_t i = std::min(curveCount - 2, static_cast<size_t>(index));
+    const double db = static_cast<double>(curveDB[i])
+      + (index - static_cast<double>(i)) * (static_cast<double>(curveDB[i + 1]) - static_cast<double>(curveDB[i]));
+    char suffix[32];
+    if (db <= -99.9) std::snprintf(suffix, sizeof(suffix), " | < -99 dB");
+    else std::snprintf(suffix, sizeof(suffix), " | %+.1f dB", db);
+    label += suffix;
+  }
   g.DrawLine(accent.WithOpacity(.85f), x, bounds.T, x, bounds.B, nullptr, 1.f);
-  const float width = std::min(148.f, bounds.W());
+  const float width = std::min(hasDB ? 216.f : 148.f, bounds.W());
   const float left = std::clamp(x + 8.f, bounds.L, bounds.R - width);
   const IRECT box(left, bounds.T + 4.f, left + width, bounds.T + 25.f);
   g.FillRoundRect(surface, box, 3.f); g.DrawRoundRect(accent, box, 3.f);
@@ -69,7 +83,9 @@ public:
   }
   void Draw(IGraphics& g) override
   {
-    if (mFrequency) DrawFrequencyCursor(g, mFrequencyBounds, mLow, mHigh, mLogarithmic);
+    if (mFrequency)
+      DrawFrequencyCursor(g, mFrequencyBounds, mLow, mHigh, mLogarithmic,
+                          mCurveCount ? mCurveDB.data() : nullptr, mCurveCount);
     for (int i = 0; i < mLabelCount; ++i) DrawTimeLabel(g, mLabels[i].box, mLabels[i].text);
     for (int i = 0; i < mTimeCount; ++i) DrawTimeCursor(g, mTimes[i].bounds, mTimes[i].seconds);
   }
@@ -85,7 +101,7 @@ public:
     }
     return IContainerBase::IsDirty();
   }
-  void Begin() { mDetail.clear(); mLegend.clear(); mRegionCount = 0; mFrequency = false; mTimeCount = 0; mLabelCount = 0; }
+  void Begin() { mDetail.clear(); mLegend.clear(); mRegionCount = 0; mFrequency = false; mCurveCount = 0; mTimeCount = 0; mLabelCount = 0; }
   // Footer text of a chart that uses the footer row, shown in the hover help instead.
   void Legend(const char* text)
   {
@@ -106,6 +122,11 @@ public:
   { if (mTimeCount < static_cast<int>(mTimes.size())) mTimes[mTimeCount++] = {bounds, seconds}; }
   void Frequency(const IRECT& bounds, double low, double high, bool logarithmic = true)
   { mFrequencyBounds = bounds; mLow = low; mHigh = high; mLogarithmic = logarithmic; mFrequency = true; }
+  void FrequencyCurve(const float* values, size_t count)
+  {
+    mCurveCount = values ? std::min(count, mCurveDB.size()) : 0;
+    if (mCurveCount) std::copy_n(values, mCurveCount, mCurveDB.begin());
+  }
   void Detail(const char* text) { mDetail = text; }
   void RegionDetail(const IRECT& bounds, const char* text)
   {
@@ -152,6 +173,8 @@ private:
   IRECT mFrequencyBounds;
   double mLow = 20., mHigh = 20000.;
   bool mFrequency = false, mLogarithmic = true, mHovered = false;
+  std::array<float, 384> mCurveDB{};
+  size_t mCurveCount = 0;
   struct TimeAxis { IRECT bounds; TimeColumns seconds{}; };
   std::array<TimeAxis, 2> mTimes{};
   int mTimeCount = 0;
@@ -169,6 +192,8 @@ inline PlotHelp* CurrentPlotHelp(IGraphics& g)
 }
 inline void PlotFrequency(IGraphics& g, const IRECT& bounds, double low, double high, bool logarithmic = true)
 { if (auto* help = CurrentPlotHelp(g)) help->Frequency(bounds, low, high, logarithmic); }
+inline void PlotFrequencyCurve(IGraphics& g, const float* values, size_t count)
+{ if (auto* help = CurrentPlotHelp(g)) help->FrequencyCurve(values, count); }
 inline void PlotTitle(IGraphics& g, const IRECT& p, IColor ink, const char* title)
 { g.DrawText(Text(14.f, ink), title, IRECT(p.L, grid_layout::plotTitleTop, p.R, grid_layout::plotTitleBottom)); }
 inline void PlotDetail(IGraphics& g, const IRECT&, const char* detail)

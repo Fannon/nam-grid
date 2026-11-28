@@ -346,6 +346,14 @@ public:
   }
   void DrawPointer(IGraphics& g, float angle, float cx, float cy, float radius) override
   { g.DrawRadialLine(text, cx, cy, angle, radius * .55f, radius * .9f, &mBlend, 2.f); }
+  void SetDimmed(bool dimmed)
+  {
+    if (mDimmed == dimmed) return;
+    mDimmed = dimmed;
+    mBlend.mWeight = mDimmed ? .5f : 1.f;
+    SetDirty(false);
+  }
+  bool IsDimmed() const { return mDimmed; }
 private:
   grid_modulation::Ring Ring()
   {
@@ -357,6 +365,7 @@ private:
   std::vector<int> mMenuSources;
   std::pair<int, int> mDestination;
   int mDepthRow = -1;
+  bool mDimmed = false;
   grid_modulation::Ring mLastRing;
 };
 // Small vector icons share the browser glyph's 16 px footprint and stroke weight.
@@ -736,6 +745,14 @@ public:
   , mIcon(icon)
   {
   }
+  void SetDimmed(bool dimmed)
+  {
+    if (mDimmed == dimmed) return;
+    mDimmed = dimmed;
+    mBlend.mWeight = mDimmed ? .5f : 1.f;
+    SetDirty(false);
+  }
+  bool IsDimmed() const { return mDimmed; }
   void Draw(IGraphics& g) override
   {
     const bool tall = mRECT.H() > 60.f;
@@ -743,30 +760,31 @@ public:
     {
       const int slot = SlotControlOwner(GetParamIdx());
       const auto labelColor = slot < 0 ? muted : Tone(PLUG()->GetSlotEffect(slot), PLUG()->GetSlotGear(slot)).first;
-      g.DrawText(Text(15.f, labelColor, EAlign::Center), mLabel.c_str(), mRECT.GetFromTop(14));
+      g.DrawText(Text(15.f, labelColor, EAlign::Center), mLabel.c_str(), mRECT.GetFromTop(14), &mBlend);
     }
     const auto button = tall ? KnobAlignedBox(mRECT) : mRECT;
     const bool on = GetValue() >= .5;
     if (mSelector)
     {
-      g.FillRoundRect(on ? accent.WithOpacity(.18f) : surface, button, 3.f);
-      g.DrawRoundRect(on ? accent : mMouseIsOver ? muted : border, button, 3.f);
+      g.FillRoundRect(on ? accent.WithOpacity(.18f) : surface, button, 3.f, &mBlend);
+      g.DrawRoundRect(on ? accent : mMouseIsOver ? muted : border, button, 3.f, &mBlend);
       IconLabel(g, mIcon, mLabel.c_str(), button.GetHPadded(-6.f), Text(14.f, on ? accent : text, EAlign::Center));
       return;
     }
-    g.FillRoundRect(on ? IColor(255, 49, 53, 59) : surface, button, 3.f);
-    g.DrawRoundRect(on ? muted : border, button, 3.f);
+    g.FillRoundRect(on ? IColor(255, 49, 53, 59) : surface, button, 3.f, &mBlend);
+    g.DrawRoundRect(on ? muted : border, button, 3.f, &mBlend);
     const int control = parameter_layout::UtilityControl(GetParamIdx());
     const std::string caption = !tall && control == uEQMode ? on ? "Band: Notch" : "Band: Bell"
       : control == uPedalCompAttack ? on ? "Slow" : "Fast"
       : !tall && !mLabel.empty() ? mLabel + (on ? ": ON" : ": OFF") : on ? "ON" : "OFF";
-    g.DrawText(Text(13.f, text, EAlign::Center), caption.c_str(), button);
+    g.DrawText(Text(13.f, text, EAlign::Center), caption.c_str(), button, &mBlend);
   }
   bool IsHit(float x, float y) const override { return mRECT.Contains(x, y); }
 
 private:
   std::string mLabel;
   bool mSelector = false;
+  bool mDimmed = false;
   Icon mIcon;
 };
 
@@ -2178,6 +2196,9 @@ public:
     if (message == 0 && data && size == sizeof(iplug::ISenderData<1, grid_eq_signal::Window>))
     {
       if (!ShowsSignalSpectrum(PLUG()->GetSlotEffect(mSlot))) return;
+      if (PLUG()->GetSlotEffect(mSlot) == SlotEffect::CabinetIR
+          && GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRLength))->Bool())
+        return; // Long IR shows a time-domain envelope, not a frequency spectrum.
       const auto& window = static_cast<const iplug::ISenderData<1, grid_eq_signal::Window>*>(data)->vals[0];
       if (PLUG()->GetSlotEffect(mSlot) == SlotEffect::Utility)
       {
@@ -3117,24 +3138,47 @@ private:
       const double balance = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRBalance))->Value();
       const bool invertB = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRPhaseInvert))->Bool();
       const double alignMs = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRAlign))->Value();
-      if (dual)
-        grid_response_fft::EvaluateDualIRPreview(mIRPreview, balance, invertB, alignMs, mIRResponse);
+      const double lowCut = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRLowCut))->Value();
+      const double highCut = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRHighCut))->Value();
+      const auto curves = mIRResponseValid
+        ? grid_response_fft::EvaluateIRDisplay(mIRPreview, balance, invertB, alignMs, lowCut, highCut)
+        : grid_response_fft::IRDisplayCurves{};
+      if (mIRResponseValid) mIRResponse = curves.finalDB;
       PlotTitle(g, plot, color, dual ? (longIR ? "Dual IR | tail envelope" : "Dual IR | frequency response")
                                      : (longIR ? "IR | tail envelope" : "IR | frequency response"));
       WDL_String detail;
-      if (dual)
-        detail.SetFormatted(140, "A %.0f%% / B %.0f%% | %+.2f ms%s | %.3f s | Before wet controls",
-                            100. - balance, balance, alignMs, invertB ? " | B inverted" : "", mIRSeconds);
+      if (longIR)
+      {
+        if (dual)
+          detail.SetFormatted(140, "A %.0f%% / B %.0f%% | %+.2f ms%s | %.3f s | Estimated peak envelope",
+                              100. - balance, balance, alignMs, invertB ? " | B inverted" : "", mIRSeconds);
+        else
+          detail.SetFormatted(100, "%.3f s | Peak envelope, relative to peak", mIRSeconds);
+      }
       else
-        detail.SetFormatted(100, "%.3f s | Relative to peak, before wet controls", mIRSeconds);
+      {
+        if (dual)
+          detail.SetFormatted(160, "A %.0f%% / B %.0f%% | %+.2f ms%s | %.3f s | Includes Low/High cut; shaded = phase cancellation; fill = live output",
+                              100. - balance, balance, alignMs, invertB ? " | B inverted" : "", mIRSeconds);
+        else
+          detail.SetFormatted(120, "%.3f s | Relative to peak, includes Low/High cut | Fill: live output spectrum", mIRSeconds);
+      }
       PlotDetail(g, plot, detail.Get());
       if (longIR)
       {
         PlotGrid(g, plot);
+        if (mIRResponseValid && mIRSeconds > 0.)
+          PlotTimeMarks(g, plot, [&](double t) { return plot.L + plot.W() * static_cast<float>(t / mIRSeconds); });
         WDL_String axis; axis.SetFormatted(60, "0 - %.3f s | %s", mIRSeconds, dual ? "Estimated peak envelope" : "Peak envelope");
         PlotFooter(g, plot, axis.Get(), "0 / -60 dB");
       }
-      else PlotFrequencyAxis(g, plot, mIRUpper, "0 / -36 dB");
+      else
+      {
+        PlotFrequencyAxis(g, plot, mIRUpper, "0 / -36 dB");
+        g.DrawText(Text(11.f, color), "0 dB", IRECT(plot.L + 2.f, plot.T, plot.L + 42.f, plot.T + 12.f));
+        if (!dual) g.DrawText(Text(11.f, color), "-36", IRECT(plot.L + 2.f, plot.B - 12.f, plot.L + 42.f, plot.B));
+        DrawSignalSpectrum(g, plot);
+      }
       if (mIRResponseValid)
       {
         const double floor = longIR ? -60. : -36.;
@@ -3145,12 +3189,46 @@ private:
             return bins[i] + (position - i) * (bins[i + 1] - bins[i]);
           };
         };
+        if (!longIR)
+          PlotFrequencyCurve(g, curves.finalDB.data(), curves.finalDB.size());
+        if (dual && !longIR && curves.hasCancellation)
+        {
+          // Shade the gap where complex blending drops below the in-phase magnitude sum.
+          const auto yAt = [&](double db) {
+            return plot.B - plot.H() * static_cast<float>(std::clamp((db - floor) / (0. - floor), 0., 1.));
+          };
+          constexpr size_t count = grid_response_fft::kIRBins;
+          g.PathClear();
+          g.PathMoveTo(plot.L, yAt(curves.incoherentDB[0]));
+          for (size_t i = 1; i < count; ++i)
+            g.PathLineTo(plot.L + plot.W() * static_cast<float>(i) / static_cast<float>(count - 1), yAt(curves.incoherentDB[i]));
+          for (size_t i = count; i-- > 0;)
+            g.PathLineTo(plot.L + plot.W() * static_cast<float>(i) / static_cast<float>(count - 1), yAt(curves.finalDB[i]));
+          g.PathClose();
+          g.PathFill(IPattern(boostColor.WithOpacity(.16f)));
+        }
         if (dual)
         {
-          PlotCurve(g, plot, sampleCurve(mIRPreview.responseA), floor, 0., cabColor.WithOpacity(.28f), 1.f);
-          PlotCurve(g, plot, sampleCurve(mIRPreview.responseB), floor, 0., ampColor.WithOpacity(.28f), 1.f);
+          if (balance < 99.99)
+            PlotCurve(g, plot, sampleCurve(curves.curveADB), floor, 0., tuneColor.WithOpacity(.50f), 1.f);
+          if (balance > .01)
+            PlotCurve(g, plot, sampleCurve(curves.curveBDB), floor, 0., reverbColor.WithOpacity(.50f), 1.f);
         }
-        PlotCurve(g, plot, sampleCurve(mIRResponse), floor, 0., color);
+        PlotCurve(g, plot, sampleCurve(curves.finalDB), floor, 0., color);
+        if (dual)
+        {
+          const IRECT pill(plot.L + 6.f, plot.B - 20.f, plot.L + 132.f, plot.B - 4.f);
+          g.FillRoundRect(surface.WithOpacity(.84f), pill, 3.f);
+          g.DrawRoundRect(border.WithOpacity(.55f), pill, 3.f);
+          const float cy = pill.MH();
+          const auto entry = [&](float x, IColor swatch, float width, const char* name, IColor ink, float textW) {
+            g.DrawLine(swatch, x, cy, x + 8.f, cy, nullptr, width);
+            g.DrawText(Text(10.5f, ink), name, IRECT(x + 11.f, pill.T, x + 11.f + textW, pill.B));
+          };
+          entry(pill.L + 6.f, tuneColor.WithOpacity(.85f), 1.5f, "A", muted, 14.f);
+          entry(pill.L + 36.f, reverbColor.WithOpacity(.85f), 1.5f, "B", muted, 14.f);
+          entry(pill.L + 66.f, color, 2.f, "Blend", text, 42.f);
+        }
       }
       else
         g.DrawText(Text(13.f, muted, EAlign::Center), "IR file unavailable", plot);
@@ -3579,6 +3657,7 @@ private:
                                   : !ir);
       const auto flag = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Bool(); };
       const bool sync = flag(uTempoSync), notch = flag(uEQMode), vibrato = flag(uVibeMode), shelf = flag(uParamLowMode);
+      const bool dualIRActive = ir && PLUG()->IsSlotIR1Loaded(mSlot) && PLUG()->IsSlotIR2Loaded(mSlot);
       const int delayMode = IsExpandedDelay(effect)
         ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, ExpandedDelayModeControl(effect)))->Int() : -1;
       for (int i = 0; i < kUtilityControls; ++i)
@@ -3588,12 +3667,16 @@ private:
         const bool visible = effect_presentation::Visible(effect, i, sync, notch, vibrato, shelf)
                           && !effect_presentation::DisplayControl(i) && onPage
                           && effect_presentation::ModeVisible(effect, i, delayMode);
+        const bool dimmed = effect_presentation::DimmedControl(effect, i, dualIRActive);
+        if (auto* knob = dynamic_cast<grid_ui::Knob*>(mUtilityKnobs[i])) knob->SetDimmed(dimmed);
+        else if (auto* toggle = dynamic_cast<grid_ui::Toggle*>(mUtilityKnobs[i])) toggle->SetDimmed(dimmed);
         mUtilityKnobs[i]->Hide(!visible || (nam && path.empty()));
         if (!visible) continue;
         const int mode = GetDelegate()->GetParam(SlotUtilityParam(mSlot, effect == SlotEffect::PedalDrive ? uPedalStyle
                                                                         : effect == SlotEffect::GraphicEQ ? uGraphicVoicing
                                                                         : effect == SlotEffect::Granulator ? uGranulatorMode : i))->Int();
-        mUtilityKnobs[i]->SetTooltip(effect_presentation::Help(effect, i, mode));
+        const auto tooltip = effect_presentation::ControlTooltip(effect, i, mode, dimmed);
+        mUtilityKnobs[i]->SetTooltip(tooltip.c_str());
         const auto setBounds = [](IControl* control, const IRECT& bounds) {
           if (control->GetRECT() != bounds || control->GetTargetRECT() != bounds)
             control->SetTargetAndDrawRECTs(bounds);

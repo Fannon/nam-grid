@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <string>
 #include "EffectParameters.h"
 #include "GridLayout.h"
 #include "GraphicEQVoicing.h"
@@ -103,6 +104,10 @@ inline bool ModeVisible(SlotEffect e, int p, int mode)
   if (p == uEchoRate || p == uEchoRateSync) return !ring;
   return true;
 }
+inline bool DualIRControl(int p)
+{ return p == uIRBalance || p == uIRAlign || p == uIRPhaseInvert; }
+inline bool DimmedControl(SlotEffect e, int p, bool dualIRActive)
+{ return e == SlotEffect::CabinetIR && DualIRControl(p) && !dualIRActive; }
 // Controls packed into the main dial grid (not header, display, detail page or mode substitute).
 inline bool MainGrid(SlotEffect e, int p)
 { return !HeaderControl(p) && !DisplayControl(p) && DetailPage(e, p) == 0 && ReplacedControl(e, p) < 0; }
@@ -694,6 +699,13 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
       return "Final level after dry/wet blending. Match bypass loudness before judging the effect.";
     default: return "Blend dry and processed sound; higher settings make the effect more prominent. Output, when present, follows the blend.";
   }
+}
+inline std::string ControlTooltip(SlotEffect e, int p, int mode = -1, bool dimmed = false)
+{
+  std::string tip = Help(e, p, mode);
+  if (dimmed && DualIRControl(p))
+    tip += " Dimmed until both IR A and IR B are loaded.";
+  return tip;
 }
 inline const char* Sound(SlotEffect e)
 {

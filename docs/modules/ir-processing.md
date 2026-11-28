@@ -44,7 +44,9 @@ in `.ngrid` rig presets.
 
 - **Single-IR fast path:** when IR B is empty, no second convolver or alignment
   delay is allocated or run, and IR A plays at 100% unmodified regardless of the
-  dual-IR controls. Existing single-IR rigs keep identical sound and CPU cost.
+  dual-IR controls. **Balance**, **Align**, and **Invert B** are dimmed in the
+  editor until both IR A and IR B are loaded (without blocking automation or
+  preset recall). Existing single-IR rigs keep identical sound and CPU cost.
 - **Balance:** linearly blends IR A (0%) and IR B (100%) after convolution, with
   50% mixing both equally. Loading a second convolver adds roughly the cost of a
   second IR of that length and channel count.

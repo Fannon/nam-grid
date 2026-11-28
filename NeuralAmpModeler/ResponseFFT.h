@@ -1,6 +1,7 @@
 #pragma once
 #include "AdaptiveIR.h"
 #include "IRAlignment.h"
+#include "SlotEQ.h"
 #include "third_party/fftconvolver/AudioFFT.h"
 #include <algorithm>
 #include <array>
@@ -201,19 +202,86 @@ inline IRPreview ComputeIRPreview(const std::vector<float>& left, const std::vec
   return preview;
 }
 
-// Evaluates the blended dual-IR response (dB, peak-normalized against the uncancelled reference)
-// for the given Balance (0..100%), IR B Phase Invert, and Time Alignment (-5..+5 ms).
-inline void EvaluateDualIRPreview(const IRPreview& preview, double balancePercent, bool phaseInvertB,
-                                  double alignMs, std::array<float, kIRBins>& outDB)
+// Exact 12 dB/oct Butterworth Low/High cut transfer magnitude matching SlotIR.
+struct IRCuts
 {
+  template <class Filter>
+  struct Probe : public Filter
+  {
+    std::complex<double> At(double hz, double fs) const
+    {
+      const auto z = std::polar(1., -2. * kPi * hz / fs);
+      return (this->mInputCoefficients[0] + z * this->mInputCoefficients[1] + z * z * this->mInputCoefficients[2])
+             / (1. - z * this->mOutputCoefficients[1] - z * z * this->mOutputCoefficients[2]);
+    }
+  };
+  double rate = 48000.;
+  bool hpOn = false, lpOn = false;
+  Probe<CutCoefficients<true>> hp;
+  Probe<CutCoefficients<false>> lp;
+
+  IRCuts(double hostRate, double lowCutHz, double highCutHz)
+  : rate(std::isfinite(hostRate) && hostRate > 0. ? hostRate : 48000.)
+  {
+    const double low = std::isfinite(lowCutHz) ? std::clamp(lowCutHz, 0., 2000.) : 0.;
+    const double high = std::isfinite(highCutHz) ? std::clamp(highCutHz, 200., 20000.) : 20000.;
+    hpOn = low > 0.;
+    lpOn = high < 20000.;
+    using Params = recursive_linear_filter::BiquadParams;
+    if (hpOn) hp.SetParams(Params(rate, std::min(.49 * rate, std::max(1., low)), .7071067811865476, 0.));
+    if (lpOn) lp.SetParams(Params(rate, std::min(.49 * rate, high), .7071067811865476, 0.));
+  }
+  double Magnitude(double hz) const
+  {
+    double gain = 1.;
+    if (hpOn) gain *= std::abs(hp.At(hz, rate));
+    if (lpOn) gain *= std::abs(lp.At(hz, rate));
+    return gain;
+  }
+};
+
+struct IRDisplayCurves
+{
+  std::array<float, kIRBins> finalDB{};      // Bright output curve (includes Low/High cut in Cabinet mode).
+  std::array<float, kIRBins> curveADB{};     // Raw IR A weighted by Balance share (dual mode).
+  std::array<float, kIRBins> curveBDB{};     // Raw IR B weighted by Balance share (dual mode).
+  std::array<float, kIRBins> incoherentDB{}; // In-phase sum with cuts (dual Cabinet mode, for cancellation shading).
+  bool dual = false;
+  bool hasCancellation = false;
+};
+
+// Evaluates all Cabinet IR display curves on a shared peak reference:
+// - finalDB: blended (or single) response with 12 dB/oct Low/High cut applied in Cabinet mode.
+// - curveADB / curveBDB: raw IR A and IR B scaled by their Balance shares (no cuts).
+// - incoherentDB: in-phase magnitude sum (gA*|H_A| + |gB|*|H_B|) with cuts, showing phase cancellation above finalDB.
+inline IRDisplayCurves EvaluateIRDisplay(const IRPreview& preview, double balancePercent, bool phaseInvertB,
+                                         double alignMs, double lowCutHz, double highCutHz)
+{
+  IRDisplayCurves result;
+  result.dual = preview.dual;
   if (!preview.dual)
   {
-    outDB = preview.response;
-    return;
+    result.finalDB = preview.response;
+    if (!preview.longIR && preview.upper > 20.)
+    {
+      const IRCuts cuts(preview.hostRate, lowCutHz, highCutHz);
+      if (cuts.hpOn || cuts.lpOn)
+      {
+        const double ratio = preview.upper / 20.;
+        for (size_t i = 0; i < kIRBins; ++i)
+        {
+          const double hz = 20. * std::pow(ratio, static_cast<double>(i) / static_cast<double>(kIRBins - 1));
+          result.finalDB[i] += static_cast<float>(20. * std::log10(std::max(1.e-12, cuts.Magnitude(hz))));
+        }
+      }
+    }
+    result.incoherentDB = result.finalDB;
+    return result;
   }
   const double b = std::clamp(balancePercent * .01, 0., 1.);
   const double gA = 1. - b;
   const double gB = (phaseInvertB ? -1. : 1.) * b;
+  const double absGB = std::abs(gB);
   const double alignSec = std::isfinite(alignMs)
     ? std::clamp(alignMs, -ir_alignment::kMaxDelayMs, ir_alignment::kMaxDelayMs) * .001 : 0.;
   if (preview.longIR)
@@ -226,19 +294,26 @@ inline void EvaluateDualIRPreview(const IRPreview& preview, double balancePercen
       const double f = pos - static_cast<double>(i0);
       return static_cast<double>(env[i0]) + f * (static_cast<double>(env[i1]) - static_cast<double>(env[i0]));
     };
-    std::array<double, kIRBins> combined{};
+    std::array<double, kIRBins> partA{}, partB{}, combined{};
     double peak = 0.;
     for (size_t i = 0; i < kIRBins; ++i)
     {
       const double posA = alignSec < 0. ? static_cast<double>(i) + binShift : static_cast<double>(i);
       const double posB = alignSec > 0. ? static_cast<double>(i) - binShift : static_cast<double>(i);
-      combined[i] = gA * sampleEnv(preview.envA, posA) + std::abs(gB) * sampleEnv(preview.envB, posB);
+      partA[i] = gA * sampleEnv(preview.envA, posA);
+      partB[i] = absGB * sampleEnv(preview.envB, posB);
+      combined[i] = partA[i] + partB[i];
       peak = std::max(peak, combined[i]);
     }
-    const double ref = std::max({peak, gA * preview.peakA, std::abs(gB) * preview.peakB, 1.e-12});
+    const double ref = std::max({peak, gA * preview.peakA, absGB * preview.peakB, 1.e-12});
     for (size_t i = 0; i < kIRBins; ++i)
-      outDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-6, combined[i] / ref)));
-    return;
+    {
+      result.curveADB[i] = static_cast<float>(20. * std::log10(std::max(1.e-6, partA[i] / ref)));
+      result.curveBDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-6, partB[i] / ref)));
+      result.finalDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-6, combined[i] / ref)));
+    }
+    result.incoherentDB = result.finalDB;
+    return result;
   }
   const double delaySamples = std::abs(alignSec) * preview.hostRate;
   const size_t whole = static_cast<size_t>(delaySamples);
@@ -246,8 +321,8 @@ inline void EvaluateDualIRPreview(const IRPreview& preview, double balancePercen
   const auto [firstLag, weights] = ir_alignment::FractionalTaps(whole, frac);
   const double ratio = preview.upper / 20.;
   const bool stereo = preview.hasRightA || preview.hasRightB;
-  std::array<double, kIRBins> mag{};
-  double peakCombined = 0.;
+  std::array<double, kIRBins> mag{}, incoh{}, partA{}, partB{};
+  double peakIncoh = 0.;
   for (size_t i = 0; i < kIRBins; ++i)
   {
     const double hz = 20. * std::pow(ratio, static_cast<double>(i) / static_cast<double>(kIRBins - 1));
@@ -266,24 +341,55 @@ inline void EvaluateDualIRPreview(const IRPreview& preview, double balancePercen
     }
     const auto gainA = gA * (alignSec < 0. ? delay : std::complex<double>(1.));
     const auto gainB = gB * (alignSec > 0. ? delay : std::complex<double>(1.));
+    const double aL = std::hypot(preview.reAL[i], preview.imAL[i]);
+    const double bL = std::hypot(preview.reBL[i], preview.imBL[i]);
     const auto sumL = gainA * std::complex<double>(preview.reAL[i], preview.imAL[i]) +
                       gainB * std::complex<double>(preview.reBL[i], preview.imBL[i]);
     double m = std::abs(sumL);
+    double inc = gA * aL + absGB * bL;
+    double mA = aL, mB = bL;
     if (stereo)
     {
       const double aRRe = preview.hasRightA ? preview.reAR[i] : preview.reAL[i];
       const double aRIm = preview.hasRightA ? preview.imAR[i] : preview.imAL[i];
       const double bRRe = preview.hasRightB ? preview.reBR[i] : preview.reBL[i];
       const double bRIm = preview.hasRightB ? preview.imBR[i] : preview.imBL[i];
+      const double aR = std::hypot(aRRe, aRIm);
+      const double bR = std::hypot(bRRe, bRIm);
       const auto sumR = gainA * std::complex<double>(aRRe, aRIm) + gainB * std::complex<double>(bRRe, bRIm);
       m = std::max(m, std::abs(sumR));
+      inc = std::max(inc, gA * aR + absGB * bR);
+      mA = std::max(mA, aR);
+      mB = std::max(mB, bR);
     }
+    partA[i] = gA * mA;
+    partB[i] = absGB * mB;
     mag[i] = m;
-    peakCombined = std::max(peakCombined, m);
+    incoh[i] = inc;
+    peakIncoh = std::max(peakIncoh, inc);
   }
-  const double ref = std::max({peakCombined, gA * preview.peakA, std::abs(gB) * preview.peakB, 1.e-12});
+  const double ref = std::max({peakIncoh, gA * preview.peakA, absGB * preview.peakB, 1.e-12});
+  const IRCuts cuts(preview.hostRate, lowCutHz, highCutHz);
   for (size_t i = 0; i < kIRBins; ++i)
-    outDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, mag[i] / ref)));
+  {
+    const double hz = 20. * std::pow(ratio, static_cast<double>(i) / static_cast<double>(kIRBins - 1));
+    const double cut = cuts.Magnitude(hz);
+    result.curveADB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, partA[i] / ref)));
+    result.curveBDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, partB[i] / ref)));
+    result.finalDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, mag[i] * cut / ref)));
+    result.incoherentDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, incoh[i] * cut / ref)));
+    if (result.incoherentDB[i] > result.finalDB[i] + 0.25f)
+      result.hasCancellation = true;
+  }
+  return result;
+}
+
+// Evaluates the blended dual-IR response (dB, peak-normalized against the in-phase reference)
+// for the given Balance (0..100%), IR B Phase Invert, and Time Alignment (-5..+5 ms).
+inline void EvaluateDualIRPreview(const IRPreview& preview, double balancePercent, bool phaseInvertB,
+                                  double alignMs, std::array<float, kIRBins>& outDB)
+{
+  outDB = EvaluateIRDisplay(preview, balancePercent, phaseInvertB, alignMs, 0., 20000.).finalDB;
 }
 
 // Computes the Cabinet IR preview for two loaded IRs (IR A + IR B), storing causal

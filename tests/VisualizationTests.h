@@ -269,8 +269,8 @@ void TestMeasuredVisualizations()
       };
       const auto combinedL = combine(irL, irBL);
       const auto combinedR = combine(irR, irBR);
-      std::array<double, grid_response_fft::kIRBins> exactMag{};
-      double peakCombined = 0., peakA = 0., peakB = 0.;
+      std::array<double, grid_response_fft::kIRBins> exactMag{}, exactIncoh{};
+      double peakIncoh = 0., peakA = 0., peakB = 0.;
       for (size_t i = 0; i < exactMag.size(); ++i)
       {
         const double hz = 20. * std::pow(dualPreview.upper / 20., static_cast<double>(i) / (exactMag.size() - 1));
@@ -296,10 +296,13 @@ void TestMeasuredVisualizations()
         peakA = std::max({peakA, std::abs(sAL), std::abs(sAR)});
         peakB = std::max({peakB, std::abs(sBL), std::abs(sBR)});
         const double m = std::max(std::abs(sL), std::abs(sR));
+        const double inc = std::max(gA * std::abs(sAL) + std::abs(gB) * std::abs(sBL),
+                                    gA * std::abs(sAR) + std::abs(gB) * std::abs(sBR));
         exactMag[i] = m;
-        peakCombined = std::max(peakCombined, m);
+        exactIncoh[i] = inc;
+        peakIncoh = std::max(peakIncoh, inc);
       }
-      const double ref = std::max({peakCombined, gA * peakA, std::abs(gB) * peakB, 1.e-12});
+      const double ref = std::max({peakIncoh, gA * peakA, std::abs(gB) * peakB, 1.e-12});
       double maxErr = 0.;
       for (size_t i = 0; i < exactMag.size(); ++i)
       {
@@ -308,12 +311,75 @@ void TestMeasuredVisualizations()
       }
       assert(maxErr < 0.02);
     }
-    // Identical IRs at 50% + Invert B = true must show full cancellation, never lifted to 0 dB.
+    // Identical IRs at 50% + Invert B = true must show full cancellation, never lifted to 0 dB,
+    // while in-phase identical IRs have zero cancellation gap and steady balance-weighted A/B curves.
     const auto identicalDual = grid_response_fft::ComputeDualIRPreview(
       irL, {}, rate, irL, {}, rate, rate, false, AdaptiveIR::maximumSeconds);
-    std::array<float, grid_response_fft::kIRBins> cancelledCurve{};
-    grid_response_fft::EvaluateDualIRPreview(identicalDual, 50., true, 0., cancelledCurve);
-    for (float db : cancelledCurve) assert(db < -100.f);
+    const auto inPhase = grid_response_fft::EvaluateIRDisplay(identicalDual, 50., false, 0., 0., 20000.);
+    const auto inverted = grid_response_fft::EvaluateIRDisplay(identicalDual, 50., true, 0., 0., 20000.);
+    assert(!inPhase.hasCancellation && inverted.hasCancellation);
+    for (size_t i = 0; i < grid_response_fft::kIRBins; ++i)
+    {
+      assert(std::abs(inPhase.incoherentDB[i] - inPhase.finalDB[i]) < 1.e-3f);
+      assert(inverted.finalDB[i] < -100.f);
+      assert(inverted.incoherentDB[i] >= inverted.finalDB[i]);
+      // Balance-weighted faint A and B curves stay stationary across Invert B toggles (-6.02 dB below in-phase sum).
+      assert(std::abs(inPhase.curveADB[i] - inverted.curveADB[i]) < 1.e-4f);
+      assert(std::abs(inPhase.curveBDB[i] - inverted.curveBDB[i]) < 1.e-4f);
+      assert(std::abs(inPhase.curveADB[i] - (inPhase.finalDB[i] - 6.0206f)) < .02f);
+    }
+    // Balance shifts curveADB and curveBDB relative to the shared reference.
+    const auto heavyA = grid_response_fft::EvaluateIRDisplay(identicalDual, 20., false, 0., 0., 20000.);
+    const auto heavyB = grid_response_fft::EvaluateIRDisplay(identicalDual, 80., false, 0., 0., 20000.);
+    assert(heavyA.curveADB[100] > heavyA.curveBDB[100] + 11.f); // 80/20 = +12.04 dB
+    assert(heavyB.curveBDB[100] > heavyB.curveADB[100] + 11.f);
+    // Non-zero fractional Align produces frequency-selective comb cancellation (incoherentDB >= finalDB everywhere).
+    const auto combed = grid_response_fft::EvaluateIRDisplay(identicalDual, 50., false, .5, 0., 20000.);
+    assert(combed.hasCancellation);
+    double maxGap = 0.;
+    for (size_t i = 0; i < grid_response_fft::kIRBins; ++i)
+    {
+      assert(combed.incoherentDB[i] + 1.e-4f >= combed.finalDB[i]);
+      maxGap = std::max(maxGap, static_cast<double>(combed.incoherentDB[i] - combed.finalDB[i]));
+    }
+    assert(maxGap > 20.);
+
+    // 12 dB/oct Low cut and High cut apply to finalDB (and incoherentDB) matching SlotIR DSP,
+    // while leaving raw faint A and B curves unaffected by cuts.
+    {
+      constexpr double lowCutHz = 120., highCutHz = 4000.;
+      const auto singleUncut = grid_response_fft::EvaluateIRDisplay(preview, 50., false, 0., 0., 20000.);
+      const auto singleCut = grid_response_fft::EvaluateIRDisplay(preview, 50., false, 0., lowCutHz, highCutHz);
+      const auto dualUncut = grid_response_fft::EvaluateIRDisplay(dualPreview, 45., false, .25, 0., 20000.);
+      const auto dualCut = grid_response_fft::EvaluateIRDisplay(dualPreview, 45., false, .25, lowCutHz, highCutHz);
+      // Measure actual SlotIR cut impulse response on a unit impulse.
+      SlotIR irFilter;
+      irFilter.Reset(rate);
+      UtilityControls cutControls;
+      cutControls.irLowCut = lowCutHz;
+      cutControls.irHighCut = highCutHz;
+      std::vector<double> cutImpulse(4096, 0.);
+      cutImpulse[0] = 1.;
+      irFilter.Process(cutImpulse.data(), static_cast<int>(cutImpulse.size()), cutControls);
+      const double ratio = preview.upper / 20.;
+      for (size_t i : {size_t(0), size_t(48), size_t(120), size_t(240), size_t(320), size_t(383)})
+      {
+        const double hz = 20. * std::pow(ratio, static_cast<double>(i) / (grid_response_fft::kIRBins - 1));
+        std::complex<double> sum(0., 0.);
+        const auto step = std::polar(1., -2. * pi * hz / rate);
+        std::complex<double> ph(1., 0.);
+        for (double sample : cutImpulse) { sum += sample * ph; ph *= step; }
+        const double dspCutDB = 20. * std::log10(std::max(1.e-12, std::abs(sum)));
+        assert(std::abs((singleCut.finalDB[i] - singleUncut.finalDB[i]) - dspCutDB) < 0.05);
+        assert(std::abs((dualCut.finalDB[i] - dualUncut.finalDB[i]) - dspCutDB) < 0.05);
+        assert(std::abs((dualCut.incoherentDB[i] - dualUncut.incoherentDB[i]) - dspCutDB) < 0.05);
+        // Raw faint A and B curves stay untouched by Low/High cut.
+        assert(std::abs(dualCut.curveADB[i] - dualUncut.curveADB[i]) < 1.e-5f);
+        assert(std::abs(dualCut.curveBDB[i] - dualUncut.curveBDB[i]) < 1.e-5f);
+      }
+      assert(singleCut.finalDB[0] < singleUncut.finalDB[0] - 25.f);     // 20 Hz rolled off by 120 Hz HPF
+      assert(singleCut.finalDB.back() < singleUncut.finalDB.back() - 20.f); // 20 kHz rolled off by 4 kHz LPF
+    }
 
     // Mixed file rates use the actual resampled taps, including above the source Nyquist.
     const std::vector<float> lowRateTaps{.8f, -.25f, .1f, .2f};
@@ -340,7 +406,7 @@ void TestMeasuredVisualizations()
     for (size_t i = 0; i < measured.size(); ++i)
       assert(std::abs(mixedCurve[i] - 20. * std::log10(measured[i] / mixedPeak)) < .02);
 
-    // Long IR dual preview estimates the envelope from Balance and Align.
+    // Long IR dual preview estimates the envelope from Balance and Align, including balance-weighted A/B curves.
     const auto dualLong = grid_response_fft::ComputeDualIRPreview(
       irL, irR, rate, irBL, irBR, rate, rate, true, AdaptiveIR::maximumSeconds);
     assert(dualLong.valid && dualLong.dual && dualLong.longIR);
@@ -349,6 +415,10 @@ void TestMeasuredVisualizations()
     grid_response_fft::EvaluateDualIRPreview(dualLong, 100., false, 0., longB);
     grid_response_fft::EvaluateDualIRPreview(dualLong, 50., false, 1., longMid);
     assert(std::abs(longA[0]) < 1.e-4f && std::abs(longB[0]) < 1.e-4f && std::isfinite(longMid[0]));
+    const auto longWeightedA = grid_response_fft::EvaluateIRDisplay(dualLong, 20., false, 0., 120., 4000.);
+    const auto longWeightedB = grid_response_fft::EvaluateIRDisplay(dualLong, 80., false, 0., 120., 4000.);
+    assert(!longWeightedA.hasCancellation && longWeightedA.curveADB[0] > longWeightedA.curveBDB[0] + 10.f);
+    assert(longWeightedB.curveBDB[0] > longWeightedB.curveADB[0] + 10.f);
   }
 
   // ImpulseProbe: key 0 must not collide with initial state, superseded requests abort

@@ -56,10 +56,10 @@ struct SlotMeterData
 };
 
 // Effects whose editor overlays a live output spectrum on the response curve: every
-// EQ / Filter module, the NAM post-EQ and Outboard Channel's cuts, all at one resolution.
+// EQ / Filter module, Cabinet IR (Cabinet mode), the NAM post-EQ and Outboard Channel's cuts, all at one resolution.
 inline bool ShowsSignalSpectrum(SlotEffect effect)
 {
-  return effect == SlotEffect::NAM || effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ
+  return effect == SlotEffect::NAM || effect == SlotEffect::CabinetIR || effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ
          || effect == SlotEffect::ParametricEQ || effect == SlotEffect::SynthFilter
          || effect == SlotEffect::OutboardChannel || effect == SlotEffect::ConsoleEQ || effect == SlotEffect::Wah
          || effect == SlotEffect::DynamicEQ || effect == SlotEffect::Multiband || effect == SlotEffect::GraphicEQ

@@ -100,6 +100,22 @@ void TestEffectPresentation()
     assert(effect_presentation::Position(effect, uIRMix) == 7);
     assert(effect_presentation::HeaderControl(uIRPhaseInvert));
     assert(effect_presentation::HeaderControl(uIRLength));
+    for (int p : {uIRBalance, uIRAlign, uIRPhaseInvert})
+    {
+      assert(effect_presentation::DualIRControl(p));
+      assert(effect_presentation::DimmedControl(effect, p, false));
+      assert(!effect_presentation::DimmedControl(effect, p, true));
+      const auto inactiveTip = effect_presentation::ControlTooltip(effect, p, -1, true);
+      const auto activeTip = effect_presentation::ControlTooltip(effect, p, -1, false);
+      assert(inactiveTip.find("IR B") != std::string::npos);
+      assert(inactiveTip.size() > activeTip.size());
+    }
+    for (int p : {uIRInput, uIRMix, uIRPredelay, uIRLowCut, uIRHighCut, uIRLength})
+    {
+      assert(!effect_presentation::DualIRControl(p));
+      assert(!effect_presentation::DimmedControl(effect, p, false));
+      assert(!effect_presentation::DimmedControl(effect, p, true));
+    }
   }
   for (int p = 0; p < kUtilityControls; ++p)
     if (IsAlgorithmMode(p)) assert(effect_presentation::HeaderControl(p));

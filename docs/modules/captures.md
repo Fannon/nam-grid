@@ -33,7 +33,7 @@ Load a `.nam` capture of an amp, pedal, or full rig. Bass, Mid, and Treble are N
 
 ![Cabinet IR parameter pane](../screenshots/modules/cabinet-ir.png)
 
-Load a mono or stereo impulse response (`.wav`), and optionally add a second impulse response (**IR B**) from the **+ Add IR B** bar to blend two mics, speakers or spaces inside one slot. Use **Invert B** in the header to flip IR B's polarity, and **Length: Cabinet** for the original 8192-sample response or **Length: Long IR** for reverb and experimental responses up to 30 seconds. IR levels vary, so match the wet volume with Input and Output. See [IR processing](ir-processing.md) for details.
+Load a mono or stereo impulse response (`.wav`), and optionally add a second impulse response (**IR B**) from the **+ Add IR B** bar to blend two mics, speakers or spaces inside one slot. Use **Invert B** in the header to flip IR B's polarity, and **Length: Cabinet** for the original 8192-sample response or **Length: Long IR** for reverb and experimental responses up to 30 seconds. **Balance**, **Align**, and **Invert B** stay dimmed until both IR A and IR B are loaded. IR levels vary, so match the wet volume with Input and Output. See [IR processing](ir-processing.md) for details.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -42,11 +42,11 @@ Load a mono or stereo impulse response (`.wav`), and optionally add a second imp
 | **High cut** | 200–20000 Hz | 20000 Hz | Wet low-pass, 12 dB/octave; 20000 bypasses. |
 | **Pre-delay** | 0–500 ms | 0 ms | Delays the wet response, leaving dry timing unchanged. |
 | **Output** | -36 to +18 dB | -18 dB | Wet level after convolution and cuts. Preserves the original cabinet gain. |
-| **Balance** | 0–100% | 50% | Linear blend between IR A (0%) and IR B (100%). When IR B is empty, IR A plays at 100% unmodified. |
-| **Align** | -5 to +5 ms | 0 ms | Sub-millisecond causal time alignment between IR A and IR B with zero added latency. Positive delays IR B; negative delays IR A. |
+| **Balance** | 0–100% | 50% | Linear blend between IR A (0%) and IR B (100%). Dimmed until both IR A and IR B are loaded; when IR B is empty, IR A plays at 100% unmodified. |
+| **Align** | -5 to +5 ms | 0 ms | Sub-millisecond causal time alignment between IR A and IR B with zero added latency. Positive delays IR B; negative delays IR A. Dimmed until both IR A and IR B are loaded. |
 | **Mix** | 0–100% | 100% | Linear dry/wet blend; 0% passes the original signal unchanged. |
 
-**Display:** Cabinet shows the frequency response, including the effect of Balance, Invert B and Align. Long IR estimates the blended envelope from each file's peak levels using Balance and Align. With both files loaded, faint curves show the individual responses. The plots are relative to peak and show the response before wet controls. Hover for duration and blend settings.
+**Display:** Cabinet overlays the frequency response (including Balance, Invert B, Align, and the 12 dB/octave Low/High cut) over the live output spectrum, with a hover frequency/dB readout. Long IR shows the peak envelope on a time axis with a hover time readout. With both files loaded, faint curves show the Balance-weighted raw IR A and IR B responses, a compact legend identifies A, B and Blend, and subtle shading in Cabinet mode highlights phase cancellation below the in-phase sum. Hover for duration and blend settings.
 
 **Tips:**
 

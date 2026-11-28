@@ -23,6 +23,17 @@ struct IRPreview
   double hostRate = 0.;
   bool longIR = false;
   bool valid = false;
+  // Dual-IR preview data (populated when both IR A and IR B are loaded).
+  bool dual = false;
+  bool hasRightA = false, hasRightB = false;
+  std::array<float, kIRBins> responseA{}, responseB{};
+  // Complex causal spectra H(f) scaled by hostRate/irRate for live Balance,
+  // Phase Invert and Time Alignment evaluation on the UI thread without re-running FFTs.
+  std::array<float, kIRBins> reAL{}, imAL{}, reAR{}, imAR{};
+  std::array<float, kIRBins> reBL{}, imBL{}, reBR{}, imBR{};
+  float peakA = 0.f, peakB = 0.f;
+  // Long IR linear peak envelopes on the shared [0, seconds] time axis.
+  std::array<float, kIRBins> envA{}, envB{};
 };
 
 inline size_t NextPowerOfTwo(size_t value)
@@ -45,17 +56,18 @@ inline double WindowedSinc(double x, int a)
   return sinc * window;
 }
 
-// Evaluates |X(bin)| from a centered real-to-complex AudioFFT spectrum using
+// Evaluates X(bin) from a centered real-to-complex AudioFFT spectrum using
 // an 8-lobe Blackman-Harris windowed sinc with conjugate-symmetric reflection.
 // Centering the length-N impulse around index 0 keeps phase slope <= pi/4 per
 // bin when fftSize >= 4*N, matching exact DFT magnitudes well within 0.01 dB.
-inline double InterpolateMagnitude(const std::vector<float>& re, const std::vector<float>& im,
-                                   size_t fftSize, double bin)
+inline void InterpolateComplex(const std::vector<float>& re, const std::vector<float>& im,
+                               size_t fftSize, double bin, double& sumRe, double& sumIm)
 {
   constexpr int kLobes = 8;
   const int half = static_cast<int>(fftSize / 2);
   const int center = static_cast<int>(std::floor(bin));
-  double sumRe = 0., sumIm = 0.;
+  sumRe = 0.;
+  sumIm = 0.;
   for (int k = center - kLobes + 1; k <= center + kLobes; ++k)
   {
     const double weight = WindowedSinc(bin - static_cast<double>(k), kLobes);
@@ -76,6 +88,13 @@ inline double InterpolateMagnitude(const std::vector<float>& re, const std::vect
     sumRe += static_cast<double>(r) * weight;
     sumIm += static_cast<double>(i) * weight;
   }
+}
+
+inline double InterpolateMagnitude(const std::vector<float>& re, const std::vector<float>& im,
+                                   size_t fftSize, double bin)
+{
+  double sumRe = 0., sumIm = 0.;
+  InterpolateComplex(re, im, fftSize, bin, sumRe, sumIm);
   return std::hypot(sumRe, sumIm);
 }
 
@@ -176,6 +195,197 @@ inline IRPreview ComputeIRPreview(const std::vector<float>& left, const std::vec
   }
   for (auto& value : preview.response) value -= peak;
   preview.valid = std::isfinite(peak);
+  return preview;
+}
+
+// Evaluates the blended dual-IR response (dB, peak-normalized against the uncancelled reference)
+// for the given Balance (0..100%), IR B Phase Invert, and Time Alignment (-5..+5 ms).
+inline void EvaluateDualIRPreview(const IRPreview& preview, double balancePercent, bool phaseInvertB,
+                                  double alignMs, std::array<float, kIRBins>& outDB)
+{
+  if (!preview.dual)
+  {
+    outDB = preview.response;
+    return;
+  }
+  const double b = std::clamp(balancePercent * .01, 0., 1.);
+  const double gA = 1. - b;
+  const double gB = (phaseInvertB ? -1. : 1.) * b;
+  const double alignSec = std::clamp(alignMs, -5., 5.) * .001;
+  if (preview.longIR)
+  {
+    const double binShift = preview.seconds > 0. ? (alignSec / preview.seconds) * static_cast<double>(kIRBins - 1) : 0.;
+    const auto sampleEnv = [](const std::array<float, kIRBins>& env, double pos) {
+      if (pos < 0. || pos >= static_cast<double>(kIRBins)) return 0.;
+      const size_t i0 = std::min(kIRBins - 1, static_cast<size_t>(pos));
+      const size_t i1 = std::min(kIRBins - 1, i0 + 1);
+      const double f = pos - static_cast<double>(i0);
+      return static_cast<double>(env[i0]) + f * (static_cast<double>(env[i1]) - static_cast<double>(env[i0]));
+    };
+    std::array<double, kIRBins> combined{};
+    double peak = 0.;
+    for (size_t i = 0; i < kIRBins; ++i)
+    {
+      const double posA = alignSec < 0. ? static_cast<double>(i) + binShift : static_cast<double>(i);
+      const double posB = alignSec > 0. ? static_cast<double>(i) - binShift : static_cast<double>(i);
+      combined[i] = gA * sampleEnv(preview.envA, posA) + std::abs(gB) * sampleEnv(preview.envB, posB);
+      peak = std::max(peak, combined[i]);
+    }
+    const double ref = std::max({peak, gA * preview.peakA, std::abs(gB) * preview.peakB, 1.e-12});
+    for (size_t i = 0; i < kIRBins; ++i)
+      outDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-6, combined[i] / ref)));
+    return;
+  }
+  const double ratio = preview.upper / 20.;
+  const bool stereo = preview.hasRightA || preview.hasRightB;
+  std::array<double, kIRBins> mag{};
+  double peakCombined = 0.;
+  for (size_t i = 0; i < kIRBins; ++i)
+  {
+    const double hz = 20. * std::pow(ratio, static_cast<double>(i) / static_cast<double>(kIRBins - 1));
+    // Positive alignSec delays B -> multiplies H_B by exp(-j * 2*pi*hz*alignSec).
+    // Negative alignSec delays A -> multiplies H_A by exp(-j * 2*pi*hz*|alignSec|),
+    // which has the identical combined magnitude as multiplying H_B by exp(-j * 2*pi*hz*alignSec).
+    const double angle = -2. * kPi * hz * alignSec;
+    const double c = std::cos(angle), s = std::sin(angle);
+    const double bLRe = preview.reBL[i] * c - preview.imBL[i] * s;
+    const double bLIm = preview.reBL[i] * s + preview.imBL[i] * c;
+    double m = std::hypot(gA * preview.reAL[i] + gB * bLRe, gA * preview.imAL[i] + gB * bLIm);
+    if (stereo)
+    {
+      const double aRRe = preview.hasRightA ? preview.reAR[i] : preview.reAL[i];
+      const double aRIm = preview.hasRightA ? preview.imAR[i] : preview.imAL[i];
+      const double bRReRaw = preview.hasRightB ? preview.reBR[i] : preview.reBL[i];
+      const double bRImRaw = preview.hasRightB ? preview.imBR[i] : preview.imBL[i];
+      const double bRRe = bRReRaw * c - bRImRaw * s;
+      const double bRIm = bRReRaw * s + bRImRaw * c;
+      m = std::max(m, std::hypot(gA * aRRe + gB * bRRe, gA * aRIm + gB * bRIm));
+    }
+    mag[i] = m;
+    peakCombined = std::max(peakCombined, m);
+  }
+  const double ref = std::max({peakCombined, gA * preview.peakA, std::abs(gB) * preview.peakB, 1.e-12});
+  for (size_t i = 0; i < kIRBins; ++i)
+    outDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, mag[i] / ref)));
+}
+
+// Computes the Cabinet IR preview for two loaded IRs (IR A + IR B), storing causal
+// complex spectra (Cabinet) or shared-axis peak envelopes (Long IR) for live blending.
+inline IRPreview ComputeDualIRPreview(const std::vector<float>& leftA, const std::vector<float>& rightA, double rateA,
+                                      const std::vector<float>& leftB, const std::vector<float>& rightB, double rateB,
+                                      double hostRate, bool longIR, double maxLongSeconds)
+{
+  if (leftB.empty() || !(rateB > 0.))
+    return ComputeIRPreview(leftA, rightA, rateA, hostRate, longIR, maxLongSeconds);
+  if (leftA.empty() || !(rateA > 0.))
+    return ComputeIRPreview(leftB, rightB, rateB, hostRate, longIR, maxLongSeconds);
+  IRPreview preview;
+  preview.longIR = longIR;
+  preview.hostRate = hostRate;
+  if (!(hostRate > 0.)) return preview;
+  const auto limitFor = [&](double irRate) {
+    return std::max<size_t>(1, static_cast<size_t>(irRate * (longIR ? maxLongSeconds : 8192. / hostRate)));
+  };
+  const size_t countA = std::min(leftA.size(), limitFor(rateA));
+  const size_t countB = std::min(leftB.size(), limitFor(rateB));
+  preview.hasRightA = rightA.size() >= countA;
+  preview.hasRightB = rightB.size() >= countB;
+  preview.seconds = std::max(static_cast<double>(countA) / rateA, static_cast<double>(countB) / rateB);
+  preview.dual = true;
+  if (longIR)
+  {
+    const auto fillEnv = [&](const std::vector<float>& left, const std::vector<float>& right, bool hasRight,
+                             size_t count, double irRate, std::array<float, kIRBins>& env,
+                             std::array<float, kIRBins>& dB, float& peakOut) {
+      env.fill(0.f);
+      float peak = 0.f;
+      for (size_t n = 0; n < count; ++n)
+      {
+        const double t = static_cast<double>(n) / irRate;
+        const size_t bin = std::min(kIRBins - 1, static_cast<size_t>(t / preview.seconds * static_cast<double>(kIRBins)));
+        const float level = std::max(std::abs(left[n]), hasRight ? std::abs(right[n]) : 0.f);
+        env[bin] = std::max(env[bin], level);
+        peak = std::max(peak, env[bin]);
+      }
+      peakOut = peak;
+      const float denom = std::max(1.e-12f, peak);
+      for (size_t i = 0; i < kIRBins; ++i)
+        dB[i] = static_cast<float>(20. * std::log10(std::max(1.e-6f, env[i] / denom)));
+    };
+    fillEnv(leftA, rightA, preview.hasRightA, countA, rateA, preview.envA, preview.responseA, preview.peakA);
+    fillEnv(leftB, rightB, preview.hasRightB, countB, rateB, preview.envB, preview.responseB, preview.peakB);
+    EvaluateDualIRPreview(preview, 50., false, 0., preview.response);
+    preview.valid = true;
+    return preview;
+  }
+  preview.upper = std::min({20000., .49 * hostRate, .49 * std::max(rateA, rateB)});
+  const double ratio = preview.upper / 20.;
+  const auto analyze = [&](const std::vector<float>& left, const std::vector<float>& right, bool hasRight,
+                           size_t count, double irRate,
+                           std::array<float, kIRBins>& outReL, std::array<float, kIRBins>& outImL,
+                           std::array<float, kIRBins>& outReR, std::array<float, kIRBins>& outImR,
+                           std::array<float, kIRBins>& outDB, float& peakOut) {
+    const size_t fftSize = NextPowerOfTwo(std::max<size_t>(32768, count * 4));
+    audiofft::AudioFFT fft;
+    fft.init(fftSize);
+    const size_t complexSize = audiofft::AudioFFT::ComplexSize(fftSize);
+    std::vector<float> buffer, reL(complexSize), imL(complexSize), reR, imR;
+    CenteredRealFFT(left.data(), count, fftSize, fft, buffer, reL, imL);
+    if (hasRight)
+    {
+      reR.resize(complexSize);
+      imR.resize(complexSize);
+      CenteredRealFFT(right.data(), count, fftSize, fft, buffer, reR, imR);
+    }
+    // Scale by hostRate / irRate to match AdaptiveIR's resampled discrete spectrum amplitude,
+    // and undo CenteredRealFFT's (count / 2) sample shift so A and B share exact t = 0 phase.
+    const double scale = hostRate / irRate;
+    const double halfTime = static_cast<double>(count / 2) / irRate;
+    const double nyquist = .49 * irRate;
+    double peak = 0.;
+    for (size_t i = 0; i < kIRBins; ++i)
+    {
+      const double hz = 20. * std::pow(ratio, static_cast<double>(i) / static_cast<double>(kIRBins - 1));
+      if (hz > nyquist)
+      {
+        outReL[i] = outImL[i] = outReR[i] = outImR[i] = 0.f;
+        outDB[i] = -240.f;
+        continue;
+      }
+      const double bin = hz * static_cast<double>(fftSize) / irRate;
+      const double phaseAngle = -2. * kPi * hz * halfTime;
+      const double c = std::cos(phaseAngle), s = std::sin(phaseAngle);
+      double rL = 0., iL = 0.;
+      InterpolateComplex(reL, imL, fftSize, bin, rL, iL);
+      const double cReL = (rL * c - iL * s) * scale;
+      const double cImL = (rL * s + iL * c) * scale;
+      outReL[i] = static_cast<float>(cReL);
+      outImL[i] = static_cast<float>(cImL);
+      double m = std::hypot(cReL, cImL);
+      if (hasRight)
+      {
+        double rR = 0., iR = 0.;
+        InterpolateComplex(reR, imR, fftSize, bin, rR, iR);
+        const double cReR = (rR * c - iR * s) * scale;
+        const double cImR = (rR * s + iR * c) * scale;
+        outReR[i] = static_cast<float>(cReR);
+        outImR[i] = static_cast<float>(cImR);
+        m = std::max(m, std::hypot(cReR, cImR));
+      }
+      peak = std::max(peak, m);
+      outDB[i] = static_cast<float>(20. * std::log10(std::max(1.e-12, m)));
+    }
+    peakOut = static_cast<float>(peak);
+    const float peakDB = static_cast<float>(20. * std::log10(std::max(1.e-12, peak)));
+    for (auto& value : outDB) value -= peakDB;
+  };
+  analyze(leftA, rightA, preview.hasRightA, countA, rateA,
+          preview.reAL, preview.imAL, preview.reAR, preview.imAR, preview.responseA, preview.peakA);
+  analyze(leftB, rightB, preview.hasRightB, countB, rateB,
+          preview.reBL, preview.imBL, preview.reBR, preview.imBR, preview.responseB, preview.peakB);
+  EvaluateDualIRPreview(preview, 50., false, 0., preview.response);
+  preview.valid = std::isfinite(preview.peakA) && std::isfinite(preview.peakB)
+                  && (preview.peakA > 0.f || preview.peakB > 0.f);
   return preview;
 }
 } // namespace grid_response_fft

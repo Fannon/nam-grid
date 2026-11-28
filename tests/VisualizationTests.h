@@ -237,6 +237,72 @@ void TestMeasuredVisualizations()
     const auto longPreview = grid_response_fft::ComputeIRPreview(irL, irR, rate, rate, true, AdaptiveIR::maximumSeconds);
     assert(longPreview.valid && longPreview.longIR && std::abs(longPreview.response[0]) < 1.e-5f);
     assert(longPreview.response.back() < -40.f);
+
+    // 4. Dual-IR ComputeDualIRPreview + EvaluateDualIRPreview vs exact complex DFT across
+    //    Balance, Phase Invert and fractional positive/negative Time Alignment.
+    std::vector<float> irBL(2048, 0.f), irBR(2048, 0.f);
+    irBL[0] = 0.65f; irBL[9] = 0.28f; irBL[77] = -0.19f; irBL[640] = 0.08f;
+    irBR[0] = 0.55f; irBR[15] = -0.31f; irBR[145] = 0.14f; irBR[900] = -0.05f;
+    const auto dualPreview = grid_response_fft::ComputeDualIRPreview(
+      irL, irR, rate, irBL, irBR, rate, rate, false, AdaptiveIR::maximumSeconds);
+    assert(dualPreview.valid && dualPreview.dual && !dualPreview.longIR);
+    for (const auto [balance, invertB, alignMs] : {
+           std::tuple{0., false, 0.}, std::tuple{100., false, 0.}, std::tuple{50., false, 0.},
+           std::tuple{30., true, .35}, std::tuple{60., false, -.72}})
+    {
+      std::array<float, grid_response_fft::kIRBins> actual{};
+      grid_response_fft::EvaluateDualIRPreview(dualPreview, balance, invertB, alignMs, actual);
+      const double b = balance * .01, gA = 1. - b, gB = (invertB ? -1. : 1.) * b;
+      const double alignSec = alignMs * .001;
+      std::array<double, grid_response_fft::kIRBins> exactMag{};
+      double peakCombined = 0., peakA = 0., peakB = 0.;
+      for (size_t i = 0; i < exactMag.size(); ++i)
+      {
+        const double hz = 20. * std::pow(dualPreview.upper / 20., static_cast<double>(i) / (exactMag.size() - 1));
+        const auto step = std::polar(1., -2. * pi * hz / rate);
+        std::complex<double> ph(1., 0.), sAL(0., 0.), sAR(0., 0.), sBL(0., 0.), sBR(0., 0.);
+        for (size_t n = 0; n < irL.size(); ++n)
+        {
+          sAL += static_cast<double>(irL[n]) * ph;
+          sAR += static_cast<double>(irR[n]) * ph;
+          if (n < irBL.size())
+          {
+            sBL += static_cast<double>(irBL[n]) * ph;
+            sBR += static_cast<double>(irBR[n]) * ph;
+          }
+          ph *= step;
+        }
+        peakA = std::max({peakA, std::abs(sAL), std::abs(sAR)});
+        peakB = std::max({peakB, std::abs(sBL), std::abs(sBR)});
+        const auto shift = std::polar(1., -2. * pi * hz * alignSec);
+        const double m = std::max(std::abs(gA * sAL + gB * sBL * shift), std::abs(gA * sAR + gB * sBR * shift));
+        exactMag[i] = m;
+        peakCombined = std::max(peakCombined, m);
+      }
+      const double ref = std::max({peakCombined, gA * peakA, std::abs(gB) * peakB, 1.e-12});
+      double maxErr = 0.;
+      for (size_t i = 0; i < exactMag.size(); ++i)
+      {
+        const double expectedDB = 20. * std::log10(std::max(1.e-12, exactMag[i] / ref));
+        maxErr = std::max(maxErr, std::abs(static_cast<double>(actual[i]) - expectedDB));
+      }
+      assert(maxErr < 0.02);
+    }
+    // Identical IRs at 50% + Invert B = true must show full cancellation, never lifted to 0 dB.
+    const auto identicalDual = grid_response_fft::ComputeDualIRPreview(
+      irL, {}, rate, irL, {}, rate, rate, false, AdaptiveIR::maximumSeconds);
+    std::array<float, grid_response_fft::kIRBins> cancelledCurve{};
+    grid_response_fft::EvaluateDualIRPreview(identicalDual, 50., true, 0., cancelledCurve);
+    for (float db : cancelledCurve) assert(db < -100.f);
+    // Long IR dual preview updates cleanly across Balance and Align.
+    const auto dualLong = grid_response_fft::ComputeDualIRPreview(
+      irL, irR, rate, irBL, irBR, rate, rate, true, AdaptiveIR::maximumSeconds);
+    assert(dualLong.valid && dualLong.dual && dualLong.longIR);
+    std::array<float, grid_response_fft::kIRBins> longA{}, longB{}, longMid{};
+    grid_response_fft::EvaluateDualIRPreview(dualLong, 0., false, 0., longA);
+    grid_response_fft::EvaluateDualIRPreview(dualLong, 100., false, 0., longB);
+    grid_response_fft::EvaluateDualIRPreview(dualLong, 50., false, 1., longMid);
+    assert(std::abs(longA[0]) < 1.e-4f && std::abs(longB[0]) < 1.e-4f && std::isfinite(longMid[0]));
   }
 
   // ImpulseProbe: key 0 must not collide with initial state, superseded requests abort

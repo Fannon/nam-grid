@@ -47,7 +47,8 @@ inline const char* ChoiceDescription(int p, int mode)
 inline bool HeaderControl(int p)
 {
   return p == uTempoSync || p == uDelayPingPong || p == uReverbStereo || p == uNoiseLearn || p == uEchoRateSync
-         || p == uGranulatorFreeze || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold || IsAlgorithmMode(p);
+         || p == uGranulatorFreeze || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold
+         || p == uIRPhaseInvert || IsAlgorithmMode(p);
 }
 // Saved, automatable controls edited by dragging in the module display rather than with a
 // knob. They take no place in the knob grid and are documented as prose.
@@ -116,6 +117,9 @@ inline HeaderArea HeaderBounds(SlotEffect e, int p)
   // Digital Delay's Voice shares the right side with a narrower Ping-pong.
   if (e == SlotEffect::DigitalDelay && p == uDelayPingPong) return {static_cast<float>(modeLeft), modeLeft + 76.f};
   if (p == uDigitalDelayVoice) return {modeLeft + 80.f, parameterRight};
+  // Cabinet IR shares the options row between the IR B file bar (left), Invert B and Length (right).
+  if (p == uIRPhaseInvert) return {modeLeft - 62.f, modeLeft + 32.f};
+  if (p == uIRLength) return {modeLeft + 38.f, parameterRight};
   // Spring's Tank selector owns the right side; keep Stereo wet accessible
   // on the free left side instead of placing both controls on top of each other.
   if (p == uTempoSync || p == uEQMode || p == uNoiseLearn || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold
@@ -200,8 +204,10 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int UtilityOrder[]{uUtilityBalance, uUtilityStereo, uUtilityInvertL, uUtilityInvertR, uUtilityDelay, uUtilitySkew, uUtilityLevel};
   static constexpr int AutoSwellOrder[]{uSwellRise, uSwellThreshold, uSwellRelease, uSwellCurve, uSwellHold, uSwellMix};
   static constexpr int VolumePedalOrder[]{uVolumePosition, uVolumeCurve, uVolumeHeel, uVolumeToe, uVolumeSmoothing, uVolumeCC};
+  static constexpr int CabinetIROrder[]{uIRInput, uIRLowCut, uIRHighCut, uIRPredelay, -1, uIRBalance, uIRAlign, uIRMix};
   switch (e)
   {
+    case SlotEffect::CabinetIR: order = CabinetIROrder; break;
     case SlotEffect::ToneEQ: order = ToneEQOrder; break;
     case SlotEffect::CutEQ: order = CutEQOrder; break;
     case SlotEffect::ConsoleEQ: order = ConsoleEQOrder; break;
@@ -420,6 +426,9 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uIRLowCut: return "12 dB/octave high-pass on the wet response. Removes cabinet rumble or reverb low end; 0 Hz bypasses.";
     case uIRHighCut: return "12 dB/octave low-pass on the wet response. Tames cabinet fizz or darkens reverb and textures; 20000 Hz bypasses.";
     case uIRLength: return "Cabinet preserves the original 8192-sample limit. Long IR keeps up to 30 seconds for reverb and sound design. Switching reloads the file.";
+    case uIRBalance: return "Blends IR A (0%) and IR B (100%); 50% mixes both equally. When IR B is empty, IR A plays at 100% unmodified.";
+    case uIRPhaseInvert: return "Inverts the polarity of IR B to fix phase cancellation or shape comb filtering when blending two IRs.";
+    case uIRAlign: return "Sub-millisecond causal time alignment between IR A and IR B with zero added latency. Positive delays IR B; negative delays IR A.";
     case uPedalCharacter: return effect_modes::pedalCharacterHelp[std::clamp(mode, 0, effect_modes::pedalCount - 1)];
     case uPedalStyle: return effect_modes::pedalHelp[std::clamp(mode, 0, effect_modes::pedalCount - 1)];
     case uPedalDrive: return "Gain into the pedal stages. Each style has its own filtering and gain structure; match loudness with Output.";

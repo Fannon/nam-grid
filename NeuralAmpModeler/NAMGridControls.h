@@ -556,6 +556,38 @@ public:
     DrawIcon(g, Icon::Browse, mRECT.MW(), mRECT.MH(), muted);
   }
 };
+// Compact options-row button for selecting, browsing or right-click managing IR B.
+class IRBButton : public Button
+{
+public:
+  IRBButton(const IRECT& r, IActionFunction click, std::function<void()> menu)
+  : Button(r, std::move(click), "+ Add IR B")
+  , mMenuAction(std::move(menu))
+  {
+  }
+  void SetLoaded(bool loaded, bool missing = false)
+  {
+    if (mLoaded == loaded && mMissing == missing) return;
+    mLoaded = loaded; mMissing = missing;
+    SetDirty(false);
+  }
+  void OnMouseDown(float x, float y, const IMouseMod& mod) override
+  {
+    if (mod.R) { if (mMenuAction) mMenuAction(); return; }
+    Button::OnMouseDown(x, y, mod);
+  }
+  void Draw(IGraphics& g) override
+  {
+    g.FillRoundRect(GetValue() > .5 ? IColor(255, 49, 53, 59) : surface, mRECT, 3.f);
+    const auto outline = mMouseIsOver ? muted : mLoaded ? cabColor.WithOpacity(.55f) : border;
+    g.DrawRoundRect(outline, mRECT, 3.f);
+    const auto ink = mMissing ? IColor(255, 238, 147, 122) : mLoaded ? text : muted;
+    FittedText(g, Text(12.5f, ink, mLoaded ? EAlign::Near : EAlign::Center), GetLabelStr(), mRECT.GetHPadded(-6.f));
+  }
+private:
+  std::function<void()> mMenuAction;
+  bool mLoaded = false, mMissing = false;
+};
 inline float CategoryBadges(IGraphics& g, SlotEffect effect, nam_library::Gear gear, const IRECT& r,
                             float font, bool right = false, const char* overrideLabel = nullptr, float opacity = 1.f, bool draw = true)
 {
@@ -1724,9 +1756,13 @@ public:
       const IRECT idSwitch(mCardBounds.L + 7, mCardBounds.T + 5, mCardBounds.L + 7 + SlotIdSwitchWidth(g, slotName.c_str(), 15.f), mCardBounds.T + 27);
       DrawSlotIdSwitch(g, idSwitch, slotName.c_str(), 15.f, tone.first, enabled, mIdHover, selected);
       badgesLeft = idSwitch.R + 7;
+      const auto pathB = effect == SlotEffect::CabinetIR ? PLUG()->GetSlotIR2Path(mSlot) : std::string{};
+      const bool missing = effect == SlotEffect::CabinetIR
+        ? ((!path.empty() && !PLUG()->IsSlotIR1Loaded(mSlot)) || (!pathB.empty() && !PLUG()->IsSlotIR2Loaded(mSlot)))
+        : (!path.empty() && !PLUG()->IsSlotLoaded(mSlot));
       CategoryBadges(g, effect, PLUG()->GetSlotGear(mSlot),
                      IRECT(badgesLeft, mCardBounds.T + 7, mCardBounds.R - 24, mCardBounds.T + 25), 12.f, false,
-                     !path.empty() && !PLUG()->IsSlotLoaded(mSlot) ? "Missing file" : nullptr, enabled ? 1.f : .4f);
+                     missing ? "Missing file" : nullptr, enabled ? 1.f : .4f);
     }
     // One dot per source modulating this card, at the top right.
     float dotX = mCardBounds.R - 14.f;
@@ -1736,14 +1772,19 @@ public:
         g.FillCircle(SourceColor(source), dotX, mCardBounds.T + 12.f, 3.f);
         dotX -= 9.f;
       }
+    const auto pathB = effect == SlotEffect::CabinetIR ? PLUG()->GetSlotIR2Path(mSlot) : std::string{};
     const auto label = empty          ? std::string("+ Add module")
-                       : path.empty() ? std::string(SlotEffectDisplayName(effect))
+                       : path.empty() ? (pathB.empty() ? std::string(SlotEffectDisplayName(effect))
+                                                       : nam_library::PathText(std::filesystem::u8path(pathB).stem()))
                                       : nam_library::PathText(std::filesystem::u8path(path).stem());
     const auto button = NameButton();
     g.FillRoundRect(mNameHover ? IColor(255, 44, 48, 55) : background.WithOpacity(.35f), button, 3.f);
     g.DrawRoundRect(mNameHover ? muted : border.WithOpacity(.8f), button, 3.f);
     const auto nameArea = IRECT(button.L + 8, button.T + 4, button.R - 26, button.B - 4);
-    const auto mode = empty ? std::string{} : SlotModeName(*PLUG(), static_cast<int>(mSlot));
+    const auto mode = empty ? std::string{}
+      : (effect == SlotEffect::CabinetIR && !path.empty() && !pathB.empty())
+        ? ("+ " + nam_library::PathText(std::filesystem::u8path(pathB).stem()))
+        : SlotModeName(*PLUG(), static_cast<int>(mSlot));
     if (!mode.empty())
     {
       // Mode selectors get their own muted line, so the module name keeps body size
@@ -2047,6 +2088,22 @@ public:
       }, "Main");
     mDelayPageButton->SetTooltip("Switch between the main delay controls and detailed settings.");
     mEditor->AddChildControl(mDelayPageButton);
+    mIRBButton = new grid_ui::IRBButton(
+      IRECT(grid_layout::parameterLeft, grid_layout::optionsTop, 290, grid_layout::optionsBottom),
+      [this](IControl*) { OpenIRBBrowser(); },
+      [this]() { ShowIRBMenu(); });
+    mEditor->AddChildControl(mIRBButton);
+    mIRBStepButtons[0] = new grid_ui::Button(IRECT(216, grid_layout::optionsTop, 238, grid_layout::optionsBottom),
+                                             [this](IControl*) { StepIRB(-1); }, "<");
+    mIRBStepButtons[0]->SetTooltip("Previous IR B file in folder.");
+    mIRBStepButtons[1] = new grid_ui::Button(IRECT(242, grid_layout::optionsTop, 264, grid_layout::optionsBottom),
+                                             [this](IControl*) { StepIRB(1); }, ">");
+    mIRBStepButtons[1]->SetTooltip("Next IR B file in folder.");
+    for (auto* button : mIRBStepButtons) mEditor->AddChildControl(button);
+    mIRBClearButton = new grid_ui::Button(IRECT(268, grid_layout::optionsTop, 290, grid_layout::optionsBottom),
+                                          [this](IControl*) { PLUG()->ClearSlotIR2(mSlot); Refresh(); }, "x");
+    mIRBClearButton->SetTooltip("Clear IR B and return to single-IR mode.");
+    mEditor->AddChildControl(mIRBClearButton);
     mEnabled = new grid_ui::EnableButton(IRECT(0, grid_layout::moduleHeaderTop, 28, grid_layout::moduleHeaderBottom), SlotActiveParam(mSlot));
     mEditor->AddChildControl(mEnabled);
     // Levels live in the visualization footer, so the dials keep the full editor width.
@@ -2250,6 +2307,30 @@ public:
       std::filesystem::create_directories(folder, error);
       WDL_String path(nam_library::PathText(folder).c_str());
       GetUI()->RevealPathInExplorerOrFinder(path, false);
+    }
+    else if (item->GetTag() == kBrowseIRBTag)
+      OpenIRBBrowser();
+    else if (item->GetTag() == kOpenIRBFileTag)
+    {
+      WDL_String file, directory;
+      const auto current = PLUG()->GetSlotIR2Path(mSlot);
+      directory.Set((!current.empty() ? current : PLUG()->GetSlotPath(mSlot)).c_str());
+      directory.remove_filepart();
+      GetUI()->PromptForFile(
+        file, directory, EFileAction::Open, "wav", [this, alive = std::weak_ptr<void>(mLifetime)](const WDL_String& chosen, const WDL_String&) {
+          const auto guard = alive.lock();
+          if (!guard) return;
+          if (chosen.GetLength())
+          {
+            ShowError(PLUG()->LoadSlotIR2(mSlot, chosen.Get()));
+            Refresh();
+          }
+        });
+    }
+    else if (item->GetTag() == kClearIRBTag)
+    {
+      PLUG()->ClearSlotIR2(mSlot);
+      Refresh();
     }
     else if (item->GetTag() <= -1000 && item->GetTag() > -1048)
     {
@@ -2490,7 +2571,9 @@ private:
   {
     if (!PLUG()->GetShowVisualizations()) return false;
     const auto e = PLUG()->GetSlotEffect(mSlot);
-    return (e != SlotEffect::NAM && e != SlotEffect::CabinetIR) || !PLUG()->GetSlotPath(mSlot).empty();
+    if (e == SlotEffect::CabinetIR)
+      return !PLUG()->GetSlotPath(mSlot).empty() || !PLUG()->GetSlotIR2Path(mSlot).empty();
+    return e != SlotEffect::NAM || !PLUG()->GetSlotPath(mSlot).empty();
   }
   void DrawVisualization(IGraphics& g)
   {
@@ -3030,25 +3113,47 @@ private:
     {
       UpdateIRResponse();
       const bool longIR = mIRResponseValid ? mIRLong : GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRLength))->Bool();
-      PlotTitle(g,plot,color,longIR ? "IR | tail envelope" : "IR | frequency response");
+      const bool dual = mIRResponseValid && mIRPreview.dual;
+      const double balance = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRBalance))->Value();
+      const bool invertB = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRPhaseInvert))->Bool();
+      const double alignMs = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRAlign))->Value();
+      if (dual)
+        grid_response_fft::EvaluateDualIRPreview(mIRPreview, balance, invertB, alignMs, mIRResponse);
+      PlotTitle(g, plot, color, dual ? (longIR ? "Dual IR | tail envelope" : "Dual IR | frequency response")
+                                     : (longIR ? "IR | tail envelope" : "IR | frequency response"));
       WDL_String detail;
-      detail.SetFormatted(100,"%.3f s | Relative to peak, before wet controls",mIRSeconds);
-      PlotDetail(g,plot,detail.Get());
+      if (dual)
+        detail.SetFormatted(140, "A %.0f%% / B %.0f%% | %+.2f ms%s | %.3f s | Before wet controls",
+                            100. - balance, balance, alignMs, invertB ? " | B inverted" : "", mIRSeconds);
+      else
+        detail.SetFormatted(100, "%.3f s | Relative to peak, before wet controls", mIRSeconds);
+      PlotDetail(g, plot, detail.Get());
       if (longIR)
       {
-        PlotGrid(g,plot);
-        WDL_String axis; axis.SetFormatted(60,"0 - %.3f s | Peak envelope",mIRSeconds);
-        PlotFooter(g,plot,axis.Get(),"0 / -60 dB");
+        PlotGrid(g, plot);
+        WDL_String axis; axis.SetFormatted(60, "0 - %.3f s | Peak envelope", mIRSeconds);
+        PlotFooter(g, plot, axis.Get(), "0 / -60 dB");
       }
-      else PlotFrequencyAxis(g,plot,mIRUpper,"0 / -36 dB");
+      else PlotFrequencyAxis(g, plot, mIRUpper, "0 / -36 dB");
       if (mIRResponseValid)
-        PlotCurve(g,plot,[&](double x) {
-          const double position=x*(mIRResponse.size()-1);
-          const size_t i=std::min(mIRResponse.size()-2,static_cast<size_t>(position));
-          return mIRResponse[i]+(position-i)*(mIRResponse[i+1]-mIRResponse[i]);
-        },longIR ? -60. : -36.,0.,color);
+      {
+        const double floor = longIR ? -60. : -36.;
+        const auto sampleCurve = [&](const std::array<float, grid_response_fft::kIRBins>& bins) {
+          return [&](double x) {
+            const double position = x * (bins.size() - 1);
+            const size_t i = std::min(bins.size() - 2, static_cast<size_t>(position));
+            return bins[i] + (position - i) * (bins[i + 1] - bins[i]);
+          };
+        };
+        if (dual)
+        {
+          PlotCurve(g, plot, sampleCurve(mIRPreview.responseA), floor, 0., cabColor.WithOpacity(.28f), 1.f);
+          PlotCurve(g, plot, sampleCurve(mIRPreview.responseB), floor, 0., ampColor.WithOpacity(.28f), 1.f);
+        }
+        PlotCurve(g, plot, sampleCurve(mIRResponse), floor, 0., color);
+      }
       else
-        g.DrawText(Text(13.f,muted,EAlign::Center),"IR file unavailable",plot);
+        g.DrawText(Text(13.f, muted, EAlign::Center), "IR file unavailable", plot);
     }
   }
   bool DrawSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor color)
@@ -3381,12 +3486,12 @@ private:
   }
   void UpdateIRResponse()
   {
-    const auto preview = PLUG()->GetSlotIRPreview(mSlot);
-    mIRResponse = preview.response;
-    mIRUpper = preview.upper;
-    mIRSeconds = preview.seconds;
-    mIRLong = preview.longIR;
-    mIRResponseValid = preview.valid;
+    mIRPreview = PLUG()->GetSlotIRPreview(mSlot);
+    mIRResponse = mIRPreview.response;
+    mIRUpper = mIRPreview.upper;
+    mIRSeconds = mIRPreview.seconds;
+    mIRLong = mIRPreview.longIR;
+    mIRResponseValid = mIRPreview.valid;
   }
   // Wah's Auto button: one click wires Env 1 to the selected slot's Position. The matrix row is
   // ordinary saved state, so the assignment survives rig presets and scenes and can be edited or
@@ -3404,11 +3509,12 @@ private:
     if (!mModelButton)
       return;
     const auto path = PLUG()->GetSlotPath(mSlot);
+    const auto pathB = PLUG()->GetSlotIR2Path(mSlot);
     const auto effect = PLUG()->GetSlotEffect(mSlot);
-    if (effect != mPlotEffect || path != mPlotPath)
+    if (effect != mPlotEffect || path != mPlotPath || pathB != mPlotPathB)
     {
       mDelayPage = 0;
-      mPlotEffect = effect; mPlotPath = path; mInputHistory = {}; mOutputHistory = {}; mCleanHistory = {}; mReductionHistory = {};
+      mPlotEffect = effect; mPlotPath = path; mPlotPathB = pathB; mInputHistory = {}; mOutputHistory = {}; mCleanHistory = {}; mReductionHistory = {};
       mMeter.lofi = {}; mSpectrumTime = 0.; mLevels.Clear();
       mReductionWrite = 0; mReductionNow = 0.f;
     }
@@ -3436,6 +3542,32 @@ private:
       mAutoWah->Hide(effect != SlotEffect::Wah);
       mDelayPageButton->Hide(effect_presentation::DetailPages(effect) < 2);
       mDelayPageButton->SetLabelStr(effect_presentation::PageLabel(effect, mDelayPage));
+      const bool hasIRB = ir && !pathB.empty();
+      mIRBButton->Hide(!ir);
+      for (auto* button : mIRBStepButtons) button->Hide(!hasIRB);
+      mIRBClearButton->Hide(!hasIRB);
+      if (ir)
+      {
+        const IRECT irbBounds(grid_layout::parameterLeft, grid_layout::optionsTop, hasIRB ? 212.f : 290.f, grid_layout::optionsBottom);
+        if (mIRBButton->GetRECT() != irbBounds || mIRBButton->GetTargetRECT() != irbBounds)
+          mIRBButton->SetTargetAndDrawRECTs(irbBounds);
+        if (hasIRB)
+        {
+          const bool missingB = !PLUG()->IsSlotIR2Loaded(mSlot);
+          const auto stemB = nam_library::PathText(std::filesystem::u8path(pathB).stem());
+          const auto labelB = std::string("B: ") + stemB + (missingB ? " (missing)" : "");
+          if (std::strcmp(mIRBButton->GetLabelStr(), labelB.c_str()) != 0) mIRBButton->SetLabelStr(labelB.c_str());
+          mIRBButton->SetLoaded(true, missingB);
+          const auto tipB = std::string("IR B: ") + pathB + ". Click to browse; right-click to open file or clear.";
+          mIRBButton->SetTooltip(tipB.c_str());
+        }
+        else
+        {
+          if (std::strcmp(mIRBButton->GetLabelStr(), "+ Add IR B") != 0) mIRBButton->SetLabelStr("+ Add IR B");
+          mIRBButton->SetLoaded(false, false);
+          mIRBButton->SetTooltip("Load a second impulse response (IR B) to blend with IR A. Click to browse; right-click to open a WAV file.");
+        }
+      }
       for (auto* knob : mNAMKnobs)
         knob->Hide(!nam || path.empty());
       for (int i = 0; i < 6; ++i)
@@ -3669,6 +3801,36 @@ private:
       : effect == SlotEffect::NAM && !PLUG()->GetSlotPath(mSlot).empty() ? nam_library::FileKind::NAM
       : nam_library::FileKind::Module, mSlot);
   }
+  void OpenIRBBrowser()
+  {
+    PLUG()->OpenLibraryBrowser(nam_library::BrowserContext::Cell, nam_library::FileKind::IR, mSlot, true);
+  }
+  void ShowIRBMenu()
+  {
+    mMenu.Clear();
+    mMenu.AddItem(new IPopupMenu::Item("Browse IR B...", 0, kBrowseIRBTag));
+    mMenu.AddItem(new IPopupMenu::Item("Open IR B file...", 0, kOpenIRBFileTag));
+    if (!PLUG()->GetSlotIR2Path(mSlot).empty())
+    {
+      mMenu.AddSeparator();
+      mMenu.AddItem(new IPopupMenu::Item("Clear IR B", 0, kClearIRBTag));
+    }
+    GetUI()->CreatePopupMenu(*this, mMenu, mIRBButton->GetRECT());
+  }
+  void StepIRB(int direction)
+  {
+    if (PLUG()->GetSlotEffect(mSlot) != SlotEffect::CabinetIR) return;
+    const auto path = std::filesystem::u8path(PLUG()->GetSlotIR2Path(mSlot));
+    if (path.empty()) return;
+    const auto files = nam_library::SiblingFiles(path, true, PLUG()->GetLibraryFolders(nam_library::FileKind::IR));
+    if (files.empty()) return;
+    const auto found = std::find(files.begin(), files.end(), path);
+    const int current = found == files.end() ? -1 : static_cast<int>(found - files.begin());
+    const int count = static_cast<int>(files.size());
+    const int next = current < 0 ? (direction > 0 ? 0 : count - 1) : (current + direction + count) % count;
+    ShowError(PLUG()->LoadSlotIR2(mSlot, nam_library::PathText(files[next]).c_str()));
+    Refresh();
+  }
   void Step(int direction)
   {
     const auto effect = PLUG()->GetSlotEffect(mSlot);
@@ -3748,10 +3910,14 @@ private:
   grid_ui::Button* mQualityButton = nullptr;
   grid_ui::Button* mAutoWah = nullptr;
   grid_ui::Button* mDelayPageButton = nullptr;
+  grid_ui::IRBButton* mIRBButton = nullptr;
+  std::array<grid_ui::Button*, 2> mIRBStepButtons{};
+  grid_ui::Button* mIRBClearButton = nullptr;
   int mDelayPage = 0;
   grid_ui::Button* mPresetButton = nullptr;
   static constexpr int kPresetTag = -2000; // Module preset menu items: -2000 - index.
   static constexpr int kSavePresetTag = -2900, kShowPresetsTag = -2901;
+  static constexpr int kBrowseIRBTag = -2950, kOpenIRBFileTag = -2951, kClearIRBTag = -2952;
   static constexpr int kUserPresetTag = -3000; // User preset menu items: -3000 - index.
   static constexpr size_t kMaximumUserPresets = 2000;
   std::vector<module_presets::UserPreset> mUserPresets;
@@ -3767,7 +3933,7 @@ private:
   SlotEffect mPlotEffect = SlotEffect::NAM;
   SlotEffect mPresetLabelEffect = SlotEffect::NAM;
   bool mPresetLabelDirty = true, mTooltipDirty = true;
-  std::string mPlotPath;
+  std::string mPlotPath, mPlotPathB;
   std::array<float, 120> mInputHistory{}, mOutputHistory{}, mCleanHistory{}, mReductionHistory{};
   std::array<float, 96> mResponse{};
   std::array<float, grid_eq_signal::scopeSize> mScopeLeft{}, mScopeRight{};
@@ -3776,6 +3942,7 @@ private:
   std::array<std::array<float, 3>, 386> mEQCurve{};
   std::array<float, signal_monitor::spectrumPoints> mSpectrum{};
   double mSpectrumTime = 0.; // Last window received; stale spectra are hidden.
+  grid_response_fft::IRPreview mIRPreview{};
   std::array<float, grid_response_fft::kIRBins> mIRResponse{};
   double mIRUpper = 20000.;
   double mIRSeconds = 0.;

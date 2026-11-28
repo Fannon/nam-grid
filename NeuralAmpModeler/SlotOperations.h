@@ -16,6 +16,8 @@ struct SlotConfig
   noise_print::Profile noiseProfile;
   std::string path;
   std::string hash;
+  std::string pathB;
+  std::string hashB;
   // NAM in/trim/on, gate x3, compressor x3, Tone EQ x3, Cut EQ x3, IR level, Full quality.
   SlotValues values = SlotDefaultValues(effect);
 };
@@ -34,6 +36,8 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
   auto p = std::make_unique<NAMStage::Prepared>();
   p->effect = config.effect;
   grid_response_fft::IRPreview irPreview;
+  if (!config.pathB.empty() && config.effect != SlotEffect::CabinetIR)
+    throw std::runtime_error("This effect does not use a second IR file");
   if (!config.path.empty() && config.effect == SlotEffect::NAM)
   {
     auto model = nam::get_dsp(std::filesystem::u8path(config.path));
@@ -43,25 +47,51 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
     if (auto* slimmable = p->model->GetSlimmableModel())
       slimmable->SetSlimmableSize(config.values[16]); // Core explicitly forbids this on audio.
   }
-  else if (!config.path.empty() && config.effect == SlotEffect::CabinetIR)
+  else if (config.effect == SlotEffect::CabinetIR && (!config.path.empty() || !config.pathB.empty()))
   {
-    dsp::ImpulseResponse::IRData data;
-    std::vector<float> right;
-    const auto status = dsp::wav::LoadIR(config.path.c_str(), data.mRawAudio, right, data.mRawAudioSampleRate);
-    if (status != dsp::wav::LoadReturnCode::SUCCESS)
-      throw std::runtime_error(dsp::wav::GetMsgForLoadReturnCode(status));
-    if (data.mRawAudio.empty() || !std::isfinite(data.mRawAudioSampleRate) || data.mRawAudioSampleRate <= 0.
-        || !std::all_of(data.mRawAudio.begin(), data.mRawAudio.end(), [](float x) { return std::isfinite(x); }))
-      throw std::runtime_error("Invalid or empty impulse response");
-    if (!std::all_of(right.begin(), right.end(), [](float x) { return std::isfinite(x); }))
-      throw std::runtime_error("Invalid impulse response");
+    const auto loadWav = [](const std::string& filePath, dsp::ImpulseResponse::IRData& left, std::vector<float>& right) {
+      const auto status = dsp::wav::LoadIR(filePath.c_str(), left.mRawAudio, right, left.mRawAudioSampleRate);
+      if (status != dsp::wav::LoadReturnCode::SUCCESS)
+        throw std::runtime_error(dsp::wav::GetMsgForLoadReturnCode(status));
+      if (left.mRawAudio.empty() || !std::isfinite(left.mRawAudioSampleRate) || left.mRawAudioSampleRate <= 0.
+          || !std::all_of(left.mRawAudio.begin(), left.mRawAudio.end(), [](float x) { return std::isfinite(x); }))
+        throw std::runtime_error("Invalid or empty impulse response");
+      if (!std::all_of(right.begin(), right.end(), [](float x) { return std::isfinite(x); }))
+        throw std::runtime_error("Invalid impulse response");
+    };
     const auto mode = static_cast<AdaptiveIR::Mode>(config.values[17 + uIRLength]);
-    irPreview = grid_response_fft::ComputeIRPreview(data.mRawAudio, right, data.mRawAudioSampleRate,
-                                                    rate > 0. ? rate : 48000., mode == AdaptiveIR::Mode::Long,
-                                                    AdaptiveIR::maximumSeconds);
-    if (!right.empty())
-      p->rightIRData = std::make_unique<AdaptiveIR::IRData>(AdaptiveIR::IRData{std::move(right), data.mRawAudioSampleRate});
-    p->ir = std::make_unique<AdaptiveIR>(data, rate, block, mode);
+    const double previewRate = rate > 0. ? rate : 48000.;
+    dsp::ImpulseResponse::IRData dataA, dataB;
+    std::vector<float> rightA, rightB;
+    if (!config.path.empty())
+      loadWav(config.path, dataA, rightA);
+    if (!config.pathB.empty())
+      loadWav(config.pathB, dataB, rightB);
+    if (!dataA.mRawAudio.empty() && !dataB.mRawAudio.empty())
+      irPreview = grid_response_fft::ComputeDualIRPreview(
+        dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,
+        dataB.mRawAudio, rightB, dataB.mRawAudioSampleRate,
+        previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+    else if (!dataA.mRawAudio.empty())
+      irPreview = grid_response_fft::ComputeIRPreview(
+        dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,
+        previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+    else
+      irPreview = grid_response_fft::ComputeIRPreview(
+        dataB.mRawAudio, rightB, dataB.mRawAudioSampleRate,
+        previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+    if (!dataA.mRawAudio.empty())
+    {
+      if (!rightA.empty())
+        p->rightIRData = std::make_unique<AdaptiveIR::IRData>(AdaptiveIR::IRData{std::move(rightA), dataA.mRawAudioSampleRate});
+      p->ir = std::make_unique<AdaptiveIR>(dataA, rate, block, mode);
+    }
+    if (!dataB.mRawAudio.empty())
+    {
+      if (!rightB.empty())
+        p->rightIRBData = std::make_unique<AdaptiveIR::IRData>(AdaptiveIR::IRData{std::move(rightB), dataB.mRawAudioSampleRate});
+      p->irB = std::make_unique<AdaptiveIR>(dataB, rate, block, mode);
+    }
   }
   else if (!config.path.empty())
     throw std::runtime_error("This effect does not use a file");

@@ -137,6 +137,10 @@ static_assert(kEffectParameters[uRingOutput].introducedIn == 35);
 // Shimmer Density follows Ring Output in the same segment.
 static_assert(SlotUtilityParam(0, uShimmerDensity) == 6449 && SlotUtilityParam(15, uShimmerDensity) == 6464);
 static_assert(kEffectParameters[uShimmerDensity].introducedIn == 35);
+// Cabinet IR dual-IR blending (schema 36) appends three slot controls in a new segment.
+static_assert(SlotUtilityParam(0, uIRBalance) == 6465 && SlotUtilityParam(15, uIRAlign) == 6512);
+static_assert(kEffectParameters[uIRBalance].introducedIn == 36 && kEffectParameters[uIRPhaseInvert].introducedIn == 36
+              && kEffectParameters[uIRAlign].introducedIn == 36);
 
 int main(int argc, char** argv)
 {

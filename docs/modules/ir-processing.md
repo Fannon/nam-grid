@@ -34,14 +34,37 @@ Loading, length changes and reset preparation happen outside the audio callback.
 Replacing an IR fades through the transition. The WAV file itself is never edited
 or embedded in the rig.
 
+## Dual-IR blending
+
+A Cabinet IR slot can optionally load a second impulse response (**IR B**)
+alongside **IR A**. IR B supports the same mono/stereo WAV formats, **Cabinet**
+or **Long IR** length mode, library browsing with live audition, folder stepping
+and moved-file hash relinking as IR A. Both files are saved with the project and
+in `.ngrid` rig presets.
+
+- **Single-IR fast path:** when IR B is empty, no second convolver or alignment
+  delay is allocated or run, and IR A plays at 100% unmodified regardless of the
+  dual-IR controls. Existing single-IR rigs keep identical sound and CPU cost.
+- **Balance:** linearly blends IR A (0%) and IR B (100%) after convolution, with
+  50% mixing both equally. Loading a second convolver adds roughly the cost of a
+  second IR of that length and channel count.
+- **Invert B:** flips IR B's polarity with a 5 ms crossfade through zero so
+  toggling is click-free. Blending two identical IRs at 50% with Invert B enabled
+  cancels completely.
+- **Align:** applies continuous fractional causal time alignment (-5 to +5 ms)
+  using 4-point Lagrange interpolation with zero added reported latency. Positive
+  values delay IR B relative to IR A; negative values delay IR A relative to IR B.
+
 ## Wet controls and blending
 
-Input feeds convolution. Pre-delay and the 12 dB/octave cuts shape its wet output.
-Output sets the wet level, and Mix linearly blends
-that result with the unchanged dry input. At 0% Mix the dry signal is exact,
-regardless of the wet controls. At 100% only the processed response is heard.
-Input and Output are linear gain controls; Input affects new excitation while
-Output can change an existing tail. Pre-delay automation can bend the wet pitch.
+Input feeds convolution (both IR A and IR B when dual-IR blending is active).
+Time alignment, polarity inversion and Balance combine the two IRs before the
+shared Pre-delay and 12 dB/octave cuts shape their wet output. Output sets the
+wet level, and Mix linearly blends that result with the unchanged dry input. At
+0% Mix the dry signal is exact, regardless of the wet controls. At 100% only the
+processed response is heard. Input and Output are linear gain controls; Input
+affects new excitation while Output can change an existing tail. Pre-delay
+automation can bend the wet pitch.
 
 For cabinets, keep 100% Mix and start at the original -18 dB Output. For a reverb
 insert, choose Long IR, lower Mix and add some Pre-delay to separate the tail from

@@ -159,9 +159,11 @@ public:
   {
     SlotEffect effect = SlotEffect::NAM;
     std::unique_ptr<AdaptiveIR> ir;
+    std::unique_ptr<AdaptiveIR> irB;
     SlotIR irWet;
+    std::unique_ptr<DualIRCombiner> irCombiner;
     std::unique_ptr<ChannelDSP> dsp;
-    std::vector<double> input, wet, dry, delay, dynamicsMonitor;
+    std::vector<double> input, wet, wetB, dry, delay, dynamicsMonitor;
     size_t delayIndex = 0;
     int latency = 0;
     int64_t drainLimit = 0;
@@ -189,10 +191,22 @@ public:
       delay.assign(std::max(1, latency), 0.);
       delayIndex = 0;
       drainLimit = 0;
-      if (ir)
-      {
+      if (ir || irB)
         irWet.Reset(rate);
+      if (ir)
         drainLimit = static_cast<int64_t>(ir->Length()) + static_cast<int64_t>(rate * 1.5);
+      if (irB)
+      {
+        if (!irCombiner) irCombiner = std::make_unique<DualIRCombiner>();
+        irCombiner->Reset(rate);
+        wetB.assign(block, 0.);
+        drainLimit = std::max(drainLimit, static_cast<int64_t>(irB->Length()) + static_cast<int64_t>(rate * 1.5)
+                                          + DualIRCombiner::MaxDelaySamples(rate));
+      }
+      else
+      {
+        irCombiner.reset();
+        wetB.clear();
       }
     }
   };
@@ -237,8 +251,11 @@ public:
     std::unique_ptr<RightChannel> right;
     std::unique_ptr<AdaptiveIR> ir;
     std::unique_ptr<AdaptiveIR::IRData> rightIRData; // Stereo source survives host resets.
+    std::unique_ptr<AdaptiveIR> irB;
+    std::unique_ptr<AdaptiveIR::IRData> rightIRBData; // Stereo IR B source survives host resets.
     SlotIR irWet;
-    std::vector<double> input, wet, dry, delay, dynamicsMonitor;
+    std::unique_ptr<DualIRCombiner> irCombiner; // Allocated only when IR B is loaded.
+    std::vector<double> input, wet, wetB, dry, delay, dynamicsMonitor;
     size_t delayIndex = 0;
     int latency = 0;
     int64_t drainFrames = 0, drainLimit = 0;
@@ -344,12 +361,29 @@ public:
                                            // flushes its short history before suspending, so re-enabling
                                            // never replays audio from the moment it was bypassed.
                                                                   : .1));
+      if (ir || irB)
+        irWet.Reset(rate);
       if (ir)
       {
         if (ir->NeedsReset(rate, block))
           ir = std::make_unique<AdaptiveIR>(ir->GetData(), rate, block, ir->GetMode());
-        irWet.Reset(rate);
         drainLimit = static_cast<int64_t>(ir->Length()) + static_cast<int64_t>(rate * 1.5);
+      }
+      if (irB)
+      {
+        if (irB->NeedsReset(rate, block))
+          irB = std::make_unique<AdaptiveIR>(irB->GetData(), rate, block, irB->GetMode());
+        if (!irCombiner) irCombiner = std::make_unique<DualIRCombiner>();
+        irCombiner->Reset(rate);
+        wetB.assign(block, 0.);
+        const int64_t irBDrain = static_cast<int64_t>(irB->Length()) + static_cast<int64_t>(rate * 1.5)
+                                 + DualIRCombiner::MaxDelaySamples(rate);
+        drainLimit = ir ? std::max(drainLimit, irBDrain) : irBDrain;
+      }
+      else
+      {
+        irCombiner.reset();
+        wetB.clear();
       }
       drainFrames = drainLimit; // Fresh histories already contain silence.
       if (!right) right = std::make_unique<RightChannel>();
@@ -361,6 +395,13 @@ public:
       }
       else
         right->ir.reset();
+      if (irB)
+      {
+        if (!right->irB || right->irB->NeedsReset(rate, block) || right->irB->GetMode() != irB->GetMode())
+          right->irB = std::make_unique<AdaptiveIR>(rightIRBData ? *rightIRBData : irB->GetData(), rate, block, irB->GetMode());
+      }
+      else
+        right->irB.reset();
       right->Reset(rate, block, latency);
       drainLimit = std::max(drainLimit, right->drainLimit);
       // Include the final fade within the host's per-effect tail estimate, not after it.
@@ -372,11 +413,11 @@ public:
       trailFrames = quietFrames = 0;
     }
     bool IsLoaded() const
-    { return model != nullptr || (effect == SlotEffect::CabinetIR ? ir != nullptr : effect != SlotEffect::NAM); }
+    { return model != nullptr || (effect == SlotEffect::CabinetIR ? (ir != nullptr || irB != nullptr) : effect != SlotEffect::NAM); }
     NAMModelInfo Info() const
     {
       NAMModelInfo info;
-      info.loaded = effect == SlotEffect::CabinetIR ? ir != nullptr : effect != SlotEffect::NAM;
+      info.loaded = effect == SlotEffect::CabinetIR ? (ir != nullptr || irB != nullptr) : effect != SlotEffect::NAM;
       if (!model)
         return info;
       info.loaded = true;
@@ -481,6 +522,18 @@ public:
     left = p->ir->GetData();
     right = p->rightIRData ? p->rightIRData->mRawAudio : std::vector<float>{};
     longIR = p->ir->GetMode() == AdaptiveIR::Mode::Long;
+    return true;
+  }
+  bool GetIRSourcesStopped(AdaptiveIR::IRData& leftA, std::vector<float>& rightA,
+                           AdaptiveIR::IRData& leftB, std::vector<float>& rightB, bool& longIR) const
+  {
+    const auto* p = mExchange.Active();
+    if (!p || p->effect != SlotEffect::CabinetIR || (!p->ir && !p->irB)) return false;
+    leftA = p->ir ? p->ir->GetData() : AdaptiveIR::IRData{};
+    rightA = p->rightIRData ? p->rightIRData->mRawAudio : std::vector<float>{};
+    leftB = p->irB ? p->irB->GetData() : AdaptiveIR::IRData{};
+    rightB = p->rightIRBData ? p->rightIRBData->mRawAudio : std::vector<float>{};
+    longIR = (p->ir ? p->ir->GetMode() : p->irB->GetMode()) == AdaptiveIR::Mode::Long;
     return true;
   }
   // Called exclusively by audio, or while host processing is stopped.
@@ -719,6 +772,23 @@ public:
               p->echo.Process(out, frames, p->effect, utility, &p->right->dsp->echo, rightOut, draining);
             }
           }
+          else if (p->effect == SlotEffect::CabinetIR)
+          {
+            ProcessCabinetIR(p->input, p->wet, p->wetB, p->ir.get(), p->irB.get(), p->irCombiner.get(), p->irWet,
+                             frames, utility);
+            if (rightSamples)
+              ProcessCabinetIR(p->right->input, p->right->wet, p->right->wetB, p->right->ir.get(), p->right->irB.get(),
+                               p->right->irCombiner.get(), p->right->irWet, frames, utility);
+            else if (p->rightIRData || p->rightIRBData)
+            {
+              // The same mono excitation through both channels equals their averaged response.
+              std::copy_n(p->input.data(), frames, p->right->input.data());
+              ProcessCabinetIR(p->right->input, p->right->wet, p->right->wetB, p->right->ir.get(), p->right->irB.get(),
+                               p->right->irCombiner.get(), p->right->irWet, frames, utility);
+              for (int i = 0; i < frames; ++i)
+                out[i] = .5 * (out[i] + p->right->wet[i]);
+            }
+          }
           else
           {
             ProcessBuiltin(p, p->input, p->wet, p->dynamicsMonitor, p->ir.get(), p->irWet, p->effect, false,
@@ -726,15 +796,6 @@ public:
             if (rightSamples)
               ProcessBuiltin(p->right->dsp.get(), p->right->input, p->right->wet, p->right->dynamicsMonitor,
                              p->right->ir.get(), p->right->irWet, p->effect, true, frames, dynamics, eq, utility, draining);
-            else if (p->rightIRData)
-            {
-              // The same mono excitation through both IRs equals their averaged response.
-              std::copy_n(p->input.data(), frames, p->right->input.data());
-              ProcessBuiltin(p->right->dsp.get(), p->right->input, p->right->wet, p->right->dynamicsMonitor,
-                             p->right->ir.get(), p->right->irWet, p->effect, true, frames, dynamics, eq, utility, draining);
-              for (int i = 0; i < frames; ++i)
-                out[i] = .5 * (out[i] + p->right->wet[i]);
-            }
           }
           if (p->effect == SlotEffect::Utility)
             p->utilityStereo.Process(out, rightSamples ? p->right->wet.data() : nullptr, frames, utility);
@@ -796,7 +857,7 @@ public:
         mOut += outDelta;
         mMix = Approach(mMix, enabled ? 1. : 0., mStep);
         mIRMix = Approach(mIRMix, irMixTarget, mStep);
-        const double mix = p->ir ? mMix * mIRMix : mMix;
+        const double mix = (p->ir || p->irB) ? mMix * mIRMix : mMix;
         // A trail keeps the module output while dry fades in; with mTrail at 0 this is mix.
         mTrail = Approach(mTrail, trailTarget, trailStep);
         if (limitFading)
@@ -849,6 +910,39 @@ public:
   }
 
 private:
+  static void ProcessCabinetIR(const std::vector<double>& inputVec, std::vector<double>& wetVec,
+                               std::vector<double>& wetBVec, AdaptiveIR* irA, AdaptiveIR* irB,
+                               DualIRCombiner* combiner, SlotIR& irWet, int frames,
+                               const UtilityControls& utility)
+  {
+    double* in = const_cast<double*>(inputVec.data());
+    double* out = wetVec.data();
+    // Single-IR fast path: bit-identical to pre-dual-IR processing with zero extra work.
+    if (irA && !irB)
+    {
+      auto* convolved = irA->Process(&in, 1, frames);
+      std::copy_n(convolved[0], frames, out);
+      irWet.Process(out, frames, utility);
+      return;
+    }
+    if (!irA && irB)
+    {
+      auto* convolved = irB->Process(&in, 1, frames);
+      std::copy_n(convolved[0], frames, out);
+      irWet.Process(out, frames, utility);
+      return;
+    }
+    if (irA && irB)
+    {
+      auto* convolvedA = irA->Process(&in, 1, frames);
+      std::copy_n(convolvedA[0], frames, out);
+      auto* convolvedB = irB->Process(&in, 1, frames);
+      std::copy_n(convolvedB[0], frames, wetBVec.data());
+      if (combiner)
+        combiner->Process(out, wetBVec.data(), frames, utility);
+      irWet.Process(out, frames, utility);
+    }
+  }
   void ProcessBuiltin(ChannelDSP* dsp, const std::vector<double>& inputVec, std::vector<double>& wetVec,
                       std::vector<double>& dynamicsMonitor, AdaptiveIR* ir, SlotIR& irWet,
                       SlotEffect effect, bool rightChannel, int frames,

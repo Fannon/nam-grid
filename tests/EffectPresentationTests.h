@@ -85,7 +85,7 @@ void TestEffectPresentation()
   {
     const auto effect = SlotEffect::CabinetIR;
     auto occupied = effect_presentation::FixedPlaces(effect);
-    for (int p = uIRInput; p <= uIRLength; ++p)
+    for (int p : {uIRInput, uIRMix, uIRPredelay, uIRLowCut, uIRHighCut, uIRLength, uIRBalance, uIRPhaseInvert, uIRAlign})
     {
       assert(effect_presentation::Visible(effect, p));
       assert(std::strlen(effect_presentation::Help(effect, p)) > 12);
@@ -95,7 +95,27 @@ void TestEffectPresentation()
       occupied[position] = true;
     }
     assert(effect_presentation::Position(effect, uIRInput) == 0);
-    assert(effect_presentation::Position(effect, uIRMix) == 5);
+    assert(effect_presentation::Position(effect, uIRBalance) == 5);
+    assert(effect_presentation::Position(effect, uIRAlign) == 6);
+    assert(effect_presentation::Position(effect, uIRMix) == 7);
+    assert(effect_presentation::HeaderControl(uIRPhaseInvert));
+    assert(effect_presentation::HeaderControl(uIRLength));
+    for (int p : {uIRBalance, uIRAlign, uIRPhaseInvert})
+    {
+      assert(effect_presentation::DualIRControl(p));
+      assert(effect_presentation::DimmedControl(effect, p, false));
+      assert(!effect_presentation::DimmedControl(effect, p, true));
+      const auto inactiveTip = effect_presentation::ControlTooltip(effect, p, -1, true);
+      const auto activeTip = effect_presentation::ControlTooltip(effect, p, -1, false);
+      assert(inactiveTip.find("IR B") != std::string::npos);
+      assert(inactiveTip.size() > activeTip.size());
+    }
+    for (int p : {uIRInput, uIRMix, uIRPredelay, uIRLowCut, uIRHighCut, uIRLength})
+    {
+      assert(!effect_presentation::DualIRControl(p));
+      assert(!effect_presentation::DimmedControl(effect, p, false));
+      assert(!effect_presentation::DimmedControl(effect, p, true));
+    }
   }
   for (int p = 0; p < kUtilityControls; ++p)
     if (IsAlgorithmMode(p)) assert(effect_presentation::HeaderControl(p));

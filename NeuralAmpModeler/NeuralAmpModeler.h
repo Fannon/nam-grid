@@ -182,7 +182,7 @@ public:
   std::vector<std::string> GetLibraryFolders(nam_library::FileKind kind) const;
   void AddLibraryFolder(nam_library::FileKind kind, const char* folder);
   void RemoveLibraryFolder(nam_library::FileKind kind, size_t index);
-  void OpenLibraryBrowser(nam_library::BrowserContext context, nam_library::FileKind kind, size_t slot = 0);
+  void OpenLibraryBrowser(nam_library::BrowserContext context, nam_library::FileKind kind, size_t slot = 0, bool secondaryIR = false);
   size_t GetSelectedSlot() const;
   void SelectSlot(size_t slot);
   void RescanCaptureFolder(bool rescan = true);
@@ -213,7 +213,10 @@ public:
   nam_library::Filter GetCaptureFilter() const;
   void SetCaptureFilter(nam_library::Filter filter);
   std::string GetSlotPath(size_t slot) const;
+  std::string GetSlotIR2Path(size_t slot) const;
   bool IsSlotLoaded(size_t slot) const;
+  bool IsSlotIR1Loaded(size_t slot) const;
+  bool IsSlotIR2Loaded(size_t slot) const;
   NAMModelInfo GetSlotModelInfo(size_t slot) const;
   grid_response_fft::IRPreview GetSlotIRPreview(size_t slot) const;
   SlotEffect GetSlotEffect(size_t slot) const;
@@ -224,8 +227,11 @@ public:
   void SetSlotEffect(size_t slot, SlotEffect effect, bool fromUI = true);
   std::string LoadSlot(size_t slot, const char* path);
   std::string LoadSlotIR(size_t slot, const char* path);
+  std::string LoadSlotIR2(size_t slot, const char* path);
+  std::string ClearSlotIR2(size_t slot);
   std::string BeginSlotPreview(size_t slot);
   std::string PreviewSlot(SlotEffect effect, const std::string& path);
+  std::string PreviewSlotIR2(const std::string& path);
   void EndSlotPreview(bool accept);
   std::string EditSlot(size_t source, size_t destination, SlotEditMode mode);
   void ClearSlot(size_t slot);
@@ -296,8 +302,10 @@ private:
   std::atomic<double> mSequentialTailSeconds{2.};
   // Loads/prepares a slot on the control thread, then publishes it to the audio thread.
   // Returns an empty string on success, or an error message on failure.
-  std::string _StageSlot(size_t slot, SlotEffect effect, const std::string& path, const std::string& expectedHash = {});
+  std::string _StageSlot(size_t slot, SlotEffect effect, const std::string& path, const std::string& expectedHash = {},
+                         const std::string& pathB = {}, const std::string& expectedHashB = {});
   void _ResolveLibraryFiles();
+  std::string _PreviewSlot(SlotEffect effect, const std::string& path, bool secondaryIR);
   SlotConfig _GetSlotConfig(size_t slot) const;
   void _CommitSlot(size_t slot, PreparedSlot prepared, bool updateParameters, bool notifyHost = true);
   void _ClearModel(size_t slot, SlotEffect effect = SlotEffect::NAM);
@@ -391,6 +399,10 @@ private:
   double mGlobalInputGain = 1.;
   std::array<WDL_String, FixedNAMGrid::kSlots> mSlotPaths;
   std::array<std::string, FixedNAMGrid::kSlots> mSlotHashes;
+  std::array<WDL_String, FixedNAMGrid::kSlots> mSlotIR2Paths;
+  std::array<std::string, FixedNAMGrid::kSlots> mSlotIR2Hashes;
+  std::array<bool, FixedNAMGrid::kSlots> mSlotIR1Loaded{};
+  std::array<bool, FixedNAMGrid::kSlots> mSlotIR2Loaded{};
   std::array<NAMModelInfo, FixedNAMGrid::kSlots> mSlotInfo;
   std::array<grid_response_fft::IRPreview, FixedNAMGrid::kSlots> mSlotIRPreview{};
   std::array<SlotEffect, FixedNAMGrid::kSlots> mSlotEffects{};
@@ -425,7 +437,7 @@ private:
   size_t mSelectedSlot = 0; // Editor selection only; never read by the audio thread.
   std::unique_ptr<PreparedSlot> mPreviewOriginal;
   size_t mPreviewSlot = 0;
-  std::map<std::pair<SlotEffect, std::string>, SlotConfig> mPreviewChoices;
+  std::map<std::tuple<SlotEffect, std::string, std::string>, SlotConfig> mPreviewChoices;
   nam_library::Filter mCaptureFilter;
   nam_library::Stars mLibraryStars;
   bool mLibraryScanning = false;

@@ -490,8 +490,10 @@ void TestModulationMatrix()
     assert(std::string(shelf[4].label) == "Low shelf" && shelf[4].position == 4);
     const auto ir = Destinations(SlotEffect::CabinetIR, true, false, false, false);
     assert(ir.front().control == parameter_layout::standardControls + uIRInput);
-    assert(ir.size() == 6);
-    assert(ir[4].control == parameter_layout::kSlotIRLevel && ir.back().control == parameter_layout::standardControls + uIRMix);
+    assert(ir.size() == 8);
+    assert(ir[4].control == parameter_layout::kSlotIRLevel && ir[5].control == parameter_layout::standardControls + uIRBalance
+           && ir[6].control == parameter_layout::standardControls + uIRAlign
+           && ir.back().control == parameter_layout::standardControls + uIRMix);
     for (int e = 0; e <= static_cast<int>(SlotEffect::Last); ++e)
       if (IsValidSlotEffect(static_cast<SlotEffect>(e)))
         for (const auto& d : Destinations(static_cast<SlotEffect>(e), true, false, false, false))

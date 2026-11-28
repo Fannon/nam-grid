@@ -932,8 +932,186 @@ int main(int argc, char** argv)
     std::filesystem::remove(irPath);
   }
 
+  // --- Item 12: Dual-IR state, schema 35 compatibility, validation, presets, relinking, preview & Copy/Swap ---
+  std::cout << "[plugin-lifecycle] Item 12\n";
+  {
+    const auto writeFloatIR = [](const std::filesystem::path& p, const std::vector<float>& taps) {
+      std::vector<uint32_t> bits(taps.size(), 0);
+      for (size_t i = 0; i < taps.size(); ++i) std::memcpy(&bits[i], &taps[i], sizeof(uint32_t));
+      wav_fixture::Write(p, 32, true, bits);
+    };
+    const auto irLib = fixtures / "dual-ir-lib";
+    const auto subDir = irLib / "moved";
+    std::filesystem::create_directories(subDir);
+    const auto irA = irLib / "cab-a.wav";
+    const auto irB = irLib / "cab-b.wav";
+    const auto irBMoved = subDir / "cab-b-renamed.wav";
+    std::vector<float> tapsA(64, 0.f), tapsB(64, 0.f);
+    tapsA[0] = 0.8f; tapsA[12] = -0.25f;
+    tapsB[0] = 0.5f; tapsB[20] = 0.35f;
+    writeFloatIR(irA, tapsA);
+    writeFloatIR(irB, tapsB);
+
+    assert(clapPlugin->activate(clapPlugin, 48000., 1, 64));
+    assert(plug->LoadSlotIR(0, nam_library::PathText(irA).c_str()).empty());
+    assert(plug->LoadSlotIR2(0, nam_library::PathText(irB).c_str()).empty());
+    assert(plug->IsSlotIR1Loaded(0) && plug->IsSlotIR2Loaded(0));
+    assert(plug->GetSlotPath(0) == nam_library::PathText(irA));
+    assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
+    assert(plug->GetSlotIRPreview(0).valid && plug->GetSlotIRPreview(0).dual);
+
+    plug->SetParameterFromUI(SlotUtilityParam(0, uIRBalance), 35.);
+    plug->SetParameterFromUI(SlotUtilityParam(0, uIRPhaseInvert), 1.);
+    plug->SetParameterFromUI(SlotUtilityParam(0, uIRAlign), -1.25);
+
+    // Serialize state & check schema 36 fields.
+    iplug::IByteChunk dualChunk;
+    assert(plug->SerializeState(dualChunk));
+    WDL_String hdr, body;
+    int pos = dualChunk.GetStr(hdr, 0);
+    assert(pos > 0 && dualChunk.GetStr(body, pos) > 0);
+    const auto stateJson = nlohmann::json::parse(body.Get());
+    assert(stateJson["schema"] == kEffectStateSchema);
+    assert(stateJson["SlotIR2Paths"][0] == nam_library::PathText(irB));
+    assert(stateJson["SlotIR2Hashes"][0] == nam_library::ContentHash(irB));
+    assert(stateJson["Pre 1 IR Balance"] == 35.);
+    assert(stateJson["Pre 1 IR B Phase Invert"] == 1.);
+    assert(stateJson["Pre 1 IR Time Align"] == -1.25);
+
+    // Save & reload .ngrid preset.
+    const auto presetPath = fixtures / "dual-ir-test.ngrid";
+    assert(plug->SaveRigPreset(presetPath).empty());
+    plug->ClearSlot(0);
+    assert(plug->GetSlotPath(0).empty() && plug->GetSlotIR2Path(0).empty());
+    assert(plug->LoadRigPreset(presetPath).empty());
+    assert(plug->IsSlotIR1Loaded(0) && plug->IsSlotIR2Loaded(0));
+    assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
+    assert(plug->GetParam(SlotUtilityParam(0, uIRBalance))->Value() == 35.);
+    assert(plug->GetParam(SlotUtilityParam(0, uIRPhaseInvert))->Bool());
+    assert(plug->GetParam(SlotUtilityParam(0, uIRAlign))->Value() == -1.25);
+
+    // Copy & Swap preserve both IR A and IR B.
+    assert(plug->EditSlot(0, 1, SlotEditMode::Copy).empty());
+    assert(plug->IsSlotIR1Loaded(1) && plug->IsSlotIR2Loaded(1));
+    assert(plug->GetSlotIR2Path(1) == nam_library::PathText(irB));
+    plug->ClearSlot(1);
+
+    // Browser preview of IR B: Cancel restores original; Accept commits.
+    assert(plug->BeginSlotPreview(0).empty());
+    assert(plug->PreviewSlotIR2(nam_library::PathText(irA)).empty());
+    assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irA));
+    plug->EndSlotPreview(false);
+    assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
+
+    // Switching tabs and auditioning another module must preserve B when returning to IR A.
+    assert(plug->BeginSlotPreview(0).empty());
+    assert(plug->PreviewSlot(SlotEffect::Boost, "").empty());
+    assert(plug->PreviewSlot(SlotEffect::CabinetIR, nam_library::PathText(irA)).empty());
+    plug->EndSlotPreview(true);
+    assert(plug->IsSlotIR1Loaded(0) && plug->IsSlotIR2Loaded(0));
+    assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
+    assert(plug->GetParam(SlotUtilityParam(0, uIRBalance))->Value() == 35.);
+
+    // Applying a browse selection for one side must keep the other side available for relinking.
+    for (const bool missingB : {false, true})
+    {
+      auto partial = stateJson;
+      const auto missing = nam_library::PathText(irLib / "missing.wav");
+      const char* paths = missingB ? "SlotIR2Paths" : "SlotPaths";
+      const char* hashes = missingB ? "SlotIR2Hashes" : "SlotHashes";
+      partial[paths][0] = missing;
+      iplug::IByteChunk partialChunk;
+      partialChunk.PutStr("###nam-grid###");
+      partialChunk.PutStr(partial.dump().c_str());
+      assert(plug->UnserializeState(partialChunk, 0) >= 0);
+      assert(plug->IsSlotIR1Loaded(0) == missingB);
+      assert(plug->IsSlotIR2Loaded(0) != missingB);
+
+      assert(plug->BeginSlotPreview(0).empty());
+      if (missingB)
+        assert(plug->PreviewSlot(SlotEffect::CabinetIR, nam_library::PathText(irB)).empty());
+      else
+        assert(plug->PreviewSlotIR2(nam_library::PathText(irA)).empty());
+      plug->EndSlotPreview(true);
+
+      iplug::IByteChunk savedPartial;
+      assert(plug->SerializeState(savedPartial));
+      assert(savedPartial.GetStr(body, savedPartial.GetStr(hdr, 0)) > 0);
+      const auto saved = nlohmann::json::parse(body.Get());
+      assert(saved[paths][0] == missing);
+      assert(saved[hashes][0] == stateJson[hashes][0]);
+      assert(plug->IsSlotIR1Loaded(0) == missingB);
+      assert(plug->IsSlotIR2Loaded(0) != missingB);
+      assert(plug->GetSlotIRPreview(0).valid && !plug->GetSlotIRPreview(0).dual);
+    }
+
+    // Legacy schema 35 state without SlotIR2Paths/SlotIR2Hashes or new controls loads cleanly.
+    auto legacyJson = stateJson;
+    legacyJson["schema"] = 35;
+    legacyJson.erase("SlotIR2Paths");
+    legacyJson.erase("SlotIR2Hashes");
+    for (size_t s = 0; s < FixedNAMGrid::kSlots; ++s)
+    {
+      legacyJson.erase(GridSlotName(s) + " IR Balance");
+      legacyJson.erase(GridSlotName(s) + " IR B Phase Invert");
+      legacyJson.erase(GridSlotName(s) + " IR Time Align");
+    }
+    iplug::IByteChunk legacyChunk;
+    legacyChunk.PutStr("###nam-grid###");
+    legacyChunk.PutStr(legacyJson.dump().c_str());
+    assert(plug->UnserializeState(legacyChunk, 0) >= 0);
+    assert(plug->IsSlotIR1Loaded(0) && !plug->IsSlotIR2Loaded(0) && plug->GetSlotIR2Path(0).empty());
+    assert(!plug->GetSlotIRPreview(0).dual);
+    assert(plug->GetParam(SlotUtilityParam(0, uIRBalance))->Value() == 50.);
+    assert(!plug->GetParam(SlotUtilityParam(0, uIRPhaseInvert))->Bool());
+    assert(plug->GetParam(SlotUtilityParam(0, uIRAlign))->Value() == 0.);
+
+    // Invalid state rejection (non-CabinetIR slot with IR B path or hash, or malformed hash).
+    for (int bad = 0; bad < 3; ++bad)
+    {
+      auto invalid = stateJson;
+      if (bad == 0) { invalid["SlotEffects"][1] = static_cast<int>(SlotEffect::Boost); invalid["SlotIR2Paths"][1] = nam_library::PathText(irB); }
+      else if (bad == 1) { invalid["SlotEffects"][1] = static_cast<int>(SlotEffect::Boost); invalid["SlotIR2Hashes"][1] = stateJson["SlotIR2Hashes"][0]; }
+      else invalid["SlotIR2Hashes"][0] = "not-a-valid-sha1-hash";
+      iplug::IByteChunk badChunk;
+      badChunk.PutStr("###nam-grid###");
+      badChunk.PutStr(invalid.dump().c_str());
+      assert(plug->UnserializeState(badChunk, 0) < 0);
+    }
+
+    // Moved-file hash relinking for IR B.
+    std::filesystem::rename(irB, irBMoved);
+    plug->SetLibraryFolders(nam_library::FileKind::IR, {nam_library::PathText(irLib)}, true);
+    assert(plug->UnserializeState(dualChunk, 0) >= 0);
+    // IR A stays loaded; IR B relinks automatically either immediately or after background scan completes.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!plug->IsSlotIR2Loaded(0) && std::chrono::steady_clock::now() < deadline)
+    {
+      plug->OnIdle();
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    assert(plug->IsSlotIR1Loaded(0) && plug->IsSlotIR2Loaded(0));
+    assert(nam_library::SamePath(std::filesystem::weakly_canonical(std::filesystem::u8path(plug->GetSlotIR2Path(0))),
+                                 std::filesystem::weakly_canonical(irBMoved)));
+    assert(plug->GetSlotIRPreview(0).dual);
+
+    // ClearSlotIR2 returns cleanly to single-IR mode while preserving IR A.
+    assert(plug->ClearSlotIR2(0).empty());
+    assert(plug->IsSlotIR1Loaded(0) && !plug->IsSlotIR2Loaded(0) && plug->GetSlotIR2Path(0).empty());
+    assert(!plug->GetSlotIRPreview(0).dual);
+
+    // Live host rate switch refreshes dual-IR preview.
+    assert(plug->LoadSlotIR2(0, nam_library::PathText(irBMoved).c_str()).empty());
+    clapPlugin->deactivate(clapPlugin);
+    assert(clapPlugin->activate(clapPlugin, 96000., 1, 64));
+    assert(plug->GetSlotIRPreview(0).valid && plug->GetSlotIRPreview(0).dual && plug->GetSlotIRPreview(0).hostRate == 96000.);
+    clapPlugin->deactivate(clapPlugin);
+    std::filesystem::remove(presetPath);
+    std::filesystem::remove_all(irLib);
+  }
+
   clapPlugin->destroy(clapPlugin);
   clap_entry.deinit();
-  std::cout << "Plugin lifecycle tests (Items 2, 4, 5, 7, 8, 9, 10, PR4, 11) passed\n";
+  std::cout << "Plugin lifecycle tests (Items 2, 4, 5, 7, 8, 9, 10, PR4, 11, 12) passed\n";
   return 0;
 }

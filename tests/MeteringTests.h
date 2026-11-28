@@ -3,14 +3,20 @@
 
 inline void TestMeteringTransparency()
 {
-  for (const auto effect : {SlotEffect::ToneEQ, SlotEffect::SmoothComp, SlotEffect::NoisePrint,
+  for (const auto effect : {SlotEffect::ToneEQ, SlotEffect::CabinetIR, SlotEffect::SmoothComp, SlotEffect::NoisePrint,
                             SlotEffect::LoFiTape, SlotEffect::OutboardChannel, SlotEffect::FrequencyShifter})
   {
     SlotConfig config;
     config.effect = effect;
     NAMStage reference, hidden;
-    reference.Publish(PrepareSlot(config, 48000., 128).dsp);
-    hidden.Publish(PrepareSlot(config, 48000., 128).dsp);
+    auto prepare = [&]() {
+      auto prepared = PrepareSlot(config, 48000., 128);
+      if (effect == SlotEffect::CabinetIR)
+        prepared.dsp->ir = std::make_unique<AdaptiveIR>(AdaptiveIR::IRData{{1.f}, 48000.}, 48000., 128);
+      return std::move(prepared.dsp);
+    };
+    reference.Publish(prepare());
+    hidden.Publish(prepare());
     reference.ResetStopped(48000., 128);
     hidden.ResetStopped(48000., 128);
     SignalCapture capture;

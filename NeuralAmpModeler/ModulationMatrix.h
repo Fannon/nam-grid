@@ -37,6 +37,9 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uIRLowCut, t.irLowCut);
   u(uIRHighCut, t.irHighCut);
   u(uIRLength, t.irLength);
+  u(uIRBalance, t.irBalance);
+  u(uIRPhaseInvert, t.irPhaseInvert);
+  u(uIRAlign, t.irAlign);
   visit(kSlotEnabled, c.enabled);
   visit(kSlotIn, c.inputDB);
   visit(kSlotTrim, c.trimDB);

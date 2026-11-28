@@ -274,12 +274,13 @@ public:
     AddChildControl(mApply);
   }
 
-  void Open(nam_library::BrowserContext context, nam_library::FileKind kind, size_t slot)
+  void Open(nam_library::BrowserContext context, nam_library::FileKind kind, size_t slot, bool secondaryIR = false)
   {
     Hide(true);
     mPreviewSelection.clear();
     PLUG()->ReloadLibraryStars(); // Another instance or a synced copy may have changed favorites.json.
     mContext = context;
+    mSecondaryIR = secondaryIR && kind == nam_library::FileKind::IR;
     mContextKind = kind;
     mSlot = context == nam_library::BrowserContext::Library ? PLUG()->GetSelectedSlot() : slot;
     mPreview = context != nam_library::BrowserContext::Rig && kind != nam_library::FileKind::RigPreset;
@@ -304,6 +305,16 @@ public:
         view.selected = nam_library::PathText(view.folder / SlotEffectDisplayName(effect));
       }
     }
+    else if (mSecondaryIR)
+    {
+      view.selected = PLUG()->GetSlotIR2Path(mSlot);
+      if (view.selected.empty())
+      {
+        const auto primary = PLUG()->GetSlotPath(mSlot);
+        if (!primary.empty())
+          view.folder = std::filesystem::u8path(primary).parent_path();
+      }
+    }
     else if (kind != nam_library::FileKind::RigPreset) view.selected = PLUG()->GetSlotPath(mSlot);
     else
     {
@@ -311,18 +322,19 @@ public:
       for (const auto& file : files)
         if (nam_library::PathText(file.stem()) == PLUG()->GetRigPresetName()) view.selected = nam_library::PathText(file);
     }
-    if (kind != nam_library::FileKind::Module && !view.selected.empty())
+    if (kind != nam_library::FileKind::Module && (!view.selected.empty() || !view.folder.empty()))
     {
-      view.folder = std::filesystem::u8path(view.selected).parent_path();
+      if (!view.selected.empty())
+        view.folder = std::filesystem::u8path(view.selected).parent_path();
       const auto roots = Roots();
       const auto library = PLUG()->GetCaptureLibrary();
-      const bool indexed = std::any_of(library->captures.begin(), library->captures.end(), [&](const auto& file) {
+      const bool indexed = view.selected.empty() || std::any_of(library->captures.begin(), library->captures.end(), [&](const auto& file) {
         return nam_library::SamePath(file.path, std::filesystem::u8path(view.selected)) && file.kind == kind;
       });
       if (!indexed || std::none_of(roots.begin(), roots.end(), [&](const auto& root) { return nam_library::Within(view.folder, std::filesystem::u8path(root)); }))
       {
         mContextRoot = view.folder;
-        mPendingSelection = true;
+        mPendingSelection = !view.selected.empty();
         RequestContextScan();
       }
     }
@@ -332,7 +344,7 @@ public:
   }
   void Hide(bool hide) override
   {
-    if (hide) { FinishSearch(); if (mSearch) mSearch->Blur(); PLUG()->EndSlotPreview(false); mPreview = false; }
+    if (hide) { FinishSearch(); if (mSearch) mSearch->Blur(); PLUG()->EndSlotPreview(false); mPreview = false; mSecondaryIR = false; }
     IContainerBase::Hide(hide);
     // This composite page and the live text editor share a single redraw region.
     if (GetUI()) GetUI()->SetStrictDrawing(!hide);
@@ -543,15 +555,15 @@ private:
     {
       auto slot = GridSlotName(mSlot);
       slot.erase(std::remove(slot.begin(), slot.end(), ' '), slot.end()); // Matches the tile ID.
-      mTitle->SetStr(("Browse for " + slot).c_str());
+      mTitle->SetStr(((mSecondaryIR ? "IR B for " : "Browse for ") + slot).c_str());
     }
     int allowed = 0;
-    for (int i = 0; i < 4; ++i) allowed += nam_library::Allows(mContext, kTabs[i]);
+    for (int i = 0; i < 4; ++i) allowed += !mSecondaryIR && nam_library::Allows(mContext, kTabs[i]);
     int position = 0;
     for (int i = 0; i < 4; ++i)
     {
       // A single tab is not a choice: the title already says what is listed.
-      const bool shown = allowed > 1 && nam_library::Allows(mContext, kTabs[i]);
+      const bool shown = !mSecondaryIR && allowed > 1 && nam_library::Allows(mContext, kTabs[i]);
       mTabs[i]->Hide(!shown);
       if (shown) mTabs[i]->SetTargetAndDrawRECTs(TabBounds(position++));
     }
@@ -755,7 +767,9 @@ private:
       Hide(true); return;
     }
     const auto error = file->kind == nam_library::FileKind::RigPreset ? PLUG()->LoadRigPreset(path)
-                       : file->kind == nam_library::FileKind::IR ? PLUG()->LoadSlotIR(mSlot, nam_library::PathText(path).c_str())
+                       : file->kind == nam_library::FileKind::IR
+                         ? (mSecondaryIR ? PLUG()->LoadSlotIR2(mSlot, nam_library::PathText(path).c_str())
+                                         : PLUG()->LoadSlotIR(mSlot, nam_library::PathText(path).c_str()))
                        : PLUG()->LoadSlot(mSlot, nam_library::PathText(path).c_str());
     mStatus = error.empty() ? "Loaded " + nam_library::PathText(path.stem()) : error;
     if (error.empty()) Hide(true);
@@ -792,12 +806,17 @@ private:
   {
     const auto* file = Selected();
     if (!file) return;
-    const auto key = std::to_string(static_cast<int>(file->kind)) + ":" + nam_library::PathText(file->path);
+    const auto key = std::to_string(static_cast<int>(file->kind)) + ":" + (mSecondaryIR ? "B:" : "A:") + nam_library::PathText(file->path);
     if (!force && key == mPreviewSelection) return;
     mPreviewSelection = key;
-    const auto effect = file->kind == nam_library::FileKind::Module ? static_cast<SlotEffect>(file->module)
-      : file->kind == nam_library::FileKind::IR ? SlotEffect::CabinetIR : SlotEffect::NAM;
-    mStatus = PLUG()->PreviewSlot(effect, file->kind == nam_library::FileKind::Module ? "" : nam_library::PathText(file->path));
+    if (mSecondaryIR)
+      mStatus = PLUG()->PreviewSlotIR2(nam_library::PathText(file->path));
+    else
+    {
+      const auto effect = file->kind == nam_library::FileKind::Module ? static_cast<SlotEffect>(file->module)
+        : file->kind == nam_library::FileKind::IR ? SlotEffect::CabinetIR : SlotEffect::NAM;
+      mStatus = PLUG()->PreviewSlot(effect, file->kind == nam_library::FileKind::Module ? "" : nam_library::PathText(file->path));
+    }
     SetDirty(false);
   }
   void ChooseFile()
@@ -806,13 +825,17 @@ private:
     if (mKind == nam_library::FileKind::RigPreset) { PLUG()->PromptRigPreset(false); return; }
     WDL_String file, directory;
     const bool ir = mKind == nam_library::FileKind::IR;
+    const bool secondary = mSecondaryIR;
     GetUI()->PromptForFile(file, directory, EFileAction::Open, ir ? "wav" : "nam",
-      [this, ir, slot = mSlot, alive = std::weak_ptr<void>(mLifetime)](const WDL_String& chosen, const WDL_String&) {
+      [this, ir, secondary, slot = mSlot, alive = std::weak_ptr<void>(mLifetime)](const WDL_String& chosen, const WDL_String&) {
         const auto guard = alive.lock();
         if (!guard) return;
         if (!chosen.GetLength()) return;
-        const auto error = mPreview ? PLUG()->PreviewSlot(ir ? SlotEffect::CabinetIR : SlotEffect::NAM, chosen.Get())
-          : ir ? PLUG()->LoadSlotIR(slot, chosen.Get()) : PLUG()->LoadSlot(slot, chosen.Get());
+        const auto error = mPreview
+          ? (secondary ? PLUG()->PreviewSlotIR2(chosen.Get())
+                       : PLUG()->PreviewSlot(ir ? SlotEffect::CabinetIR : SlotEffect::NAM, chosen.Get()))
+          : ir ? (secondary ? PLUG()->LoadSlotIR2(slot, chosen.Get()) : PLUG()->LoadSlotIR(slot, chosen.Get()))
+               : PLUG()->LoadSlot(slot, chosen.Get());
         mStatus = error.empty() ? "Loaded " + nam_library::PathText(std::filesystem::u8path(chosen.Get()).stem()) : error;
         if (error.empty()) { PLUG()->EndSlotPreview(true); Hide(true); }
         SetDirty(false);
@@ -1034,6 +1057,7 @@ private:
   static constexpr std::array<nam_library::FileKind, 4> kTabs{nam_library::FileKind::Module, nam_library::FileKind::NAM, nam_library::FileKind::IR, nam_library::FileKind::RigPreset};
   size_t mSlot = 0;
   bool mPreview = false;
+  bool mSecondaryIR = false;
   std::string mPreviewSelection;
   std::array<State, 5> mViews;
   std::shared_ptr<const nam_library::Snapshot> mLibrary;

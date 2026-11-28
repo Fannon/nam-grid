@@ -50,16 +50,8 @@ struct AdaptiveIR::Impl
       pointers[channel] = results[channel].data();
     }
     // Cabinet mode matches AudioDSPTools' interpolation, float rounding, cap and gain exactly.
-    std::vector<float> weights;
-    if (data.mRawAudioSampleRate == rate)
-      weights = data.mRawAudio;
-    else
-    {
-      std::vector<float> padded(data.mRawAudio.size() + 2, 0.f);
-      std::copy(data.mRawAudio.begin(), data.mRawAudio.end(), padded.begin() + 1);
-      dsp::ResampleCubic<float>(padded, data.mRawAudioSampleRate, rate, 0., weights);
-    }
-    length = std::min<size_t>(weights.size(), mode == Mode::Long ? static_cast<size_t>(maximumSeconds * rate) : 8192);
+    auto weights = ResampleTaps(data.mRawAudio, data.mRawAudioSampleRate, rate);
+    length = std::min(weights.size(), mode == Mode::Long ? static_cast<size_t>(maximumSeconds * rate) : cabinetSamples);
     if (!length)
       throw std::invalid_argument("Empty resampled IR");
     weights.resize(length);
@@ -92,6 +84,16 @@ struct AdaptiveIR::Impl
     }
   }
 };
+
+std::vector<float> AdaptiveIR::ResampleTaps(std::span<const float> source, double sourceRate, double rate)
+{
+  if (sourceRate == rate)
+    return {source.begin(), source.end()};
+  std::vector<float> padded(source.size() + 2, 0.f), weights;
+  std::copy(source.begin(), source.end(), padded.begin() + 1);
+  dsp::ResampleCubic<float>(padded, sourceRate, rate, 0., weights);
+  return weights;
+}
 
 AdaptiveIR::AdaptiveIR(const IRData& data, double sampleRate, int maxBlock, Mode mode)
 : mImpl(std::make_unique<Impl>(data, sampleRate, maxBlock, mode))

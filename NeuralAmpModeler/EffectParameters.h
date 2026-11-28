@@ -394,6 +394,9 @@ enum UtilityParam
   uVolumeCC = 377,
   uRingOutput = 378,
   uShimmerDensity = 379,
+  uIRBalance = 380,
+  uIRPhaseInvert = 381,
+  uIRAlign = 382,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -553,7 +556,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 35; // 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 36; // 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -952,7 +955,10 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Volume Pedal Smoothing", "Smoothing", 20, 1, 500, 1, "ms", 0, true, 1., 35},
    {"Volume Pedal MIDI CC", "MIDI CC", 11, 0, 127, 1, "", 0, false, 1., 35},
    {"Ring Output", "Output", 0, -24, 24, 0.1, "dB", 0, false, 1., 35},
-   {"Shimmer Density", "Density", 100, 0, 100, .1, "%", 5, false, 1., 35}}};
+   {"Shimmer Density", "Density", 100, 0, 100, .1, "%", 5, false, 1., 35},
+   {"IR Balance", "Balance", 50, 0, 100, .1, "%", 5, false, 1., 36},
+   {"IR B Phase Invert", "Invert B", 0, 0, 1, 1, "", 0, false, 1., 36},
+   {"IR Time Align", "Align", 0, -5, 5, .01, "ms", 6, false, 1., 36}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1086,6 +1092,7 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p >= uFilterSensitivity && p <= uFilterMix) return e == SlotEffect::SynthFilter;
   if (p == uRingLfoRate || p == uRingSweep || p == uRingOutput) return e == SlotEffect::RingMod;
   if (p >= uVolumePosition && p <= uVolumeCC) return e == SlotEffect::VolumePedal;
+  if (p >= uIRBalance && p <= uIRAlign) return e == SlotEffect::CabinetIR;
   // Noise Gate (AI) shares Smart Gate's final gate.
   if (p == uNoiseGateThreshold || p == uNoiseGateRelease) return e == SlotEffect::NoisePrint || e == SlotEffect::AIGate;
   if (p == uNoiseGateRelease || p == uNoiseTrackingMode || p == uNoiseProtectAttack) return e == SlotEffect::NoisePrint;
@@ -1346,4 +1353,6 @@ struct UtilityControls
   ModuleExtensions extra;
   double irInput = 0., irMix = 100., irPredelay = 0., irLowCut = 0., irHighCut = 20000.;
   int irLength = 0;
+  double irBalance = 50., irAlign = 0.;
+  bool irPhaseInvert = false;
 };

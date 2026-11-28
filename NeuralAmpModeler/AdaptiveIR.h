@@ -2,6 +2,8 @@
 #include "../AudioDSPTools/dsp/ImpulseResponse.h"
 #include <cstdint>
 #include <memory>
+#include <span>
+#include <vector>
 
 // One mono FIR history. Stereo grid/legacy cabinets own independent instances.
 // Construct/reconstruct on control while stopped, or before publishing a new stage.
@@ -31,7 +33,9 @@ public:
     TwoStageFFT
   };
   enum class Mode { Cabinet = 0, Long = 1 };
+  static constexpr size_t cabinetSamples = 8192;
   static constexpr double maximumSeconds = 30.;
+  static std::vector<float> ResampleTaps(std::span<const float> source, double sourceRate, double rate);
   AdaptiveIR(const IRData& data, double sampleRate, int maxBlock, Mode mode = Mode::Cabinet);
   ~AdaptiveIR();
   AdaptiveIR(const AdaptiveIR&) = delete;

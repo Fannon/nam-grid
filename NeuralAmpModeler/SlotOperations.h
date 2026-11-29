@@ -29,7 +29,10 @@ struct PreparedSlot
 };
 
 // Control thread only. Prepare every affected resource before changing any slot.
-inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
+// `preloaded` replaces loading config.path for a NAM slot (the MPC build reads files itself).
+// `computePreview` skips the desktop UI's IR response FFT when the host has no response plot.
+inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block, std::unique_ptr<nam::DSP> preloaded = {},
+                                bool computePreview = true)
 {
   if (!IsValidSlotEffect(config.effect))
     throw std::runtime_error("Invalid slot effect");
@@ -40,7 +43,7 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
     throw std::runtime_error("This effect does not use a second IR file");
   if (!config.path.empty() && config.effect == SlotEffect::NAM)
   {
-    auto model = nam::get_dsp(std::filesystem::u8path(config.path));
+    auto model = preloaded ? std::move(preloaded) : nam::get_dsp(std::filesystem::u8path(config.path));
     if (model->NumInputChannels() != 1 || model->NumOutputChannels() != 1)
       throw std::runtime_error("NAM slots require a mono input and output model");
     p->model = std::make_unique<ResamplingNAM>(std::move(model), rate, /*deferLinearReset=*/true);
@@ -67,19 +70,22 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
       loadWav(config.path, dataA, rightA);
     if (!config.pathB.empty())
       loadWav(config.pathB, dataB, rightB);
-    if (!dataA.mRawAudio.empty() && !dataB.mRawAudio.empty())
-      irPreview = grid_response_fft::ComputeDualIRPreview(
-        dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,
-        dataB.mRawAudio, rightB, dataB.mRawAudioSampleRate,
-        previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
-    else if (!dataA.mRawAudio.empty())
-      irPreview = grid_response_fft::ComputeIRPreview(
-        dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,
-        previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
-    else
-      irPreview = grid_response_fft::ComputeIRPreview(
-        dataB.mRawAudio, rightB, dataB.mRawAudioSampleRate,
-        previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+    if (computePreview)
+    {
+      if (!dataA.mRawAudio.empty() && !dataB.mRawAudio.empty())
+        irPreview = grid_response_fft::ComputeDualIRPreview(
+          dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,
+          dataB.mRawAudio, rightB, dataB.mRawAudioSampleRate,
+          previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+      else if (!dataA.mRawAudio.empty())
+        irPreview = grid_response_fft::ComputeIRPreview(
+          dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,
+          previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+      else
+        irPreview = grid_response_fft::ComputeIRPreview(
+          dataB.mRawAudio, rightB, dataB.mRawAudioSampleRate,
+          previewRate, mode == AdaptiveIR::Mode::Long, AdaptiveIR::maximumSeconds);
+    }
     if (!dataA.mRawAudio.empty())
     {
       if (!rightA.empty())

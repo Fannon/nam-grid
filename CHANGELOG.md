@@ -8,6 +8,22 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - **Dual-IR blending:** Cabinet IR slots can now optionally load a second impulse response (**IR B**) alongside **IR A**, with **Balance** (0–100%), click-free **Invert B** polarity flip, and zero-latency sub-millisecond fractional **Align** (-5 to +5 ms); the dual-IR controls stay dimmed until both IR A and IR B are loaded. IR B supports mono/stereo WAVs, Cabinet and Long IR lengths, library browsing with live audition, folder stepping, moved-file hash relinking, and `.ngrid` preset/project persistence. The Cabinet display now overlays the frequency response (including 12 dB/oct Low/High cut, Balance-weighted raw A/B curves, phase-cancellation shading, a compact legend, and hover frequency/dB readout) over the live output spectrum, while Long IR shows the time-domain envelope with time marks and hover time readout. Existing single-IR rigs keep bit-identical audio and zero extra CPU or memory cost when IR B is empty.
 
+### NAM Grid for Akai MPC (experimental)
+
+- **Six plugins for standalone Akai MPCs** (MPC OS 3.10.1 or later, 64-bit models such as MPC One G2, Live III and XL), using the same DSP as the desktop plugin. Amp, Delay and Cosmic Echo leave an insert free for another effect; Lo-Fi and Mod suit any track or bus:
+  - **NG Pedals:** one Voice menu with None, Clean Boost, Tube Boost and every Pedal Drive and Pedal Distortion voice, with optional Pedal Comp in front.
+  - **NG Amp:** Gate → Pedal Comp → Pedal Drive → NAM capture → cabinet IR, in mono. Only the amp is enabled by default. Use Comp Level with Sustain at zero for clean boost. Bring your own captures and IRs into a **NAM Grid** folder on any of the MPC's drives, chosen by Folder and File. Captures start at Lite quality, and **Normalize** levels them to the same loudness.
+  - **NG Delay:** all thirteen desktop delay models in one insert, including Space Tape Echo with spring reverb and Granular Delay's Shimmer mode. Choose a Digital Delay voice, edit Pattern Delay's four taps or sync any delay to the MPC's tempo.
+  - **NG Cosmic:** every Cosmic Echo style and its desktop factory recipes, including Velvet Chamber, Solstice Hall and Sunken Cathedral.
+  - **NG Lo-Fi:** LoFi Tape Machine, Airwindows Tape and Bitcrusher.
+  - **NG Mod:** Juno Chorus, Uni-Vibe, Rotary and Harmonic Tremolo.
+
+  Their names start with **NG** to fit the MPC's effect displays. Each page is four columns of four controls, one Q-Link bank each, in the desktop editor's look, with green/red toggles; options keep fixed places when you switch modules. They are separate from the desktop plugin. See [NAM Grid on Akai MPC](docs/mpc.md).
+
+- **MPC preset recall:** parameter-only presets retain knob values and tempo divisions; opening another project clears the previous project's remembered module settings and replaces its learned Smart Gate profile. Invalid, incompatible or truncated presets leave the current settings intact. Saving immediately after choosing a capture or IR keeps the new selection.
+- **NG Amp:** disabled Low cut and High cut settings display **Off**.
+- **NG Amp Library page:** see full capture and IR file names, folders, loading/error status and normalization availability. Repaired files can be retried by browsing folders or rescanning. Gate Off and Pedal None pages now explain how to add a processor.
+
 ## [0.8.1] - 2026-11-26
 
 ### Cosmic Echo

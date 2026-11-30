@@ -398,6 +398,37 @@ void TestTimeEffects()
     swell.Process(relBuf.data(), static_cast<int>(relBuf.size()), c);
     const double releaseGain = relBuf.back() / .001;
     assert(releaseGain > .38 && releaseGain < .45); // Base branch ~0.417; coupled edge fell to 0.063.
+
+    // Retriggering after an ordinary pause (where mGain decayed well below unity but not to
+    // 1e-30) must re-arm the onset blend from the current shaped gain rather than stepping up.
+    swell.Reset(48000.);
+    c.rise = 10.; c.release = 20.; c.threshold = -48.; c.extra.swellHold = 0.; c.extra.swellCurve = .25; c.extra.swellMix = 100.;
+    std::vector<double> note1(static_cast<size_t>(48000. * .1), .5);
+    swell.Process(note1.data(), static_cast<int>(note1.size()), c);
+    std::vector<double> pauseBuf(static_cast<size_t>(48000. * .5), 1.e-6);
+    swell.Process(pauseBuf.data(), static_cast<int>(pauseBuf.size()), c);
+    std::array<double, 256> note2{};
+    note2.fill(.5);
+    swell.Process(note2.data(), static_cast<int>(note2.size()), c);
+    double retriggerStep = std::abs(note2[0] - pauseBuf.back());
+    for (int i = 1; i < 64; ++i) retriggerStep = std::max(retriggerStep, std::abs(note2[i] - note2[i - 1]));
+    assert(retriggerStep < .01); // Without re-arming, note2[0] jumped to ~0.107.
+
+    // Automating Rise Curve across 1.0 during an onset must remain monotonic and continuous.
+    swell.Reset(48000.);
+    c.rise = 10.; c.release = 20.; c.threshold = -48.; c.extra.swellHold = 0.; c.extra.swellCurve = 1.04; c.extra.swellMix = 100.;
+    std::array<double, 160> sweep{};
+    sweep.fill(.5);
+    swell.Process(sweep.data(), 24, c);
+    c.extra.swellCurve = .25;
+    swell.Process(sweep.data() + 24, static_cast<int>(sweep.size()) - 24, c);
+    double sweepMaxStep = 0., sweepMaxDrop = 0.;
+    for (size_t i = 1; i < sweep.size(); ++i)
+    {
+      sweepMaxStep = std::max(sweepMaxStep, std::abs(sweep[i] - sweep[i - 1]));
+      sweepMaxDrop = std::max(sweepMaxDrop, sweep[i - 1] - sweep[i]);
+    }
+    assert(sweepMaxDrop < 1.e-12 && sweepMaxStep < .012); // Branching on curve < 1 dropped ~0.024.
   }
   // Swell suppresses the pick and reaches unity on a sustained phrase.
   {

@@ -474,7 +474,7 @@ public:
   void Reset(double rate)
   {
     mRate = rate;
-    mEnv = mGain = mHold = mOnset = 0.; mExtras.Reset(rate);
+    mEnv = mGain = mHold = mOnsetFrom = mPrevShaped = 0.; mOnset = 1.; mExtras.Reset(rate);
     mOpen = false;
     mAttack = std::exp(-1. / (.001 * rate));
     mRelease = std::exp(-1. / (.03 * rate));
@@ -517,6 +517,7 @@ public:
       const double peak = right ? std::max(std::abs(samples[i]), std::abs(right[i])) : std::abs(samples[i]);
       mEnv = peak + (peak > mEnv ? mAttack : mRelease) * (mEnv - peak);
       if (std::abs(mEnv) < 1.e-30) mEnv = 0.;
+      const bool wasOpen = mOpen;
       if (mEnv >= mValue[0])
       {
         mOpen = true;
@@ -528,13 +529,8 @@ public:
         mHold = 0.;
       }
       mGain = mOpen ? std::min(1., mGain + mValue[1]) : mGain * mValue[2];
-      if (mOpen) mOnset = std::min(1., mOnset + mOnsetStep);
-      if (mGain < 1.e-30)
-      {
-        mGain = 0.;
-        mOnset = 0.;
-      }
-      double shaped = mGain;
+      if (mGain < 1.e-30) mGain = 0.;
+      double rawShaped = mGain;
       if (extra[0] != 1. && mGain != 0. && mGain != 1.)
       {
         if (mGain != mLastGain || extra[0] != mLastCurve)
@@ -543,10 +539,19 @@ public:
           mLastCurve = extra[0];
           mLastShaped = std::pow(mGain, extra[0]);
         }
-        // Curves < 1 have infinite slope at t = 0; apply the 2 ms fade to onset only,
-        // leaving release envelopes untouched once opened.
-        shaped = extra[0] < 1. ? mLastShaped * mOnset : mLastShaped;
+        rawShaped = mLastShaped;
       }
+      // Curves < 1 have infinite slope at zero gain; re-arm a 2 ms onset blend from the
+      // current shaped gain on every closed-to-open edge, leaving release tails untouched
+      // and keeping Rise Curve automation continuous across 1.0.
+      if (!wasOpen && mOpen)
+      {
+        mOnsetFrom = mPrevShaped;
+        mOnset = 0.;
+      }
+      if (mOnset < 1.) mOnset = std::min(1., mOnset + mOnsetStep);
+      const double shaped = mOnset < 1. ? mOnsetFrom + mOnset * (rawShaped - mOnsetFrom) : rawShaped;
+      mPrevShaped = shaped;
       const double applied = extra[2] == 100. ? shaped : 1. + extra[2] * .01 * (shaped - 1.);
       samples[i] *= applied;
       if (right) right[i] *= applied;
@@ -555,7 +560,7 @@ public:
 
 private:
   grid_fx::SmoothControls<3> mExtras;
-  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0., mOnset = 0., mOnsetStep = 1.;
+  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0., mOnset = 1., mOnsetStep = 1., mOnsetFrom = 0., mPrevShaped = 0.;
   std::array<double, 3> mValue{}, mTarget{};
   double mAttack = 0., mRelease = 0., mSmoothing = 0.;
   double mLastThresholdDB = std::numeric_limits<double>::quiet_NaN(), mLastRiseMs = -1., mLastReleaseMs = -1.;

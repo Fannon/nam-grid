@@ -234,6 +234,33 @@ void TestRoadmapEffects()
       const double bodyRms = rmsAt(static_cast<int>(rate * .08));
       const double seamRms = rmsAt(static_cast<int>(rate * .19));
       assert(bodyRms > .05 && seamRms > .8 * bodyRms); // Linear crossfade dipped to ~0.707.
+
+      // Automated Freeze Crossfade must stay block-partition invariant and bounded.
+      grid_roadmap::Capture autoA, autoB; autoA.Reset(rate); autoB.Reset(rate);
+      UtilityControls ac; ac.freeze = {0., 200., 20., 20000., 100.};
+      ac.extra.freezeAttack = 1.; ac.extra.freezeRelease = 1.;
+      std::vector<double> aL(cap), aR(cap), bL(cap), bR(cap);
+      for (int i = 0; i < cap; ++i) aL[i] = aR[i] = bL[i] = bR[i] = .25 * std::sin(2. * grid_fx::pi * 200. * i / rate);
+      autoA.Process(aL.data(), aR.data(), cap, SlotEffect::Freeze, ac);
+      autoB.Process(bL.data(), bR.data(), cap, SlotEffect::Freeze, ac);
+      ac.freeze[0] = 1.;
+      const int autoBlocks = 150;
+      double autoPeak = 0.;
+      for (int b = 0; b < autoBlocks; ++b)
+      {
+        ac.freeze[2] = 1. + 99. * (.5 + .5 * std::sin(2. * grid_fx::pi * 20. * (b * 128) / rate));
+        std::array<double, 128> lA{}, rA{}, lB{}, rB{};
+        autoA.Process(lA.data(), rA.data(), 128, SlotEffect::Freeze, ac);
+        const int parts[]{1, 31, 96};
+        int off = 0;
+        for (int p : parts) { autoB.Process(lB.data() + off, rB.data() + off, p, SlotEffect::Freeze, ac); off += p; }
+        for (int i = 0; i < 128; ++i)
+        {
+          assert(lA[i] == lB[i] && rA[i] == rB[i]);
+          if (b >= 15) autoPeak = std::max(autoPeak, std::abs(lA[i]));
+        }
+      }
+      assert(autoPeak > .22 && autoPeak < .4);
     }
     // Doubler High Cut crossing 20 kHz must fade smoothly instead of hard-stepping at < 20000 Hz.
     if (rate == 48000.)

@@ -281,7 +281,7 @@ public:
   {
     mMixLaw.Reset(rate);
     mRate = rate; mWrite = mStart = mPosition = mLength = mRefresh = mAvailable = 0; mHeld = false;
-    mLastSeamFade = 0; mSeamCorrelation = 0.;
+    mLastSeamFade = 0; mSeamCorrelation = 0.; mInSeam = false; mSeamScanCooldown = 0;
     mLow = {}; mWetGain = 0.; mTransition = 0; mLastWet = mTransitionFrom = {};
     for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
     for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
@@ -326,6 +326,8 @@ public:
         mLength = length; mStart = (mWrite + mHistory[0].size() - mLength) % mHistory[0].size();
         mPosition = mRefresh = mAvailable = 0;
         mLastSeamFade = 0;
+        mInSeam = false;
+        mSeamScanCooldown = 0;
         mTransitionFrom = mLastWet; mTransition = std::max(1, static_cast<int>(.005 * mRate));
         if (hold) mHeld = true;
       }
@@ -341,12 +343,15 @@ public:
         const size_t index = mStart + p, size = mCaptured[ch].size();
         return mCaptured[ch][index >= size ? index - size : index];
       };
-      if (freeze && mLength > 0 && fade != mLastSeamFade)
+      const bool inSeam = freeze && mLength > 0 && mPosition >= mLength - fade;
+      if (mSeamScanCooldown > 0) --mSeamScanCooldown;
+      if (inSeam && !mInSeam && (mHeld || mWetGain > 0.) && fade != mLastSeamFade && mSeamScanCooldown == 0)
       {
-        // Estimate normalized seam correlation across at most 64 evenly spaced points so the
-        // overlap law keeps correlated sustained tones flat (no +3 dB bump) while preventing
-        // -3 dB dips on uncorrelated material.
+        // Estimate normalized seam correlation across at most 64 evenly spaced points on seam
+        // entry so correlated sustained tones stay flat (no +3 dB bump) while uncorrelated
+        // material avoids -3 dB dips, capped at 50 Hz under Crossfade automation.
         mLastSeamFade = fade;
+        mSeamScanCooldown = std::max(1, static_cast<int>(.02 * mRate));
         const size_t samples = std::min(fade, size_t{64});
         double dot = 0., energyOut = 0., energyIn = 0.;
         for (size_t k = 0; k < samples; ++k)
@@ -364,6 +369,7 @@ public:
         const double denom = std::sqrt(energyOut * energyIn);
         mSeamCorrelation = denom > 1.e-18 ? std::clamp(dot / denom, 0., 1.) : 0.;
       }
+      mInSeam = inSeam;
       double wet[2]{};
       for (int ch = 0; ch < 2; ++ch)
       {
@@ -424,8 +430,8 @@ private:
   std::array<double, 2> mLow{};
   size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
   double mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
-  bool mHeld = false;
-  int mTransition = 0;
+  bool mHeld = false, mInSeam = false;
+  int mTransition = 0, mSeamScanCooldown = 0;
   std::array<double, 2> mLastWet{}, mTransitionFrom{};
 };
 

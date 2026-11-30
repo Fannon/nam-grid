@@ -567,6 +567,25 @@ void TestHQEffects()
         assert(std::isfinite(l[i]) && std::isfinite(r[i]) && std::abs(l[i]) < 100. && std::abs(r[i]) < 100.);
     }
   }
+  // FrequencyShifter quadrature oscillator stays unit-amplitude over long runs (periodic renormalization).
+  {
+    grid_hq::FrequencyShifter shifter;
+    shifter.Reset(48000.);
+    UtilityControls c; c.shift = {500., 0., 1., 100., 20000., 0., 100.};
+    std::array<double, 480> buf{};
+    double earlyRms = 0., lateRms = 0.;
+    for (int block = 0; block < 1000; ++block)
+    {
+      for (int i = 0; i < 480; ++i) buf[i] = .25 * std::sin(2. * grid_fx::pi * 1000. * (block * 480 + i) / 48000.);
+      shifter.Process(buf.data(), nullptr, 480, c);
+      if (block == 10 || block == 999)
+      {
+        double sum = 0.; for (double x : buf) sum += x * x;
+        (block == 10 ? earlyRms : lateRms) = std::sqrt(sum / 480.);
+      }
+    }
+    assert(earlyRms > .1 && std::abs(lateRms - earlyRms) / earlyRms < 1.e-4);
+  }
 
   // Feedback at 100%: the loop gain stays below unity and the feedback path loses DC, so a
   // burst always decays. A unity loop only bounded by the limiter could ring indefinitely, and

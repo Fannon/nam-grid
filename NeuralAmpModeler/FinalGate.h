@@ -31,6 +31,7 @@ public:
   {
     mEnvelope = 0.;
     mGain = 1.;
+    mClosePhase = 1.;
     mHold = 0;
     mOpen = false;
     mFirst = true;
@@ -42,7 +43,7 @@ public:
     if (mFirst)
     {
       // Avoids a noise burst on recall/reset when the gate is enabled.
-      mGain = s.enabled ? 0. : 1.;
+      mGain = mClosePhase = s.enabled ? 0. : 1.;
       mFirst = false;
     }
     mEnvelope = std::max(peak, Flush(mEnvelope * s.detectorRelease));
@@ -60,14 +61,27 @@ public:
       else
         mOpen = false;
     }
-    const double target = mOpen ? 1. : 0.;
-    mGain += std::clamp(target - mGain, -s.closeStep, s.openStep);
+    if (mOpen)
+    {
+      if (mGain < 1.)
+      {
+        mGain = std::min(1., mGain + s.openStep);
+        mClosePhase = mGain >= 1. ? 1. : std::cbrt(mGain);
+      }
+    }
+    else if (mClosePhase > 0.)
+    {
+      // Smooth cubic perceptual release reaches exact zero in Gate release ms
+      // instead of dropping steeply in the final 10% of a linear amplitude ramp.
+      mClosePhase = std::max(0., mClosePhase - s.closeStep);
+      mGain = mClosePhase * mClosePhase * mClosePhase;
+    }
     return mGain;
   }
 
 private:
   static double Flush(double x) { return std::abs(x) < 1.e-30 ? 0. : x; }
-  double mEnvelope = 0., mGain = 1.;
+  double mEnvelope = 0., mGain = 1., mClosePhase = 1.;
   uint64_t mHold = 0;
   bool mOpen = false, mFirst = true;
 };

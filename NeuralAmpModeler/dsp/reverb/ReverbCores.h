@@ -33,7 +33,7 @@ public:
       mLoopTime[ch] = mLoopSeconds * std::exp2((ch % 2 ? -1. : 1.) * (.0625 + .125 * (ch / 2)));
       mLoop[ch].Reset(rate, mLoopTime[ch] * 2. + .004);
     }
-    mBass = {}; mTreble = {}; mPhase = 0.;
+    mBass = {}; mTreble = {}; mPhase = {};
   }
   void Configure(double size, double decay, double tone, double motion)
   {
@@ -52,10 +52,13 @@ public:
     for (int ch = 0; ch < 8; ++ch) x[ch] = in[ch % 2] * (ch & 2 ? -.5 : .5);
     x = Diffuse(x, 0); x = Diffuse(x, 1);
     Field feedback{}; double sum = 0.;
+    constexpr std::array<double, 8> kLfoRates{.19, .23, .29, .31, .37, .41, .43, .47};
     for (int ch = 0; ch < 8; ++ch)
     {
-      const double motion = ch < 3 ? mMotion * (.5 + .5 * std::sin(mPhase + ch * 2.0943951023931953)) : 0.;
-      feedback[ch] = mLoop[ch].Read(mRate * mLoopTime[ch] * mSize + motion); sum += feedback[ch];
+      const double motion = mMotion > 0. ? mMotion * (.5 + .5 * std::sin(mPhase[ch] + ch * .7853981633974483)) : 0.;
+      feedback[ch] = mLoop[ch].Read(mRate * mLoopTime[ch] * mSize, motion); sum += feedback[ch];
+      mPhase[ch] += kLfoRates[ch] * 2. * grid_fx::pi / mRate;
+      if (mPhase[ch] >= 2. * grid_fx::pi) mPhase[ch] -= 2. * grid_fx::pi;
     }
     // Orthogonal Householder, followed by contractive low/high shelves.
     for (int ch = 0; ch < 8; ++ch)
@@ -71,8 +74,6 @@ public:
     x = Diffuse(x, 2); x = Diffuse(x, 3);
     Stereo out{};
     for (int ch = 0; ch < 8; ++ch) out[ch % 2] += x[ch] * (ch & 2 ? -1. : 1.);
-    mPhase += .23 * 2. * grid_fx::pi / mRate;
-    if (mPhase >= 2. * grid_fx::pi) mPhase -= 2. * grid_fx::pi;
     return out;
   }
   bool Clipped() const
@@ -94,8 +95,8 @@ private:
   std::array<std::array<MovingDelay, 8>, 5> mDiffusion;
   std::array<std::array<double, 8>, 5> mDiffusionTime{};
   std::array<MovingDelay, 8> mLoop;
-  Field mLoopTime{}, mGain{}, mLowRatio{}, mHighRatio{}, mBass{}, mTreble{};
-  double mRate = 48000., mLoopSeconds = .055, mSize = 1., mMotion = 0., mPhase = 0.;
+  Field mLoopTime{}, mGain{}, mLowRatio{}, mHighRatio{}, mBass{}, mTreble{}, mPhase{};
+  double mRate = 48000., mLoopSeconds = .055, mSize = 1., mMotion = 0.;
   double mLowCoefficient = 0., mHighCoefficient = 0.;
   bool mHall = false;
 };
@@ -152,7 +153,7 @@ public:
     {
       double x = input + live * LowPass(old[1-ch], mLow[ch], mCoefficient);
       const double wobble = mMotion * .0005 * mRate * std::sin(mPhase + ch * 1.5707963267948966);
-      x = mTank[ch*2].Tick(x, mRate * kTank[ch*2] * mSize + wobble, -.7, mTankGain[ch*2]);
+      x = mTank[ch*2].Tick(x, mRate * kTank[ch*2] * mSize, wobble, -.7, mTankGain[ch*2]);
       x = mTank[ch*2+1].Tick(x, mRate * kTank[ch*2+1] * mSize, .5, mTankGain[ch*2+1]);
       // Dattorro-style output: taps spread over both branches' long delays and second
       // allpasses, so the plate is dense within a few tens of milliseconds instead of
@@ -210,8 +211,12 @@ public:
     mRate = rate; mPhase = 0.; mFeedback = {}; mLow = {}; mConfigured = {-1., -1.};
     constexpr std::array<Stereo, 4> early{{{.0059,.0343},{.0301,.0100},{.0144,.0262},{.0236,.0189}}};
     for (int i = 0; i < 4; ++i) mEarly[i].Reset(rate, early[i][0], early[i][1]);
+    constexpr std::array<Stereo, 10> late{{
+      {.00173, .01613}, {.00271, .01471}, {.00409, .01307}, {.00563, .01153}, {.00733, .00977},
+      {.00919, .00823}, {.01103, .00677}, {.01289, .00521}, {.01493, .00367}, {.01721, .00229}
+    }};
     for (int i = 0; i < 10; ++i)
-      mLate[i].Reset(rate, .0017 + .0023 * (i % 5), .0161 - .0021 * (i % 5), (i % 2 ? -1. : 1.) * .7853981633974483);
+      mLate[i].Reset(rate, late[i][0], late[i][1], (i % 2 ? -1. : 1.) * .7853981633974483);
     for (int ch = 0; ch < 2; ++ch) mLong[ch].Reset(rate, .16);
   }
   void Configure(double size, double decay, double tone, double motion)
@@ -241,9 +246,11 @@ public:
     for (int i = 0; i < 10; ++i) wet = mLate[i].Tick(wet, mLateSamples[i], mLateGain[i], .65);
     for (int ch = 0; ch < 2; ++ch)
     {
-      // Motion moves whole-sample taps; MovingDelay crossfades between them.
-      const double t = LongSeconds(ch, mSize) + .0012 * mMotion * std::sin(mPhase + ch * 1.5707963267948966);
-      const double delayed = mLongGain[ch] * mLong[ch].Read(std::round(mRate * t)); mLong[ch].Push(wet[ch]);
+      // Whole-sample base preserves calibrated RT60 when Modulation is 0; continuous
+      // fractional offset provides smooth Doppler modulation without 40 ms comb dips.
+      const double base = std::round(mRate * LongSeconds(ch, mSize));
+      const double offset = mMotion > 0. ? .0012 * mMotion * mRate * std::sin(mPhase + ch * 1.5707963267948966) : 0.;
+      const double delayed = mLongGain[ch] * mLong[ch].Read(base, offset); mLong[ch].Push(wet[ch]);
       mFeedback[ch] = LowPass(delayed, mLow[ch], mCoefficient);
       // Output scaled so the wash sits with Plate and Hall (+5.6 dB from 0.7.x).
       wet[ch] = kOutput * (.65 * mFeedback[ch] + .15 * early[ch]);

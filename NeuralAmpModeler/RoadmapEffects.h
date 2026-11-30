@@ -250,7 +250,8 @@ public:
         wet[ch] = a * read(p) + (1. - a) * read(q);
         mLine[ch].Push(dry[ch]);
         mWetLow[ch] = Low(wet[ch], mWetLow[ch], Pole(mTone, extra[1], mRate));
-        if (extra[1] < 20000.) wet[ch] = mWetLow[ch];
+        const double cutBlend = std::clamp((20000. - extra[1]) / 1000., 0., 1.);
+        wet[ch] += cutBlend * (mWetLow[ch] - wet[ch]);
       }
       const double mid = .5 * (wet[0] + wet[1]), side = .5 * (wet[0] - wet[1]) * v[2] * .01;
       const double mix = v[3] * .01, gain = Gain(mGain, v[4]);
@@ -310,13 +311,11 @@ public:
       const size_t length = static_cast<size_t>(std::clamp((freeze ? f[1] : reverse ? d[0] : s[0]) * .001 * mRate,
                                                         16., static_cast<double>(mHistory[0].size() - 2)));
       const double dry[]{l[i], r ? r[i] : l[i]};
-      // A restored Hold waits for a fresh window rather than latching silence.
-      if (!hold || !mHeld)
-      {
-        for (int ch = 0; ch < 2; ++ch) mHistory[ch][mWrite] = dry[ch] + (reverse ? extra[0] * .01 * mLastWet[ch] * live : 0.);
-        if (++mWrite == mHistory[0].size()) mWrite = 0; // Avoid per-sample integer division.
-        mAvailable = std::min(mHistory[0].size(), mAvailable + 1);
-      }
+      // Keep recording into mHistory continuously (including while Freeze is held, since
+      // mCaptured owns the frozen bank) so chord-to-chord re-latching works immediately.
+      for (int ch = 0; ch < 2; ++ch) mHistory[ch][mWrite] = dry[ch] + (reverse ? extra[0] * .01 * mLastWet[ch] * live : 0.);
+      if (++mWrite == mHistory[0].size()) mWrite = 0; // Avoid per-sample integer division.
+      mAvailable = std::min(mHistory[0].size(), mAvailable + 1);
       const bool refreshDue = !freeze && (mLength == 0 || (!(effect == SlotEffect::Stutter && c.extra.stutterHold >= .5) && ++mRefresh >= length * (reverse ? 1 : 4)));
       if (mAvailable >= length && ((hold && !mHeld) || refreshDue))
       {
@@ -350,7 +349,9 @@ public:
           if (!reverse && mPosition >= mLength - fade)
           {
             const double a = static_cast<double>(mPosition - (mLength - fade)) / fade;
-            wet[ch] = wet[ch] * (1. - a) + read(ch, mPosition - (mLength - fade)) * a;
+            const double outW = freeze ? std::cos(a * .5 * grid_fx::pi) : 1. - a;
+            const double inW = freeze ? std::sin(a * .5 * grid_fx::pi) : a;
+            wet[ch] = wet[ch] * outW + read(ch, mPosition - (mLength - fade)) * inW;
           }
           if (!freeze && !reverse)
           {

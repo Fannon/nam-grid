@@ -116,6 +116,28 @@ inline void TestAIGateFinalGate()
   const auto slow = Render(processor, input, c);
   assert(Energy(slow, .7, .9, rate) > 2. * Energy(gated, .7, .9, rate));
 
+  // FinalGate perceptual cubic release attenuates >12 dB by the midpoint (not -6 dB linear)
+  // and still reaches exact zero at the end of Gate release.
+  {
+    final_gate::Gate g; g.Reset();
+    const auto s = final_gate::Prepare(-30., 100., rate);
+    for (int i = 0; i < static_cast<int>(.01 * rate); ++i) g.Tick(.5, s);
+    // Wait out 20 ms hold + detector decay into release, then sample midpoint (50 ms) and end (100 ms).
+    int releaseSamples = 0;
+    double midpointGain = 1., endGain = 1.;
+    for (int i = 0; i < static_cast<int>(.2 * rate); ++i)
+    {
+      const double gain = g.Tick(0., s);
+      if (gain < 1.)
+      {
+        ++releaseSamples;
+        if (releaseSamples == static_cast<int>(.05 * rate)) midpointGain = gain;
+        if (releaseSamples == static_cast<int>(.10 * rate) + 2) endGain = gain;
+      }
+    }
+    assert(midpointGain > .05 && midpointGain < .25 && endGain == 0.);
+  }
+
   // In a slot, AI Gate uses Smart Gate's Gate threshold and Gate release parameters.
   assert(UsesUtility(SlotEffect::AIGate, uNoiseGateThreshold) && UsesUtility(SlotEffect::AIGate, uNoiseGateRelease));
   assert(!UsesUtility(SlotEffect::AIGate, uNoiseRelease) && !UsesUtility(SlotEffect::AIGate, uNoiseLearn));

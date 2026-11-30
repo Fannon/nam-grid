@@ -406,6 +406,7 @@ public:
     mPhase = mFeedback = mEnv = mTone = 0.;
     mAllpass = {}; mFirstStages = true; mStageWeights = {0., 1., 0., 0.};
     mCounter = 0; mFirstVoices = true; mVoices = 0.;
+    mFirstPhaser = true; mCoefficient = mCoefficientStep = 0.;
   }
   void Process(double* samples, int frames, SlotEffect effect, const UtilityControls& controls, bool right = false)
   {
@@ -468,11 +469,23 @@ public:
       {
         if (mCounter++ % 16 == 0)
         {
-          const double f = std::min(.35 * mRate, 650. * std::exp2(lfo * depth * 2.2 + character));
-          const double t = std::tan(grid_fx::pi * f / mRate);
-          mCoefficient = (t - 1.) / (t + 1.);
+          const auto coefficientAt = [&](double ahead) {
+            const double p = phase + ahead * c[0] / mRate;
+            const double wave = std::sin(2. * grid_fx::pi * p);
+            const double f = std::min(.35 * mRate, 650. * std::exp2(wave * depth * 2.2 + character));
+            const double t = std::tan(grid_fx::pi * f / mRate);
+            return (t - 1.) / (t + 1.);
+          };
+          if (mFirstPhaser)
+          {
+            mCoefficient = coefficientAt(0.);
+            mFirstPhaser = false;
+          }
+          mCoefficientStep = (coefficientAt(16.) - mCoefficient) * (1. / 16.);
         }
         mCounter %= 16;
+        const double a = mCoefficient;
+        mCoefficient += mCoefficientStep;
         wet = x + c[2] * .01 * mFeedback;
         // Stop inactive stages on the sample their fade ends, independent of host block size.
         const int stageLimit = std::max(std::array<int, 4>{4, 6, 8, 12}[stages], mStageWeights[3] > 0. ? 12 : mStageWeights[2] > 0. ? 8 : mStageWeights[1] > 0. ? 6 : 4);
@@ -480,8 +493,8 @@ public:
         for (int stage = 0; stage < stageLimit; ++stage)
         {
           auto& state = mAllpass[stage];
-          const double y = mCoefficient * wet + state;
-          state = grid_fx::Flush(wet - mCoefficient * y);
+          const double y = a * wet + state;
+          state = grid_fx::Flush(wet - a * y);
           wet = y;
           if (stage == 3) taps[0] = wet;
           if (stage == 5) taps[1] = wet;
@@ -547,9 +560,9 @@ private:
   bool mFirstStages = true;
   std::array<double, 12> mAllpass{};
   grid_fx::Memo mShape, mToneCoefficient;
-  double mRate = 48000., mPhase = 0., mFeedback = 0., mEnv = 0., mTone = 0., mCoefficient = 0., mVoices = 0.;
+  double mRate = 48000., mPhase = 0., mFeedback = 0., mEnv = 0., mTone = 0., mCoefficient = 0., mCoefficientStep = 0., mVoices = 0.;
   int mCounter = 0;
-  bool mFirstVoices = true;
+  bool mFirstVoices = true, mFirstPhaser = true;
 };
 
 #include "dsp/airwindows/AirwindowsTape.h"

@@ -108,6 +108,90 @@ void TestExpandedDelays()
       stereo = std::max(stereo, std::abs(detuned[0][i] - detuned[1][i]));
     }
     assert(difference > .01 && stereo > .01);
+
+    // PitchDelay Reverse grain length scales with Time (not hardcoded to 60 ms stutter):
+    // a 10 ms burst at t=100..110 ms with Time=300 ms is swept by a 300 ms reverse grain
+    // at t=490..500 ms (a hardcoded 60 ms grain's max age is 360 ms, so it reads >125 ms and is silent there).
+    {
+      UtilityControls rev;
+      rev.delay = {300., 0., 12000., 0., 100.};
+      Option(rev, uPitchDelayMode, 1.);
+      Option(rev, uEchoInterval, 0.);
+      Option(rev, uEchoShiftBlend, 100.);
+      Option(rev, uEchoDetune, 0.);
+      const int total = static_cast<int>(rate * .7);
+      Audio burst{std::vector<double>(total), std::vector<double>(total)};
+      for (int i = static_cast<int>(rate * .10); i < static_cast<int>(rate * .11); ++i)
+        burst[0][i] = burst[1][i] = .3 * std::sin(2. * grid_fx::pi * 440. * i / rate);
+      const auto out = Render(E::PitchDelay, rev, rate, 64, burst);
+      assert(Peak(out[0], rate, .485, .515) > .05);
+    }
+
+    // PitchDelay Stereo Octaves in mono (right == nullptr) sums both +interval and -interval voices.
+    {
+      UtilityControls monoOct;
+      monoOct.delay = {50., 0., 12000., 0., 100.};
+      Option(monoOct, uPitchDelayMode, 2.);
+      Option(monoOct, uEchoInterval, 12.);
+      Option(monoOct, uEchoShiftBlend, 100.);
+      Option(monoOct, uEchoDetune, 0.);
+      SlotExpandedDelay delay;
+      delay.Reset(rate, 64, E::PitchDelay);
+      std::vector<double> mono(static_cast<size_t>(rate * .6));
+      for (size_t i = 0; i < mono.size(); ++i)
+        mono[i] = .25 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      for (size_t pos = 0; pos < mono.size(); pos += 64)
+        delay.Process(mono.data() + pos, nullptr, static_cast<int>(std::min<size_t>(64, mono.size() - pos)), monoOct, false);
+      const double up = Band(mono, rate, .2, .55, 440.);
+      const double down = Band(mono, rate, .2, .55, 110.);
+      assert(up > 10. && down > 10. && down > .25 * up);
+    }
+
+    // FeedbackFXDelay: Phaser preserves deep notches at Resonance = 100%, Sweep narrows Q with
+    // Resonance, and Ring mode produces distinct quadrature stereo channels.
+    {
+      const auto tonePower = [&](int mode, double resonance, double freqHz) {
+        UtilityControls fc;
+        fc.delay = {20., 0., 18000., 0., 100.};
+        Option(fc, uFeedbackFX, mode);
+        Option(fc, uEchoRate, .05); // Nearly stationary at phase ~0 (center ~1091 Hz).
+        Option(fc, uEchoDepth, 100.);
+        Option(fc, uEchoResonance, resonance);
+        const int frames = static_cast<int>(rate * .3);
+        Audio sig{std::vector<double>(frames), std::vector<double>(frames)};
+        for (int i = 0; i < frames; ++i)
+          sig[0][i] = sig[1][i] = .25 * std::sin(2. * grid_fx::pi * freqHz * i / rate);
+        const auto out = Render(E::FeedbackFXDelay, fc, rate, 64, sig);
+        double energy = 0.;
+        for (int i = static_cast<int>(rate * .05); i < static_cast<int>(rate * .12); ++i)
+          energy += out[0][i] * out[0][i];
+        return std::sqrt(energy / (rate * .07));
+      };
+      // Phaser at Resonance=100% must keep a deep notch (previously blend=1.0 turned it into a flat allpass).
+      const double phaserCenter = 180. * std::exp2(2.6); // ~1091 Hz at sin(0)=0 -> position=0.5.
+      const double phaserNotch = tonePower(1, 100., phaserCenter * .4142); // 4-stage notch near tan(pi/8) * f0.
+      const double phaserPass = tonePower(1, 100., phaserCenter);
+      assert(phaserPass > .05 && phaserNotch < .35 * phaserPass);
+      // Sweep at Resonance=100% must narrow off-center bandwidth relative to Resonance=0%.
+      const double sweepBroadRatio = tonePower(0, 0., 250.) / std::max(1.e-9, tonePower(0, 0., phaserCenter));
+      const double sweepSharpRatio = tonePower(0, 100., 250.) / std::max(1.e-9, tonePower(0, 100., phaserCenter));
+      assert(sweepSharpRatio < .3 * sweepBroadRatio);
+      // Ring mode produces quadrature stereo channels on identical L/R input.
+      UtilityControls rc;
+      rc.delay = {20., 0., 18000., 0., 100.};
+      Option(rc, uFeedbackFX, 3.);
+      Option(rc, uEchoRingRate, 110.);
+      Option(rc, uEchoDepth, 100.);
+      const int frames = static_cast<int>(rate * .2);
+      Audio sig{std::vector<double>(frames), std::vector<double>(frames)};
+      for (int i = 0; i < frames; ++i)
+        sig[0][i] = sig[1][i] = .25 * std::sin(2. * grid_fx::pi * 330. * i / rate);
+      const auto ringOut = Render(E::FeedbackFXDelay, rc, rate, 64, sig);
+      double stereoDiff = 0.;
+      for (int i = static_cast<int>(rate * .05); i < frames; ++i)
+        stereoDiff = std::max(stereoDiff, std::abs(ringOut[0][i] - ringOut[1][i]));
+      assert(stereoDiff > .05);
+    }
   }
   for (const double rate : {44100., 48000., 96000.})
   {

@@ -221,8 +221,10 @@ public:
       {
         mInputLow[ch] = grid_fx::Flush(dry[ch] + hp * (mInputLow[ch] - dry[ch]));
         const double excited = std::tanh(drive * (dry[ch] - mInputLow[ch]));
-        send[ch] = predelay > 0. ? mPredelay[ch].Read(predelay * .001 * mRate) : excited;
+        const double delaySamples = predelay * .001 * mRate;
+        const double delayed = mPredelay[ch].Read(std::max(1., delaySamples));
         mPredelay[ch].Push(excited);
+        send[ch] = delaySamples < 1. ? excited + delaySamples * (delayed - excited) : delayed;
       }
       mTankWeight += std::clamp(tank - mTankWeight, -tankStep, tankStep);
       const double live = mDrain.Tick(draining);

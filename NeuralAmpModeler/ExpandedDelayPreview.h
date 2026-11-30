@@ -232,16 +232,22 @@ inline std::complex<double> OnePole(double cutoff, double rate, std::complex<dou
 
 inline double FilterEffect(int mode, double frequency, double rate, double center, double depth, double resonance)
 {
-  const auto z = std::polar(1., -2. * grid_fx::pi * frequency / rate);
+  const double g = std::tan(grid_fx::pi * std::min(.4 * rate, center) / rate);
   if (mode == 0)
   {
-    const auto band = OnePole(center * 1.8, rate, z) - OnePole(center * .57, rate, z);
-    return std::abs((1. - depth) + depth * (1.15 + .85 * resonance) * band);
+    const double k = 1. / (.7071067811865475 + 7.2928932188134525 * resonance);
+    const double u = std::tan(grid_fx::pi * std::min(.49 * rate, frequency) / rate) / std::max(1.e-12, g);
+    const std::complex<double> jku{0., k * u};
+    const auto band = jku / std::complex<double>{1. - u * u, k * u};
+    return std::abs((1. - depth) + depth * band);
   }
-  const double g = std::tan(grid_fx::pi * std::min(.4 * rate, center) / rate), a = (1. - g) / (1. + g);
+  const auto z = std::polar(1., -2. * grid_fx::pi * frequency / rate);
+  const double a = (1. - g) / (1. + g);
   const auto phase = (z - a) / (1. - a * z);
-  const double blend = depth * (.5 + .5 * resonance);
-  return std::abs((1. - blend) + blend * phase * phase * phase * phase);
+  const auto chain = phase * phase * phase * phase;
+  const double fb = .75 * resonance;
+  const auto wet = .5 * (1. - fb) * (1. + chain) / (1. - fb * chain);
+  return std::abs((1. - depth) + depth * wet);
 }
 
 } // namespace delay_preview

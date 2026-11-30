@@ -164,6 +164,56 @@ void TestRoadmapEffects()
     assert(held > .01);
     capture.Reset(rate); l.fill(0.); r.fill(0.); capture.Process(l.data(), r.data(), 512, SlotEffect::Freeze, c);
     for (double x : l) assert(x == 0.);
+    // Freeze keeps recording while held so releasing Hold and strumming a new chord
+    // re-latches immediately instead of waiting a full Window for mAvailable to refill.
+    if (rate == 48000.)
+    {
+      grid_roadmap::Capture relatch; relatch.Reset(rate);
+      UtilityControls fc; fc.freeze = {0., 200., 20., 12000., 100.};
+      fc.extra.freezeAttack = 5.; fc.extra.freezeRelease = 5.;
+      const int n1 = static_cast<int>(rate * .3);
+      std::vector<double> fl(n1), fr(n1);
+      for (int i = 0; i < n1; ++i) fl[i] = fr[i] = .25 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      relatch.Process(fl.data(), fr.data(), n1, SlotEffect::Freeze, fc);
+      // Hold chord A for 400 ms while playing chord B (550 Hz) underneath.
+      fc.freeze[0] = 1.;
+      const int nHold = static_cast<int>(rate * .4);
+      fl.resize(nHold); fr.resize(nHold);
+      for (int i = 0; i < nHold; ++i) fl[i] = fr[i] = .25 * std::sin(2. * grid_fx::pi * 550. * i / rate);
+      relatch.Process(fl.data(), fr.data(), nHold, SlotEffect::Freeze, fc);
+      // Release Hold briefly (30 ms < 200 ms Window) and re-engage Hold immediately.
+      fc.freeze[0] = 0.;
+      const int nGap = static_cast<int>(rate * .03);
+      fl.resize(nGap); fr.resize(nGap);
+      for (int i = 0; i < nGap; ++i) fl[i] = fr[i] = .25 * std::sin(2. * grid_fx::pi * 550. * i / rate);
+      relatch.Process(fl.data(), fr.data(), nGap, SlotEffect::Freeze, fc);
+      fc.freeze[0] = 1.;
+      const int nNew = static_cast<int>(rate * .12);
+      fl.assign(nNew, 0.); fr.assign(nNew, 0.);
+      relatch.Process(fl.data(), fr.data(), nNew, SlotEffect::Freeze, fc);
+      double energy550 = 0.;
+      for (int i = static_cast<int>(rate * .02); i < nNew; ++i) energy550 += fl[i] * fl[i];
+      assert(energy550 > 5.); // Must immediately hold chord B (550 Hz), not stay silent.
+    }
+    // Doubler High Cut crossing 20 kHz must fade smoothly instead of hard-stepping at < 20000 Hz.
+    if (rate == 48000.)
+    {
+      grid_roadmap::Doubler doubler; doubler.Reset(rate);
+      UtilityControls dc; dc.doubler = {6., 12., 100., 100., 0.}; dc.extra.doubleHighCut = 20000.;
+      const int settle = 2400, check = 256;
+      std::vector<double> dl(settle + check), dr(settle + check);
+      for (size_t i = 0; i < dl.size(); ++i) dl[i] = dr[i] = .25 * std::sin(2. * grid_fx::pi * 100. * i / rate);
+      doubler.Process(dl.data(), dr.data(), settle, dc);
+      double settledDiff = 0.;
+      for (int i = settle - 256; i < settle; ++i)
+        settledDiff = std::max(settledDiff, std::abs(dl[i] - 2. * dl[i - 1] + dl[i - 2]));
+      dc.extra.doubleHighCut = 19999.;
+      doubler.Process(dl.data() + settle, dr.data() + settle, check, dc);
+      double jumpDiff = 0.;
+      for (int i = settle; i < settle + check; ++i)
+        jumpDiff = std::max(jumpDiff, std::abs(dl[i] - 2. * dl[i - 1] + dl[i - 2]));
+      assert(jumpDiff < 1.5 * settledDiff);
+    }
     // ReverseDelay switches banks via mTransition and must not also loop-wrap fade
     // the end of a reversed chunk back into its own beginning.
     if (rate == 48000.)

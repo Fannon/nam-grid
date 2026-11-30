@@ -57,6 +57,7 @@ public:
       const double wear = v[4] * .01;
       const double driveDB = mDriveControl.Tick()[0];
       const double drive = mDriveGain(driveDB * .05, [](double x) { return std::pow(10., x); });
+      const double driveMakeup = mDriveMakeup(driveDB * -.025, [](double x) { return std::pow(10., x); });
       const double saturationMix = std::min(1., driveDB / 3.);
       if (mCounter == 0)
       {
@@ -119,7 +120,12 @@ public:
         // change channel layouts. Draining must not regenerate hiss.
         const double noise = Random(mNoiseSeed[ch]);
         mNoiseLow[ch] = grid_fx::Flush(noise + mNoiseCoefficient * (mNoiseLow[ch] - noise));
-        const double saturated = driveDB == 0. ? dry : mSaturator[ch]->Tick(dry, [&](double x) { return AirwindowsTape::Spiral(x * drive); });
+        // Clamp at Spiral's peak so louder playing saturates monotonically without wavefolding,
+        // and apply square-root makeup so Drive adds warmth instead of a +15 dB loudness jump.
+        constexpr double kSpiralPeak = 1.0796115888910367;
+        const double saturated = driveDB == 0. ? dry : mSaturator[ch]->Tick(dry, [&](double x) {
+          return AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) * driveMakeup;
+        });
         const double input = saturationMix == 0. ? dry : dry + saturationMix * (saturated - dry);
         mDC[ch] = grid_fx::Flush(input + mDCCoefficient * (mDC[ch] - input));
         mLine[ch].Push(input - mDC[ch]);
@@ -142,7 +148,7 @@ private:
   std::array<grid_fx::DelayLine, 2> mLine;
   grid_fx::SmoothControls<7> mControls;
   grid_fx::SmoothControls<1> mDriveControl;
-  grid_fx::Memo mDriveGain;
+  grid_fx::Memo mDriveGain, mDriveMakeup;
   std::array<std::unique_ptr<grid_oversampling::FIR<4>>, 2> mSaturator;
   std::array<double, 2> mLow{}, mLow2{}, mDC{}, mNoiseLow{};
   std::array<uint32_t, 2> mNoiseSeed{};

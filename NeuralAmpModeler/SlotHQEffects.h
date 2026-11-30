@@ -707,6 +707,7 @@ public:
     mStepFreq = std::numeric_limits<double>::quiet_NaN();
     mLastOffset = -1.;
     mCounter = 0;
+    mOscRenorm = 0;
     mDrain.Reset(mRate);
   }
   void Process(double* l, double* r, int n, const UtilityControls& c, bool draining = false)
@@ -762,6 +763,13 @@ public:
       const double nextCosine = mCosine * stepCos - mSine * stepSin;
       mSine = mSine * stepCos + mCosine * stepSin;
       mCosine = nextCosine;
+      if (++mOscRenorm >= 4096)
+      {
+        mOscRenorm = 0;
+        const double inv = 1.5 - .5 * (mCosine * mCosine + mSine * mSine);
+        mCosine *= inv;
+        mSine *= inv;
+      }
     }
   }
 
@@ -785,6 +793,6 @@ private:
   double mFeedbackPole = 1.;
   std::array<double, 2> mFeedbackIn{}, mFeedbackOut{};
   double mLow[2]{};
-  int mCounter = 0;
+  int mCounter = 0, mOscRenorm = 0;
 };
 } // namespace grid_hq

@@ -195,5 +195,22 @@ void TestLoFiTape()
       for (int i = 0; i < 512; ++i) assert(mL[i] == sL[i]);
     }
   }
+  // LoFi Drive must saturate monotonically (no Spiral wavefolding) and stay gain-bounded.
+  {
+    constexpr double rate = 48000.;
+    UtilityControls c; c.lofi = {30., 0., 0., 0., 0., 100., 0.}; c.extra.lofiDrive = 24.;
+    double previous = 0.;
+    for (double amp : {.05, .15, .3, .5, .8})
+    {
+      SlotLoFiTape tape; tape.Reset(rate);
+      std::vector<double> buf(static_cast<size_t>(rate * .3));
+      for (size_t i = 0; i < buf.size(); ++i) buf[i] = amp * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      tape.Process(buf.data(), nullptr, static_cast<int>(buf.size()), c);
+      double peak = 0.;
+      for (size_t i = buf.size() / 2; i < buf.size(); ++i) peak = std::max(peak, std::abs(buf[i]));
+      assert(peak >= previous - 1.e-4 && peak < .35);
+      previous = peak;
+    }
+  }
   std::cout << "LoFi tape: speed loss, transport sidebands, wear/dropouts, noise, stereo, mono-lane, block invariance and bypass at 44.1-192 kHz\n";
 }

@@ -76,4 +76,7 @@ void TestExpandedDelayPreview()
   assert(onlyShifted[2].weights[0] == 0. && onlyShifted[2].weights[3] == .25);
   assert(FilterEffect(0, 400., 48000., 550., 0., .9) == 1.);
   assert(FilterEffect(1, 400., 48000., 550., 0., .9) == 1.);
+  // Sweep Resonance narrows off-center bandwidth; Phaser preserves notches at Resonance = 1.
+  assert(FilterEffect(0, 200., 48000., 1091., 1., 1.) < .25 * FilterEffect(0, 200., 48000., 1091., 1., 0.));
+  assert(FilterEffect(1, 452., 48000., 1091., 1., 1.) < .05 && FilterEffect(1, 1091., 48000., 1091., 1., 1.) > .95);
 }

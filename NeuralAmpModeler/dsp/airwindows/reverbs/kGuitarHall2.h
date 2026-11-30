@@ -101,7 +101,7 @@ public:
 	avg6L = avg6R = 0.0;
 
 	for (int x = 0; x < bez_total; x++) bez[x] = 0.0;
-	bez[bez_cycle] = 1.0;
+	bez[bez_cycle] = 0.0;
 
 	for (int x = 0; x < pear_total; x++) pear[x] = 0.0;
 
@@ -120,22 +120,13 @@ overallscale = 1.0;
 
 	fdb6ck = (0.0009765625+0.0009765625+0.001953125)*0.3333333;
 	reg6n = (1.0-pow(1.0-A,3.0))*fdb6ck;
+	const double rateScale = fmax(1.0, overallscale);
 	derez = B*2.0;
-	stepped = true; // Revised Bezier Undersampling
-	if (derez > 1.0) {  // has full rez at center, stepped
-		stepped = false; // to left, continuous to right
-		derez = 1.0-(derez-1.0);
-	} //if it's set up like that it's the revised algorithm
-	derez = fmin(fmax(derez/overallscale,0.0005),1.0);
-	bezFraction = (int)(1.0/derez);
-	bezTrim = (double)bezFraction/(bezFraction+1.0);
-	if (stepped) { //this hard-locks derez to exact subdivisions of 1.0
-		derez = 1.0 / bezFraction;
-		bezTrim = 1.0-(derez*bezTrim);
-	} else { //this makes it match the 1.0 case using stepped
-		derez /= (2.0/pow(overallscale,0.5-((overallscale-1.0)*0.0375)));
-		bezTrim = 1.0-pow(derez*0.5,1.0/(derez*0.5));
-	} //the revision more accurately connects the bezier curves
+	if (derez > 1.0) derez = 1.0-(derez-1.0);
+	derez = fmin(fmax(0.5*derez/rateScale, 0.00025), 0.5);
+	stepped = false;
+	bezFraction = 1;
+	bezTrim = 1.0;
 	freq = C+0.02;
 	earlyLoudness = D;
 	start = (int)(E * 27.0);
@@ -163,12 +154,15 @@ overallscale = 1.0;
 		double drySampleR = inputSampleR;
 
 		bez[bez_cycle] += derez;
-		bez[bez_SampL] += ((inputSampleL+bez[bez_InL]) * derez);
-		bez[bez_SampR] += ((inputSampleR+bez[bez_InR]) * derez);
+		const double avgInL = inputSampleL + bez[bez_InL];
+		const double avgInR = inputSampleR + bez[bez_InR];
 		bez[bez_InL] = inputSampleL; bez[bez_InR] = inputSampleR;
-		if (bez[bez_cycle] > 1.0) { //hit the end point and we do a reverb sample
-			if (stepped) bez[bez_cycle] = 0.0;
-			else bez[bez_cycle] -= 1.0;
+		if (bez[bez_cycle] >= 1.0) { //hit the end point and we do a reverb sample
+			const double over = bez[bez_cycle] - 1.0;
+			const double tailWeight = 2.0 * (derez - over);
+			bez[bez_SampL] += avgInL * tailWeight;
+			bez[bez_SampR] += avgInR * tailWeight;
+			bez[bez_cycle] = over;
 
 			inputSampleL = (bez[bez_SampL]+bez[bez_AvgInSampL])*0.5;
 			bez[bez_AvgInSampL] = bez[bez_SampL];
@@ -557,6 +551,12 @@ overallscale = 1.0;
 			f6AL = (f6AL+f6AL+f6AL+fabs(avg6L))*0.25; avg6L = f6AL;
 			f6FR = (f6FR+f6FR+f6FR+fabs(avg6R))*0.25; avg6R = f6FR;
 			//manipulating deep reverb tail for realism
+			dcOutL = inputSampleL - dcInL + 0.9985 * dcOutL;
+			if (fabs(dcOutL) < 1.e-30) dcOutL = 0.0;
+			dcInL = inputSampleL; inputSampleL = dcOutL;
+			dcOutR = inputSampleR - dcInR + 0.9985 * dcOutR;
+			if (fabs(dcOutR) < 1.e-30) dcOutR = 0.0;
+			dcInR = inputSampleR; inputSampleR = dcOutR;
 
 			inputSampleL += (earlyReflectionL * earlyLoudness);
 			inputSampleR += (earlyReflectionR * earlyLoudness);
@@ -564,12 +564,15 @@ overallscale = 1.0;
 			bez[bez_CL] = bez[bez_BL];
 			bez[bez_BL] = bez[bez_AL];
 			bez[bez_AL] = inputSampleL;
-			bez[bez_SampL] = 0.0;
+			bez[bez_SampL] = avgInL * (2.0 * over);
 
 			bez[bez_CR] = bez[bez_BR];
 			bez[bez_BR] = bez[bez_AR];
 			bez[bez_AR] = inputSampleR;
-			bez[bez_SampR] = 0.0;
+			bez[bez_SampR] = avgInR * (2.0 * over);
+		} else {
+			bez[bez_SampL] += avgInL * (2.0 * derez);
+			bez[bez_SampR] += avgInR * (2.0 * derez);
 		}
 		double X = bez[bez_cycle]*bezTrim;
 		double CBL = (bez[bez_CL]*(1.0-X))+(bez[bez_BL]*X);
@@ -781,6 +784,7 @@ private:
 
 	uint32_t fpdL;
 	uint32_t fpdR;
+	double dcInL{}, dcInR{}, dcOutL{}, dcOutR{};
 	//default stuff
 
 };

@@ -345,6 +345,50 @@ void TestTimeEffects()
       }
       assert(energy < 1.e-18);
     }
+  // Phaser 16-sample coefficient interpolation must track the exact per-sample sweep
+  // without 3 kHz zipper steps.
+  {
+    constexpr double rate = 48000.;
+    UtilityControls c; c.modulation = {8., 100., 0., 25., 100.}; c.extra.phaserStages = 1.;
+    SlotModulation phaser; phaser.Reset(rate);
+    std::array<double, 6> refState{};
+    double phase = 0., error = 0., energy = 0.;
+    for (int i = 0; i < static_cast<int>(rate * .5); ++i)
+    {
+      const double input = .15 * std::sin(2. * grid_fx::pi * 750. * i / rate) + .1 * std::sin(2. * grid_fx::pi * 2300. * i / rate);
+      double processed = input;
+      phaser.Process(&processed, 1, SlotEffect::Phaser, c);
+      phase += 8. / rate;
+      if (phase >= 1.) phase -= std::floor(phase);
+      const double lfo = std::sin(2. * grid_fx::pi * phase);
+      const double f = std::min(.35 * rate, 650. * std::exp2(lfo * 2.2 + .25));
+      const double t = std::tan(grid_fx::pi * f / rate), a = (t - 1.) / (t + 1.);
+      double wet = input;
+      for (int s = 0; s < 6; ++s)
+      {
+        const double y = a * wet + refState[s];
+        refState[s] = wet - a * y;
+        wet = y;
+      }
+      if (i > static_cast<int>(rate * .05))
+      {
+        error += (processed - wet) * (processed - wet);
+        energy += wet * wet;
+      }
+    }
+    assert(std::sqrt(error / energy) < .006);
+  }
+  // AutoSwell curves < 1 must apply a smooth onset fade rather than clicking on sample 1.
+  {
+    SlotAutoSwell swell; swell.Reset(48000.);
+    UtilityControls c; c.rise = 350.; c.threshold = -48.; c.extra.swellCurve = .25; c.extra.swellMix = 100.;
+    std::array<double, 512> x{};
+    x.fill(.5);
+    swell.Process(x.data(), 512, c);
+    double maxStep = 0.;
+    for (int i = 1; i < 64; ++i) maxStep = std::max(maxStep, std::abs(x[i] - x[i - 1]));
+    assert(maxStep < .004); // Unsmoothed pow(mGain, 0.25) jumped ~0.044 on sample 1.
+  }
   // Swell suppresses the pick and reaches unity on a sustained phrase.
   {
     auto stage = prepareEffect(SlotEffect::AutoSwell, 48000.);

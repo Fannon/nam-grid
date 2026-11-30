@@ -182,7 +182,7 @@ public:
 	//from SubTight
 
 	for (int x = 0; x < bez_total; x++) bez[x] = 0.0;
-	bez[bez_cycle] = 1.0;
+	bez[bez_cycle] = 0.0;
 
 	fpdL = 0x1745a23bu;
 	fpdR = 0x62b7e149u;
@@ -203,12 +203,11 @@ overallscale = 1.0;
 	blur = (1.0-B)*0.5;
 	regen = 1.0-pow(1.0-B,2);
 	regen = (regen*0.0001)+0.000195;
-	derez = C/overallscale;
-	if (derez < 0.0005) derez = 0.0005; if (derez > 1.0) derez = 1.0;
-	derez = 1.0 / ((int)(1.0/derez));
-	//this hard-locks derez to exact subdivisions of 1.0
-	adjPredelay = predelay*D*derez;
-	adjSubDelay = vlfpredelay*derez;
+	const double rateScale = fmax(1.0, overallscale);
+	derez = 0.5*C/rateScale;
+	if (derez < 0.00025) derez = 0.00025; if (derez > 0.5) derez = 0.5;
+	adjPredelay = predelay*D*fmin(1.0, C);
+	adjSubDelay = vlfpredelay*fmin(1.0, C);
 	wet = E*2.0;
 	dry = 2.0 - wet;
 	if (wet > 1.0) wet = 1.0; else wet *= wet;
@@ -237,11 +236,15 @@ overallscale = 1.0;
 		}
 
 		bez[bez_cycle] += derez;
-		bez[bez_SampL] += ((inputSampleL+bez[bez_InL]) * derez);
-		bez[bez_SampR] += ((inputSampleR+bez[bez_InR]) * derez);
+		const double avgInL = inputSampleL + bez[bez_InL];
+		const double avgInR = inputSampleR + bez[bez_InR];
 		bez[bez_InL] = inputSampleL; bez[bez_InR] = inputSampleR;
-		if (bez[bez_cycle] > 1.0) { //hit the end point and we do a reverb sample
-			bez[bez_cycle] = 0.0;
+		if (bez[bez_cycle] >= 1.0) { //hit the end point and we do a reverb sample
+			const double over = bez[bez_cycle] - 1.0;
+			const double tailWeight = 2.0 * (derez - over);
+			bez[bez_SampL] += avgInL * tailWeight;
+			bez[bez_SampR] += avgInR * tailWeight;
+			bez[bez_cycle] = over;
 
 			//predelay
 			aZL[countZ] = bez[bez_SampL];
@@ -586,12 +589,15 @@ overallscale = 1.0;
 			bez[bez_CL] = bez[bez_BL];
 			bez[bez_BL] = bez[bez_AL];
 			bez[bez_AL] = inputSampleL;
-			bez[bez_SampL] = 0.0;
+			bez[bez_SampL] = avgInL * (2.0 * over);
 
 			bez[bez_CR] = bez[bez_BR];
 			bez[bez_BR] = bez[bez_AR];
 			bez[bez_AR] = inputSampleR;
-			bez[bez_SampR] = 0.0;
+			bez[bez_SampR] = avgInR * (2.0 * over);
+		} else {
+			bez[bez_SampL] += avgInL * (2.0 * derez);
+			bez[bez_SampR] += avgInR * (2.0 * derez);
 		}
 		double CBL = (bez[bez_CL]*(1.0-bez[bez_cycle]))+(bez[bez_BL]*bez[bez_cycle]);
 		double CBR = (bez[bez_CR]*(1.0-bez[bez_cycle]))+(bez[bez_BR]*bez[bez_cycle]);

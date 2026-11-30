@@ -567,6 +567,20 @@ void TestHQEffects()
         assert(std::isfinite(l[i]) && std::isfinite(r[i]) && std::abs(l[i]) < 100. && std::abs(r[i]) < 100.);
     }
   }
+  // FrequencyShifter quadrature oscillator stays unit-norm across renormalization boundaries
+  // instead of drifting monotonically over long sessions.
+  {
+    grid_hq::FrequencyShifter shifter;
+    shifter.Reset(48000.);
+    UtilityControls c; c.shift = {437.3, 0., 1., 100., 20000., 0., 100.};
+    std::array<double, 512> buf{};
+    for (int block = 0; block < 800; ++block) // 409,600 samples = 100 renormalization intervals
+    {
+      buf.fill(0.);
+      shifter.Process(buf.data(), nullptr, 512, c);
+    }
+    assert(std::abs(shifter.OscillatorNorm() - 1.) < 1.e-13);
+  }
 
   // Feedback at 100%: the loop gain stays below unity and the feedback path loses DC, so a
   // burst always decays. A unity loop only bounded by the limiter could ring indefinitely, and

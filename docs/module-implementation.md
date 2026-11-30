@@ -26,7 +26,8 @@ New controls use neutral or original-algorithm defaults when loading older state
 The conventional compressors expose their original ratios, plus a detector-only
 low cut that leaves audible bass intact. Juno Width scales only the wet side signal;
 Uni-Vibe Spread offsets the right sweep. LoFi Tape Drive uses the attributed Airwindows
-Tape Spiral function inside the shared 4x oversampler, ahead of the transport. Zero Drive
+Tape Spiral function (clamped at its peak with square-root makeup so high Drive saturates
+monotonically without wavefolding) inside the shared 4x oversampler, ahead of the transport. Zero Drive
 bypasses saturation exactly; the full tape core, head bump and softening remain in Airwindows Tape.
 
 ## DSP character and sources
@@ -290,7 +291,7 @@ snapshot. Very large or invalid samples are bounded so they cannot poison the fi
 The optional final broadband gate (`FinalGate.h`, shared with Noise Gate (AI)) works
 independently of the spectral profile, also without learning. It detects the cleaned signal's maximum L/R peak after spectral Mix and before its
 own gain (so either channel, including anti-phase input, can open it), applies one linked gain,
-and closes linearly to exact zero over Gate release after a 20 ms hold. Gate release is
+and closes along a cubic curve to exact zero over Gate release after a 20 ms hold. Gate release is
 always independent of spectral Release, ranges from 1–500 ms and defaults to 40 ms.
 The final gate defaults to Off. Older states receive the independent release default;
 there is no legacy linked timing or sentinel. It has a fixed 0.5 ms opening ramp, 5 ms

@@ -76,6 +76,11 @@ public:
     const double out = decayGain * mDelay.Read(delaySamples) - gain * input;
     mDelay.Push(input + gain * out); return out;
   }
+  double Tick(double input, double baseSamples, double offsetSamples, double gain, double decayGain)
+  {
+    const double out = decayGain * mDelay.Read(baseSamples, offsetSamples) - gain * input;
+    mDelay.Push(input + gain * out); return out;
+  }
   bool Clipped() const { return mDelay.Clipped(); }
   // Output tap inside the allpass delay, as in Dattorro's plate.
   double Tap(double samples) const { return mDelay.Tap(samples); }

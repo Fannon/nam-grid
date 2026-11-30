@@ -169,10 +169,10 @@ public:
     const double midGain = std::isfinite(c.extra.boostMidGain) ? std::clamp(c.extra.boostMidGain, -12., 12.) : 0.;
     for (int i = 0; i < frames; ++i)
     {
-      mGain = gain + mSmooth * (mGain - gain);
+      mGain = std::abs(mGain - gain) < 1.e-9 ? gain : gain + mSmooth * (mGain - gain);
       const double previousTilt = mTilt, previousMidGain = mMidGain;
-      mTilt = tilt + mSmooth * (mTilt - tilt);
-      mMidGain = midGain + mSmooth * (mMidGain - midGain);
+      mTilt = std::abs(mTilt - tilt) < 1.e-7 ? tilt : tilt + mSmooth * (mTilt - tilt);
+      mMidGain = std::abs(mMidGain - midGain) < 1.e-7 ? midGain : midGain + mSmooth * (mMidGain - midGain);
       mCoefficientsDirty |= mTilt != previousTilt || mMidGain != previousMidGain;
       if (mCount++ % 16 == 0 && mCoefficientsDirty)
       {
@@ -271,10 +271,10 @@ public:
     mMixBypass.Target(mix > 0.);
     for (int i = 0; i < frames; ++i)
     {
-      mDrive = drive + mSmooth * (mDrive - drive);
-      mBias = bias + mSmooth * (mBias - bias);
-      mMix = mix + mSmooth * (mMix - mix);
-      mOutput = output + mSmooth * (mOutput - output);
+      mDrive = std::abs(mDrive - drive) < 1.e-9 ? drive : drive + mSmooth * (mDrive - drive);
+      mBias = std::abs(mBias - bias) < 1.e-9 ? bias : bias + mSmooth * (mBias - bias);
+      mMix = std::abs(mMix - mix) < 1.e-9 ? mix : mix + mSmooth * (mMix - mix);
+      mOutput = std::abs(mOutput - output) < 1.e-9 ? output : output + mSmooth * (mOutput - output);
       const double offset = mBiasOffset(mBias, [](double v) { return std::tanh(v); });
       const auto shape = [&](double x) { return (std::tanh(x * mDrive + mBias) - offset) / (1. - offset * offset); };
       double shaped = mFactor == 2 ? mOversample2->Tick(samples[i], shape)
@@ -372,14 +372,15 @@ public:
       mEnv = peak + (peak > mEnv ? mAttack : mRelease) * (mEnv - peak);
       if (std::abs(mEnv) < 1.e-30) mEnv = 0.;
       const double depth = direction * std::clamp(c.envelope, 0., 4.);
-      mDepth = depth + mSmooth * (mDepth - depth);
+      mDepth = std::abs(mDepth - depth) < 1.e-7 ? depth : depth + mSmooth * (mDepth - depth);
       const double maxCutoff = .4 * mRate;
       const double mod = mDepth * std::min(1., mEnv * sensitivity);
       const double factor = mod == 0. ? 1. : mSweep(mod, [](double x) { return std::exp2(x); });
       const double hz = std::clamp(std::clamp(c.cutoff, 40., 12000.) * factor,
                                    std::min(20., maxCutoff), maxCutoff);
-      mCut = hz + mSmooth * (mCut - hz);
-      mQ = std::clamp(c.resonance, .5, 4.) + mSmooth * (mQ - std::clamp(c.resonance, .5, 4.));
+      mCut = std::abs(mCut - hz) < 1.e-7 ? hz : hz + mSmooth * (mCut - hz);
+      const double targetQ = std::clamp(c.resonance, .5, 4.);
+      mQ = std::abs(mQ - targetQ) < 1.e-7 ? targetQ : targetQ + mSmooth * (mQ - targetQ);
       if (mCount++ % 16 == 0 && (std::min(.4 * mRate, mCut) != mAppliedCut || mQ != mAppliedQ))
         Update();
       mCount %= 16;
@@ -392,8 +393,8 @@ public:
       // Band-pass keeps a unity-gain peak up to Q 1 and gains Q above it, like an SVF's
       // band output, so resonant settings are not far quieter than the other modes.
       const double wet = low + mWeights[1] * (high - low) + mWeights[2] * (band * std::max(1., mAppliedQ) - low);
-      mOutput = output + mSmooth * (mOutput - output);
-      mMix = mix + mSmooth * (mMix - mix);
+      mOutput = std::abs(mOutput - output) < 1.e-9 ? output : output + mSmooth * (mOutput - output);
+      mMix = std::abs(mMix - mix) < 1.e-9 ? mix : mix + mSmooth * (mMix - mix);
       samples[i] = (mMix == 1. ? wet : dry + mMix * (wet - dry)) * mOutput;
     }
   }
@@ -473,11 +474,12 @@ public:
   void Reset(double rate)
   {
     mRate = rate;
-    mEnv = mGain = mHold = 0.; mExtras.Reset(rate);
+    mEnv = mGain = mHold = mOnsetFrom = mPrevShaped = 0.; mOnset = 1.; mExtras.Reset(rate);
     mOpen = false;
     mAttack = std::exp(-1. / (.001 * rate));
     mRelease = std::exp(-1. / (.03 * rate));
     mSmoothing = std::exp(-1. / (.02 * rate));
+    mOnsetStep = 1. / std::max(1., .002 * rate);
     mFirst = true;
     mLastThresholdDB = std::numeric_limits<double>::quiet_NaN();
     mLastRiseMs = mLastReleaseMs = -1.;
@@ -515,6 +517,7 @@ public:
       const double peak = right ? std::max(std::abs(samples[i]), std::abs(right[i])) : std::abs(samples[i]);
       mEnv = peak + (peak > mEnv ? mAttack : mRelease) * (mEnv - peak);
       if (std::abs(mEnv) < 1.e-30) mEnv = 0.;
+      const bool wasOpen = mOpen;
       if (mEnv >= mValue[0])
       {
         mOpen = true;
@@ -526,9 +529,8 @@ public:
         mHold = 0.;
       }
       mGain = mOpen ? std::min(1., mGain + mValue[1]) : mGain * mValue[2];
-      if (mGain < 1.e-30)
-        mGain = 0.;
-      double shaped = mGain;
+      if (mGain < 1.e-30) mGain = 0.;
+      double rawShaped = mGain;
       if (extra[0] != 1. && mGain != 0. && mGain != 1.)
       {
         if (mGain != mLastGain || extra[0] != mLastCurve)
@@ -537,8 +539,19 @@ public:
           mLastCurve = extra[0];
           mLastShaped = std::pow(mGain, extra[0]);
         }
-        shaped = mLastShaped;
+        rawShaped = mLastShaped;
       }
+      // Curves < 1 have infinite slope at zero gain; re-arm a 2 ms onset blend from the
+      // current shaped gain on every closed-to-open edge, leaving release tails untouched
+      // and keeping Rise Curve automation continuous across 1.0.
+      if (!wasOpen && mOpen)
+      {
+        mOnsetFrom = mPrevShaped;
+        mOnset = 0.;
+      }
+      if (mOnset < 1.) mOnset = std::min(1., mOnset + mOnsetStep);
+      const double shaped = mOnset < 1. ? mOnsetFrom + mOnset * (rawShaped - mOnsetFrom) : rawShaped;
+      mPrevShaped = shaped;
       const double applied = extra[2] == 100. ? shaped : 1. + extra[2] * .01 * (shaped - 1.);
       samples[i] *= applied;
       if (right) right[i] *= applied;
@@ -547,7 +560,7 @@ public:
 
 private:
   grid_fx::SmoothControls<3> mExtras;
-  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0.;
+  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0., mOnset = 1., mOnsetStep = 1., mOnsetFrom = 0., mPrevShaped = 0.;
   std::array<double, 3> mValue{}, mTarget{};
   double mAttack = 0., mRelease = 0., mSmoothing = 0.;
   double mLastThresholdDB = std::numeric_limits<double>::quiet_NaN(), mLastRiseMs = -1., mLastReleaseMs = -1.;

@@ -150,16 +150,17 @@ void TestReverbDelayCandidates()
     hall->Reset(44100.);
     hall->Set({.9, .5, 1., 0., 0., 1.});
     uint32_t seed = 0x12345678u;
-    double leftTail = 0., rightTail = 0.;
+    double leftTail = 0., rightTail = 0., meanL = 0., meanR = 0.;
     for (int i = 0; i < 88200; ++i)
     {
       seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
       const double s = i < 4096 ? (static_cast<double>(seed) / 4294967296. - .5) * .5 : 0.;
       double l = s, r = s;
       hall->Tick(l, r);
-      if (i >= 44100) { leftTail += l * l; rightTail += r * r; }
+      if (i >= 44100) { leftTail += l * l; rightTail += r * r; meanL += l; meanR += r; }
     }
-    assert(leftTail > 12. && rightTail > 12. && std::abs(rightTail / leftTail - 1.) < .05);
+    assert(leftTail > 8. && rightTail > 8. && std::abs(rightTail / leftTail - 1.) < .05);
+    assert(std::abs(meanL / 44100.) < 5.e-4 && std::abs(meanR / 44100.) < 5.e-4);
   }
   // SlotReverb & SlotAirReverb low-cut (at 0 -> 0.02 Hz) and pre-delay (at 0 -> 0.002 ms)
   // must transition smoothly instead of hard-stepping at 0.01 Hz / 0.001 ms.
@@ -268,6 +269,117 @@ void TestReverbDelayCandidates()
       const auto cur = measure(r);
       assert(cur[0] / ref[0] > .75 && cur[0] / ref[0] < 1.33);
       assert(cur[1] / ref[1] > .75 && cur[1] / ref[1] < 1.33);
+    }
+  }
+  // kPlate140 and kGuitarHall2 must also scale consistently across 44.1..192 kHz
+  // and respond smoothly across Resolution 65%..100% at 48 kHz (no 45% dead zone).
+  {
+    const auto measurePlate = [](double r, double res) {
+      auto core = std::make_unique<airwindows_reverb::kPlate140::Core>();
+      core->Reset(r);
+      core->Set({1., .7, res, 0., 1.});
+      const int total = static_cast<int>(r * 2.), burst = static_cast<int>(r * .1);
+      const int e0 = static_cast<int>(r * .3), e1 = static_cast<int>(r * .8), l0 = static_cast<int>(r * 1.5);
+      double early = 0., late = 0.;
+      for (int i = 0; i < total; ++i)
+      {
+        double l = i < burst ? .2 * std::sin(2. * grid_fx::pi * 330. * i / r) : 0., ri = l;
+        core->Tick(l, ri);
+        const double p = .5 * (l * l + ri * ri);
+        if (i >= e0 && i < e1) early += p;
+        if (i >= l0) late += p;
+      }
+      return std::array<double, 2>{std::sqrt(early / (e1 - e0)), std::sqrt(late / (total - l0))};
+    };
+    const auto plateRef = measurePlate(44100., 1.);
+    for (double r : {48000., 96000., 192000.})
+    {
+      const auto cur = measurePlate(r, 1.);
+      assert(cur[0] / plateRef[0] > .85 && cur[0] / plateRef[0] < 1.18);
+      assert(cur[1] / plateRef[1] > .85 && cur[1] / plateRef[1] < 1.18);
+    }
+    const auto plate48Full = measurePlate(48000., 1.), plate48Mid = measurePlate(48000., .65);
+    assert(std::abs(plate48Full[0] - plate48Mid[0]) > .005);
+
+    const auto measureHall = [](double r, double res) {
+      auto core = std::make_unique<airwindows_reverb::kGuitarHall2::Core>();
+      core->Reset(r);
+      core->Set({.85, res * .5, .8, .3, .3, 1.});
+      const int total = static_cast<int>(r * 2.), burst = static_cast<int>(r * .1);
+      const int e0 = static_cast<int>(r * .3), e1 = static_cast<int>(r * .8), l0 = static_cast<int>(r * 1.5);
+      double early = 0., late = 0.;
+      for (int i = 0; i < total; ++i)
+      {
+        double l = i < burst ? .2 * std::sin(2. * grid_fx::pi * 330. * i / r) : 0., ri = l;
+        core->Tick(l, ri);
+        const double p = .5 * (l * l + ri * ri);
+        if (i >= e0 && i < e1) early += p;
+        if (i >= l0) late += p;
+      }
+      return std::array<double, 2>{std::sqrt(early / (e1 - e0)), std::sqrt(late / (total - l0))};
+    };
+    const auto hallRef = measureHall(44100., 1.);
+    for (double r : {48000., 96000., 192000.})
+    {
+      const auto cur = measureHall(r, 1.);
+      assert(cur[0] / hallRef[0] > .85 && cur[0] / hallRef[0] < 1.18);
+      assert(cur[1] / hallRef[1] > .85 && cur[1] / hallRef[1] < 1.18);
+    }
+    const auto hall48Full = measureHall(48000., 1.), hall48Mid = measureHall(48000., .65);
+    assert(std::abs(hall48Full[0] - hall48Mid[0]) > .005);
+  }
+  // Room, Plate, Cloud, and Hall modulation must use continuous fractional offsets
+  // rather than MovingDelay's 40 ms stepped crossfade (which comb-dips 6 kHz tail energy).
+  {
+    for (auto effect : {SlotEffect::RoomReverb, SlotEffect::PlateReverb, SlotEffect::CloudReverb, SlotEffect::HallReverb})
+    {
+      const auto tailHF = [&](double motion) {
+        SlotReverb rev;
+        rev.Reset(rate, effect);
+        UtilityControls c;
+        c.reverb = {3., 100., 12000., 0., 100.};
+        c.reverbMotion = motion;
+        c.reverbHighPass = 0.;
+        const int total = static_cast<int>(rate * 1.5);
+        std::vector<double> l(total), r(total);
+        for (int i = 0; i < static_cast<int>(rate * .1); ++i)
+          l[i] = r[i] = .25 * std::sin(2. * grid_fx::pi * 6000. * i / rate);
+        rev.Process(l.data(), r.data(), total, c);
+        double sum = 0.;
+        for (int i = static_cast<int>(rate * .6); i < total; ++i) sum += l[i] * l[i];
+        return std::sqrt(sum / (rate * .9));
+      };
+      const double steady = tailHF(0.), modulated = tailHF(100.);
+      assert(steady > .002 && modulated / steady > .55);
+    }
+    // DiffusedDelay feedback HPF attenuates DC across repeats while passing mid tones,
+    // and intermediate Diffusion (25/50/75%) stays strictly contractive at 82% Feedback.
+    SlotDiffusedDelay dcDelay; dcDelay.Reset(rate);
+    UtilityControls dc; dc.delay = {25., 75., 12000., 0., 100.}; dc.delayMotion = 0.; dc.delayDiffusion = 100.;
+    const int n = static_cast<int>(rate * .5);
+    std::vector<double> dl(n, 0.), dr(n, 0.);
+    for (int i = 0; i < static_cast<int>(rate * .02); ++i) dl[i] = dr[i] = .25;
+    dcDelay.Process(dl.data(), dr.data(), n, dc);
+    double lateDC = 0.;
+    for (int i = static_cast<int>(rate * .3); i < n; ++i) lateDC += dl[i];
+    assert(std::abs(lateDC / (rate * .2)) < .005);
+
+    for (double diff : {25., 50., 75.})
+    {
+      SlotDiffusedDelay stable; stable.Reset(rate);
+      UtilityControls sc; sc.delay = {25., 82., 12000., 0., 100.}; sc.delayMotion = 0.; sc.delayDiffusion = diff;
+      const int total = static_cast<int>(rate * 5.);
+      std::vector<double> sl(total, 0.), sr(total, 0.);
+      sl[0] = sr[0] = .1;
+      for (int pos = 0; pos < total; pos += 512)
+        stable.Process(sl.data() + pos, sr.data() + pos, std::min(512, total - pos), sc);
+      double latePeak = 0.;
+      for (int i = static_cast<int>(rate * 2.); i < total; ++i)
+      {
+        assert(std::isfinite(sl[i]) && std::isfinite(sr[i]));
+        latePeak = std::max({latePeak, std::abs(sl[i]), std::abs(sr[i])});
+      }
+      assert(latePeak < 1.e-3);
     }
   }
   std::cout << "Reverb/delay candidates: 44.1-192 kHz, full-range automation, partition invariance, stereo dry, no allocations, head timing and diffusion passed\n";

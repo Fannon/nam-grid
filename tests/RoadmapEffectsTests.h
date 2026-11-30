@@ -164,6 +164,123 @@ void TestRoadmapEffects()
     assert(held > .01);
     capture.Reset(rate); l.fill(0.); r.fill(0.); capture.Process(l.data(), r.data(), 512, SlotEffect::Freeze, c);
     for (double x : l) assert(x == 0.);
+    // Freeze keeps recording while held so releasing Hold and strumming a new chord
+    // re-latches immediately instead of waiting a full Window for mAvailable to refill.
+    if (rate == 48000.)
+    {
+      grid_roadmap::Capture relatch; relatch.Reset(rate);
+      UtilityControls fc; fc.freeze = {0., 200., 20., 12000., 100.};
+      fc.extra.freezeAttack = 5.; fc.extra.freezeRelease = 5.;
+      const int n1 = static_cast<int>(rate * .3);
+      std::vector<double> fl(n1), fr(n1);
+      for (int i = 0; i < n1; ++i) fl[i] = fr[i] = .25 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      relatch.Process(fl.data(), fr.data(), n1, SlotEffect::Freeze, fc);
+      // Hold chord A for 400 ms while playing chord B (550 Hz) underneath.
+      fc.freeze[0] = 1.;
+      const int nHold = static_cast<int>(rate * .4);
+      fl.resize(nHold); fr.resize(nHold);
+      for (int i = 0; i < nHold; ++i) fl[i] = fr[i] = .25 * std::sin(2. * grid_fx::pi * 550. * i / rate);
+      relatch.Process(fl.data(), fr.data(), nHold, SlotEffect::Freeze, fc);
+      // Release Hold briefly (30 ms < 200 ms Window) and re-engage Hold immediately.
+      fc.freeze[0] = 0.;
+      const int nGap = static_cast<int>(rate * .03);
+      fl.resize(nGap); fr.resize(nGap);
+      for (int i = 0; i < nGap; ++i) fl[i] = fr[i] = .25 * std::sin(2. * grid_fx::pi * 550. * i / rate);
+      relatch.Process(fl.data(), fr.data(), nGap, SlotEffect::Freeze, fc);
+      fc.freeze[0] = 1.;
+      const int nNew = static_cast<int>(rate * .12);
+      fl.assign(nNew, 0.); fr.assign(nNew, 0.);
+      relatch.Process(fl.data(), fr.data(), nNew, SlotEffect::Freeze, fc);
+      double energy550 = 0.;
+      for (int i = static_cast<int>(rate * .02); i < nNew; ++i) energy550 += fl[i] * fl[i];
+      assert(energy550 > 5.); // Must immediately hold chord B (550 Hz), not stay silent.
+
+      // Correlated sustained tone must not pulse +3 dB during Freeze loop seams, while
+      // uncorrelated broadband noise must not dip -3 dB at the seam.
+      grid_roadmap::Capture corr; corr.Reset(rate);
+      UtilityControls sc; sc.freeze = {0., 200., 20., 20000., 100.};
+      sc.extra.freezeAttack = 1.; sc.extra.freezeRelease = 1.;
+      const int cap = static_cast<int>(rate * .25), holdLen = static_cast<int>(rate * .6);
+      std::vector<double> sl(cap), sr(cap);
+      for (int i = 0; i < cap; ++i) sl[i] = sr[i] = .25 * std::sin(2. * grid_fx::pi * 200. * i / rate);
+      corr.Process(sl.data(), sr.data(), cap, SlotEffect::Freeze, sc);
+      sc.freeze[0] = 1.;
+      sl.assign(holdLen, 0.); sr.assign(holdLen, 0.);
+      corr.Process(sl.data(), sr.data(), holdLen, SlotEffect::Freeze, sc);
+      double seamPeak = 0.;
+      for (int i = static_cast<int>(rate * .05); i < holdLen; ++i) seamPeak = std::max(seamPeak, std::abs(sl[i]));
+      assert(seamPeak > .22 && seamPeak < .27); // Equal-power alone pulsed to ~0.352 (+3 dB).
+
+      grid_roadmap::Capture uncorr; uncorr.Reset(rate);
+      sc.freeze[0] = 0.;
+      uint32_t seed = 0x13579bdfu;
+      sl.resize(cap); sr.resize(cap);
+      for (int i = 0; i < cap; ++i)
+      {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        sl[i] = sr[i] = (static_cast<double>(seed) / 4294967296. - .5) * .4;
+      }
+      uncorr.Process(sl.data(), sr.data(), cap, SlotEffect::Freeze, sc);
+      sc.freeze[0] = 1.;
+      sl.assign(holdLen, 0.); sr.assign(holdLen, 0.);
+      uncorr.Process(sl.data(), sr.data(), holdLen, SlotEffect::Freeze, sc);
+      // Compare 5 ms RMS centered at the seam midpoint (190 ms into the 200 ms capture) vs body (80 ms).
+      const int winHalf = static_cast<int>(rate * .005);
+      const auto rmsAt = [&](int center) {
+        double sum = 0.;
+        for (int i = center - winHalf; i < center + winHalf; ++i) sum += sl[i] * sl[i];
+        return std::sqrt(sum / (2 * winHalf));
+      };
+      const double bodyRms = rmsAt(static_cast<int>(rate * .08));
+      const double seamRms = rmsAt(static_cast<int>(rate * .19));
+      assert(bodyRms > .05 && seamRms > .8 * bodyRms); // Linear crossfade dipped to ~0.707.
+
+      // Automated Freeze Crossfade must stay block-partition invariant and bounded.
+      grid_roadmap::Capture autoA, autoB; autoA.Reset(rate); autoB.Reset(rate);
+      UtilityControls ac; ac.freeze = {0., 200., 20., 20000., 100.};
+      ac.extra.freezeAttack = 1.; ac.extra.freezeRelease = 1.;
+      std::vector<double> aL(cap), aR(cap), bL(cap), bR(cap);
+      for (int i = 0; i < cap; ++i) aL[i] = aR[i] = bL[i] = bR[i] = .25 * std::sin(2. * grid_fx::pi * 200. * i / rate);
+      autoA.Process(aL.data(), aR.data(), cap, SlotEffect::Freeze, ac);
+      autoB.Process(bL.data(), bR.data(), cap, SlotEffect::Freeze, ac);
+      ac.freeze[0] = 1.;
+      const int autoBlocks = 150;
+      double autoPeak = 0.;
+      for (int b = 0; b < autoBlocks; ++b)
+      {
+        ac.freeze[2] = 1. + 99. * (.5 + .5 * std::sin(2. * grid_fx::pi * 20. * (b * 128) / rate));
+        std::array<double, 128> lA{}, rA{}, lB{}, rB{};
+        autoA.Process(lA.data(), rA.data(), 128, SlotEffect::Freeze, ac);
+        const int parts[]{1, 31, 96};
+        int off = 0;
+        for (int p : parts) { autoB.Process(lB.data() + off, rB.data() + off, p, SlotEffect::Freeze, ac); off += p; }
+        for (int i = 0; i < 128; ++i)
+        {
+          assert(lA[i] == lB[i] && rA[i] == rB[i]);
+          if (b >= 15) autoPeak = std::max(autoPeak, std::abs(lA[i]));
+        }
+      }
+      assert(autoPeak > .22 && autoPeak < .4);
+    }
+    // Doubler High Cut crossing 20 kHz must fade smoothly instead of hard-stepping at < 20000 Hz.
+    if (rate == 48000.)
+    {
+      grid_roadmap::Doubler doubler; doubler.Reset(rate);
+      UtilityControls dc; dc.doubler = {6., 12., 100., 100., 0.}; dc.extra.doubleHighCut = 20000.;
+      const int settle = 2400, check = 256;
+      std::vector<double> dl(settle + check), dr(settle + check);
+      for (size_t i = 0; i < dl.size(); ++i) dl[i] = dr[i] = .25 * std::sin(2. * grid_fx::pi * 100. * i / rate);
+      doubler.Process(dl.data(), dr.data(), settle, dc);
+      double settledDiff = 0.;
+      for (int i = settle - 256; i < settle; ++i)
+        settledDiff = std::max(settledDiff, std::abs(dl[i] - 2. * dl[i - 1] + dl[i - 2]));
+      dc.extra.doubleHighCut = 19999.;
+      doubler.Process(dl.data() + settle, dr.data() + settle, check, dc);
+      double jumpDiff = 0.;
+      for (int i = settle; i < settle + check; ++i)
+        jumpDiff = std::max(jumpDiff, std::abs(dl[i] - 2. * dl[i - 1] + dl[i - 2]));
+      assert(jumpDiff < 1.5 * settledDiff);
+    }
     // ReverseDelay switches banks via mTransition and must not also loop-wrap fade
     // the end of a reversed chunk back into its own beginning.
     if (rate == 48000.)

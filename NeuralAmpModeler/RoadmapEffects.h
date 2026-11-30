@@ -250,7 +250,8 @@ public:
         wet[ch] = a * read(p) + (1. - a) * read(q);
         mLine[ch].Push(dry[ch]);
         mWetLow[ch] = Low(wet[ch], mWetLow[ch], Pole(mTone, extra[1], mRate));
-        if (extra[1] < 20000.) wet[ch] = mWetLow[ch];
+        const double cutBlend = std::clamp((20000. - extra[1]) / 1000., 0., 1.);
+        wet[ch] += cutBlend * (mWetLow[ch] - wet[ch]);
       }
       const double mid = .5 * (wet[0] + wet[1]), side = .5 * (wet[0] - wet[1]) * v[2] * .01;
       const double mix = v[3] * .01, gain = Gain(mGain, v[4]);
@@ -280,6 +281,7 @@ public:
   {
     mMixLaw.Reset(rate);
     mRate = rate; mWrite = mStart = mPosition = mLength = mRefresh = mAvailable = 0; mHeld = false;
+    mLastSeamFade = 0; mSeamCorrelation = 0.; mInSeam = false; mSeamScanCooldown = 0;
     mLow = {}; mWetGain = 0.; mTransition = 0; mLastWet = mTransitionFrom = {};
     for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
     for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
@@ -310,13 +312,11 @@ public:
       const size_t length = static_cast<size_t>(std::clamp((freeze ? f[1] : reverse ? d[0] : s[0]) * .001 * mRate,
                                                         16., static_cast<double>(mHistory[0].size() - 2)));
       const double dry[]{l[i], r ? r[i] : l[i]};
-      // A restored Hold waits for a fresh window rather than latching silence.
-      if (!hold || !mHeld)
-      {
-        for (int ch = 0; ch < 2; ++ch) mHistory[ch][mWrite] = dry[ch] + (reverse ? extra[0] * .01 * mLastWet[ch] * live : 0.);
-        if (++mWrite == mHistory[0].size()) mWrite = 0; // Avoid per-sample integer division.
-        mAvailable = std::min(mHistory[0].size(), mAvailable + 1);
-      }
+      // Keep recording into mHistory continuously (including while Freeze is held, since
+      // mCaptured owns the frozen bank) so chord-to-chord re-latching works immediately.
+      for (int ch = 0; ch < 2; ++ch) mHistory[ch][mWrite] = dry[ch] + (reverse ? extra[0] * .01 * mLastWet[ch] * live : 0.);
+      if (++mWrite == mHistory[0].size()) mWrite = 0; // Avoid per-sample integer division.
+      mAvailable = std::min(mHistory[0].size(), mAvailable + 1);
       const bool refreshDue = !freeze && (mLength == 0 || (!(effect == SlotEffect::Stutter && c.extra.stutterHold >= .5) && ++mRefresh >= length * (reverse ? 1 : 4)));
       if (mAvailable >= length && ((hold && !mHeld) || refreshDue))
       {
@@ -325,6 +325,9 @@ public:
         for (int ch = 0; ch < 2; ++ch) mHistory[ch].swap(mCaptured[ch]);
         mLength = length; mStart = (mWrite + mHistory[0].size() - mLength) % mHistory[0].size();
         mPosition = mRefresh = mAvailable = 0;
+        mLastSeamFade = 0;
+        mInSeam = false;
+        mSeamScanCooldown = 0;
         mTransitionFrom = mLastWet; mTransition = std::max(1, static_cast<int>(.005 * mRate));
         if (hold) mHeld = true;
       }
@@ -340,6 +343,33 @@ public:
         const size_t index = mStart + p, size = mCaptured[ch].size();
         return mCaptured[ch][index >= size ? index - size : index];
       };
+      const bool inSeam = freeze && mLength > 0 && mPosition >= mLength - fade;
+      if (mSeamScanCooldown > 0) --mSeamScanCooldown;
+      if (inSeam && !mInSeam && (mHeld || mWetGain > 0.) && fade != mLastSeamFade && mSeamScanCooldown == 0)
+      {
+        // Estimate normalized seam correlation across at most 64 evenly spaced points on seam
+        // entry so correlated sustained tones stay flat (no +3 dB bump) while uncorrelated
+        // material avoids -3 dB dips, capped at 50 Hz under Crossfade automation.
+        mLastSeamFade = fade;
+        mSeamScanCooldown = std::max(1, static_cast<int>(.02 * mRate));
+        const size_t samples = std::min(fade, size_t{64});
+        double dot = 0., energyOut = 0., energyIn = 0.;
+        for (size_t k = 0; k < samples; ++k)
+        {
+          const size_t offset = (k * fade) / samples;
+          for (int ch = 0; ch < 2; ++ch)
+          {
+            const double outSample = read(ch, mLength - fade + offset);
+            const double inSample = read(ch, offset);
+            dot += outSample * inSample;
+            energyOut += outSample * outSample;
+            energyIn += inSample * inSample;
+          }
+        }
+        const double denom = std::sqrt(energyOut * energyIn);
+        mSeamCorrelation = denom > 1.e-18 ? std::clamp(dot / denom, 0., 1.) : 0.;
+      }
+      mInSeam = inSeam;
       double wet[2]{};
       for (int ch = 0; ch < 2; ++ch)
       {
@@ -350,7 +380,10 @@ public:
           if (!reverse && mPosition >= mLength - fade)
           {
             const double a = static_cast<double>(mPosition - (mLength - fade)) / fade;
-            wet[ch] = wet[ch] * (1. - a) + read(ch, mPosition - (mLength - fade)) * a;
+            const double u = 1. - a, v = a;
+            const double norm = freeze ? std::sqrt(u * u + v * v + 2. * mSeamCorrelation * u * v) : 1.;
+            const double outW = u / norm, inW = v / norm;
+            wet[ch] = wet[ch] * outW + read(ch, mPosition - (mLength - fade)) * inW;
           }
           if (!freeze && !reverse)
           {
@@ -395,10 +428,10 @@ private:
   grid_fx::SmoothControls<1> mOutput;
   grid_fx::Memo mTone, mGain;
   std::array<double, 2> mLow{};
-  size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mRefresh = 0, mAvailable = 0;
-  double mRate = 48000., mWetGain = 0.;
-  bool mHeld = false;
-  int mTransition = 0;
+  size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
+  double mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
+  bool mHeld = false, mInSeam = false;
+  int mTransition = 0, mSeamScanCooldown = 0;
   std::array<double, 2> mLastWet{}, mTransitionFrom{};
 };
 

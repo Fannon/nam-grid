@@ -226,12 +226,12 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
         };
         // The scale follows the deepest point, so a shallow sweep still fills the chart.
         double deepest = 0.;
-        for (double center : {420., 1680., 6720.})
+        for (double center : {180., 1091., 6618.})
           for (int i = 0; i <= 128; ++i) deepest = std::min(deepest, response(center, i / 128.));
         const double floor = std::clamp(6. * std::floor((deepest - 3.) / 6.), -36., -6.);
-        for (double center : {420., 1680., 6720.})
+        for (double center : {180., 1091., 6618.})
           PlotCurve(g, plot, [&](double x) { return response(center, x); },
-                    floor, 6., center == 1680. ? color : color.WithOpacity(.4f), 1.5f, 128);
+                    floor, 6., center == 1091. ? color : color.WithOpacity(.4f), 1.5f, 128);
         footer.SetFormatted(64, "%.0f / +6 dB  |  Three sweep positions", floor);
         PlotDetail(g,plot,"Frequency response of the effect inside the loop at three positions of a sweep. Each echo passes through the current filter again.");
       }

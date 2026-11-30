@@ -76,4 +76,11 @@ void TestExpandedDelayPreview()
   assert(onlyShifted[2].weights[0] == 0. && onlyShifted[2].weights[3] == .25);
   assert(FilterEffect(0, 400., 48000., 550., 0., .9) == 1.);
   assert(FilterEffect(1, 400., 48000., 550., 0., .9) == 1.);
+  // Sweep Resonance narrows off-center bandwidth; Phaser preserves notches at Resonance = 1
+  // and accounts for the 1-sample feedback delay at high sweep centers.
+  assert(FilterEffect(0, 200., 48000., 1091., 1., 1.) < .25 * FilterEffect(0, 200., 48000., 1091., 1., 0.));
+  assert(FilterEffect(1, 452., 48000., 1091., 1., 1.) < .05 && FilterEffect(1, 1091., 48000., 1091., 1., 1.) > .85);
+  // At 6618 Hz center (48 kHz), 1-sample feedback delay shifts phase by ~50 deg -> ~-9.8 dB (~0.32), not 0 dB (1.0).
+  const double highCenter = FilterEffect(1, 6618., 48000., 6618., 1., 1.);
+  assert(highCenter > .25 && highCenter < .42);
 }

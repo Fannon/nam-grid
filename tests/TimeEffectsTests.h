@@ -345,6 +345,91 @@ void TestTimeEffects()
       }
       assert(energy < 1.e-18);
     }
+  // Phaser 16-sample coefficient interpolation must track the exact per-sample sweep
+  // without 3 kHz zipper steps.
+  {
+    constexpr double rate = 48000.;
+    UtilityControls c; c.modulation = {8., 100., 0., 25., 100.}; c.extra.phaserStages = 1.;
+    SlotModulation phaser; phaser.Reset(rate);
+    std::array<double, 6> refState{};
+    double phase = 0., error = 0., energy = 0.;
+    for (int i = 0; i < static_cast<int>(rate * .5); ++i)
+    {
+      const double input = .15 * std::sin(2. * grid_fx::pi * 750. * i / rate) + .1 * std::sin(2. * grid_fx::pi * 2300. * i / rate);
+      double processed = input;
+      phaser.Process(&processed, 1, SlotEffect::Phaser, c);
+      phase += 8. / rate;
+      if (phase >= 1.) phase -= std::floor(phase);
+      const double lfo = std::sin(2. * grid_fx::pi * phase);
+      const double f = std::min(.35 * rate, 650. * std::exp2(lfo * 2.2 + .25));
+      const double t = std::tan(grid_fx::pi * f / rate), a = (t - 1.) / (t + 1.);
+      double wet = input;
+      for (int s = 0; s < 6; ++s)
+      {
+        const double y = a * wet + refState[s];
+        refState[s] = wet - a * y;
+        wet = y;
+      }
+      if (i > static_cast<int>(rate * .05))
+      {
+        error += (processed - wet) * (processed - wet);
+        energy += wet * wet;
+      }
+    }
+    assert(std::sqrt(error / energy) < .006);
+  }
+  // AutoSwell curves < 1 must apply a smooth onset fade without altering the release tail.
+  {
+    SlotAutoSwell swell; swell.Reset(48000.);
+    UtilityControls c; c.rise = 350.; c.threshold = -48.; c.extra.swellCurve = .25; c.extra.swellMix = 100.;
+    std::array<double, 512> x{};
+    x.fill(.5);
+    swell.Process(x.data(), 512, c);
+    double maxStep = 0.;
+    for (int i = 1; i < 64; ++i) maxStep = std::max(maxStep, std::abs(x[i] - x[i - 1]));
+    assert(maxStep < .004); // Unsmoothed pow(mGain, 0.25) jumped ~0.044 on sample 1.
+
+    // Once opened, a slow release must follow pow(mGain, curve) undisturbed by the onset fade.
+    swell.Reset(48000.);
+    c.rise = 10.; c.release = 800.; c.threshold = -42.; c.extra.swellHold = 0.; c.extra.swellCurve = .25;
+    std::vector<double> openBuf(static_cast<size_t>(48000. * .1), .5);
+    swell.Process(openBuf.data(), static_cast<int>(openBuf.size()), c);
+    std::vector<double> relBuf(static_cast<size_t>(48000. * 2.9), .001); // below -42 dB threshold
+    swell.Process(relBuf.data(), static_cast<int>(relBuf.size()), c);
+    const double releaseGain = relBuf.back() / .001;
+    assert(releaseGain > .38 && releaseGain < .45); // Base branch ~0.417; coupled edge fell to 0.063.
+
+    // Retriggering after an ordinary pause (where mGain decayed well below unity but not to
+    // 1e-30) must re-arm the onset blend from the current shaped gain rather than stepping up.
+    swell.Reset(48000.);
+    c.rise = 10.; c.release = 20.; c.threshold = -48.; c.extra.swellHold = 0.; c.extra.swellCurve = .25; c.extra.swellMix = 100.;
+    std::vector<double> note1(static_cast<size_t>(48000. * .1), .5);
+    swell.Process(note1.data(), static_cast<int>(note1.size()), c);
+    std::vector<double> pauseBuf(static_cast<size_t>(48000. * .5), 1.e-6);
+    swell.Process(pauseBuf.data(), static_cast<int>(pauseBuf.size()), c);
+    std::array<double, 256> note2{};
+    note2.fill(.5);
+    swell.Process(note2.data(), static_cast<int>(note2.size()), c);
+    double retriggerStep = std::abs(note2[0] - pauseBuf.back());
+    for (int i = 1; i < 64; ++i) retriggerStep = std::max(retriggerStep, std::abs(note2[i] - note2[i - 1]));
+    assert(retriggerStep < .01); // Without re-arming, note2[0] jumped to ~0.107.
+
+    // Automating Rise Curve across 1.0 during an onset must remain monotonic and continuous.
+    swell.Reset(48000.);
+    c.rise = 10.; c.release = 20.; c.threshold = -48.; c.extra.swellHold = 0.; c.extra.swellCurve = 1.04; c.extra.swellMix = 100.;
+    std::array<double, 160> sweep{};
+    sweep.fill(.5);
+    swell.Process(sweep.data(), 24, c);
+    c.extra.swellCurve = .25;
+    swell.Process(sweep.data() + 24, static_cast<int>(sweep.size()) - 24, c);
+    double sweepMaxStep = 0., sweepMaxDrop = 0.;
+    for (size_t i = 1; i < sweep.size(); ++i)
+    {
+      sweepMaxStep = std::max(sweepMaxStep, std::abs(sweep[i] - sweep[i - 1]));
+      sweepMaxDrop = std::max(sweepMaxDrop, sweep[i - 1] - sweep[i]);
+    }
+    assert(sweepMaxDrop < 1.e-12 && sweepMaxStep < .012); // Branching on curve < 1 dropped ~0.024.
+  }
   // Swell suppresses the pick and reaches unity on a sustained phrase.
   {
     auto stage = prepareEffect(SlotEffect::AutoSwell, 48000.);

@@ -396,7 +396,7 @@ public:
             const double movement = analog ? extra[0] * .01 * (mMode == 0 ? .00035 : .0024) * wave
               : pitch ? option(uEchoDetune) * .00013 * wave * stereo : 0.;
             if (pitch && mMode == 1)
-              mSlices.Read(channel.line[0], time, 60., mRatio, 0., true, false, ch, shifted[ch], mRate * movement);
+              mSlices.Read(channel.line[0], time, std::clamp(ms, 60., 1000.), mRatio, 0., true, false, ch, shifted[ch], mRate * movement);
             direct[ch] = analog ? channel.line[0].Read(time + mRate * movement)
                                 : mTaps[0].Read(channel.line[0], mRate * movement);
           }
@@ -425,8 +425,14 @@ public:
           const double b = right ? mChannel[1].pitchFilter.Tick(direct[1]) : 0.;
           if (mMode == 2)
           {
-            shifted[0] = mPitch.Tick(a, 0., mRatio, false)[0];
-            if (right) shifted[1] = mRightPitch.Tick(b, 0., 1. / mRatio, false)[0];
+            const double up = mPitch.Tick(a, 0., mRatio, false)[0];
+            if (right)
+            {
+              shifted[0] = up;
+              shifted[1] = mRightPitch.Tick(b, 0., 1. / mRatio, false)[0];
+            }
+            else
+              shifted[0] = .5 * (up + mRightPitch.Tick(a, 0., 1. / mRatio, false)[0]);
           }
           else
             shifted = mPitch.Tick(a, b, mRatio, right != nullptr);
@@ -514,7 +520,7 @@ private:
     expanded_delay::PitchLowPass octaveFilter;
     std::array<double, 4> tapTone{}, tapBass{}, phaser{};
     double tone = 0., low = 0., dc = 0., inBand = 0., compress = 0., expand = 0.;
-    double sweepLow = 0., sweepHigh = 0.;
+    double sweepIc1 = 0., sweepIc2 = 0., phaserFeedback = 0.;
   };
   const UtilityControls mSpringControls = [] {
     UtilityControls controls;
@@ -530,14 +536,12 @@ private:
   }
   void ConfigureSweep()
   {
-    using namespace expanded_delay;
     for (int ch = 0; ch < 2; ++ch)
     {
       const double position = .5 + .5 * std::sin(2. * grid_fx::pi * (mPhase + ch * .17));
-      const double frequency = 420. * std::exp2(4. * position);
-      mSweepLow[ch] = Pole(frequency * .57, mRate);
-      mSweepHigh[ch] = Pole(frequency * 1.8, mRate);
+      const double frequency = 180. * std::exp2(5.2 * position);
       const double g = std::tan(grid_fx::pi * std::min(.4 * mRate, frequency) / mRate);
+      mSweepG[ch] = g;
       mAllpass[ch] = (1. - g) / (1. + g);
     }
   }
@@ -546,15 +550,32 @@ private:
   {
     using namespace expanded_delay;
     const double depth = option(uEchoDepth) * .01;
-    if (mMode == 3) return x * Blend(1., wave, depth);
+    if (mMode == 3)
+    {
+      const double carrier = ch ? std::cos(2. * grid_fx::pi * mPhase) : wave;
+      return x * Blend(1., carrier, depth);
+    }
     if (mMode == 2) return x * (1. - depth * (.5 + .5 * (ch ? -wave : wave)));
     const double resonance = option(uEchoResonance) * .01;
     if (mMode == 0)
     {
-      const double band = LowPass(x, c.sweepHigh, mSweepHigh[ch]) - LowPass(x, c.sweepLow, mSweepLow[ch]);
-      return Blend(x, (1.15 + .85 * resonance) * band, depth);
+      // Normalized TPT SVF bandpass: unity peak at every Q so feedback stays bounded.
+      const double g = mSweepG[ch];
+      const double k = 1. / (.7071067811865475 + 7.2928932188134525 * resonance);
+      const double a1 = 1. / (1. + g * (g + k));
+      const double a2 = g * a1, a3 = g * a2;
+      const double v3 = x - c.sweepIc2;
+      const double v1 = a1 * c.sweepIc1 + a2 * v3;
+      const double v2 = c.sweepIc2 + a2 * c.sweepIc1 + a3 * v3;
+      c.sweepIc1 = grid_fx::Flush(2. * v1 - c.sweepIc1);
+      c.sweepIc2 = grid_fx::Flush(2. * v2 - c.sweepIc2);
+      return Blend(x, k * v1, depth);
     }
-    double phase = x;
+    // 4-stage allpass phaser with soft-limited feedback; (1 - fb) normalization keeps
+    // resonant peaks at unity while preserving full notch cancellation at every Resonance.
+    const double fb = .75 * resonance;
+    const double phaseIn = x + fb * c.phaserFeedback;
+    double phase = phaseIn;
     const double a = mAllpass[ch];
     for (auto& state : c.phaser)
     {
@@ -562,7 +583,9 @@ private:
       phase = state - a * next;
       state = next;
     }
-    return Blend(x, phase, depth * (.5 + .5 * resonance));
+    c.phaserFeedback = std::tanh(phase);
+    const double wet = .5 * (1. - fb) * (phaseIn + phase);
+    return Blend(x, wet, depth);
   }
   template<class Option>
   Stereo Pattern(const Stereo& dry, double feedback, Option option, int channels)
@@ -622,7 +645,7 @@ private:
   grid_fx::MixLaw mMix;
   grid_fx::DrainRamp mDrain;
   grid_fx::Memo mOutput;
-  Stereo mSweepLow{}, mSweepHigh{}, mAllpass{};
+  Stereo mSweepG{}, mAllpass{};
   double mRate = 48000., mModeGain = 1., mTone = 0., mLowCut = 0., mDC = 0.;
   std::array<expanded_delay::TapChange, 4> mTaps;
   double mCompAttack = 0., mCompRelease = 0.;

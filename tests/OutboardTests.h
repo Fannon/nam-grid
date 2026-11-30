@@ -2,8 +2,109 @@
 #include <random>
 #include "SlotOperations.h"
 
+// Measure the actual wet path and detector with a repeatable 220 Hz pick.
+static void TestButterResponse()
+{
+  constexpr double rate = 48000.;
+  auto measure = [&](double compress, double peakDB, double output, bool pluck) {
+    SlotOutboard cell;
+    cell.Reset(rate, SlotEffect::ButterComp);
+    UtilityControls controls;
+    controls.butter = {compress, output, 100.};
+    double dryEnergy = 0., wetEnergy = 0., peakGR = 0.;
+    for (int i = 0; i < 12000; ++i)
+    {
+      const double dry = std::pow(10., peakDB / 20.) * std::sin(2. * grid_fx::pi * 220. * i / rate)
+                         * (pluck ? std::exp(-i / (.12 * rate)) : 1.);
+      double wet = dry;
+      cell.Process(&wet, nullptr, 1, controls);
+      if (compress == 0. && output == 0.) assert(wet == dry);
+      dryEnergy += dry * dry;
+      wetEnergy += wet * wet;
+      peakGR = std::max(peakGR, cell.Reduction());
+    }
+    return std::pair{peakGR, 10. * std::log10(wetEnergy / dryEnergy)};
+  };
+  const auto di = measure(35., -18., -1., true);
+  const auto hot = measure(35., -6., -1., true);
+  const auto full = measure(100., -18., -1., true);
+  const auto idle = measure(100., -72., 0., false);
+  std::cout << "Butter Comp pick GR (DI, post-amp, full DI) " << di.first << ", " << hot.first << ", "
+            << full.first << " dB; DI wet/bypass " << di.second << ", " << full.second
+            << " dB; idle gain " << idle.second << " dB" << std::endl;
+  assert(di.first > .5 && hot.first > di.first + 3. && full.first > di.first + 4.);
+  assert(std::abs(di.second) < 1. && std::abs(full.second) < 2. && std::abs(idle.second) < .05);
+  assert(measure(0., -3., 0., false).first == 0.);
+
+  // Feed a quiet, inverted copy on the right. In Silk even the onset of a
+  // loud left-hand chord must apply exactly the same gain to both channels.
+  const auto burst = [](int style, double speed, double hz, double rate) {
+    SlotOutboard cell;
+    cell.Reset(rate, SlotEffect::ButterComp);
+    UtilityControls c;
+    c.butter = {100., 0., 100.};
+    c.butterStyle = style;
+    c.butterSpeed = speed;
+    std::array<double, 4> gr{}; // 10 ms into chord, end of chord, 100 and 500 ms after it.
+    for (int i = 0; i <= int(rate); ++i)
+    {
+      double l = i < int(.5 * rate) ? .5 * std::sin(2. * grid_fx::pi * hz * i / rate) : 0.;
+      double r = -.25 * l;
+      cell.Process(&l, &r, 1, c);
+      if (style == 0) assert(r == -.25 * l);
+      if (i == int(.01 * rate)) gr[0] = cell.Reduction();
+      if (i == int(.50 * rate)) gr[1] = cell.Reduction();
+      if (i == int(.60 * rate)) gr[2] = cell.Reduction();
+      if (i == int(rate)) gr[3] = cell.Reduction();
+    }
+    return gr;
+  };
+  const auto balanced = burst(0, 50., 220., rate);
+  assert(balanced[1] > 15. && balanced[2] < .6 * balanced[1]);
+  assert(balanced[3] > .5 && balanced[3] < 3.); // slow branch survives the fast release
+  assert(burst(0, 50., 40., rate)[1] < balanced[1] - 7.);
+  assert(burst(2, 50., 220., rate)[0] > balanced[0] + 1.);
+  const auto slow = burst(0, 0., 220., rate), fast = burst(0, 100., 220., rate);
+  assert(fast[0] > slow[0] + 2. && fast[2] < slow[2] - 2.);
+  const auto highRate = burst(0, 50., 220., 192000.);
+  for (int j = 0; j < 4; ++j) assert(std::abs(balanced[j] - highRate[j]) < .15);
+
+  // Isolate Cream's even harmonic on a coherent full-wet tone. Compare with
+  // the clean voice at the same drive, under identical detector gain.
+  const auto spectralLine = [](int style, int toneKHz, int lineKHz, double level) {
+    SlotOutboard cell;
+    cell.Reset(48000., SlotEffect::ButterComp);
+    UtilityControls c;
+    c.butter = {100., 0., 100.};
+    c.butterStyle = style;
+    double sine[2]{}, cosine[2]{};
+    for (int i = 0; i < 48000; ++i)
+    {
+      const double phase = 2. * grid_fx::pi * (i % 48) / 48.;
+      double x = level * std::sin(toneKHz * phase);
+      cell.Process(&x, nullptr, 1, c);
+      if (i < 24000) continue;
+      for (int h = 1; h <= 2; ++h)
+      {
+        const double angle = (h == 1 ? toneKHz : lineKHz) * phase;
+        sine[h - 1] += x * std::sin(angle);
+        cosine[h - 1] += x * std::cos(angle);
+      }
+    }
+    return 20. * std::log10(std::hypot(sine[1], cosine[1]) / std::hypot(sine[0], cosine[0]));
+  };
+  const double cream = spectralLine(1, 1, 2, .5);
+  const double foldedThird = spectralLine(1, 10, 18, .8);
+  std::cout << "Butter Comp chord GR at note-off, +100 ms, +500 ms: " << balanced[1] << ", "
+            << balanced[2] << ", " << balanced[3] << " dB; Cream second harmonic " << cream
+            << " dBc; 10 kHz folded third " << foldedThird << " dBc\n";
+  assert(foldedThird < -65.);
+  assert(cream > -48. && cream < -32. && spectralLine(0, 1, 2, .5) < -90.);
+}
+
 void TestOutboard()
 {
+  TestButterResponse();
   const std::array effects{
     SlotEffect::OutboardChannel, SlotEffect::ConsoleColour, SlotEffect::ConsoleEQ, SlotEffect::ButterComp};
   for (double rate : {44100., 48000., 88200., 96000., 192000.})
@@ -42,6 +143,8 @@ void TestOutboard()
               c.colour[j] = extreme(uColourInput + j);
               c.butter[j] = extreme(uButterCompress + j);
             }
+            c.butterSpeed = extreme(uButterSpeed);
+            c.butterStyle = segment % 3;
             c.colourDesk = segment;
           }
           const int boundary = std::min(count, (segment + 1) * 2048);

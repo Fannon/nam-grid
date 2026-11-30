@@ -142,6 +142,9 @@ static_assert(SlotUtilityParam(0, uIRBalance) == 6465 && SlotUtilityParam(15, uI
 static_assert(kEffectParameters[uIRBalance].introducedIn == 36 && kEffectParameters[uIRPhaseInvert].introducedIn == 36
               && kEffectParameters[uIRAlign].introducedIn == 36);
 
+static_assert(SlotUtilityParam(0, uButterStyle) == 6513 && SlotUtilityParam(15, uButterSpeed) == 6544);
+static_assert(IsAlgorithmMode(uButterStyle) && !IsAlgorithmMode(uButterSpeed));
+
 int main(int argc, char** argv)
 {
   IsolatedUserHome userHome("nam-grid-parameter-contract"); // Never the user's settings or library.

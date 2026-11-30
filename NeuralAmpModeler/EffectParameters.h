@@ -397,6 +397,8 @@ enum UtilityParam
   uIRBalance = 380,
   uIRPhaseInvert = 381,
   uIRAlign = 382,
+  uButterStyle = 383,
+  uButterSpeed = 384,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -408,6 +410,7 @@ inline constexpr const char* kDelayTimeChanges[]{"Glide", "Crossfade"};
 inline constexpr const char* kNoiseTrackingModes[]{"Fixed", "Follow"};
 inline constexpr const char* kGraphicVoicings[]{"Guitar", "Bass", "Full range"};
 inline constexpr const char* kSpaceHeads[]{"Head 1", "Head 2", "Head 3", "Heads 1 + 2", "Heads 1 + 3", "Heads 2 + 3", "All heads", "Spring only"};
+inline constexpr const char* kButterStyles[]{"Silk", "Cream", "Snap"};
 inline constexpr const char* kBBDVoice[]{"Compact", "Chorus", "Vibrato", "Clear", "Driven"};
 inline constexpr const char* kPitchDelayMode[]{"Forward", "Reverse", "Stereo Octaves"};
 inline constexpr const char* kFeedbackFX[]{"Sweep", "Phaser", "Tremolo", "Ring"};
@@ -430,6 +433,7 @@ inline constexpr std::span<const char* const> EffectChoices(int control)
     case uPedalStyle: return effect_modes::pedalNames;
     case uPDistStyle: return effect_modes::pedalDistortionNames;
     case uSpaceHeads: return kSpaceHeads;
+    case uButterStyle: return kButterStyles;
     case uBBDVoice: return kBBDVoice;
     case uPitchDelayMode: return kPitchDelayMode;
     case uFeedbackFX: return kFeedbackFX;
@@ -497,6 +501,7 @@ inline constexpr AlgorithmIdentity springTank[]{{0, "classic"}, {1, "dispersive"
 inline constexpr AlgorithmIdentity noiseTracking[]{{0, "fixed"}, {1, "follow"}};
 inline constexpr AlgorithmIdentity graphicVoicing[]{{0, "guitar"}, {1, "bass"}, {2, "full-range"}};
 inline constexpr AlgorithmIdentity spaceHeads[]{{0, "head-1"}, {1, "head-2"}, {2, "head-3"}, {3, "heads-1-2"}, {4, "heads-1-3"}, {5, "heads-2-3"}, {6, "all-heads"}, {7, "spring-only"}};
+inline constexpr AlgorithmIdentity butterStyle[]{{0, "silk"}, {1, "cream"}, {2, "snap"}};
 inline constexpr AlgorithmIdentity bBDVoice[]{{0, "compact"}, {1, "chorus"}, {2, "vibrato"}, {3, "clear"}, {4, "driven"}};
 inline constexpr AlgorithmIdentity pitchDelayMode[]{{0, "forward"}, {1, "reverse"}, {2, "stereo-octaves"}};
 inline constexpr AlgorithmIdentity feedbackFX[]{{0, "sweep"}, {1, "phaser"}, {2, "tremolo"}, {3, "ring"}};
@@ -520,6 +525,7 @@ inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int cont
     case uPedalStyle: return pedal;
     case uPDistStyle: return pedalDistortion;
     case uSpaceHeads: return spaceHeads;
+    case uButterStyle: return butterStyle;
     case uBBDVoice: return bBDVoice;
     case uPitchDelayMode: return pitchDelayMode;
     case uFeedbackFX: return feedbackFX;
@@ -556,7 +562,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 36; // 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 37; // 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -958,7 +964,9 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Shimmer Density", "Density", 100, 0, 100, .1, "%", 5, false, 1., 35},
    {"IR Balance", "Balance", 50, 0, 100, .1, "%", 5, false, 1., 36},
    {"IR B Phase Invert", "Invert B", 0, 0, 1, 1, "", 0, false, 1., 36},
-   {"IR Time Align", "Align", 0, -5, 5, .01, "ms", 6, false, 1., 36}}};
+   {"IR Time Align", "Align", 0, -5, 5, .01, "ms", 6, false, 1., 36},
+   {"Butter Style", "Style", 0, 0, 2, 1, "", 0, false, 1., 37},
+   {"Butter Speed", "Speed", 50, 0, 100, .1, "%", 1, false, 1., 37}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1092,6 +1100,7 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p >= uFilterSensitivity && p <= uFilterMix) return e == SlotEffect::SynthFilter;
   if (p == uRingLfoRate || p == uRingSweep || p == uRingOutput) return e == SlotEffect::RingMod;
   if (p >= uVolumePosition && p <= uVolumeCC) return e == SlotEffect::VolumePedal;
+  if (p == uButterStyle || p == uButterSpeed) return e == SlotEffect::ButterComp;
   if (p >= uIRBalance && p <= uIRAlign) return e == SlotEffect::CabinetIR;
   // Noise Gate (AI) shares Smart Gate's final gate.
   if (p == uNoiseGateThreshold || p == uNoiseGateRelease) return e == SlotEffect::NoisePrint || e == SlotEffect::AIGate;
@@ -1324,6 +1333,8 @@ struct UtilityControls
   std::array<double, 3> colour{0., 0., 100.};
   int colourDesk = 0;
   std::array<double, 7> consoleEQ{0., 0., 0., 4750., 300., 100., 0.};
+  int butterStyle = 0;
+  double butterSpeed = 50.;
   std::array<double, 3> butter{35., -1., 100.};
   std::array<double, 3> black{-55.,100.,0.};
   int blackMode = 0;

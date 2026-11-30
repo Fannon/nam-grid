@@ -131,7 +131,7 @@ NAM Grid is built on the work of many open-source projects:
     [Tape](https://www.airwindows.com/tape/),
     [kPlate140](https://www.airwindows.com/kplate140/),
     [kGuitarHall2](https://www.airwindows.com/kguitarhall2/), Galactic3,
-    CStrip2, BussColors4, ButterComp2, DigitalBlack and CStrip's gate.
+    CStrip2, BussColors4, DigitalBlack and CStrip's gate.
   - **[Faust reverb library](https://faustlibraries.grame.fr/libs/reverbs/)**
     (GRAME) — [JPverb](https://faustlibraries.grame.fr/libs/reverbs/#rejpverb),
     Greyhole, and David Braun's MIT Faust reconstruction of the

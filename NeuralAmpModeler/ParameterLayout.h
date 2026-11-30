@@ -78,7 +78,7 @@ struct Segment
 // {0, 15}: Filter envelope controls, Ring LFO, Volume Pedal, Ring Output and Shimmer Density (schema 35).
 // {0, 3}: Cabinet IR dual-IR Balance, B Phase Invert and Time Align (schema 36).
 // Reserved schema 21 adds no controls.
-inline constexpr Segment segments[]{{83, 217}, {0, 9}, {0, 4}, {24, 0}, {0, 6}, {0, 37}, {1, 0}, {1, 0}, {0, 1}, {0, 6}, {0, 1}, {0, 1}, {0, 8}, {0, 6}, {0, 1}, {0, 11}, {0, 9}, {0, 5}, {1, 0}, {3, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 4}, {0, 9}, {0, 32}, {0, 10}, {0, 1}, {0, 15}, {0, 3}};
+inline constexpr Segment segments[]{{83, 217}, {0, 9}, {0, 4}, {24, 0}, {0, 6}, {0, 37}, {1, 0}, {1, 0}, {0, 1}, {0, 6}, {0, 1}, {0, 1}, {0, 8}, {0, 6}, {0, 1}, {0, 11}, {0, 9}, {0, 5}, {1, 0}, {3, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 4}, {0, 9}, {0, 32}, {0, 10}, {0, 1}, {0, 15}, {0, 3}, {0, 2}};
 inline constexpr Segment released[]{{83, 216}}; // The 0.1.0 baseline layout
 
 constexpr int GlobalID(std::span<const Segment> table, int index)

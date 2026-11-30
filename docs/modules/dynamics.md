@@ -7,7 +7,7 @@ Compression, transient shaping and limiting. For noise gating and reduction, see
 | [Pedal Comp](#pedal-comp) | Guitar sustain pedal: Sustain evens out notes, Blend keeps the pick, Pickup suits your guitar. |
 | [Smooth Compressor](#smooth-compressor) | Gentle leveling; Attack preserves pick, Makeup restores level. |
 | [Punch Compressor](#punch-compressor) | Firmer compression; slow Attack and parallel Mix retain punch. |
-| [Butter Comp](#butter-comp) | Gentle polarity-sensitive glue with output-dependent recovery; Mix retains dry attack. |
+| [Butter Comp](#butter-comp) | Stereo-linked leveling for picks and chords, with optional warmth and parallel Mix. |
 | [Outboard Channel](#outboard-channel) | Channel strip: cuts, compression and saturation in one module. |
 | [Transient Shaper](#transient-shaper) | Attack shapes the pick, Sustain the decay; works at any input level. |
 | [Multiband Dynamics](#multiband-dynamics) | Three-band upward and downward compression; drag the display to set splits and Threshold. |
@@ -97,11 +97,14 @@ Starts with firmer 4:1 compression and a 3 dB knee and a slower default attack, 
 
 ![Butter Comp editor](../screenshots/modules/butter-comp.png)
 
-Airwindows ButterComp2 glue compression with automatic level recovery, set up for guitar levels. Its slow, polarity-sensitive recovery suits gentle cohesion after an amp or across a full rig.
+Butter Comp evens out picks before an amp and holds a stereo rig together after chorus or delay. A loud note on either side turns both sides down equally. An 85 Hz filter in the detector lets low strings ring without rolling bass out of the guitar signal.
+
+The **Style** selector in the header starts on **Silk** for clean leveling. **Cream** adds asymmetric warmth as the compressor works harder. **Snap** catches the pick and recovers sooner between strums.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Compress** | 0–100% | 35% | Compression amount, with automatic level recovery. The default lowers typical guitar notes by about 1 dB, 70% by 2–3.5 dB and 100% by 5–8 dB. |
+| **Compress** | 0–100% | 35% | Turn up to bring more of the note into compression. At 0% the cell passes dry audio. Automatic makeup fades out below −58 dBFS. |
+| **Speed** | 0–100% | 50% | Turn up for quicker attack and recovery between picks. Turn down for a slower response to sustained chords. |
 | **Output** | -18 to +6 dB | -1 dB | Final level. Match bypass volume before judging compression. |
 | **Mix** | 0–100% | 100% | Parallel blend of dry and compressed sound. |
 

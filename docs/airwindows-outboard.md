@@ -4,8 +4,7 @@ This page documents Outboard Channel, Console Colour, Console EQ and Butter
 Comp: source pins, deliberate adaptations and control mappings. See
 [airwindows-dynamics.md](airwindows-dynamics.md) for Digital Black Gate.
 
-Sources are the double-precision LinuxVST paths of CStrip2, BussColors4 and
-ButterComp2 at
+The Airwindows cores use the double-precision LinuxVST paths of CStrip2 and BussColors4 at
 [`e68f75154ed0520fc5757fec9e7792dd1747e5ee`](https://github.com/airwindows/airwindows/tree/e68f75154ed0520fc5757fec9e7792dd1747e5ee/plugins/LinuxVST/src).
 The SDK-free headers and MIT license live in `dsp/airwindows/outboard/`.
 Run `python scripts/vendor-airwindows-outboard.py` with Git on PATH to regenerate
@@ -15,12 +14,9 @@ before replacing the vendored copies. Use `--plugins` to select cores or
 
 ## Critical decisions
 
-**CStrip2 and ButterComp2 are related, different compressors.** CStrip2 uses
-`1 + 35 H^4` input gain, a user-controlled recovery coefficient and golden-ratio
-sample averaging in its detector. ButterComp2 uses `10^(14 A / 20)` input gain,
-`0.012 A / 135 / (1 + abs(lastOutput))` recovery, different automatic output
-compensation and no such averaging. Keep both upstream designs; do not promise
-that the strip is ButterComp2 with filters. Both retain separate L/R detectors.
+Outboard Channel uses CStrip2's independent left and right detectors, with
+`1 + 35 H^4` input gain and golden-ratio sample averaging. Butter Comp uses
+NAM Grid's own linked detector.
 
 **Native Capacitor percentages are more honest than invented cutoff Hz.** Both
 cuts expose 0–100% rather than assigning an unmeasured single corner to a
@@ -73,29 +69,31 @@ Desk changes fade to the aligned dry reference over 10 ms, reset the core's smal
 back over 10 ms. They allocate no memory. This prevents old-desk convolution
 history leaking into the new desk.
 
-**ButterComp2 noise is local and deterministic.** Its original function-static
-residue counters share state between instances and use signed-overflow integer
-squaring. The port instead uses the core's local seeded PRNG for denormal
-protection, matching the newer Airwindows cores. This deliberate tiny-noise
-deviation removes shared mutable state and undefined arithmetic. Butter Comp and
-Outboard Channel bound the compressor detector's reciprocal during sustained
-DC or sub-bass. Butter Comp's Output maps to −18…+6 real dB after Mix. Upstream
-uses a 0…2 linear multiplier. The internal output remains at unity so that
-recovery follows the compressed signal.
+**Butter Comp** uses an original feed-forward cell in
+[ButterComp.h](../NeuralAmpModeler/dsp/ButterComp.h). Each channel has an 85 Hz
+Butterworth high-pass in its detector. The louder 12 ms RMS envelope and the
+linked peak envelope contribute 65% and 35% of the detector level. Compress
+lowers threshold from −8 to −34 dBFS and raises ratio from 1.5:1 to 5:1.
+An 18 dB quadratic knee brings reduction in progressively. At zero Compress
+the cell passes dry samples and the meter reads zero.
 
-**Butter Comp runs ButterComp2 at a guitar operating level.** The core's gain cell works
-relative to full scale (it compares `input + 1` with `−input + 1`), as a mix bus would be.
-Guitar in NAM Grid sits around −20 dBFS, where even 100% barely compressed: about 1.4 dB on
-typical notes of a guitar DI. The wrapper drives the core by a fixed +7 dB and removes it
-afterwards, so the algorithm and its character are unchanged and only its operating level
-moves. On a guitar DI and after a clean capture, typical notes are lowered by about 1 dB at
-the default 35%, 2–3.5 dB at 70% and 5–8 dB at 100%. +12 dB was rejected: the slow recovery then
-held quiet notes down after loud ones and widened the dynamic range. Makeup of
-`4.8 dB × Compress^3.5` keeps typical notes within about 1.5 dB of bypass; the native
-automatic compensation remains underneath. The drive raises the core's own distortion, which
-stays inaudible for guitar: at 100% on a 5 kHz tone, harmonics are at −81 dB and other
-products at −65 dB. The L/R detectors stay separate, because the gain follows each sample's
-polarity, and linking would add distortion. Existing rigs compress more at the same setting.
+At the midpoint of Speed, Silk and Cream vary attack from 6 to 18 ms with
+crest factor. An 80 ms release follows individual notes while a 420 ms branch
+tracks 45% of the demanded reduction during sustained playing. A rounded
+maximum selects between the branches. Snap shortens both time scales.
+Detector histories advance on every sample. Gain targets update every eight
+samples and the applied gain is smoothed at audio rate.
+
+Cream adds an asymmetric, piecewise-quadratic residual in proportion to the
+active gain reduction. Two 5 kHz poles limit the bandwidth feeding that
+residual. First-order antiderivative antialiasing averages only
+the residual over each sample interval. The linear signal goes straight
+through, preserving dry/wet phase. A 5 Hz DC blocker operates on the residual.
+Silk stays clean and Snap uses a lighter amount of the same coloration.
+
+Makeup uses a guitar-level reference with a bounded trim for louder phrases.
+It rolls off between −58 and −70 dBFS in the detector to avoid bringing up idle
+noise. Output applies after Mix, including when Compress or Mix is zero.
 
 ## Defaults and feedback
 
@@ -104,7 +102,7 @@ polarity, and linking would add distortion. Existing rigs compress more at the s
 | Outboard Channel | Low cut 0%; High cut 100%; Compress 20%; Comp speed 25%; Saturate 15%; Output 0 dB; Mix 100% | Measured cut response over the output spectrum and detector gain-reduction history |
 | Console Colour | Dark desk; Input and Output 0 dB; Mix 100% | Desk name and live stereo peak IN/OUT histories |
 | Console EQ | Bands 0 dB; Treble corner 4750 Hz; Bass corner 300 Hz; High cut 100%; Low cut 0% | Measured quiet-signal response over the live output spectrum |
-| Butter Comp | Compress 35%; Output −1 dB; Mix 100% | Detector gain-reduction history beside live peak IN/OUT histories |
+| Butter Comp | Silk; Speed 50%; Compress 35%; Output −1 dB; Mix 100% | Detector gain-reduction history beside live peak IN/OUT histories |
 
 Compressor percentages are intensity/speed, not threshold, ratio, or milliseconds.
 The GR tap reads the native per-sample multiplier, blended by Mix, before automatic
@@ -113,7 +111,7 @@ IN/OUT histories include the complete effect, automatic gain recovery and output
 They must not be labelled "no makeup". Colour's dynamic convolution cannot be
 represented by a static waveshaper curve.
 
-Continuous controls smooth over 20 ms. Core coefficients update every 32 samples
+Continuous controls smooth over 20 ms. Airwindows core coefficients update every 32 samples
 using a persistent sample counter; host block partitioning does not affect that
 clock. CStrip2 additionally interpolates its Mid density (unused by Console EQ), High Cut coefficient and
 Saturate drive across those 32 samples. Dependent blend values and bypass branches
@@ -130,7 +128,7 @@ Host automation and saved-state compatibility are described in
 ## Verification and measurement
 
 `OutboardTests.h` exercises five host rates (44.1/48/88.2/96/192 kHz), continuous
-extremes, every desk, variable blocks, exact dry paths, independent stereo and
+extremes, every desk, variable blocks, exact dry paths, stereo linking in Butter Comp and
 zero allocations/deletions in processing. CLAP tests check host choice metadata,
 automation and state recall at both ends of the slot bank.
 The catalog and presentation tests automatically include all four modules.

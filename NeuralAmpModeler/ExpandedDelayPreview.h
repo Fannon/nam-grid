@@ -246,7 +246,8 @@ inline double FilterEffect(int mode, double frequency, double rate, double cente
   const auto phase = (z - a) / (1. - a * z);
   const auto chain = phase * phase * phase * phase;
   const double fb = .75 * resonance;
-  const auto wet = .5 * (1. - fb) * (1. + chain) / (1. - fb * chain);
+  // Feedback reads the previous sample's allpass output, introducing a 1-sample unit delay z.
+  const auto wet = .5 * (1. - fb) * (1. + chain) / (1. - fb * z * chain);
   return std::abs((1. - depth) + depth * wet);
 }
 

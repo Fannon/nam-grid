@@ -567,24 +567,19 @@ void TestHQEffects()
         assert(std::isfinite(l[i]) && std::isfinite(r[i]) && std::abs(l[i]) < 100. && std::abs(r[i]) < 100.);
     }
   }
-  // FrequencyShifter quadrature oscillator stays unit-amplitude over long runs (periodic renormalization).
+  // FrequencyShifter quadrature oscillator stays unit-norm across renormalization boundaries
+  // instead of drifting monotonically over long sessions.
   {
     grid_hq::FrequencyShifter shifter;
     shifter.Reset(48000.);
-    UtilityControls c; c.shift = {500., 0., 1., 100., 20000., 0., 100.};
-    std::array<double, 480> buf{};
-    double earlyRms = 0., lateRms = 0.;
-    for (int block = 0; block < 1000; ++block)
+    UtilityControls c; c.shift = {437.3, 0., 1., 100., 20000., 0., 100.};
+    std::array<double, 512> buf{};
+    for (int block = 0; block < 800; ++block) // 409,600 samples = 100 renormalization intervals
     {
-      for (int i = 0; i < 480; ++i) buf[i] = .25 * std::sin(2. * grid_fx::pi * 1000. * (block * 480 + i) / 48000.);
-      shifter.Process(buf.data(), nullptr, 480, c);
-      if (block == 10 || block == 999)
-      {
-        double sum = 0.; for (double x : buf) sum += x * x;
-        (block == 10 ? earlyRms : lateRms) = std::sqrt(sum / 480.);
-      }
+      buf.fill(0.);
+      shifter.Process(buf.data(), nullptr, 512, c);
     }
-    assert(earlyRms > .1 && std::abs(lateRms - earlyRms) / earlyRms < 1.e-4);
+    assert(std::abs(shifter.OscillatorNorm() - 1.) < 1.e-13);
   }
 
   // Feedback at 100%: the loop gain stays below unity and the feedback path loses DC, so a

@@ -114,23 +114,27 @@ inline void TestSpringTank()
     assert(a == b && ar == br);
   }
   // Predelay crossing 0 -> 1 sample must interpolate smoothly instead of stepping by 1 sample.
+  // Run past the Classic tank's 47.3 ms (~2270-sample) first reflection so the input step reaches wet output.
   {
     constexpr double rate = 48000.;
     SlotSpring a, b; a.Reset(rate); b.Reset(rate);
     auto c = Controls(0., 1.5, 50.); c.extra.springPredelay = 0.;
-    const int settle = 4800, check = 256;
+    const int settle = 4800, check = 4800;
     std::vector<double> la(settle + check), ra(settle + check), lb(settle + check), rb(settle + check);
     for (int i = 0; i < settle + check; ++i)
       la[i] = ra[i] = lb[i] = rb[i] = .25 * std::sin(2. * grid_fx::pi * 1500. * i / rate);
     a.Process(la.data(), ra.data(), settle, c);
     b.Process(lb.data(), rb.data(), settle, c);
     a.Process(la.data() + settle, ra.data() + settle, check, c);
-    c.extra.springPredelay = .002; // < 1 sample at 48 kHz
+    c.extra.springPredelay = .002; // ~0.096 samples at 48 kHz
     b.Process(lb.data() + settle, rb.data() + settle, check, c);
-    double maxDiffStep = 0.;
+    double maxDiffStep = 0., maxDiff = 0.;
     for (int i = settle + 1; i < settle + check; ++i)
+    {
+      maxDiff = std::max(maxDiff, std::abs(lb[i] - la[i]));
       maxDiffStep = std::max(maxDiffStep, std::abs((lb[i] - la[i]) - (lb[i - 1] - la[i - 1])));
-    assert(maxDiffStep < .002);
+    }
+    assert(maxDiff > 1.e-4 && maxDiffStep < .002); // Uninterpolated 1-sample snap spiked >0.015 past 47.3 ms.
   }
   std::cout << "Spring tank: dispersive chirps follow Drip, 1 kHz decay, Classic-matched level, blocks and allocation at 44.1-96 kHz passed\n";
 }

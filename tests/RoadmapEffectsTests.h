@@ -194,6 +194,46 @@ void TestRoadmapEffects()
       double energy550 = 0.;
       for (int i = static_cast<int>(rate * .02); i < nNew; ++i) energy550 += fl[i] * fl[i];
       assert(energy550 > 5.); // Must immediately hold chord B (550 Hz), not stay silent.
+
+      // Correlated sustained tone must not pulse +3 dB during Freeze loop seams, while
+      // uncorrelated broadband noise must not dip -3 dB at the seam.
+      grid_roadmap::Capture corr; corr.Reset(rate);
+      UtilityControls sc; sc.freeze = {0., 200., 20., 20000., 100.};
+      sc.extra.freezeAttack = 1.; sc.extra.freezeRelease = 1.;
+      const int cap = static_cast<int>(rate * .25), holdLen = static_cast<int>(rate * .6);
+      std::vector<double> sl(cap), sr(cap);
+      for (int i = 0; i < cap; ++i) sl[i] = sr[i] = .25 * std::sin(2. * grid_fx::pi * 200. * i / rate);
+      corr.Process(sl.data(), sr.data(), cap, SlotEffect::Freeze, sc);
+      sc.freeze[0] = 1.;
+      sl.assign(holdLen, 0.); sr.assign(holdLen, 0.);
+      corr.Process(sl.data(), sr.data(), holdLen, SlotEffect::Freeze, sc);
+      double seamPeak = 0.;
+      for (int i = static_cast<int>(rate * .05); i < holdLen; ++i) seamPeak = std::max(seamPeak, std::abs(sl[i]));
+      assert(seamPeak > .22 && seamPeak < .27); // Equal-power alone pulsed to ~0.352 (+3 dB).
+
+      grid_roadmap::Capture uncorr; uncorr.Reset(rate);
+      sc.freeze[0] = 0.;
+      uint32_t seed = 0x13579bdfu;
+      sl.resize(cap); sr.resize(cap);
+      for (int i = 0; i < cap; ++i)
+      {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        sl[i] = sr[i] = (static_cast<double>(seed) / 4294967296. - .5) * .4;
+      }
+      uncorr.Process(sl.data(), sr.data(), cap, SlotEffect::Freeze, sc);
+      sc.freeze[0] = 1.;
+      sl.assign(holdLen, 0.); sr.assign(holdLen, 0.);
+      uncorr.Process(sl.data(), sr.data(), holdLen, SlotEffect::Freeze, sc);
+      // Compare 5 ms RMS centered at the seam midpoint (190 ms into the 200 ms capture) vs body (80 ms).
+      const int winHalf = static_cast<int>(rate * .005);
+      const auto rmsAt = [&](int center) {
+        double sum = 0.;
+        for (int i = center - winHalf; i < center + winHalf; ++i) sum += sl[i] * sl[i];
+        return std::sqrt(sum / (2 * winHalf));
+      };
+      const double bodyRms = rmsAt(static_cast<int>(rate * .08));
+      const double seamRms = rmsAt(static_cast<int>(rate * .19));
+      assert(bodyRms > .05 && seamRms > .8 * bodyRms); // Linear crossfade dipped to ~0.707.
     }
     // Doubler High Cut crossing 20 kHz must fade smoothly instead of hard-stepping at < 20000 Hz.
     if (rate == 48000.)

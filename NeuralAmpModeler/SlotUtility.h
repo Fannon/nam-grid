@@ -474,11 +474,12 @@ public:
   void Reset(double rate)
   {
     mRate = rate;
-    mEnv = mGain = mHold = 0.; mExtras.Reset(rate);
+    mEnv = mGain = mHold = mOnset = 0.; mExtras.Reset(rate);
     mOpen = false;
     mAttack = std::exp(-1. / (.001 * rate));
     mRelease = std::exp(-1. / (.03 * rate));
     mSmoothing = std::exp(-1. / (.02 * rate));
+    mOnsetStep = 1. / std::max(1., .002 * rate);
     mFirst = true;
     mLastThresholdDB = std::numeric_limits<double>::quiet_NaN();
     mLastRiseMs = mLastReleaseMs = -1.;
@@ -527,8 +528,12 @@ public:
         mHold = 0.;
       }
       mGain = mOpen ? std::min(1., mGain + mValue[1]) : mGain * mValue[2];
+      if (mOpen) mOnset = std::min(1., mOnset + mOnsetStep);
       if (mGain < 1.e-30)
+      {
         mGain = 0.;
+        mOnset = 0.;
+      }
       double shaped = mGain;
       if (extra[0] != 1. && mGain != 0. && mGain != 1.)
       {
@@ -538,9 +543,9 @@ public:
           mLastCurve = extra[0];
           mLastShaped = std::pow(mGain, extra[0]);
         }
-        // Curves < 1 have infinite slope at t = 0; apply a 2 ms de-click onset fade.
-        const double edge = extra[0] < 1. ? std::min(1., mGain / std::max(1.e-9, .002 * mRate * mValue[1])) : 1.;
-        shaped = mLastShaped * edge;
+        // Curves < 1 have infinite slope at t = 0; apply the 2 ms fade to onset only,
+        // leaving release envelopes untouched once opened.
+        shaped = extra[0] < 1. ? mLastShaped * mOnset : mLastShaped;
       }
       const double applied = extra[2] == 100. ? shaped : 1. + extra[2] * .01 * (shaped - 1.);
       samples[i] *= applied;
@@ -550,7 +555,7 @@ public:
 
 private:
   grid_fx::SmoothControls<3> mExtras;
-  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0.;
+  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0., mOnset = 0., mOnsetStep = 1.;
   std::array<double, 3> mValue{}, mTarget{};
   double mAttack = 0., mRelease = 0., mSmoothing = 0.;
   double mLastThresholdDB = std::numeric_limits<double>::quiet_NaN(), mLastRiseMs = -1., mLastReleaseMs = -1.;

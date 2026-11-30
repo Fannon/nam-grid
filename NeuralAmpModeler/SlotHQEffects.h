@@ -773,6 +773,9 @@ public:
     }
   }
 
+  // Read-only test hook for verifying periodic oscillator renormalization.
+  double OscillatorNorm() const { return mCosine * mCosine + mSine * mSine; }
+
 private:
   // One-pole DC blocker in the feedback path; the wet output keeps the shifted low end.
   static constexpr double kFeedbackHighPass = 20.;

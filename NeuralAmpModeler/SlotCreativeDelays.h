@@ -143,7 +143,10 @@ public:
       for (int ch = 0; ch < 2; ++ch)
       {
         const double wet = dryWeight * repeat[ch] + wetWeight * blurred[ch];
-        const double returned = wet - grid_reverb::LowPass(wet, mFeedbackDC[ch], mDCCoefficient);
+        // Convex blend in the feedback return keeps loop gain <= Feedback (<= 0.82) at every
+        // Diffusion value, preventing runaway growth when direct and diffused paths align.
+        const double feedbackSignal = repeat[ch] + diffusion * (blurred[ch] - repeat[ch]);
+        const double returned = feedbackSignal - grid_reverb::LowPass(feedbackSignal, mFeedbackDC[ch], mDCCoefficient);
         mLine[ch].Push(dry[ch] + v[1] * .01 * live * returned);
         const double output = mMixLaw.Apply((dry[ch] + v[4] * .01 * (wet - dry[ch])) * mOutput, dry[ch], v[4] * .01, mOutput);
         if (ch == 0) left[i] = output; else if (right) right[i] = output;

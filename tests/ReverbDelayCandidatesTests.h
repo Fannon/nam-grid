@@ -352,7 +352,8 @@ void TestReverbDelayCandidates()
       const double steady = tailHF(0.), modulated = tailHF(100.);
       assert(steady > .002 && modulated / steady > .55);
     }
-    // DiffusedDelay feedback HPF attenuates DC across repeats while passing mid tones.
+    // DiffusedDelay feedback HPF attenuates DC across repeats while passing mid tones,
+    // and intermediate Diffusion (25/50/75%) stays strictly contractive at 82% Feedback.
     SlotDiffusedDelay dcDelay; dcDelay.Reset(rate);
     UtilityControls dc; dc.delay = {25., 75., 12000., 0., 100.}; dc.delayMotion = 0.; dc.delayDiffusion = 100.;
     const int n = static_cast<int>(rate * .5);
@@ -362,6 +363,24 @@ void TestReverbDelayCandidates()
     double lateDC = 0.;
     for (int i = static_cast<int>(rate * .3); i < n; ++i) lateDC += dl[i];
     assert(std::abs(lateDC / (rate * .2)) < .005);
+
+    for (double diff : {25., 50., 75.})
+    {
+      SlotDiffusedDelay stable; stable.Reset(rate);
+      UtilityControls sc; sc.delay = {25., 82., 12000., 0., 100.}; sc.delayMotion = 0.; sc.delayDiffusion = diff;
+      const int total = static_cast<int>(rate * 5.);
+      std::vector<double> sl(total, 0.), sr(total, 0.);
+      sl[0] = sr[0] = .1;
+      for (int pos = 0; pos < total; pos += 512)
+        stable.Process(sl.data() + pos, sr.data() + pos, std::min(512, total - pos), sc);
+      double latePeak = 0.;
+      for (int i = static_cast<int>(rate * 2.); i < total; ++i)
+      {
+        assert(std::isfinite(sl[i]) && std::isfinite(sr[i]));
+        latePeak = std::max({latePeak, std::abs(sl[i]), std::abs(sr[i])});
+      }
+      assert(latePeak < 1.e-3);
+    }
   }
   std::cout << "Reverb/delay candidates: 44.1-192 kHz, full-range automation, partition invariance, stereo dry, no allocations, head timing and diffusion passed\n";
 }

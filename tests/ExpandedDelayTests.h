@@ -1,6 +1,7 @@
 #pragma once
 #include <complex>
 #include "ExpandedDelay.h"
+#include "ExpandedDelayPreview.h"
 #include "SlotDefaults.h"
 
 namespace expanded_delay_test
@@ -172,6 +173,30 @@ void TestExpandedDelays()
       const double phaserNotch = tonePower(1, 100., phaserCenter * .4142); // 4-stage notch near tan(pi/8) * f0.
       const double phaserPass = tonePower(1, 100., phaserCenter);
       assert(phaserPass > .05 && phaserNotch < .35 * phaserPass);
+      // Phaser at high sweep center (6618 Hz, sin(pi/2)=1 at t=1.0 s for Rate=0.25 Hz) matches FilterEffect preview.
+      {
+        UtilityControls hc;
+        hc.delay = {20., 0., 18000., 0., 100.};
+        Option(hc, uFeedbackFX, 1.);
+        Option(hc, uEchoRate, .25);
+        Option(hc, uEchoDepth, 100.);
+        Option(hc, uEchoResonance, 100.);
+        const int frames = static_cast<int>(rate * 1.05);
+        Audio sig{std::vector<double>(frames), std::vector<double>(frames)};
+        for (int i = 0; i < frames; ++i)
+          sig[0][i] = sig[1][i] = .05 * std::sin(2. * grid_fx::pi * 6618. * i / rate);
+        const auto out = Render(E::FeedbackFXDelay, hc, rate, 64, sig);
+        double inE = 0., outE = 0.;
+        for (int i = static_cast<int>(rate * .99); i < static_cast<int>(rate * 1.01); ++i)
+        {
+          inE += sig[0][i] * sig[0][i];
+          outE += out[0][i] * out[0][i];
+        }
+        const double measured = std::sqrt(outE / inE);
+        const double toneLoss = std::abs(delay_preview::OnePole(18000., rate, std::polar(1., -2. * grid_fx::pi * 6618. / rate)));
+        const double expected = delay_preview::FilterEffect(1, 6618., rate, 6618., 1., 1.) * toneLoss;
+        assert(std::abs(measured - expected) < .05);
+      }
       // Sweep at Resonance=100% must narrow off-center bandwidth relative to Resonance=0%.
       const double sweepBroadRatio = tonePower(0, 0., 250.) / std::max(1.e-9, tonePower(0, 0., phaserCenter));
       const double sweepSharpRatio = tonePower(0, 100., 250.) / std::max(1.e-9, tonePower(0, 100., phaserCenter));

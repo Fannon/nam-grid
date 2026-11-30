@@ -281,6 +281,7 @@ public:
   {
     mMixLaw.Reset(rate);
     mRate = rate; mWrite = mStart = mPosition = mLength = mRefresh = mAvailable = 0; mHeld = false;
+    mLastSeamFade = 0; mSeamCorrelation = 0.;
     mLow = {}; mWetGain = 0.; mTransition = 0; mLastWet = mTransitionFrom = {};
     for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
     for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
@@ -324,6 +325,7 @@ public:
         for (int ch = 0; ch < 2; ++ch) mHistory[ch].swap(mCaptured[ch]);
         mLength = length; mStart = (mWrite + mHistory[0].size() - mLength) % mHistory[0].size();
         mPosition = mRefresh = mAvailable = 0;
+        mLastSeamFade = 0;
         mTransitionFrom = mLastWet; mTransition = std::max(1, static_cast<int>(.005 * mRate));
         if (hold) mHeld = true;
       }
@@ -339,6 +341,29 @@ public:
         const size_t index = mStart + p, size = mCaptured[ch].size();
         return mCaptured[ch][index >= size ? index - size : index];
       };
+      if (freeze && mLength > 0 && fade != mLastSeamFade)
+      {
+        // Estimate normalized seam correlation across at most 64 evenly spaced points so the
+        // overlap law keeps correlated sustained tones flat (no +3 dB bump) while preventing
+        // -3 dB dips on uncorrelated material.
+        mLastSeamFade = fade;
+        const size_t samples = std::min(fade, size_t{64});
+        double dot = 0., energyOut = 0., energyIn = 0.;
+        for (size_t k = 0; k < samples; ++k)
+        {
+          const size_t offset = (k * fade) / samples;
+          for (int ch = 0; ch < 2; ++ch)
+          {
+            const double outSample = read(ch, mLength - fade + offset);
+            const double inSample = read(ch, offset);
+            dot += outSample * inSample;
+            energyOut += outSample * outSample;
+            energyIn += inSample * inSample;
+          }
+        }
+        const double denom = std::sqrt(energyOut * energyIn);
+        mSeamCorrelation = denom > 1.e-18 ? std::clamp(dot / denom, 0., 1.) : 0.;
+      }
       double wet[2]{};
       for (int ch = 0; ch < 2; ++ch)
       {
@@ -349,8 +374,9 @@ public:
           if (!reverse && mPosition >= mLength - fade)
           {
             const double a = static_cast<double>(mPosition - (mLength - fade)) / fade;
-            const double outW = freeze ? std::cos(a * .5 * grid_fx::pi) : 1. - a;
-            const double inW = freeze ? std::sin(a * .5 * grid_fx::pi) : a;
+            const double u = 1. - a, v = a;
+            const double norm = freeze ? std::sqrt(u * u + v * v + 2. * mSeamCorrelation * u * v) : 1.;
+            const double outW = u / norm, inW = v / norm;
             wet[ch] = wet[ch] * outW + read(ch, mPosition - (mLength - fade)) * inW;
           }
           if (!freeze && !reverse)
@@ -396,8 +422,8 @@ private:
   grid_fx::SmoothControls<1> mOutput;
   grid_fx::Memo mTone, mGain;
   std::array<double, 2> mLow{};
-  size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mRefresh = 0, mAvailable = 0;
-  double mRate = 48000., mWetGain = 0.;
+  size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
+  double mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
   bool mHeld = false;
   int mTransition = 0;
   std::array<double, 2> mLastWet{}, mTransitionFrom{};

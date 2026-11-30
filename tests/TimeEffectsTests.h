@@ -378,7 +378,7 @@ void TestTimeEffects()
     }
     assert(std::sqrt(error / energy) < .006);
   }
-  // AutoSwell curves < 1 must apply a smooth onset fade rather than clicking on sample 1.
+  // AutoSwell curves < 1 must apply a smooth onset fade without altering the release tail.
   {
     SlotAutoSwell swell; swell.Reset(48000.);
     UtilityControls c; c.rise = 350.; c.threshold = -48.; c.extra.swellCurve = .25; c.extra.swellMix = 100.;
@@ -388,6 +388,16 @@ void TestTimeEffects()
     double maxStep = 0.;
     for (int i = 1; i < 64; ++i) maxStep = std::max(maxStep, std::abs(x[i] - x[i - 1]));
     assert(maxStep < .004); // Unsmoothed pow(mGain, 0.25) jumped ~0.044 on sample 1.
+
+    // Once opened, a slow release must follow pow(mGain, curve) undisturbed by the onset fade.
+    swell.Reset(48000.);
+    c.rise = 10.; c.release = 800.; c.threshold = -42.; c.extra.swellHold = 0.; c.extra.swellCurve = .25;
+    std::vector<double> openBuf(static_cast<size_t>(48000. * .1), .5);
+    swell.Process(openBuf.data(), static_cast<int>(openBuf.size()), c);
+    std::vector<double> relBuf(static_cast<size_t>(48000. * 2.9), .001); // below -42 dB threshold
+    swell.Process(relBuf.data(), static_cast<int>(relBuf.size()), c);
+    const double releaseGain = relBuf.back() / .001;
+    assert(releaseGain > .38 && releaseGain < .45); // Base branch ~0.417; coupled edge fell to 0.063.
   }
   // Swell suppresses the pick and reaches unity on a sustained phrase.
   {

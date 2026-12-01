@@ -76,6 +76,7 @@ std::unique_ptr<NAMStage::Prepared> prepare(nlohmann::json j, double rate)
 #include "HarmonicTremoloTests.h"
 #include "MultibandTests.h"
 #include "GraphicEQTests.h"
+#include "EQBandwidthTests.h"
 #include "ModulePresetTests.h"
 #include "DriveAntialiasTests.h"
 #include "NoisePrintTests.h"
@@ -547,6 +548,7 @@ try
     {"harmonic-tremolo", TestHarmonicTremolo},
     {"multiband", TestMultiband},
     {"graphic-eq", TestGraphicEQ},
+    {"eq-bandwidth", TestEQBandwidth},
     {"signal-monitor", TestSignalMonitor},
     {"pitch-shift", TestPitchShift},
     {"factory-vibe-vibrato", TestFactoryVibeVibrato},
@@ -743,6 +745,7 @@ try
   run("harmonic-tremolo", TestHarmonicTremolo);
   run("multiband", TestMultiband);
   run("graphic-eq", TestGraphicEQ);
+  run("eq-bandwidth", TestEQBandwidth);
   run("signal-monitor", TestSignalMonitor);
   run("pitch-shift", TestPitchShift);
   run("factory-vibe-vibrato", TestFactoryVibeVibrato);

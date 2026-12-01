@@ -156,9 +156,11 @@ inline const Preset cutEQ[]{
     {parameter_layout::kSlotEQPresence, 3.}, {U(uEQOutput), 4.}}},
 };
 // Graphic EQ: Voicing is part of each recipe. Lead mid boost is meant to be about 2-3 dB
-// louder for solos and Tight into amp drives the next stage; the others match loudness
-// within about 0.3 dB on a guitar or bass DI.
+// louder for solos and Tight into amp drives the next stage. Other trims are starting
+// points; match bypass level for the instrument and voicing.
 inline const Preset graphicEQ[]{
+  {"Broad mid scoop", {{U(uGraphicVoicing), 0.}, {U(uGraphicBand3), -5.}, {U(uGraphicBand4), -5.},
+    {U(uGraphicLevel), 2.}}},
   {"Lead mid boost", {{U(uGraphicVoicing), 0.}, {U(uGraphicBand1), -3.}, {U(uGraphicBand2), 0.}, {U(uGraphicBand3), 3.},
     {U(uGraphicBand4), 6.}, {U(uGraphicBand5), 3.}, {U(uGraphicBand6), 0.}, {U(uGraphicBand7), -2.}, {U(uGraphicLevel), -1.}}},
   {"Tight into amp", {{U(uGraphicVoicing), 0.}, {U(uGraphicBand1), -9.}, {U(uGraphicBand2), -4.}, {U(uGraphicBand3), 0.},
@@ -178,6 +180,8 @@ inline const Preset parametricEQ[]{
 // band is cut on about a quarter to a third of played audio and rests between peaks: guitar DI
 // peaking near -6 dBFS, the bundled clean capture's output, and a bass DI peaking near -6 dBFS.
 inline const Preset dynamicEQ[]{
+  {"Broad low-mid control", {{U(uDynamicEQFrequency), 250.}, {U(uDynamicEQQ), .7}, {U(uDynamicEQThreshold), -20.},
+    {U(uDynamicEQRange), 4.5}, {U(uDynamicEQAttack), 12.}, {U(uDynamicEQRelease), 160.}}},
   {"Palm-mute control (after amp)", {{U(uDynamicEQFrequency), 140.}, {U(uDynamicEQQ), .9}, {U(uDynamicEQThreshold), -19.},
     {U(uDynamicEQRange), 6.}, {U(uDynamicEQAttack), 8.}, {U(uDynamicEQRelease), 140.}}},
   {"Tight into amp", {{U(uDynamicEQFrequency), 120.}, {U(uDynamicEQQ), .8}, {U(uDynamicEQThreshold), -27.},

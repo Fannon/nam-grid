@@ -1,10 +1,11 @@
 #pragma once
 #include "SlotTimeEffects.h"
+#include "dsp/PeakingEQ.h"
 
-// Original MIT NAM Grid implementation. A normalized TPT state-variable band-pass
-// feeds both the detector and the subtractive bell. Modulating its contribution,
-// rather than interpolating direct-form biquad coefficients, keeps the topology
-// stable and the gain-zero path exactly dry. TPT SVF equations: Andrew Simper,
+// Original MIT implementation. A fixed-width normalized TPT band-pass feeds the
+// linked detector. A separate symmetric peaking section applies its reduction,
+// keeping the selected bandwidth at deep cuts without changing detector tuning.
+// TPT SVF equations: Andrew Simper,
 // https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf (equations, no copied code).
 class SlotDynamicEQ
 {
@@ -12,14 +13,15 @@ public:
   void Reset(double rate)
   {
     mRate = std::max(1., rate); mControls.Reset(mRate);
-    for (auto& s : mState) s = {};
+    mState = {}; mBellState = {}; mFirstAudio = true;
+    mAudioG = mAudioK = mStepG = mStepK = 0.;
     mPower = mReduction = mMaxReduction = 0.; mCounter = 0;
     mLastFreq = mLastQ = mLastAttack = mLastRelease = -1.;
   }
   void Process(double* left, double* right, int frames, const UtilityControls& c, bool = false)
   {
     mControls.Target(c.dynamicEQ, uDynamicEQFrequency);
-    mMaxReduction = 0.;
+    double minimumGain = 1.;
     for (int i = 0; i < frames; ++i)
     {
       const auto& v = mControls.Tick();
@@ -43,6 +45,8 @@ public:
           coeffChanged = true;
         }
         if (coeffChanged) mA = 1. / (1. + mG * (mG + mK));
+        if (mFirstAudio) { mAudioG = mG; mAudioK = mK; mFirstAudio = false; }
+        mStepG = (mG - mAudioG) / 16.; mStepK = (mK - mAudioK) / 16.;
         if (v[4] != mLastAttack) { mLastAttack = v[4]; mAttack = std::exp(-1. / (.001 * v[4] * mRate)); }
         if (v[5] != mLastRelease) { mLastRelease = v[5]; mRelease = std::exp(-1. / (.001 * v[5] * mRate)); }
       }
@@ -58,12 +62,18 @@ public:
       const double coefficient = target > mReduction ? mAttack : mRelease;
       mReduction = grid_fx::Flush(target + coefficient * (mReduction - target));
       const double blend = v[7] * .01;
-      mMaxReduction = std::max(mMaxReduction, mReduction * blend);
-      const double amount = blend * (mGain(-mReduction * .05, [](double x) { return std::pow(10., x); }) - 1.);
+      const double gain = mGain(-mReduction * .05, [](double x) { return std::pow(10., x); });
+      const double mixedGain = 1. + blend * (gain - 1.);
+      minimumGain = std::min(minimumGain, mixedGain);
+      mAudioG += mStepG; mAudioK += mStepK;
+      const auto bell = grid_peaking::Coefficients::Make(mAudioG, mAudioK, gain);
+      const double wetL = mBellState[0].Tick(dryL, bell);
+      const double wetR = right ? mBellState[1].Tick(dryR, bell) : wetL;
       const double output = mOutput(v[6] * .05, [](double x) { return std::pow(10., x); });
-      left[i] = (dryL + amount * bandL) * output;
-      if (right) right[i] = (dryR + amount * bandR) * output;
+      left[i] = (dryL + blend * (wetL - dryL)) * output;
+      if (right) right[i] = (dryR + blend * (wetR - dryR)) * output;
     }
+    mMaxReduction = -20. * std::log10(minimumGain);
   }
   double Reduction() const { return mMaxReduction; }
 private:
@@ -76,6 +86,9 @@ private:
     return mK * band;
   }
   std::array<State, 2> mState{};
+  std::array<grid_peaking::State, 2> mBellState{};
+  double mAudioG = 0., mAudioK = 0., mStepG = 0., mStepK = 0.;
+  bool mFirstAudio = true;
   grid_fx::SmoothControls<8> mControls;
   grid_fx::Memo mGain, mOutput;
   double mRate = 48000., mG = 0., mK = 1., mA = 1., mRMS = 0., mPower = 0.;

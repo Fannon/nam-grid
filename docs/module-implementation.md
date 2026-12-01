@@ -229,8 +229,18 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 - **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.
   Cream and Snap apply first-order antiderivative antialiasing to the nonlinear
   part of the gain cell. See the [outboard implementation](airwindows-outboard.md).
-- **Airwindows** modules (Tape, kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4,
-  DigitalBlack) are native ports of MIT Airwindows source reviewed at
+- **Smooth Compressor, Punch Compressor, and Noise Gate** ([SlotDynamics.h](../NeuralAmpModeler/SlotDynamics.h))
+  use stereo-linked detection with 2nd-order TPT Butterworth sidechain filtering. Smooth
+  Compressor tracks a 15 ms true-RMS envelope with a dual-stage optical release; Punch
+  Compressor uses a 4 ms peak-hold / 25 ms decay detector with transient-adaptive snappy
+  release; Noise Gate listens through a 100 Hz–5 kHz bandpass sidechain with a 3 ms peak
+  hold, linear-gain attack slew, constant-dB/s release and exact zero mute at 80 dB Reduction.
+- **Digital Black Gate** ([DigitalBlackGate.h](../NeuralAmpModeler/dsp/DigitalBlackGate.h),
+  [SlotAirDynamics.h](../NeuralAmpModeler/SlotAirDynamics.h)) is an original stereo-linked gate
+  with rate-independent zero-crossing hold, true −3 dB downward hysteresis, a 2 ms click-free
+  open ramp and darkening closure to exact silence.
+- **Airwindows** modules (Tape, kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4)
+  are native ports of MIT Airwindows source reviewed at
   `b79c7a3f9053f408f38f740bef56ca3291a09ad4`, with licenses beside the code and in shipped
   notices. Changes remove the VST2 SDK, use an explicit sample rate, seed random state
   deterministically and add smoothed wrapper Mix/Output controls. Native intensity and size

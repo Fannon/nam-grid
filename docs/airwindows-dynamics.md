@@ -9,59 +9,36 @@ amount (`1 - (0.9 A)^3`), so at guitar levels most of the knob does nothing and 
 last tenth pumps hard. Butter Comp and Outboard Channel cover that character with
 usable control ranges.
 
-The MIT sources are DigitalBlack and CStrip's gate section at the same
-[`e68f75154ed0520fc5757fec9e7792dd1747e5ee`](https://github.com/airwindows/airwindows/tree/e68f75154ed0520fc5757fec9e7792dd1747e5ee/plugins/LinuxVST/src)
-revision as the first batch. `scripts/vendor-airwindows-outboard.py` generates the
-SDK-free double paths and extracts CStrip's gate alone; it imports none of that
-strip's EQ, lowpass, compressor or TimeLag code. MIT notices ship with the plugin.
+The module originally adapted Airwindows DigitalBlack and CStrip's gate section, and
+those MIT reference headers remain beside `scripts/vendor-airwindows-outboard.py`. The
+shipping processor now uses NAM Grid's original MIT `DigitalBlackGate.h` with a
+stereo-linked detector, rate-independent timing across 44.1–192 kHz, true -3 dB
+downward hysteresis in Hysteresis mode and a 2 ms click-free open ramp.
 
 ## Digital Black Gate
 
 | Control | Range | Default |
 | --- | --- | --- |
 | Threshold | −74…−10 dB | −55 dB |
-| Hold | 0…200 ms (NAM Grid addition) | 0 ms |
+| Hold | 0…200 ms | 0 ms |
 | Mix | 0…100% | 100% |
 | Output | −18…+6 dB, after Mix | 0 dB |
 | Mode (header) | Zero crossing / Hysteresis | Zero crossing |
 
-Threshold uses the native amplitude expression `A^4 / 3 + 0.00018`, inverted as
-`A = (3 * (10^(dB/20) - 0.00018))^0.25`. The native endpoints correspond to
-approximately −74.9…−9.54 dB, so a −90 dB knob would claim a range it cannot reach.
-The chosen −74…−10 dB range stays inside both cores' native thresholds. Neither core has
-attack, release or reduction controls; use Enabled to bypass.
+Threshold maps decibels directly (`10^(dB/20)`) over −74…−10 dB. **Zero crossing**
+measures the stereo-linked half-cycle period so low notes hold longer than high ones
+before closing with the signature `1 − cos` darkening fade into exact digital silence.
+**Hysteresis** uses an 8 ms peak envelope with −3 dB downward hysteresis (`0.708 ×
+Threshold`) and a smooth 40 ms closing ramp so sustained notes near Threshold stay open
+without chattering. Both modes apply a 2 ms de-click open ramp, use a single linked
+detector for stereo balance and mono parity, and crossfade cleanly across 10 ms mode
+changes. **Hold** keeps either gate open for the selected milliseconds after the signal
+drops below Threshold.
 
-**Hold** is NAM Grid's only addition to the native gates. Both cores compare every sample
-with Threshold, so noise whose peaks hover around it reopens the gate on each peak and
-sounds like a Geiger counter. Hold keeps the gate's roller from falling for that long after
-the gate last triggered, then the native release continues. At 0 ms (the default) the code
-path is exactly the native one.
-
-Zero crossing retains DigitalBlack's pitch-dependent opening/closing and its
-rectified `1-cos` fill. A quiet tail darkens before becoming exactly silent.
-This is a different texture from the existing envelope gates, useful after fuzz
-as well as for noise control. Hysteresis retains CStrip's re-arming behaviour:
-the active gate needs 1.1× the opening threshold to refresh its roller, and it
-becomes exactly silent when that roller reaches zero. It is not a conventional
-hold/release gate or a replacement for Natural/Tight.
-
-**The candidate table's rate audit was incomplete.** DigitalBlack's release is
-scaled but its zero-crossing counter is host-sample-counted. Scaling only release
-still lengthens its closing time at higher rates. The port counts reference
-samples (`44100 / hostRate`) in doubles and retains the 6000-reference-sample cap.
-CStrip's gate needs both this counter treatment and its previously unscaled
-release multiplied by `44100 / hostRate`. CStrip's integer truncations at its
-reset/cap values (66/220) remain exact at 44.1 kHz. Its local seeded denormal
-guard is retained: even that tiny positive signal affects the zero-crossing
-state and which half-cycle first opens the gate from silence. Mode changes fade through dry over 10 ms each
-way, reset only the small gate histories and allocate nothing.
-
-**Opening is not applied gain.** The original note incorrectly equated the
-`gate` multiplier with gain reduction, overlooking the rectified fill and final
-hard silence. The display instead measures actual stereo amplitude attenuation
-from input and blended output energy, before Output; zero crossings use the
-native opening as a stable fallback. The meter floors at 120 dB for exact silence.
-It is labelled **Atten**, with complete live IN/OUT histories alongside it.
+**Display and metering:** Because the darkening closure curve is nonlinear, the meter
+measures actual stereo amplitude attenuation from input and blended output energy
+before Output, using the gate opening as a silent fallback. It floors at 120 dB for
+exact silence and reads **Atten** alongside live IN/OUT peak histories.
 
 ## Verification and cost
 

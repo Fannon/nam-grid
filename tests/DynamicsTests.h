@@ -166,27 +166,33 @@ void TestDynamics()
       SlotDynamics positive, negative;
       positive.Reset(rate);
       negative.Reset(rate);
-      double last = 0.;
+      double last = 0., gateSettledPeak = 0.;
       allocations = deletions = 0;
       tracking = true;
       for (int i = 0; i < static_cast<int>(rate * 3.); ++i)
       {
-        double a = kind <= 2 ? .001 : .5, b = -a;
+        const double mag = kind <= 2 ? .001 * std::sin(2. * grid_fx::pi * 220. * i / rate) : .5;
+        double a = mag, b = -a;
         positive.Process(&a, 1, effect, c);
         negative.Process(&b, 1, effect, c);
         assert(std::isfinite(a) && a == -b);
         last = a;
+        if (i >= static_cast<int>(rate * 2.95)) gateSettledPeak = std::max(gateSettledPeak, std::abs(a));
       }
       tracking = false;
       assert(allocations == 0 && deletions == 0);
-      const double expected =
-        kind == 1   ? .0001
-        : kind == 2 ? .000001
-                    : .5
-                        * std::pow(10., -SlotDynamics::CompressionDB(
-                                          20. * std::log10(.5), -18., kind == 3 ? 2.5 : 4., kind == 3 ? 9. : 3.)
-                                          * .05);
-      assert(std::abs(last - expected) < 1.e-8);
+      if (kind == 1)
+        assert(std::abs(gateSettledPeak - .0001) < 1.5e-5);
+      else if (kind == 2)
+        assert(std::abs(gateSettledPeak - .000001) < 5.e-7);
+      else
+      {
+        const double expected =
+          .5 * std::pow(10., -SlotDynamics::CompressionDB(
+                              20. * std::log10(.5), -18., kind == 3 ? 2.5 : 4., kind == 3 ? 9. : 3.)
+                              * .05);
+        assert(std::abs(last - expected) < 1.e-8);
+      }
       // Constant settings must give identical samples across different block partitions.
       SlotDynamics single, blocked;
       single.Reset(rate);
@@ -219,7 +225,7 @@ void TestDynamics()
         c.gateThreshold = -40.;
         for (int i = 0; i < static_cast<int>(rate * .1); ++i)
         {
-          double x = .1;
+          double x = .1 * std::sin(2. * grid_fx::pi * 220. * i / rate);
           gate.Process(&x, 1, effect, c);
         }
         for (int i = 0; i < static_cast<int>(rate * .01); ++i)
@@ -229,13 +235,14 @@ void TestDynamics()
           assert(x > .000099); // Hold must protect a short gap.
         }
         c.gateRange = 0.;
-        double x = 0.;
+        double peakZeroRange = 0.;
         for (int i = 0; i < static_cast<int>(rate); ++i)
         {
-          x = .0001;
+          double x = .0001 * std::sin(2. * grid_fx::pi * 220. * i / rate);
           gate.Process(&x, 1, effect, c);
+          if (i >= static_cast<int>(rate * .95)) peakZeroRange = std::max(peakZeroRange, std::abs(x));
         }
-        assert(std::abs(x - .0001) < 1.e-9);
+        assert(std::abs(peakZeroRange - .0001) < 1.e-7);
       }
       NAMStage stage;
       for (int replacement = 0; replacement < 5; ++replacement)
@@ -322,13 +329,119 @@ void TestDynamics()
   tracking = true;
   for (int block = 0; block < 300; ++block)
   {
-    audio.fill(.1);
+    for (int i = 0; i < 512; ++i)
+      audio[i] = .1 * std::sin(2. * grid_fx::pi * 937.5 * (block * 512 + i) / 48000.);
     mixed.Process(audio.data(), 512, controls, .5);
   }
   tracking = false;
-  const double expected = .4 * std::pow(10., -.05 * SlotDynamics::CompressionDB(20. * std::log10(.4), -18., 2.5, 9.));
-  assert(std::abs(audio.back() - expected) < 1.e-7);
+  double blockRms = 0.;
+  for (double sample : audio) blockRms += sample * sample;
+  blockRms = std::sqrt(blockRms / 512.);
+  const double amp = .4 / std::sqrt(2.);
+  const double expected = amp * std::pow(10., -.05 * SlotDynamics::CompressionDB(20. * std::log10(amp), -18., 2.5, 9.));
+  assert(std::abs(blockRms - expected) < 5.e-4);
   assert(allocations == 0 && deletions == 0);
+
+  // SmoothComp (RMS / dual-stage optical) vs PunchComp (peak-hold / fast release)
+  // differentiation, 82 Hz low-E stability, and 12 dB/oct detectorCut rejection.
+  {
+    constexpr double rate = 48000.;
+    SlotDynamics smooth, punch;
+    smooth.Reset(rate); punch.Reset(rate);
+    DynamicsControls dc;
+    dc.compThreshold = -24.; dc.compAttack = dc.punchAttack = 5.; dc.compRelease = 120.;
+    dc.smoothRatio = dc.punchRatio = 4.; dc.compMix = 100.;
+    double smoothMinGR = 100., smoothMaxGR = 0., punchMinGR = 100., punchMaxGR = 0.;
+    for (int i = 0; i < int(rate * .5); ++i)
+    {
+      double xs = .25 * std::sin(2. * grid_fx::pi * 82.4 * i / rate), xp = xs;
+      smooth.Process(&xs, 1, SlotEffect::SmoothComp, dc);
+      punch.Process(&xp, 1, SlotEffect::PunchComp, dc);
+      if (i >= int(rate * .45))
+      {
+        smoothMinGR = std::min(smoothMinGR, smooth.PeakReduction());
+        smoothMaxGR = std::max(smoothMaxGR, smooth.PeakReduction());
+        punchMinGR = std::min(punchMinGR, punch.PeakReduction());
+        punchMaxGR = std::max(punchMaxGR, punch.PeakReduction());
+      }
+    }
+    assert(smoothMaxGR - smoothMinGR < .5 && punchMaxGR - punchMinGR < .8);
+    // 350 ms into release, SmoothComp's slow optical branch still holds more GR than PunchComp.
+    const double smoothSteady = smoothMaxGR, punchSteady = punchMaxGR;
+    double smoothRel = 0., punchRel = 0.;
+    for (int i = 0; i < int(rate * .35); ++i)
+    {
+      double xs = .001, xp = .001;
+      smooth.Process(&xs, 1, SlotEffect::SmoothComp, dc);
+      punch.Process(&xp, 1, SlotEffect::PunchComp, dc);
+      smoothRel = smooth.PeakReduction(); punchRel = punch.PeakReduction();
+    }
+    assert(smoothRel > punchRel + .1 && (smoothRel / smoothSteady) > 1.5 * (punchRel / punchSteady));
+
+    // 12 dB/oct detectorCut at 200 Hz strongly rejects a 50 Hz fundamental.
+    SlotDynamics cut; cut.Reset(rate);
+    DynamicsControls cutC;
+    cutC.compThreshold = -30.; cutC.compAttack = 2.; cutC.detectorCut = 200.; cutC.smoothRatio = 8.;
+    for (int i = 0; i < int(rate * .3); ++i)
+    {
+      double x = .25 * std::sin(2. * grid_fx::pi * 50. * i / rate);
+      cut.Process(&x, 1, SlotEffect::SmoothComp, cutC);
+    }
+    assert(cut.PeakReduction() < 2.);
+  }
+
+  // NoiseGate: 0.3 ms linear Tight attack, 60 Hz hum rejection, and true 80 dB mute.
+  {
+    constexpr double rate = 48000.;
+    SlotDynamics gate; gate.Reset(rate);
+    DynamicsControls gc;
+    gc.gateThreshold = -50.; gc.gateRange = 80.; gc.gateRelease = 40.; gc.gateMode = 1;
+    // Closed on 60 Hz hum at -45 dBFS, true zero output.
+    double humPeak = 0., lastClosed = 1.;
+    for (int i = 0; i < int(rate * .2); ++i)
+    {
+      double x = .0056 * std::sin(2. * grid_fx::pi * 60. * i / rate);
+      gate.Process(&x, 1, SlotEffect::NoiseGate, gc);
+      if (i >= int(rate * .1)) { humPeak = std::max(humPeak, std::abs(x)); lastClosed = x; }
+    }
+    assert(humPeak == 0. && lastClosed == 0.);
+    // 440 Hz above -50 dB opens > 90% within 0.5 ms (24 samples at 48 kHz).
+    double maxAtHalfMs = 0.;
+    for (int i = 0; i < 24; ++i)
+    {
+      double x = .1;
+      // Alternating 440 Hz carrier to cross the 100 Hz HPF quickly, peak at sample 23.
+      x = .1 * std::cos(2. * grid_fx::pi * 440. * (23 - i) / rate);
+      gate.Process(&x, 1, SlotEffect::NoiseGate, gc);
+      if (i == 23) maxAtHalfMs = std::abs(x);
+    }
+    assert(maxAtHalfMs > .09);
+  }
+  // SmoothComp and PunchComp steady-tone GR matches SteadyToneReductionDB used by the display.
+  {
+    constexpr double rate = 48000.;
+    for (auto effect : {SlotEffect::SmoothComp, SlotEffect::PunchComp})
+      for (double peakDB : {-18., -12.})
+      {
+        SlotDynamics comp; comp.Reset(rate);
+        DynamicsControls dc;
+        dc.compThreshold = -24.; dc.compAttack = dc.punchAttack = 5.; dc.compRelease = 120.;
+        dc.smoothRatio = dc.punchRatio = 2.5; dc.compMakeup = 0.; dc.compMix = 100.;
+        const double amp = std::pow(10., peakDB / 20.);
+        const int total = int(.5 * rate), tail = int(.1 * rate);
+        double inE = 0., outE = 0.;
+        for (int i = 0; i < total; ++i)
+        {
+          const double dry = amp * std::sin(2. * grid_fx::pi * 440. * i / rate);
+          double x = dry;
+          comp.Process(&x, 1, effect, dc);
+          if (i >= total - tail) { inE += dry * dry; outE += x * x; }
+        }
+        const double actualGR = 20. * std::log10(std::sqrt(inE / outE));
+        const double displayGR = SlotDynamics::SteadyToneReductionDB(effect, peakDB, -24., 2.5);
+        assert(std::abs(actualGR - displayGR) < .1);
+      }
+  }
   std::cout << "Dynamics curves, polarity, hold, automation, block invariance, bypass, mixed NAM grid and realtime "
                "ownership passed\n";
 }

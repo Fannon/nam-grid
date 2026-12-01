@@ -508,6 +508,146 @@ void TestAirDynamics()
     stereoFx.Process(sL.data(), sR.data(), 512, uc);
     for (int i = 0; i < 512; ++i) assert(mL[i] == sL[i]);
   }
+  // Digital Black Gate: stereo-linked detection, true downward hysteresis, and 0.4 ms de-click open.
+  for (int mode = 0; mode < 2; ++mode)
+  {
+    constexpr double rate = 48000.;
+    SlotAirDynamics gate;
+    gate.Reset(rate, SlotEffect::DigitalBlack);
+    UtilityControls c;
+    c.black = {-40., 100., 0.};
+    c.blackMode = mode;
+    // Open from silence with a loud cosine (peak at sample 0): sample 0 ramps instead of clicking.
+    double firstL = .5, firstR = .001;
+    gate.Process(&firstL, &firstR, 1, c);
+    assert(std::abs(firstL) < .06);
+    for (int i = 1; i < 2400; ++i)
+    {
+      double l = .25 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      double r = .002 * l; // -68 dB right channel, well below -40 dB threshold
+      gate.Process(&l, &r, 1, c);
+      if (i >= 240) assert(std::abs(r - .002 * l) < 1.e-12); // Stereo link preserves L/R balance.
+    }
+    if (mode == 1)
+    {
+      // Dropping to -1.5 dB below Threshold (-41.5 dBFS) keeps Hysteresis open without chatter.
+      const double ampBelow = std::pow(10., -41.5 / 20.);
+      for (int i = 0; i < 24000; ++i)
+      {
+        const double dry = ampBelow * std::sin(2. * grid_fx::pi * 220. * i / rate);
+        double l = dry, r = dry;
+        gate.Process(&l, &r, 1, c);
+        if (i >= 20000) assert(std::abs(l - dry) < 1.e-12);
+      }
+      assert(gate.Reduction() < 1.e-6);
+    }
+  }
+  // Above-threshold upper notes (659/1000/2000 Hz) in Mode 0 must reach exact unity,
+  // including across Mode 1 -> Mode 0 entry, at 44.1-192 kHz.
+  for (double rate : {44100., 48000., 96000., 192000.})
+    for (double hz : {659., 1000., 2000.})
+      for (bool modeSwitch : {false, true})
+      {
+        if (modeSwitch && (rate != 48000. || hz != 1000.)) continue;
+        SlotAirDynamics gate;
+        gate.Reset(rate, SlotEffect::DigitalBlack);
+        UtilityControls c;
+        c.black = {-55., 100., 0.};
+        c.blackMode = modeSwitch ? 1 : 0;
+        const double amp = std::pow(10., -20. / 20.);
+        if (modeSwitch)
+        {
+          for (int i = 0; i < int(.06 * rate); ++i)
+          {
+            double l = amp * std::sin(2. * grid_fx::pi * hz * i / rate), r = l;
+            gate.Process(&l, &r, 1, c);
+          }
+          c.blackMode = 0;
+        }
+        const int total = int(.12 * rate), tail = int(.04 * rate);
+        double inE = 0., outE = 0.;
+        for (int i = 0; i < total; ++i)
+        {
+          const double dry = amp * std::sin(2. * grid_fx::pi * hz * i / rate);
+          double l = dry, r = dry;
+          gate.Process(&l, &r, 1, c);
+          if (i >= total - tail) { inE += dry * dry; outE += l * l; }
+        }
+        assert(std::abs(20. * std::log10(std::sqrt(outE / inE))) < .05);
+        assert(gate.Reduction() < .05);
+      }
+  // Preceding exact-zero idle silence must not inflate Zero crossing hold duration.
+  {
+    constexpr double rate = 48000.;
+    const auto measureClose = [&](bool withSilence) {
+      SlotAirDynamics gate;
+      gate.Reset(rate, SlotEffect::DigitalBlack);
+      UtilityControls c;
+      c.black = {-55., 100., 0.};
+      c.blackMode = 0;
+      if (withSilence)
+      {
+        std::vector<double> zl(int(.5 * rate), 0.), zr(int(.5 * rate), 0.);
+        gate.Process(zl.data(), zr.data(), int(zl.size()), c);
+      }
+      const double aBurst = std::pow(10., -20. / 20.), aTail = std::pow(10., -80. / 20.);
+      const int nBurst = int(.1 * rate), nTail = int(.5 * rate);
+      for (int i = 0; i < nBurst; ++i)
+      {
+        double l = aBurst * std::sin(2. * grid_fx::pi * 220. * i / rate), r = l;
+        gate.Process(&l, &r, 1, c);
+      }
+      int last = -1;
+      for (int i = 0; i < nTail; ++i)
+      {
+        double l = aTail * std::sin(2. * grid_fx::pi * 220. * (nBurst + i) / rate), r = l;
+        gate.Process(&l, &r, 1, c);
+        if (std::abs(l) > 1.e-12) last = i;
+      }
+      return last >= 0 ? (last + 1) / rate : 0.;
+    };
+    const double tImmediate = measureClose(false), tAfterSilence = measureClose(true);
+    assert(tImmediate > .015 && tImmediate < .15 && std::abs(tAfterSilence - tImmediate) < .005);
+  }
+  // Quiet sustained low notes just above Threshold in Mode 0 (including exact-zero
+  // carrier crossings) must stay continuously open once their cycle is learned.
+  for (double rate : {44100., 48000., 96000., 192000.})
+    for (double hz : {82.4, 100., 125.})
+      for (double phase : {0., .1})
+      {
+        SlotAirDynamics gate;
+        gate.Reset(rate, SlotEffect::DigitalBlack);
+        UtilityControls c;
+        c.black = {-55., 100., 0.};
+        c.blackHold = 0.;
+        c.blackMode = 0;
+        const double amp = .002; // -53.98 dBFS, ~1 dB above -55 dB Threshold
+        const int total = int(.8 * rate), tailStart = int(.6 * rate);
+        double inE = 0., outE = 0.;
+        for (int pos = 0; pos < total;)
+        {
+          std::array<double, 128> l{}, r{}, dry{};
+          const int n = std::min(128, total - pos);
+          for (int i = 0; i < n; ++i)
+          {
+            const double x = amp * std::sin(2. * grid_fx::pi * hz * (pos + i) / rate + phase);
+            l[i] = r[i] = dry[i] = x;
+          }
+          gate.Process(l.data(), r.data(), n, c);
+          if (pos >= tailStart)
+          {
+            assert(gate.Reduction() < .05);
+            for (int i = 0; i < n; ++i)
+            {
+              inE += dry[i] * dry[i];
+              outE += l[i] * l[i];
+              assert(std::abs(l[i] - dry[i]) < 1.e-12);
+            }
+          }
+          pos += n;
+        }
+        assert(std::abs(20. * std::log10(std::sqrt(outE / inE))) < .05);
+      }
   std::cout << "Air dynamics: five rates, both gate modes, closing-time compensation, exact dry, mono-lane, no "
                "allocation and hold chatter/release tests passed\n";
 }

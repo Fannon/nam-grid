@@ -732,10 +732,9 @@ Galactic3's predelay, drift, low-pass filter and undersampling clock for
 44.1–192 kHz.
 See docs/airwindows-outboard.md, scripts/vendor-airwindows-outboard.py and
 scripts/vendor-airwindows-reverbs.py.
-Additional dynamics adaptations normalize DigitalBlack/CStrip gate counters and
-release to reference-sample units, extract CStrip's gate without its other DSP,
-and add conventional smoothed wrapper Mix/Output controls.
-See docs/airwindows-dynamics.md for mappings and exact metering semantics.
+Additional dynamics adaptations retain DigitalBlack and CStrip's gate headers
+for reference and safety tests while Digital Black Gate uses an original NAM Grid
+gate (DigitalBlackGate.h). See docs/airwindows-dynamics.md.
 
 MIT License
 

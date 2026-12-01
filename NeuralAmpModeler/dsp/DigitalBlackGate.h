@@ -24,9 +24,12 @@ public:
   void ResetState()
   {
     mWasNeg = false;
+    mPitchArmed = false;
+    mHasCycle = false;
     mHystOpen = false;
-    mCrossTimer = mHalfCycleSec = 0.;
-    mRoller = mHystRoller = mHoldSec = mEnv = mGate = 0.;
+    mCrossTimer = mCycleSec = mPitchHoldSec = 0.;
+    mZeroCloseSec = .002;
+    mCloseRamp = mHystRoller = mHoldSec = mEnv = mGate = 0.;
   }
 
   void SetThreshold(double linearThreshold) { mThreshold = std::max(1.e-6, linearThreshold); }
@@ -47,31 +50,53 @@ private:
     if (mode == 0)
     {
       const double lead = right && absR > absL ? dryR : dryL;
-      const bool neg = lead <= 0.;
-      if (mWasNeg && !neg)
+      const double absLead = std::abs(lead);
+      if (absLead <= 1.e-12 || (mGate <= 0. && peak <= mThreshold))
       {
-        mHalfCycleSec = mCrossTimer;
+        mPitchArmed = false;
+        mHasCycle = false;
         mCrossTimer = 0.;
+        mCycleSec = 0.;
+        mWasNeg = false;
       }
       else
       {
-        mCrossTimer = std::min(.12, mCrossTimer + mDt);
+        const bool neg = lead <= 0.;
+        if (mWasNeg && !neg)
+        {
+          if (mPitchArmed && mCrossTimer < .12)
+          {
+            mCycleSec = mCrossTimer;
+            mHasCycle = true;
+          }
+          mPitchArmed = true;
+          mCrossTimer = 0.;
+        }
+        else if (mPitchArmed)
+        {
+          mCrossTimer = std::min(.12, mCrossTimer + mDt);
+        }
+        mWasNeg = neg;
       }
-      mWasNeg = neg;
 
       if (peak > mThreshold)
       {
         mHoldSec = mHoldSettingSec;
-        const double span = std::clamp(std::max(mHalfCycleSec, mCrossTimer) * 12., .0015, .30);
-        mRoller = std::max(mRoller, span);
+        mPitchHoldSec = mHasCycle ? std::clamp(mCycleSec * 4., .001, .25) : .001;
+        mZeroCloseSec = mHasCycle ? std::clamp(mCycleSec * 3., .002, .035) : .002;
+        mCloseRamp = 1.;
       }
       else if (mHoldSec > 0.)
       {
         mHoldSec = std::max(0., mHoldSec - mDt);
       }
+      else if (mPitchHoldSec > 0.)
+      {
+        mPitchHoldSec = std::max(0., mPitchHoldSec - mDt);
+      }
       else
       {
-        mRoller = std::max(0., mRoller - mDt);
+        mCloseRamp = std::max(0., mCloseRamp - mDt / mZeroCloseSec);
       }
     }
     else
@@ -101,7 +126,7 @@ private:
       mHystRoller = mHystOpen ? 1. : std::max(0., mHystRoller - mDt * 25.); // 40 ms smooth close
     }
 
-    const double targetGate = mode == 0 ? std::clamp(mRoller / .022, 0., 1.) : mHystRoller;
+    const double targetGate = mode == 0 ? mCloseRamp : mHystRoller;
     mGate = targetGate > mGate ? std::min(targetGate, mGate + mOpenStep) : targetGate;
 
     const auto apply = [&](double x) {
@@ -116,7 +141,7 @@ private:
 
   double mRate = 48000., mDt = 1. / 48000., mEnvDecay = 0., mOpenStep = 1.;
   double mThreshold = .00177827941, mHoldSettingSec = 0.;
-  double mCrossTimer = 0., mHalfCycleSec = 0., mRoller = 0., mHystRoller = 0.;
+  double mCrossTimer = 0., mCycleSec = 0., mPitchHoldSec = 0., mZeroCloseSec = .0015, mCloseRamp = 0., mHystRoller = 0.;
   double mHoldSec = 0., mEnv = 0., mGate = 0.;
-  bool mWasNeg = false, mHystOpen = false;
+  bool mWasNeg = false, mPitchArmed = false, mHasCycle = false, mHystOpen = false;
 };

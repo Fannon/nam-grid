@@ -417,6 +417,31 @@ void TestDynamics()
     }
     assert(maxAtHalfMs > .09);
   }
+  // SmoothComp and PunchComp steady-tone GR matches SteadyToneReductionDB used by the display.
+  {
+    constexpr double rate = 48000.;
+    for (auto effect : {SlotEffect::SmoothComp, SlotEffect::PunchComp})
+      for (double peakDB : {-18., -12.})
+      {
+        SlotDynamics comp; comp.Reset(rate);
+        DynamicsControls dc;
+        dc.compThreshold = -24.; dc.compAttack = dc.punchAttack = 5.; dc.compRelease = 120.;
+        dc.smoothRatio = dc.punchRatio = 2.5; dc.compMakeup = 0.; dc.compMix = 100.;
+        const double amp = std::pow(10., peakDB / 20.);
+        const int total = int(.5 * rate), tail = int(.1 * rate);
+        double inE = 0., outE = 0.;
+        for (int i = 0; i < total; ++i)
+        {
+          const double dry = amp * std::sin(2. * grid_fx::pi * 440. * i / rate);
+          double x = dry;
+          comp.Process(&x, 1, effect, dc);
+          if (i >= total - tail) { inE += dry * dry; outE += x * x; }
+        }
+        const double actualGR = 20. * std::log10(std::sqrt(inE / outE));
+        const double displayGR = SlotDynamics::SteadyToneReductionDB(effect, peakDB, -24., 2.5);
+        assert(std::abs(actualGR - displayGR) < .1);
+      }
+  }
   std::cout << "Dynamics curves, polarity, hold, automation, block invariance, bypass, mixed NAM grid and realtime "
                "ownership passed\n";
 }

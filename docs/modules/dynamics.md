@@ -61,7 +61,7 @@ Optical-style 15 ms RMS compressor starting with gentle 2.5:1 compression and a 
 | **Detector cut** | 0–500 Hz | 0 Hz | 12 dB/oct high-pass removing bass only from the compressor detector, preserving audible lows; zero is off. |
 | **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
 
-**Display:** The compression curve with a dot at the live input, and the history before makeup.
+**Display:** The steady-tone RMS compression curve (against peak input) with a dot at the live input, and the history before makeup.
 
 **Presets:** Clean guitar leveling and Even bass notes.
 

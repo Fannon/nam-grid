@@ -230,6 +230,14 @@ public:
     const double x = over + knee * .5;
     return slope * x * x / (2. * knee);
   }
+  // Settled steady-sine gain reduction for a given input peak dBFS (used by the transfer display).
+  static double SteadyToneReductionDB(SlotEffect effect, double peakDB, double threshold, double ratio)
+  {
+    const bool punch = effect == SlotEffect::PunchComp;
+    // SmoothComp tracks true RMS (-3.01 dB below a sine's peak); PunchComp tracks peak.
+    const double detected = punch ? peakDB : peakDB - 3.010299956639812;
+    return CompressionDB(detected, threshold, ratio, punch ? 3. : 9.);
+  }
   void Process(double* samples, int frames, SlotEffect effect, const DynamicsControls& controls,
                double* beforeMakeup = nullptr, double* right = nullptr, double* rightBeforeMakeup = nullptr)
   {

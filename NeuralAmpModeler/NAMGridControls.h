@@ -2878,7 +2878,8 @@ private:
           }
           if(gate) return input-(input>=threshold ? 0. : tight ? range : std::min(range,threshold-input));
           if(!compressor) return std::min(input,threshold);
-          const double reduction=SlotDynamics::CompressionDB(input,threshold,GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : uSmoothRatio))->Value(),effect==SlotEffect::PunchComp ? 3. : 9.);
+          const double ratio=GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : uSmoothRatio))->Value();
+          const double reduction=SlotDynamics::SteadyToneReductionDB(effect,input,threshold,ratio);
           return input+20.*std::log10(1.-mix+mix*std::pow(10.,(makeup-reduction)*.05));
         };
         PlotCurve(g,transfer,[&](double x) { return response(floor*(1.-x)); },floor,18.,color);
@@ -2892,7 +2893,8 @@ private:
           g.FillCircle(text,px,py,3.f);
         }
         WDL_String info;
-        if(compressor) info.Set("Dot: live input on the compression curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
+        if(effect == SlotEffect::SmoothComp) info.Set("Dot: live peak on steady-tone RMS curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
+        else if(compressor) info.Set("Dot: live input on the compression curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
         else if(gate) info.Set("Dot: live input. Hysteresis sets the closing threshold below the opening threshold. Gray: input; colour: output. Amber bar and shade: attenuation.");
         else info.Set("Dot: live input on the limiting curve. Gray: input; colour: output. Dashed line: ceiling. Amber bar: gain reduction; red tip: beyond 16 dB.");
         PlotDetail(g,plot,info.Get());

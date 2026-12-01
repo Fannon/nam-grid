@@ -542,6 +542,73 @@ void TestAirDynamics()
       assert(gate.Reduction() < 1.e-6);
     }
   }
+  // Above-threshold upper notes (659/1000/2000 Hz) in Mode 0 must reach exact unity,
+  // including across Mode 1 -> Mode 0 entry, at 44.1-192 kHz.
+  for (double rate : {44100., 48000., 96000., 192000.})
+    for (double hz : {659., 1000., 2000.})
+      for (bool modeSwitch : {false, true})
+      {
+        if (modeSwitch && (rate != 48000. || hz != 1000.)) continue;
+        SlotAirDynamics gate;
+        gate.Reset(rate, SlotEffect::DigitalBlack);
+        UtilityControls c;
+        c.black = {-55., 100., 0.};
+        c.blackMode = modeSwitch ? 1 : 0;
+        const double amp = std::pow(10., -20. / 20.);
+        if (modeSwitch)
+        {
+          for (int i = 0; i < int(.06 * rate); ++i)
+          {
+            double l = amp * std::sin(2. * grid_fx::pi * hz * i / rate), r = l;
+            gate.Process(&l, &r, 1, c);
+          }
+          c.blackMode = 0;
+        }
+        const int total = int(.12 * rate), tail = int(.04 * rate);
+        double inE = 0., outE = 0.;
+        for (int i = 0; i < total; ++i)
+        {
+          const double dry = amp * std::sin(2. * grid_fx::pi * hz * i / rate);
+          double l = dry, r = dry;
+          gate.Process(&l, &r, 1, c);
+          if (i >= total - tail) { inE += dry * dry; outE += l * l; }
+        }
+        assert(std::abs(20. * std::log10(std::sqrt(outE / inE))) < .05);
+        assert(gate.Reduction() < .05);
+      }
+  // Preceding exact-zero idle silence must not inflate Zero crossing hold duration.
+  {
+    constexpr double rate = 48000.;
+    const auto measureClose = [&](bool withSilence) {
+      SlotAirDynamics gate;
+      gate.Reset(rate, SlotEffect::DigitalBlack);
+      UtilityControls c;
+      c.black = {-55., 100., 0.};
+      c.blackMode = 0;
+      if (withSilence)
+      {
+        std::vector<double> zl(int(.5 * rate), 0.), zr(int(.5 * rate), 0.);
+        gate.Process(zl.data(), zr.data(), int(zl.size()), c);
+      }
+      const double aBurst = std::pow(10., -20. / 20.), aTail = std::pow(10., -80. / 20.);
+      const int nBurst = int(.1 * rate), nTail = int(.5 * rate);
+      for (int i = 0; i < nBurst; ++i)
+      {
+        double l = aBurst * std::sin(2. * grid_fx::pi * 220. * i / rate), r = l;
+        gate.Process(&l, &r, 1, c);
+      }
+      int last = -1;
+      for (int i = 0; i < nTail; ++i)
+      {
+        double l = aTail * std::sin(2. * grid_fx::pi * 220. * (nBurst + i) / rate), r = l;
+        gate.Process(&l, &r, 1, c);
+        if (std::abs(l) > 1.e-12) last = i;
+      }
+      return last >= 0 ? (last + 1) / rate : 0.;
+    };
+    const double tImmediate = measureClose(false), tAfterSilence = measureClose(true);
+    assert(tImmediate > .015 && tImmediate < .15 && std::abs(tAfterSilence - tImmediate) < .005);
+  }
   std::cout << "Air dynamics: five rates, both gate modes, closing-time compensation, exact dry, mono-lane, no "
                "allocation and hold chatter/release tests passed\n";
 }

@@ -27,7 +27,7 @@ public:
     mPitchArmed = false;
     mHasCycle = false;
     mHystOpen = false;
-    mCrossTimer = mCycleSec = mPitchHoldSec = 0.;
+    mCrossTimer = mCycleSec = mPitchHoldSec = mSilentSec = mIdleSec = 0.;
     mZeroCloseSec = .002;
     mCloseRamp = mHystRoller = mHoldSec = mEnv = mGate = 0.;
   }
@@ -51,17 +51,16 @@ private:
     {
       const double lead = right && absR > absL ? dryR : dryL;
       const double absLead = std::abs(lead);
-      if (absLead <= 1.e-12 || (mGate <= 0. && peak <= mThreshold))
+      if (absLead <= 1.e-12)
       {
-        mPitchArmed = false;
-        mHasCycle = false;
-        mCrossTimer = 0.;
-        mCycleSec = 0.;
-        mWasNeg = false;
+        mSilentSec = std::min(.12, mSilentSec + mDt);
+        if (mPitchArmed)
+          mCrossTimer = std::min(.12, mCrossTimer + mDt);
       }
       else
       {
-        const bool neg = lead <= 0.;
+        mSilentSec = 0.;
+        const bool neg = lead < 0.;
         if (mWasNeg && !neg)
         {
           if (mPitchArmed && mCrossTimer < .12)
@@ -77,6 +76,23 @@ private:
           mCrossTimer = std::min(.12, mCrossTimer + mDt);
         }
         mWasNeg = neg;
+      }
+
+      if (peak > mThreshold)
+        mIdleSec = 0.;
+      else
+        mIdleSec = std::min(.12, mIdleSec + mDt);
+
+      // Reset pitch tracking only on sustained digital silence (5 ms) or long
+      // continuous below-threshold idle (120 ms), never on waveform zero crossings
+      // or brief sub-threshold troughs inside a low note.
+      if (mSilentSec >= .005 || mIdleSec >= .12)
+      {
+        mPitchArmed = false;
+        mHasCycle = false;
+        mCrossTimer = 0.;
+        mCycleSec = 0.;
+        mWasNeg = false;
       }
 
       if (peak > mThreshold)
@@ -101,6 +117,8 @@ private:
     }
     else
     {
+      mWasNeg = mPitchArmed = mHasCycle = false;
+      mCrossTimer = mCycleSec = mSilentSec = mIdleSec = 0.;
       // Instant peak catch with 8 ms decay prevents half-cycle dropouts inside notes.
       mEnv = peak >= mEnv ? peak : peak + mEnvDecay * (mEnv - peak);
       if (mEnv < 1.e-30) mEnv = 0.;
@@ -141,7 +159,7 @@ private:
 
   double mRate = 48000., mDt = 1. / 48000., mEnvDecay = 0., mOpenStep = 1.;
   double mThreshold = .00177827941, mHoldSettingSec = 0.;
-  double mCrossTimer = 0., mCycleSec = 0., mPitchHoldSec = 0., mZeroCloseSec = .0015, mCloseRamp = 0., mHystRoller = 0.;
-  double mHoldSec = 0., mEnv = 0., mGate = 0.;
+  double mCrossTimer = 0., mCycleSec = 0., mPitchHoldSec = 0., mZeroCloseSec = .002, mSilentSec = 0., mIdleSec = 0.;
+  double mCloseRamp = 0., mHystRoller = 0., mHoldSec = 0., mEnv = 0., mGate = 0.;
   bool mWasNeg = false, mPitchArmed = false, mHasCycle = false, mHystOpen = false;
 };

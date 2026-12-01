@@ -609,6 +609,45 @@ void TestAirDynamics()
     const double tImmediate = measureClose(false), tAfterSilence = measureClose(true);
     assert(tImmediate > .015 && tImmediate < .15 && std::abs(tAfterSilence - tImmediate) < .005);
   }
+  // Quiet sustained low notes just above Threshold in Mode 0 (including exact-zero
+  // carrier crossings) must stay continuously open once their cycle is learned.
+  for (double rate : {44100., 48000., 96000., 192000.})
+    for (double hz : {82.4, 100., 125.})
+      for (double phase : {0., .1})
+      {
+        SlotAirDynamics gate;
+        gate.Reset(rate, SlotEffect::DigitalBlack);
+        UtilityControls c;
+        c.black = {-55., 100., 0.};
+        c.blackHold = 0.;
+        c.blackMode = 0;
+        const double amp = .002; // -53.98 dBFS, ~1 dB above -55 dB Threshold
+        const int total = int(.8 * rate), tailStart = int(.6 * rate);
+        double inE = 0., outE = 0.;
+        for (int pos = 0; pos < total;)
+        {
+          std::array<double, 128> l{}, r{}, dry{};
+          const int n = std::min(128, total - pos);
+          for (int i = 0; i < n; ++i)
+          {
+            const double x = amp * std::sin(2. * grid_fx::pi * hz * (pos + i) / rate + phase);
+            l[i] = r[i] = dry[i] = x;
+          }
+          gate.Process(l.data(), r.data(), n, c);
+          if (pos >= tailStart)
+          {
+            assert(gate.Reduction() < .05);
+            for (int i = 0; i < n; ++i)
+            {
+              inE += dry[i] * dry[i];
+              outE += l[i] * l[i];
+              assert(std::abs(l[i] - dry[i]) < 1.e-12);
+            }
+          }
+          pos += n;
+        }
+        assert(std::abs(20. * std::log10(std::sqrt(outE / inE))) < .05);
+      }
   std::cout << "Air dynamics: five rates, both gate modes, closing-time compensation, exact dry, mono-lane, no "
                "allocation and hold chatter/release tests passed\n";
 }

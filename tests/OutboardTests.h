@@ -100,6 +100,57 @@ static void TestButterResponse()
             << " dBc; 10 kHz folded third " << foldedThird << " dBc\n";
   assert(foldedThird < -65.);
   assert(cream > -48. && cream < -32. && spectralLine(0, 1, 2, .5) < -90.);
+
+  // Sustained levels 12 dB apart (-18 vs -6 dBFS) must compress noticeably at 100% Compress.
+  const auto sustainedOutRms = [rate](double peakDB) {
+    SlotOutboard cell;
+    cell.Reset(rate, SlotEffect::ButterComp);
+    UtilityControls c;
+    c.butter = {100., 0., 100.};
+    const double amp = std::pow(10., peakDB / 20.);
+    const int total = int(2. * rate), tail = int(.1 * rate);
+    double energy = 0.;
+    for (int i = 0; i < total; ++i)
+    {
+      double x = amp * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      cell.Process(&x, nullptr, 1, c);
+      if (i >= total - tail) energy += x * x;
+    }
+    return std::sqrt(energy / tail);
+  };
+  const double outDiffDB = 20. * std::log10(sustainedOutRms(-6.) / sustainedOutRms(-18.));
+  std::cout << "Butter Comp sustained -6 vs -18 dBFS output diff: " << outDiffDB << " dB\n";
+
+  // After a loud -6 dBFS chord, quiet -40 dBFS playing must not swell above steady quiet gain.
+  {
+    SlotOutboard cell;
+    cell.Reset(rate, SlotEffect::ButterComp);
+    UtilityControls c;
+    c.butter = {100., 0., 100.};
+    const double aLoud = std::pow(10., -6. / 20.), aQuiet = std::pow(10., -40. / 20.);
+    const int settle = int(rate), loud = int(.3 * rate), after = int(1.5 * rate), win = int(.02 * rate);
+    std::vector<double> in(settle + loud + after), out(settle + loud + after);
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+      const double a = (i >= size_t(settle) && i < size_t(settle + loud)) ? aLoud : aQuiet;
+      in[i] = out[i] = a * std::sin(2. * grid_fx::pi * 220. * i / rate);
+    }
+    cell.Process(out.data(), nullptr, int(out.size()), c);
+    const auto gainWindowDB = [&](int start) {
+      double ei = 0., eo = 0.;
+      for (int i = start; i < start + win; ++i) { ei += in[i] * in[i]; eo += out[i] * out[i]; }
+      return 10. * std::log10(eo / ei);
+    };
+    const double steadyQuiet = gainWindowDB(settle - win);
+    const double g100 = gainWindowDB(settle + loud + int(.1 * rate));
+    const double g300 = gainWindowDB(settle + loud + int(.3 * rate));
+    const double g600 = gainWindowDB(settle + loud + int(.6 * rate));
+    std::cout << "Butter Comp post-chord quiet gain vs steady (" << steadyQuiet << " dB): +100ms "
+              << g100 << ", +300ms " << g300 << ", +600ms " << g600 << " dB\n";
+    for (int start = settle + loud; start + win <= int(in.size()); start += win)
+      assert(gainWindowDB(start) <= steadyQuiet + .5);
+  }
+  assert(outDiffDB < 6.);
 }
 
 void TestOutboard()

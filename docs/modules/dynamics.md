@@ -99,7 +99,7 @@ Starts with firmer 4:1 compression and a 3 dB knee and a slower default attack, 
 
 Butter Comp evens out picks before an amp and holds a stereo rig together after chorus or delay. A loud note on either side turns both sides down equally. An 85 Hz filter in the detector lets low strings ring without rolling bass out of the guitar signal.
 
-The **Style** selector in the header starts on **Silk** for clean leveling. **Cream** adds asymmetric warmth as the compressor works harder. **Snap** catches the pick and recovers sooner between strums.
+The **Style** selector in the header starts on **Silk** for clean leveling. **Cream** adds asymmetric warmth as the compressor works harder. **Snap** catches the pick and recovers sooner between strums, with a light touch of warmth.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -110,7 +110,10 @@ The **Style** selector in the header starts on **Silk** for clean leveling. **Cr
 
 **Display:** Gain reduction, input and output over time.
 
-**Presets:** Thick parallel.
+**Presets:** Silk leveling, Cream sustain, Snap rhythm and Thick parallel.
+
+Makeup uses a fixed guitar-level reference. Hot post-amp signals receive more reduction,
+so raise Output to match bypass loudness when needed.
 
 ## Outboard Channel
 

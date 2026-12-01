@@ -170,6 +170,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int NoiseGateOrder[]{-1, -2, -3, uGateAttack, uGateHold, uGateHysteresis};
   static constexpr int SmoothCompOrder[]{-1, -2, -3, uCompAttack, uSmoothRatio, uCompDetectorCut, uCompMix};
   static constexpr int PunchCompOrder[]{-1, -2, -3, uPunchAttack, uPunchRatio, uCompDetectorCut, uCompMix};
+  static constexpr int ButterCompOrder[]{uButterCompress, uButterSpeed, uButterOutput, uButterMix};
   static constexpr int OutboardChannelOrder[]{uStripInput, uStripLowCut, uStripHighCut, uStripCompress, uStripSpeed, uStripSaturate, uStripOutput, uStripMix};
   static constexpr int LimiterOrder[]{uLimiterInput, uLimiterCeiling, uLimiterRelease, uLimiterClip};
   static constexpr int WahOrder[]{uWahPosition, uWahResonance, uWahRange, uWahOutput, uWahMix};
@@ -221,6 +222,7 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::NoiseGate: order = NoiseGateOrder; break;
     case SlotEffect::SmoothComp: order = SmoothCompOrder; break;
     case SlotEffect::PunchComp: order = PunchCompOrder; break;
+    case SlotEffect::ButterComp: order = ButterCompOrder; break;
     case SlotEffect::OutboardChannel: order = OutboardChannelOrder; break;
     case SlotEffect::Limiter: order = LimiterOrder; break;
     case SlotEffect::Wah: order = WahOrder; break;
@@ -468,7 +470,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uStripSaturate: return "Native unity-to-Spiral output section: increases drive and blends saturation. Output independently matches final loudness.";
     case uStripOutput: case uButterOutput: return "Final gain after dry/wet blending, in dB. Match bypass loudness before judging compression.";
     case uStripMix: case uButterMix: return "Parallel dry/wet blend. Output follows this blend. The gain-reduction meter excludes automatic gain recovery and Output.";
-    case uButterStyle: return "Silk gives clean stereo leveling. Cream adds asymmetric warmth as compression deepens. Snap catches picks faster.";
+    case uButterStyle: return "Silk gives clean stereo leveling. Cream adds asymmetric warmth as compression deepens. Snap catches picks faster with a lighter touch of warmth.";
     case uButterSpeed: return "Turn up for faster attack and recovery. The midpoint balances pick control and sustain.";
     case uButterCompress: return "Lower the threshold and increase the ratio to even out picks and chords. At zero the compression cell is dry.";
     case uConsoleTreble: case uConsoleMid: case uConsoleBass: return "Band boost or cut in dB on quiet signals. Louder notes add harmonics to boosted bands.";

@@ -91,7 +91,7 @@ the residual over each sample interval. The linear signal goes straight
 through, preserving dry/wet phase. A 5 Hz DC blocker operates on the residual.
 Silk stays clean and Snap uses a lighter amount of the same coloration.
 
-Makeup uses a guitar-level reference with a bounded trim for louder phrases.
+Makeup uses a fixed guitar-level reference so sustained level differences are compressed.
 It rolls off between −58 and −70 dBFS in the detector to avoid bringing up idle
 noise. Output applies after Mix, including when Compress or Mix is zero.
 

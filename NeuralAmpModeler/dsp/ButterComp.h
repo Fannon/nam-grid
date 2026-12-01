@@ -15,7 +15,6 @@ public:
     mPeakFall = std::exp(-1. / (.005 * mRate));
     mGainStep = Step(.001);
     mMakeupStep = Step(.015, interval);
-    mProgramFall = std::exp(-interval / (.35 * mRate));
     mColourStep = Step(.005);
     mWarmthLowPass = Step(1. / (2. * grid_fx::pi * 5000.));
     mDcStep = Step(1. / (2. * grid_fx::pi * 5.));
@@ -84,8 +83,7 @@ private:
       // Cross continuously into unity even for signals above the initial knee.
       mEngage = std::min(1., 10. * amount);
       // A decaying guitar note spends much of its energy below its pick peak.
-      mReferenceGR = ReductionDB(-22.);
-      mMakeupDB = mEngage * (mReferenceGR + std::min(1., 4. * amount));
+      mMakeupDB = mEngage * (ReductionDB(-22.) + std::min(1., 4. * amount));
     }
     if (mSpeed != speed || mStyle != style)
     {
@@ -115,12 +113,9 @@ private:
     mTargetGain = std::pow(10., -gr / 20.);
     // Fade makeup in from -70 to -58 dBFS and ease into it on the first pick.
     const double floor = std::clamp((db + 70.) / 12., 0., 1.);
-    // A phrase-level peak moves the reference up for a hot amp output. Limit
-    // that correction to the 12 dB span between the DI and post-amp references.
-    mProgramPeak = std::max(mPeak, grid_fx::Flush(mProgramFall * mProgramPeak));
-    const double peakDB = 20. * std::log10(std::max(.12589254, mProgramPeak));
-    const double hotTrim = mEngage * (ReductionDB(-22. + std::clamp(peakDB + 18., 0., 12.)) - mReferenceGR);
-    const double makeup = (mMakeupDB + hotTrim) * floor * floor * (3. - 2. * floor);
+    // A fixed reference preserves the level difference that the compressor
+    // removes. Only the noise-floor fade follows the input level.
+    const double makeup = mMakeupDB * floor * floor * (3. - 2. * floor);
     mMakeup += mMakeupStep * (makeup - mMakeup);
     mTargetWet = std::pow(10., (mMakeup - gr) / 20.);
     mTargetColour = (mStyle == 1 ? 1. : mStyle == 2 ? .2 : 0.) * (1. - mTargetGain);
@@ -164,15 +159,15 @@ private:
     return x + mix * ((x + colour - mDC[ch]) * mWetGain - x);
   }
 
-  double mRate, mRmsStep, mPeakFall, mGainStep, mMakeupStep, mProgramFall, mColourStep, mWarmthLowPass, mDcStep;
+  double mRate, mRmsStep, mPeakFall, mGainStep, mMakeupStep, mColourStep, mWarmthLowPass, mDcStep;
   std::array<ScalarFilter<CutCoefficients<true>>, 2> mHighPass;
   std::array<double, 2> mPower{}, mDC{};
   std::array<std::array<double, 2>, 2> mWarmthBand{};
   grid_fx::SmoothControls<4> mControls;
   grid_fx::Memo mOutput;
   int mPhase = 0, mStyle = -1;
-  double mAmount = -1., mSpeed = -1., mThreshold = 0., mSlope = 0., mEngage = 0., mReferenceGR = 0., mMakeupDB = 0., mMakeup = 0.;
+  double mAmount = -1., mSpeed = -1., mThreshold = 0., mSlope = 0., mEngage = 0., mMakeupDB = 0., mMakeup = 0.;
   double mAttackQuick = 0., mAttackRound = 0., mRelease = 0., mGlueStep = 0.;
-  double mPeak = 0., mProgramPeak = 0., mFast = 0., mSlow = 0., mGain = 1., mWetGain = 1., mColour = 0.;
+  double mPeak = 0., mFast = 0., mSlow = 0., mGain = 1., mWetGain = 1., mColour = 0.;
   double mTargetGain = 1., mTargetWet = 1., mTargetColour = 0.;
 };

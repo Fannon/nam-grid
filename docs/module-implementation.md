@@ -566,16 +566,17 @@ show behavior on one instrument and input level. Neither replaces listening.
 
 ## Dynamic EQ
 
-One causal subtractive bell uses a normalized TPT state-variable band-pass. The
-band feeds a stereo-linked max-power detector whose RMS window spans about two
-periods of the band frequency (0.5 to 25 ms): high bands react to pick bursts, and
-low bands do not modulate their own cycles. A fixed 4:1 reduction curve applies up
-to the user-set Range cap. Attack and Release smooth the
-reduction; gain changes alter the band contribution rather than filter poles.
-Range zero or Mix zero at unity Output is exactly dry. Q describes the underlying
-band-pass width, so this is not an exact constant-Q RBJ bell at every depth.
-There is no lookahead; the first peak of a burst can pass before reduction builds.
-Frequency and Q changes update on a continuous 16-sample schedule.
+A normalized TPT band-pass feeds a stereo-linked max-power detector whose RMS
+window spans about two periods of the band frequency (0.5 to 25 ms): high bands
+react to pick bursts, and low bands do not modulate their own cycles. A fixed
+4:1 reduction curve applies up to Range. Attack and Release smooth reduction.
+A separate TPT peaking section uses denominator damping `k / sqrt(G)` for centre
+gain `G`, so its half-depth bandwidth stays consistent as cuts deepen. The detector
+retains its fixed tuning. Range zero or Mix zero at unity Output is exactly dry.
+The reduction meter reports blended centre attenuation; the display models the
+same digital response and Mix. There is no lookahead. Detector frequency/Q update
+on a continuous 16-sample schedule, with interpolated tuning for the audio bell
+and sample-by-sample gain updates.
 
 The implementation is original MIT code derived from published mathematical
 equations, with no external runtime or copied plugin code. The filter reference
@@ -642,16 +643,15 @@ implementation, not a port of either.
 
 ## Graphic EQ
 
-Seven bands in series, each adding (gain - 1) times a unity-peak TPT state-variable
-band-pass (Andrew Simper's equations) with Q from half the span to its neighbouring
-bands, about one octave on the Guitar voicing. The filters depend only on frequency
-and always run; a slider moves only the band's mix coefficient, ramped per sample,
-so fast slider moves do not click and flat sliders with Level 0 return the input
-exactly. Cuts are therefore somewhat narrower than boosts, as on many analogue
-graphic EQs. Voicing selects one
-of three centre sets (`GraphicEQVoicing.h`, shared with the editor's labels and
-curve); a change glides the centres in octaves with a 10 ms time constant.
-Coefficients update every 16 samples from smoothed gains. No latency.
+Seven symmetric TPT peaking bells in series use Q from half the span to their
+neighbouring bands, about one octave on the Guitar voicing. Denominator damping
+`k / sqrt(G)` makes opposite dB settings reciprocal, with matching boost/cut
+bandwidth. The shared peaking equations live in `dsp/PeakingEQ.h`. Histories always
+run; flat sliders with Level 0 return input exactly. Voicing selects three centre
+sets (`GraphicEQVoicing.h`, shared with labels and response); changes glide in
+octaves with a 10 ms time constant. Coefficient targets update every 16 samples
+from smoothed gains and interpolate between updates. The display includes the
+same bilinear frequency warping as the audio. No latency.
 
 ## Signal Monitor
 

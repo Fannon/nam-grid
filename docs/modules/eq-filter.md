@@ -69,11 +69,11 @@ In the header:
 
 - **Voicing** (Guitar, Bass, Full range; starts at Guitar) sets the band frequencies; the knob labels follow it. Guitar uses octave bands from 100 Hz to 6.4 kHz. Bass spans 40 Hz to 6 kHz, weighted to fundamentals and growl. Full range spans 63 Hz to 16 kHz for acoustic guitar or a mix. Changing it keeps the slider positions and glides the bands to their new frequencies. It is saved with the rig, without host automation.
 
-All bands at 0 dB and Level at 0 dB leave the sound exactly unchanged. Each band is about an octave wide on the Guitar voicing, so neighbouring sliders blend into smooth curves.
+All bands at 0 dB and Level at 0 dB leave the sound exactly unchanged. Each band is about an octave wide on the Guitar voicing. Equal boosts and cuts have matching widths, so neighbouring cuts form a broad scoop even at deep settings.
 
 **Display:** The combined EQ curve with a dot at each band centre, over the live output spectrum.
 
-**Presets:** Lead mid boost, Tight into amp (both Guitar), Bass clarity (Bass) and Acoustic air (Full range). Each preset selects its voicing. Lead mid boost is about 2–3 dB louder for solos; Tight into amp boosts Level to drive the next stage.
+**Presets:** Broad mid scoop, Lead mid boost, Tight into amp (Guitar), Bass clarity (Bass), Acoustic air and Warm keys (Full range). Each preset selects its voicing. Lead mid boost is about 2–3 dB louder for solos; Tight into amp boosts Level to drive the next stage.
 
 **Tips:**
 
@@ -129,11 +129,11 @@ One band that cuts only while it is loud, then recovers. Use it where a static c
 | **Output** | -24 to +12 dB | 0 dB | Final level after Mix. Match bypass loudness when comparing. |
 | **Mix** | 0–100% | 100% | Balance between dry and processed sound; zero is exactly dry at 0 dB Output. |
 
-The cut follows a 4:1 ratio above Threshold, up to Range. Thresholds are absolute levels, so a setting that rests on a DI can cut constantly after an amp capture. Watch the live cut in the display while you play: it should move with your loudest notes and return to zero between them.
+The cut follows a 4:1 ratio above Threshold, up to Range. Q keeps the half-depth bandwidth consistent as the cut deepens; the detector listens to the original selected band, independently of the applied reduction. Thresholds are absolute levels, so a setting that rests on a DI can cut constantly after an amp capture. Watch the live cut in the display while you play: it should move with your loudest notes and return to zero between them.
 
-**Display:** The faint curve is the cut at full Range; the bright curve is the cut right now. Both sit over the live output spectrum.
+**Display:** The faint curve is the cut at full Range; the bright curve is the cut right now. Both include Mix and sit over the live output spectrum. The reduction readout shows the attenuation at the band centre after Mix, before Output.
 
-**Presets:** Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp) and Bass boom control. Thresholds suit a guitar or bass DI peaking near -6 dBFS and the output of a clean capture; adjust Threshold first if your levels differ.
+**Presets:** Broad low-mid control, Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control and Resonant synth tamer. Thresholds suit a guitar or bass DI peaking near -6 dBFS and the output of a clean capture; adjust Threshold first if your levels differ.
 
 **Tips:**
 

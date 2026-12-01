@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include "dsp/PeakingEQ.h"
 
 // Graphic EQ voicings, shared by the processor, the editor and the docs metadata.
 namespace graphic_eq
@@ -26,15 +27,14 @@ inline double Q(int voicing, int band)
   const double octaves = .5 * (std::log2(below) + std::log2(above));
   return 1. / (2. * std::sinh(.5 * std::log(2.) * octaves));
 }
-// Analog-prototype magnitude of the whole EQ at hz, for the display.
-inline double Magnitude(double hz, int voicing, const std::array<double, kBands + 2>& c)
+// Digital magnitude of the whole EQ at hz, for the display.
+inline double Magnitude(double hz, int voicing, const std::array<double, kBands + 2>& c, double rate = 48000.)
 {
   std::complex<double> total(1., 0.);
   for (int b = 0; b < kBands; ++b)
   {
-    const double k = 1. / Q(voicing, b), w = hz / kCentres[Voicing(voicing)][b];
-    const std::complex<double> s(0., w), band = k * s / (s * s + k * s + 1.);
-    total *= 1. + (std::pow(10., c[b] * .05) - 1.) * band;
+    total *= grid_peaking::Response(hz, std::min(kCentres[Voicing(voicing)][b], .45 * rate),
+                                    Q(voicing, b), std::pow(10., c[b] * .05), rate);
   }
   return std::abs(total) * std::pow(10., c[kBands] * .05);
 }

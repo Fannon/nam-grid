@@ -1034,7 +1034,7 @@ includes a NOTICE file.
    limitations under the License.
 
 
-Dynamic EQ, Filter, Octaver and Rotary design references
+Graphic EQ, Dynamic EQ, Filter, Octaver and Rotary design references
 ------------------------------------------------------
 
 Original NAM Grid MIT implementation of the state-variable filter equations in

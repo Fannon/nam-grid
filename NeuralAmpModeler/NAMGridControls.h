@@ -2663,18 +2663,17 @@ private:
       DrawOutboardChannel(g, plot, color);
     else if (effect == SlotEffect::DynamicEQ)
     {
-      // Analog prototype of the subtractive bell: 1 + (gain - 1) * normalized band-pass.
+      // The digital peaking response matches the independent audio bell and wet/dry blend.
       const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
       const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
       const double upper = std::min(20000., .49 * rate), center = std::min(value(uDynamicEQFrequency), .4 * rate);
-      const double k = 1. / std::clamp(value(uDynamicEQQ), .2, 12.), mix = value(uDynamicEQMix) * .01;
+      const double q = std::clamp(value(uDynamicEQQ), .2, 12.), mix = value(uDynamicEQMix) * .01;
       const double low = -6. * std::max(1., std::ceil(value(uDynamicEQRange) / 6.));
-      const auto bell = [&](double cut) {
-        const double gain = 1. + mix * (std::pow(10., -cut * .05) - 1.);
+      const auto bell = [&](double gain) {
         return [=](double x) {
-          const double w = 20. * std::pow(upper / 20., x) / center;
-          const std::complex<double> band(0., k * w), shape = band / std::complex<double>(1. - w * w, k * w);
-          return 20. * std::log10(std::max(1.e-9, std::abs(1. + (gain - 1.) * shape)));
+          const double hz = 20. * std::pow(upper / 20., x);
+          const auto wet = grid_peaking::Response(hz, center, q, gain, rate);
+          return 20. * std::log10(std::max(1.e-9, std::abs(1. + mix * (wet - 1.))));
         };
       };
       WDL_String caption;
@@ -2685,8 +2684,10 @@ private:
       WDL_String scale; scale.SetFormatted(32, "Curve %.0f / +3 dB", low);
       PlotFrequencyAxis(g, plot, upper, scale.Get());
       DrawSignalSpectrum(g, plot);
-      PlotCurve(g, plot, bell(value(uDynamicEQRange)), low, 3., color.WithOpacity(.35f), 1.f);
-      PlotCurve(g, plot, bell(mReductionNow / std::max(.01, mix)), low, 3., color);
+      PlotCurve(g, plot, bell(std::pow(10., -value(uDynamicEQRange) * .05)), low, 3., color.WithOpacity(.35f), 1.f);
+      const double liveGain = mix > 0. ? std::clamp((std::pow(10., -mReductionNow * .05) - (1. - mix)) / mix,
+                                                 std::pow(10., -value(uDynamicEQRange) * .05), 1.) : 1.;
+      PlotCurve(g, plot, bell(liveGain), low, 3., color);
     }
     else if (effect == SlotEffect::Multiband)
       DrawMultiband(g, plot, color);
@@ -2696,14 +2697,15 @@ private:
       const int voicing = graphic_eq::Voicing(value(uGraphicVoicing));
       std::array<double, graphic_eq::kBands + 2> gains{};
       for (int p = uGraphicBand1; p <= uGraphicLevel; ++p) gains[p - uGraphicBand1] = value(p);
-      const double upper = std::min(20000., .49 * (PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.));
+      const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
+      const double upper = std::min(20000., .49 * rate);
       WDL_String caption; caption.SetFormatted(64, "Graphic EQ | %s voicing", kGraphicVoicings[voicing]);
       PlotTitle(g, plot, color, caption.Get());
       PlotDetail(g, plot, "Curve, band centres and live output spectrum");
       PlotFrequencyAxis(g, plot, upper, "Curve -18 / +18 dB");
       DrawSignalSpectrum(g, plot);
       PlotCurve(g, plot, [&](double x) {
-        return 20. * std::log10(std::max(1.e-9, graphic_eq::Magnitude(20. * std::pow(upper / 20., x), voicing, gains)));
+        return 20. * std::log10(std::max(1.e-9, graphic_eq::Magnitude(20. * std::pow(upper / 20., x), voicing, gains, rate)));
       }, -18., 18., color);
       for (int b = 0; b < graphic_eq::kBands; ++b)
       {

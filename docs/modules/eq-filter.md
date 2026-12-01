@@ -184,7 +184,7 @@ In the header:
 
 **Display:** The filter response, including Output and Mix, over the live output spectrum; the shaded range shows the envelope's reach and the peak level that reaches it fully.
 
-**Presets:** Touch wah, Bass envelope, Funk quack (band-pass, for clean strumming), Slow vowel (a long Decay) Down sweep, Ladder bass, Vocal formant and Moving notch.
+**Presets:** Touch wah, Bass envelope, Funk quack (band-pass, for clean strumming), Slow vowel (a long Decay), Down sweep, Ladder bass, Vocal formant and Moving notch.
 
 **Tips:**
 

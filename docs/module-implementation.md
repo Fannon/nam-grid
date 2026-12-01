@@ -36,11 +36,13 @@ Peak Limiter uses local 4x halfband oversampling below 88.2 kHz and 2x at higher
 rates. A 0.3 ms gain attack, 2 ms peak hold and two release branches precede an
 ADAA soft safety curve. Clipper uses that curve directly. The shared reconstruction
 trim holds briefly before releasing, avoiding repeated host-rate peak clipping.
-The gain cell reserves reconstruction headroom. There is no lookahead or reported
-delay. The meter shows detector and reconstruction attenuation, excluding pre-clipping.
+The gain cell uses the selected Ceiling. There is no lookahead or reported
+delay. The meter shows detector and reconstruction attenuation in Limiter mode,
+and includes shaping attenuation in Clipper mode.
 
 Rotary drives both bands through 2x oversampled ADAA saturation before a TPT
-crossover. The horn and drum have separate inertia and cubic moving taps, with
+power-complementary crossover. Drive raises level into saturation with a fixed
+shaping ceiling. The horn and drum have separate inertia and cubic moving taps, with
 0.5 and 0.3 ms excursions. Horn direction controls both attenuation and low-pass
 shadowing. Drum stereo phase scales to a quarter turn.
 
@@ -50,8 +52,9 @@ Fractional edge integration, two-pole reconstruction and a 20 Hz DC blocker
 soften the divide-down waveforms. Tracking cutoff is smoothed.
 
 Stereo Doubler reuses the bounded waveform matcher with shorter asymmetric
-grain centers and cubic reads. Pitch Shift and Pitch Delay retain their default
-timing and interpolation. Humanize combines independent slow timing and pitch drift.
+grain centers and cubic reads. Center changes move the active read heads on every
+sample. Pitch Shift and Pitch Delay retain their default timing and interpolation. Humanize combines independent
+slow timing and pitch drift, bounded to keep the voices oppositely detuned.
 
 Freeze keeps its correlation-aware seam normalization, using raised-cosine seam
 weights, a 100 Hz held-layer low cut, two short allpasses and S-shaped fades.
@@ -70,7 +73,8 @@ Filter uses one per-sample TPT state-variable section per channel with a linked
 peak envelope. The released LP/HP/BP settled responses are preserved. Added
 Notch sums LP and HP, Formant sums two bands, and Ladder solves a nonlinear
 four-pole trapezoidal feedback boundary by bounded Newton iterations at 4x
-the host rate. Its display
+below 88.2 kHz and 2x at higher host rates. Inactive Ladder and Formant histories
+reset on activation. Its display
 uses the small-signal response. Filter mode changes fade over 5 ms.
 
 ## DSP character and sources

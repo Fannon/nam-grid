@@ -88,12 +88,15 @@ public:
       auto wet = mFilterMode == 1 ? mHP.At(hz, mRate) : mFilterMode == 2 ? mBandGain * mBandPass.At(hz, mRate) : mLP.At(hz, mRate);
       if (mFilterMode == 3)
       {
-        const auto z = std::polar(1., -2. * grid_fx::pi * hz / (4. * mRate));
-        const double g = std::tan(grid_fx::pi * mFilterHz / (4. * mRate));
+        const int factor = SlotEnvelopeFilter::LadderFactorForRate(mRate);
+        const double highRate = factor * mRate;
+        const auto z = std::polar(1., -2. * grid_fx::pi * hz / highRate);
+        const double g = std::tan(grid_fx::pi * mFilterHz / highRate);
         const auto pole = g * (1. + z) / ((1. + g) + (g - 1.) * z);
         const auto fourth = pole * pole * pole * pole;
         const double feedback = 3.8 * (mFilterQ - .5) / 3.5;
-        wet = grid_oversampling::IIR<4>::Linear(hz, 4. * mRate)
+        wet = (factor == 4 ? grid_oversampling::IIR<4>::Linear(hz, highRate)
+                           : grid_oversampling::IIR<2>::Linear(hz, highRate))
               * (1. + feedback) * fourth / (1. + feedback * fourth);
       }
       if (mFilterMode == 4) wet = mHP.At(hz, mRate) + mLP.At(hz, mRate);

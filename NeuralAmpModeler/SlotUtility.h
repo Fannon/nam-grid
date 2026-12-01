@@ -324,10 +324,12 @@ class SlotEnvelopeFilter
 {
   struct LadderPath
   {
-    grid_oversampling::IIR<4> filter;
+    grid_oversampling::IIR<4> four;
+    grid_oversampling::IIR<2> two;
     std::array<double, 4> state{};
   };
 public:
+  static int LadderFactorForRate(double rate) { return rate < 88200. ? 4 : 2; }
   void Reset(double rate)
   {
     mRate = std::isfinite(rate) && rate > 0. ? std::clamp(rate, 1., 1'000'000.) : 48000.;
@@ -344,7 +346,9 @@ public:
     mSweep = {};
     mFilter = {}; mFormant = {};
     mLadder = std::make_unique<std::array<LadderPath, 2>>();
-    for (auto& path : *mLadder) path.filter.Reset();
+    for (auto& path : *mLadder) { path.four.Reset(); path.two.Reset(); }
+    mLadderActive = mFormantActive = false;
+    mLadderFactor = LadderFactorForRate(mRate);
     Update();
   }
   void Process(double* samples, int frames, const UtilityControls& c, double* right = nullptr)
@@ -397,6 +401,15 @@ public:
         const double target = j == mode ? 1. : 0.;
         mWeights[j] = std::abs(mWeights[j] - target) < 1.e-12 ? target : target + mSmooth * (mWeights[j] - target);
       }
+      const bool ladderActive = mWeights[3] > 1.e-12, formantActive = mWeights[5] > 1.e-12;
+      if (ladderActive && !mLadderActive)
+        for (auto& path : *mLadder)
+        {
+          path.state = {};
+          path.four.Reset(); path.two.Reset();
+        }
+      if (formantActive && !mFormantActive) mFormant = {};
+      mLadderActive = ladderActive; mFormantActive = formantActive;
       mOutput = std::abs(mOutput - output) < 1.e-9 ? output : output + mSmooth * (mOutput - output);
       mMix = std::abs(mMix - mix) < 1.e-9 ? mix : mix + mSmooth * (mMix - mix);
       for (int ch = 0; ch < (right ? 2 : 1); ++ch)
@@ -406,9 +419,14 @@ public:
         double wet = mWeights[0] * filtered.low + mWeights[1] * filtered.high
                      + mWeights[2] * filtered.band * std::max(1., 1. / mAppliedQ)
                      + mWeights[4] * (filtered.low + filtered.high);
-        if (mWeights[3] > 1.e-12)
-          wet += mWeights[3] * (*mLadder)[ch].filter.Tick(input, [&](double sample) { return Ladder(sample, ch); });
-        if (mWeights[5] > 1.e-12)
+        if (ladderActive)
+        {
+          auto& path = (*mLadder)[ch];
+          const auto process = [&](double sample) { return Ladder(sample, ch); };
+          const double ladder = mLadderFactor == 4 ? path.four.Tick(input, process) : path.two.Tick(input, process);
+          wet += mWeights[3] * ladder;
+        }
+        if (formantActive)
         {
           const double a = mFormant[ch][0].Tick(input, mFormantG[0], 1. / mAppliedQ).band;
           const double b = mFormant[ch][1].Tick(input, mFormantG[1], 1. / mAppliedQ).band;
@@ -427,7 +445,7 @@ private:
   {
     mAppliedCut = std::min(.4 * mRate, mCut); mAppliedQ = mQ;
     mG = std::tan(grid_fx::pi * mAppliedCut / mRate);
-    mLadderG = std::tan(grid_fx::pi * mAppliedCut / (4. * mRate));
+    mLadderG = std::tan(grid_fx::pi * mAppliedCut / (mLadderFactor * mRate));
     for (int i = 0; i < 2; ++i)
       mFormantG[i] = std::tan(grid_fx::pi * std::min(.4 * mRate, mAppliedCut * (i ? 1.5 : .6)) / mRate);
   }
@@ -459,6 +477,8 @@ private:
   std::unique_ptr<std::array<LadderPath, 2>> mLadder;
   std::array<double, 2> mFormantG{};
   double mG = 0., mLadderG = 0.;
+  int mLadderFactor = 4;
+  bool mLadderActive = false, mFormantActive = false;
   std::array<double, 6> mWeights{1., 0., 0., 0., 0., 0.};
   bool mFirstMode = true;
   double mRate = 48000., mSmooth = 0., mAttack = 0., mRelease = 0., mEnv = 0., mCut = 2500., mQ = .7, mDepth = 0.;

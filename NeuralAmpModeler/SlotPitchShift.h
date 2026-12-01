@@ -20,8 +20,15 @@ public:
   // default pitch-shift path keeps its released timing and interpolation.
   void Compact(double seconds)
   {
-    mCenter = seconds * mRate;
-    if (!mCompact) { mDelay = mNext = mCenter; mFade = 1.; }
+    const double center = seconds * mRate;
+    if (!mCompact) { mDelay = mNext = center; mFade = 1.; }
+    else
+    {
+      const double shift = center - mCenter;
+      mDelay = std::max(1., mDelay + shift);
+      mNext = std::max(1., mNext + shift);
+    }
+    mCenter = center;
     mCompact = true;
   }
   void Clear()

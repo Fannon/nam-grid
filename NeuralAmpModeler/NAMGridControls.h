@@ -2863,7 +2863,17 @@ private:
         const double range=GetDelegate()->GetParam(SlotDynamicsParam(mSlot,2))->Value();
         const bool tight=GetDelegate()->GetParam(SlotUtilityParam(mSlot,uGateMode))->Int()==1;
         PlotCurve(g,transfer,[&](double x) { return floor*(1.-x); },floor,18.,muted.WithOpacity(.5f),1.f);
+        const bool clipper = effect == SlotEffect::Limiter
+          && GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterMode))->Int() == 1;
+        const double clipAmount = effect == SlotEffect::Limiter
+          ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterClip))->Value() * .01 : 0.;
         const auto response=[&](double input) {
+          if (clipper)
+          {
+            const double level = grid_roadmap::Limiter::SoftClip(std::pow(10., input * .05),
+              std::pow(10., threshold * .05), clipAmount);
+            return 20. * std::log10(std::max(1.e-12, level));
+          }
           if(gate) return input-(input>=threshold ? 0. : tight ? range : std::min(range,threshold-input));
           if(!compressor) return std::min(input,threshold);
           const double reduction=SlotDynamics::CompressionDB(input,threshold,GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : uSmoothRatio))->Value(),effect==SlotEffect::PunchComp ? 3. : 9.);

@@ -53,9 +53,9 @@ public:
       {
         const double angle = 2. * grid_fx::pi * (mPhase + (ch ? .25 * v[5] * .01 : 0.));
         const double drumAngle = 2. * grid_fx::pi * (mDrumPhase + (ch ? .25 * v[5] * .01 : 0.));
-        const double voiced = mDriveFilters[ch].Tick(dry[ch], [&](double x) { return mDriveShape[ch].Tanh(x * drive) / drive; });
-        const double low = mSplit[ch].Tick(voiced, mSplitG, std::sqrt(2.)).low;
-        const double high = voiced - low;
+        const double voiced = mDriveFilters[ch].Tick(dry[ch], [&](double x) { return mDriveShape[ch].Tanh(x * drive); });
+        const auto split = mSplit[ch].Tick(voiced, mSplitG, std::sqrt(2.));
+        const double low = split.low, high = split.high;
         const double horn = mHorn[ch].ReadCubic(mRate * (.004 + .0005 * std::sin(angle)));
         const double drum = mDrum[ch].ReadCubic(mRate * (.003 + .0003 * std::sin(drumAngle)));
         mHorn[ch].Push(high); mDrum[ch].Push(low);
@@ -237,7 +237,9 @@ public:
         const double t = mHumanPhase;
         const double drift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .173 : .137))
                              + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .317 : .283) + .7);
-        const double cents = (ch ? -v[0] : v[0]) + extra[0] * .04 * drift;
+        const double pitchDrift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .157 : .113) + 1.3)
+                                  + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .331 : .271) + .4);
+        const double cents = (ch ? -v[0] : v[0]) + std::min(extra[0] * .04, .75 * v[0]) * pitchDrift;
         const double ratio = mRatio[ch](cents / 1200., [](double x) { return std::exp2(x); });
         // Delay separates the two grain centers. Human timing drift remains
         // independent of the matched pitch-grain transitions.
@@ -339,14 +341,17 @@ public:
             {
               const size_t position = (mPosition + j) % mLoopPeriod;
               const size_t oldFade = std::min(mLoopPeriod / 4, size_t(s[2] * .001 * mRate));
-              const size_t index = (mStart + position) % mCaptured[ch].size();
-              const size_t shifted = (mStart + position + oldFade) % mCaptured[ch].size();
+              const double sourcePosition = position + seamless * oldFade;
+              const size_t whole = size_t(sourcePosition);
+              const double fraction = sourcePosition - whole;
+              const size_t index = (mStart + whole) % mCaptured[ch].size();
+              const size_t next = (index + 1) % mCaptured[ch].size();
               const double gateEnd = mLoopPeriod * s[1] * .01;
               const double edge = std::max(1., std::min(double(mLoopPeriod) / 4., std::min(s[2] * .001 * mRate, .45 * gateEnd)));
               const double gate = .5 - .5 * std::cos(grid_fx::pi *
                 std::clamp(std::min(position / edge, (gateEnd - position) / edge), 0., 1.));
               const double taper = gate + seamless * (1. - gate);
-              const double source = mCaptured[ch][index] + seamless * (mCaptured[ch][shifted] - mCaptured[ch][index]);
+              const double source = mCaptured[ch][index] + fraction * (mCaptured[ch][next] - mCaptured[ch][index]);
               mStutterTransition[ch][j] = source * taper;
             }
         }
@@ -375,6 +380,13 @@ public:
         const size_t index = mStart + p, size = mCaptured[ch].size();
         return mCaptured[ch][index >= size ? index - size : index];
       };
+      const auto readFractional = [&](int ch, double position) {
+        const size_t whole = size_t(position);
+        const double fraction = position - whole;
+        const double sample = read(ch, whole);
+        return sample + fraction * (read(ch, whole + 1) - sample);
+      };
+      const double overlap = effect == SlotEffect::Stutter ? seamless * fade : double(fade);
       const bool inSeam = freeze && mLength > 0 && mPosition >= mLength - fade;
       if (mSeamScanCooldown > 0) --mSeamScanCooldown;
       if (inSeam && !mInSeam && (mHeld || mWetGain > 0.) && fade != mLastSeamFade && mSeamScanCooldown == 0)
@@ -407,16 +419,17 @@ public:
       {
         if (mLength)
         {
-          wet[ch] = read(ch, mPosition);
-          if (seamless > 0.) wet[ch] += seamless * (read(ch, mPosition + fade) - wet[ch]);
+          wet[ch] = effect == SlotEffect::Stutter ? readFractional(ch, mPosition + overlap) : read(ch, mPosition);
           // Fade to the next loop's beginning before wrapping (ReverseDelay swaps banks via mTransition).
-          if (!reverse && mPosition >= mLoopPeriod - fade)
+          if (!reverse && overlap > 0. && mPosition >= mLoopPeriod - overlap)
           {
-            const double a = static_cast<double>(mPosition - (mLoopPeriod - fade)) / fade;
+            const double position = mPosition - (mLoopPeriod - overlap);
+            const double a = position / overlap;
             const double v = .5 - .5 * std::cos(grid_fx::pi * a), u = 1. - v;
             const double norm = freeze ? std::sqrt(u * u + v * v + 2. * mSeamCorrelation * u * v) : 1.;
             const double outW = u / norm, inW = v / norm;
-            wet[ch] = wet[ch] * outW + read(ch, mPosition - (mLoopPeriod - fade)) * inW;
+            const double incoming = effect == SlotEffect::Stutter ? readFractional(ch, position) : read(ch, size_t(position));
+            wet[ch] = wet[ch] * outW + incoming * inW;
           }
           if (!freeze && !reverse)
           {

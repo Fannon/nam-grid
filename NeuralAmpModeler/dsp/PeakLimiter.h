@@ -27,8 +27,8 @@ public:
     mControls.Reset(mRate); mClip.Reset(mRate); mInput.Reset(mRate);
     mMode.Reset(mRate);
   }
-  static double SoftClip(double x, double ceiling)
-  { return ceiling * Shape(x / ceiling, .70794578438); }
+  static double SoftClip(double x, double ceiling, double amount = 1.)
+  { return ceiling * Shape(x / ceiling, 1. - .29205421562 * std::clamp(amount, 0., 1.)); }
 
   void Process(double* l, double* r, int n, const UtilityControls& c)
   {
@@ -63,7 +63,7 @@ public:
       else
       {
         const double two = release * release, postRelease = mFactor == 4 ? two * two : two;
-        mPostGain = 1. + postRelease * (mPostGain - 1.);
+        mPostGain = std::min(target, 1. + postRelease * (mPostGain - 1.));
       }
       const double safety = mPostGain;
       minimum = std::min(minimum, sampleGain * safety);
@@ -100,7 +100,7 @@ private:
     if (std::abs(delta) < 1.e-6 * (1. + std::abs(x))) return Shape(.5 * (x + previous), knee);
     return (Integral(x, knee) - Integral(previous, knee)) / delta;
   }
-  static void ShapeLinked(double* pair, std::array<double, 2>& previous, double knee, double blend, bool stereo)
+  static double ShapeLinked(double* pair, std::array<double, 2>& previous, double knee, double blend, bool stereo)
   {
     const double mean[]{.5 * (pair[0] + previous[0]), .5 * (pair[1] + previous[1])};
     const int master = stereo && std::abs(mean[1]) > std::abs(mean[0]) ? 1 : 0;
@@ -111,6 +111,7 @@ private:
       previous[ch] = pair[ch];
       pair[ch] += blend * (mean[ch] * gain - pair[ch]);
     }
+    return gain;
   }
   template <int Factor>
   void ProcessOversampled(std::array<grid_oversampling::IIR<Factor>, 2>& filters,
@@ -123,10 +124,11 @@ private:
     for (int p = 0; p < Factor; ++p)
     {
       double pair[]{left[p], right[p]};
-      if (clip > 0.) ShapeLinked(pair, mPreviousClip, .70794578438, clip, stereo);
+      const double preclip = clip * (1. - mode);
+      if (preclip > 0.) ShapeLinked(pair, mPreviousClip, .70794578438, preclip, stereo);
       else mPreviousClip = {pair[0], pair[1]};
       const double peak = std::max(std::abs(pair[0]), std::abs(pair[1]));
-      const double target = .85 / std::max(.85, peak);
+      const double target = 1. / std::max(1., peak);
       if (target < mHeld) { mHeld = target; mHold = int(.002 * mRate * Factor); }
       else if (mHold > 0) --mHold;
       else mHeld = 1. + release * (mHeld - 1.);
@@ -134,12 +136,10 @@ private:
       const double slow = 1. - .45 * (1. - mHeld);
       mSlow = slow + (slow < mSlow ? mSlowAttack : slowRelease) * (mSlow - slow);
       const double gain = (1. - mode) * std::min(mFast, mSlow) + mode;
-      minimum = std::min(minimum, gain);
       pair[0] *= gain; pair[1] *= gain;
       const double knee = .98 + mode * ((1. - .29205421562 * clip) - .98);
-      pair[0] /= .85; pair[1] /= .85;
-      ShapeLinked(pair, mPreviousSafety, knee, 1., stereo);
-      pair[0] *= .85; pair[1] *= .85;
+      const double shapedGain = ShapeLinked(pair, mPreviousSafety, knee, 1., stereo);
+      minimum = std::min(minimum, gain * (1. - mode + mode * shapedGain));
       left[p] = pair[0]; right[p] = pair[1];
     }
     x[0] = filters[0].Downsample(left);

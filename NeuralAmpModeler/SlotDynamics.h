@@ -195,16 +195,26 @@ public:
   {
     mRate = std::max(1., rate);
     mSmooth = Coefficient(5.);
-    mDetectorAttack = Coefficient(.1);
-    mDetectorReleaseGate = Coefficient(10.);
-    mDetectorReleaseComp = Coefficient(15.);
-    mEnvelope = mReduction = mHold = mDetectorLow = mDetectorLowR = 0.;
+    mCompRmsRelease = Coefficient(15.);
+    mCompPeakDecay = Coefficient(25.);
+    mCompPeakHold = .004 * mRate;
+    mPunchSlowCoeff = Coefficient(200.);
+    mGatePeakDecay = Coefficient(15.);
+    mGatePeakHold = .003 * mRate;
+    mGateLpfCoeff = std::exp(-6.283185307179586 * std::min(5000., .45 * mRate) / mRate);
+    mGateHpfCoeffs.SetHighPass(100., mRate);
+    for (auto& s : mCompHpf) s = {};
+    for (auto& s : mGateHpf) s = {};
+    mGateLowL = mGateLowR = 0.;
+    mEnvelope = mPower = mPeak = mPeakHold = mReduction = mFast = mSlow = mHold = 0.;
     mMinimumMonitorGain = 1.;
     mMakeupDB = 0.; mMakeupGain = 1.;
-    mGateReductionDB = 0.; mGateGain = 1.;
+    mGateReductionDB = 0.; mGateGain = 1.; mGateLinear = 1.;
+    mLastGateTarget = mLastGateAmount = -1.; mGateTargetLinear = 1.;
     mCompReductionDB = 0.; mCompReductionGain = 1.;
     mLastReleaseMs = mLastOpenMs = mLastDetectorCut = -1.;
-    mClose = mOpenCoeff = mDetectorPole = 0.;
+    mClose = mFastClose = mSlowCoeff = mOpenCoeff = 0.;
+    mGateAttackStep = mGateReleaseStepDB = 0.;
     mOpen = false;
     mFirst = true;
   }
@@ -231,23 +241,35 @@ public:
     const double amount = std::clamp(gate ? controls.gateRange : controls.compMakeup, 0., gate ? 80. : 18.);
     const double release =
       std::clamp(gate ? controls.gateRelease : controls.compRelease, gate ? 20. : 40., gate ? 500. : 600.);
-    if (release != mLastReleaseMs) { mLastReleaseMs = release; mClose = Coefficient(release); }
+    if (release != mLastReleaseMs)
+    {
+      mLastReleaseMs = release;
+      mClose = Coefficient(release);
+      mFastClose = Coefficient(.55 * release);
+      mSlowCoeff = Coefficient(std::clamp(2.5 * release, 180., 650.));
+      mGateReleaseStepDB = 60. / std::max(1., release * .001 * mRate);
+    }
     const double close = mClose;
     const double attack = std::clamp(punch ? controls.punchAttack : controls.compAttack, .5, 50.);
     const double mix = std::clamp(controls.compMix * .01, 0., 1.);
     const double openMs = gate ? (controls.gateAttack > 0. ? controls.gateAttack : tight ? .3 : 1.5) : attack;
-    if (openMs != mLastOpenMs) { mLastOpenMs = openMs; mOpenCoeff = Coefficient(openMs); }
+    if (openMs != mLastOpenMs)
+    {
+      mLastOpenMs = openMs;
+      mOpenCoeff = Coefficient(openMs);
+      mGateAttackStep = 1. / std::max(1., openMs * .001 * mRate);
+    }
     const double open = mOpenCoeff;
-    const double detectorAttack = mDetectorAttack;
-    const double detectorRelease = gate ? mDetectorReleaseGate : mDetectorReleaseComp;
     const double hold = mRate * (controls.gateHold > 0. ? controls.gateHold * .001 : tight ? .015 : .04);
     const double detectorCut = std::clamp(controls.detectorCut, 0., 500.);
     if (detectorCut != mLastDetectorCut)
     {
+      if (mLastDetectorCut <= 0. && detectorCut > 0.)
+        for (auto& s : mCompHpf) s = {};
       mLastDetectorCut = detectorCut;
-      mDetectorPole = std::exp(-6.283185307179586 * detectorCut / mRate);
+      if (detectorCut > 0.)
+        mCompHpfCoeffs.SetHighPass(detectorCut, mRate);
     }
-    const double detectorPole = mDetectorPole;
     const double ratio = std::clamp(punch ? controls.punchRatio : controls.smoothRatio, 1., 20.);
     const double knee = punch ? 3. : 9.;
     if (mFirst)
@@ -255,7 +277,8 @@ public:
       mRatio = ratio; mHysteresis = controls.gateHysteresis;
       mThreshold = threshold;
       mAmount = amount;
-      mReduction = gate ? amount : 0.;
+      mReduction = mFast = mSlow = gate ? amount : 0.;
+      mGateLinear = gate ? (amount >= 79.9 ? 0. : std::pow(10., -amount * .05)) : 1.;
       mMix = mix;
       mFirst = false;
     }
@@ -265,16 +288,45 @@ public:
       mAmount = Smooth(mAmount, amount, mSmooth);
       mRatio = Smooth(mRatio, ratio, mSmooth);
       mHysteresis = Smooth(mHysteresis, std::clamp(controls.gateHysteresis, 0., 12.), mSmooth);
-      mDetectorLow = Smooth(mDetectorLow, samples[i], detectorPole);
-      double magnitude = std::abs(!gate && controls.detectorCut > 0. ? samples[i] - mDetectorLow : samples[i]);
-      if (right)
+      double level = -240.;
+      if (gate)
       {
-        mDetectorLowR = Smooth(mDetectorLowR, right[i], detectorPole);
-        const double rightMagnitude = std::abs(!gate && controls.detectorCut > 0. ? right[i] - mDetectorLowR : right[i]);
-        magnitude = std::max(magnitude, rightMagnitude);
+        const double hpL = mGateHpf[0].Tick(samples[i], mGateHpfCoeffs);
+        mGateLowL = Smooth(mGateLowL, hpL, mGateLpfCoeff);
+        double magnitude = std::abs(mGateLowL);
+        if (right)
+        {
+          const double hpR = mGateHpf[1].Tick(right[i], mGateHpfCoeffs);
+          mGateLowR = Smooth(mGateLowR, hpR, mGateLpfCoeff);
+          magnitude = std::max(magnitude, std::abs(mGateLowR));
+        }
+        if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = mGatePeakHold; }
+        else if (mPeakHold > 0.) { mPeakHold = std::max(0., mPeakHold - 1.); }
+        else { mPeak = Smooth(mPeak, magnitude, mGatePeakDecay); }
+        mEnvelope = mPeak;
+        level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
       }
-      mEnvelope = Smooth(mEnvelope, magnitude, magnitude > mEnvelope ? detectorAttack : detectorRelease);
-      const double level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+      else
+      {
+        const double detL = detectorCut > 0. ? mCompHpf[0].Tick(samples[i], mCompHpfCoeffs) : samples[i];
+        const double detR = right ? (detectorCut > 0. ? mCompHpf[1].Tick(right[i], mCompHpfCoeffs) : right[i]) : detL;
+        if (punch)
+        {
+          const double magnitude = right ? std::max(std::abs(detL), std::abs(detR)) : std::abs(detL);
+          if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = mCompPeakHold; }
+          else if (mPeakHold > 0.) { mPeakHold = std::max(0., mPeakHold - 1.); }
+          else { mPeak = Smooth(mPeak, magnitude, mCompPeakDecay); }
+          mEnvelope = mPeak;
+          level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+        }
+        else
+        {
+          const double power = right ? std::max(detL * detL, detR * detR) : detL * detL;
+          mPower = Smooth(mPower, power, mCompRmsRelease);
+          mEnvelope = std::sqrt(mPower);
+          level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+        }
+      }
       double target;
       if (gate)
       {
@@ -294,25 +346,59 @@ public:
       }
       else
         target = CompressionDB(level, mThreshold, mRatio, knee);
-      // Gates open quickly / close gently; compressors attack reduction / release it.
-      const double coefficient = gate ? (target < mReduction ? open : close) : (target > mReduction ? open : close);
-      mReduction = Smooth(mReduction, target, coefficient);
+      if (gate)
+      {
+        if (target != mLastGateTarget || mAmount != mLastGateAmount)
+        {
+          mLastGateTarget = target;
+          mLastGateAmount = mAmount;
+          mGateTargetLinear = (target >= 79.9 && mAmount >= 79.9) ? 0. : std::pow(10., -target * .05);
+        }
+        if (mGateTargetLinear > mGateLinear)
+        {
+          mGateLinear = std::min(mGateTargetLinear, mGateLinear + mGateAttackStep);
+          mReduction = mGateLinear >= 1. ? 0. : (mGateLinear <= 1.e-4 ? 80. : -20. * std::log10(mGateLinear));
+        }
+        else if (mGateTargetLinear < mGateLinear)
+        {
+          mReduction = std::min(target, mReduction + mGateReleaseStepDB);
+          if (mReduction >= 79.9 && mAmount >= 79.9)
+            mGateLinear = 0.;
+          else
+          {
+            if (mReduction != mGateReductionDB)
+            {
+              mGateReductionDB = mReduction;
+              mGateGain = std::pow(10., -mReduction * .05);
+            }
+            mGateLinear = mGateGain;
+          }
+        }
+      }
+      else if (punch)
+      {
+        mSlow = Smooth(mSlow, target, mPunchSlowCoeff);
+        double coeff = open;
+        if (target <= mFast)
+        {
+          const double crest = std::clamp((mFast - mSlow) / std::max(1., mFast), 0., 1.);
+          coeff = close + crest * (mFastClose - close);
+        }
+        mFast = Smooth(mFast, target, coeff);
+        mReduction = mFast;
+      }
+      else
+      {
+        mFast = Smooth(mFast, target, target > mFast ? open : close);
+        mSlow = Smooth(mSlow, .4 * target, mSlowCoeff);
+        const double width = std::min(.5, std::min(mSlow, mFast));
+        const double overlap = std::max(0., width - std::abs(mFast - mSlow));
+        mReduction = std::max(mFast, mSlow) + (width > 0. ? .25 * overlap * overlap / width : 0.);
+      }
       mMix = Smooth(mMix, mix, mSmooth);
       double gain, reduced;
       if (gate)
-      {
-        if (mReduction == 0.)
-          reduced = gain = 1.;
-        else
-        {
-          if (mReduction != mGateReductionDB)
-          {
-            mGateReductionDB = mReduction;
-            mGateGain = std::pow(10., (0. - mReduction) * .05);
-          }
-          reduced = gain = mGateGain;
-        }
-      }
+        reduced = gain = mGateLinear;
       else
       {
         constexpr double dbToNatural = 0.1151292546497022842; // ln(10) / 20
@@ -353,20 +439,54 @@ public:
   double PeakReduction() const { return -20.*std::log10(std::max(1.e-12,mMinimumMonitorGain)); }
 
 private:
+  // Second-order TPT Butterworth high-pass for sidechain filtering.
+  struct HpfCoeffs
+  {
+    double a1 = 1., a2 = 0., a3 = 0.;
+    void SetHighPass(double hz, double rate)
+    {
+      constexpr double kSqrt2 = 1.4142135623730950488;
+      const double g = std::tan(3.14159265358979323846 * std::min(hz, .45 * rate) / rate);
+      a1 = 1. / (1. + g * (g + kSqrt2));
+      a2 = g * a1;
+      a3 = g * a2;
+    }
+  };
+  struct HpfState
+  {
+    double s1 = 0., s2 = 0.;
+    double Tick(double input, const HpfCoeffs& c)
+    {
+      constexpr double kSqrt2 = 1.4142135623730950488;
+      const double v3 = input - s2;
+      const double v1 = c.a1 * s1 + c.a2 * v3;
+      const double v2 = s2 + c.a2 * s1 + c.a3 * v3;
+      s1 = Smooth(2. * v1 - s1, 0., 1.);
+      s2 = Smooth(2. * v2 - s2, 0., 1.);
+      return input - kSqrt2 * v1 - v2;
+    }
+  };
   double Coefficient(double ms) const { return std::exp(-1. / (.001 * ms * mRate)); }
   static double Smooth(double value, double target, double coefficient)
   {
     const double result = target + coefficient * (value - target);
     return std::abs(result) < 1.e-30 ? 0. : result;
   }
-  double mRate = 48000., mSmooth = 0., mEnvelope = 0., mReduction = 0., mHold = 0.;
+  HpfCoeffs mCompHpfCoeffs{}, mGateHpfCoeffs{};
+  std::array<HpfState, 2> mCompHpf{}, mGateHpf{};
+  double mRate = 48000., mSmooth = 0., mEnvelope = 0., mPower = 0., mPeak = 0., mPeakHold = 0.;
+  double mReduction = 0., mFast = 0., mSlow = 0., mHold = 0.;
   double mThreshold = 0., mAmount = 0., mMix = 1.;
-  double mDetectorLow = 0., mDetectorLowR = 0., mRatio = 2.5, mHysteresis = 3.;
+  double mGateLowL = 0., mGateLowR = 0., mRatio = 2.5, mHysteresis = 3.;
   double mMinimumMonitorGain = 1.;
   double mMakeupDB = 0., mMakeupGain = 1.;
-  double mDetectorAttack = 0., mDetectorReleaseGate = 0., mDetectorReleaseComp = 0.;
+  double mCompRmsRelease = 0., mCompPeakDecay = 0., mCompPeakHold = 0., mPunchSlowCoeff = 0.;
+  double mGatePeakDecay = 0., mGatePeakHold = 0., mGateLpfCoeff = 0.;
   double mLastReleaseMs = -1., mLastOpenMs = -1., mLastDetectorCut = -1.;
-  double mClose = 0., mOpenCoeff = 0., mDetectorPole = 0.;
-  double mGateReductionDB = 0., mGateGain = 1., mCompReductionDB = 0., mCompReductionGain = 1.;
+  double mClose = 0., mFastClose = 0., mSlowCoeff = 0., mOpenCoeff = 0.;
+  double mGateAttackStep = 0., mGateReleaseStepDB = 0.;
+  double mGateReductionDB = 0., mGateGain = 1., mGateLinear = 1.;
+  double mLastGateTarget = -1., mLastGateAmount = -1., mGateTargetLinear = 1.;
+  double mCompReductionDB = 0., mCompReductionGain = 1.;
   bool mOpen = false, mFirst = true;
 };

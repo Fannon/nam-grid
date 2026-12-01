@@ -49,16 +49,16 @@ In the header:
 
 ![Smooth Compressor editor](../screenshots/modules/smooth-compressor.png)
 
-Starts with gentle 2.5:1 compression and a soft 9 dB knee for leveling and sustain.
+Optical-style 15 ms RMS compressor starting with gentle 2.5:1 compression and a soft 9 dB knee for smooth leveling and sustain. A dual-stage optical release lets short peaks recover cleanly while sustained playing settles with a slower glue tail.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Threshold** | -48 to 0 dB | -24 dB | Level above which compression starts. |
-| **Release** | 40–600 ms | 150 ms | How quickly compression lets go after a loud note. |
+| **Release** | 40–600 ms | 150 ms | How quickly compression lets go after a loud note; a slower optical memory follows sustained notes. |
 | **Makeup** | 0–18 dB | 6 dB | Level compensation after compression; compare with bypass at similar loudness. |
 | **Attack** | 0.5–50 ms | 10 ms | How quickly compression catches a note. Slower attack lets more pick transient through. |
 | **Ratio** | 1–20:1 | 2.5:1 | Compression ratio above the fixed 9 dB knee; 2.5:1 retains the original Smooth response. |
-| **Detector cut** | 0–500 Hz | 0 Hz | Removes bass only from the compressor detector, preserving audible lows; zero is off. |
+| **Detector cut** | 0–500 Hz | 0 Hz | 12 dB/oct high-pass removing bass only from the compressor detector, preserving audible lows; zero is off. |
 | **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
 
 **Display:** The compression curve with a dot at the live input, and the history before makeup.
@@ -73,16 +73,16 @@ Starts with gentle 2.5:1 compression and a soft 9 dB knee for leveling and susta
 
 ![Punch Compressor editor](../screenshots/modules/punch-compressor.png)
 
-Starts with firmer 4:1 compression and a 3 dB knee and a slower default attack, so the pick transient passes. Mix gives parallel compression.
+Peak-hold VCA-style compressor starting with firmer 4:1 compression, a 3 dB knee, and a slower default attack so the pick transient passes. A 4 ms peak hold prevents low-note ripple, and program-adaptive release snaps back faster after short transients than after sustained chords. Mix gives parallel compression.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Threshold** | -48 to 0 dB | -18 dB | Level above which compression starts. |
-| **Release** | 40–600 ms | 100 ms | How quickly compression lets go after a loud note. |
+| **Release** | 40–600 ms | 100 ms | Base recovery after loud notes; short pick transients recover faster than sustained chords. |
 | **Makeup** | 0–18 dB | 2 dB | Level compensation after compression; compare with bypass at similar loudness. |
 | **Attack** | 0.5–50 ms | 25 ms | How quickly compression catches a note. Slower attack lets more pick transient through. |
 | **Ratio** | 1–20:1 | 4:1 | Compression ratio above the fixed 3 dB knee; 4:1 retains the original Punch response. |
-| **Detector cut** | 0–500 Hz | 0 Hz | Removes bass only from the compressor detector, preserving audible lows; zero is off. |
+| **Detector cut** | 0–500 Hz | 0 Hz | 12 dB/oct high-pass removing bass only from the compressor detector, preserving audible lows; zero is off. |
 | **Mix** | 0–100% | 80% | Balance between dry sound and effect. |
 
 **Display:** The compression curve with a dot at the live input, and the history before makeup.

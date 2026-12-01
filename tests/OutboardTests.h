@@ -508,6 +508,40 @@ void TestAirDynamics()
     stereoFx.Process(sL.data(), sR.data(), 512, uc);
     for (int i = 0; i < 512; ++i) assert(mL[i] == sL[i]);
   }
+  // Digital Black Gate: stereo-linked detection, true downward hysteresis, and 0.4 ms de-click open.
+  for (int mode = 0; mode < 2; ++mode)
+  {
+    constexpr double rate = 48000.;
+    SlotAirDynamics gate;
+    gate.Reset(rate, SlotEffect::DigitalBlack);
+    UtilityControls c;
+    c.black = {-40., 100., 0.};
+    c.blackMode = mode;
+    // Open from silence with a loud cosine (peak at sample 0): sample 0 ramps instead of clicking.
+    double firstL = .5, firstR = .001;
+    gate.Process(&firstL, &firstR, 1, c);
+    assert(std::abs(firstL) < .06);
+    for (int i = 1; i < 2400; ++i)
+    {
+      double l = .25 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      double r = .002 * l; // -68 dB right channel, well below -40 dB threshold
+      gate.Process(&l, &r, 1, c);
+      if (i >= 240) assert(std::abs(r - .002 * l) < 1.e-12); // Stereo link preserves L/R balance.
+    }
+    if (mode == 1)
+    {
+      // Dropping to -1.5 dB below Threshold (-41.5 dBFS) keeps Hysteresis open without chatter.
+      const double ampBelow = std::pow(10., -41.5 / 20.);
+      for (int i = 0; i < 24000; ++i)
+      {
+        const double dry = ampBelow * std::sin(2. * grid_fx::pi * 220. * i / rate);
+        double l = dry, r = dry;
+        gate.Process(&l, &r, 1, c);
+        if (i >= 20000) assert(std::abs(l - dry) < 1.e-12);
+      }
+      assert(gate.Reduction() < 1.e-6);
+    }
+  }
   std::cout << "Air dynamics: five rates, both gate modes, closing-time compensation, exact dry, mono-lane, no "
                "allocation and hold chatter/release tests passed\n";
 }

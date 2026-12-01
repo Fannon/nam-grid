@@ -13,12 +13,12 @@ Noise gating, learned noise reduction and an automatic gate.
 
 ![Noise Gate editor](../screenshots/modules/noise-gate.png)
 
-A gate with Natural (gentle 2:1 expansion, 1.5 ms opening, 40 ms hold) and Tight (deep closure, 0.3 ms opening, 15 ms hold) modes.
+A stereo-linked gate with a 100 Hz–5 kHz sidechain bandpass filter that ignores mains hum and hiss, Natural (gentle 2:1 expansion, 1.5 ms linear opening, 40 ms hold) and Tight (deep closure, 0.3 ms linear opening, 15 ms hold) modes. Release closes smoothly at a constant decibel rate, and 80 dB Reduction mutes to digital silence.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Threshold** | -90 to -10 dB | -55 dB | Input level that opens the gate; set it above the noise and below your quietest notes. |
-| **Release** | 20–500 ms | 150 ms | Gate closing time; longer values preserve note tails. |
+| **Release** | 20–500 ms | 150 ms | Gate closing time (per 60 dB); longer values preserve note tails. |
 | **Reduction** | 0–80 dB | 60 dB | Attenuation when the gate is closed; less keeps natural room tone. |
 | **Attack** | 0–20 ms | 0 ms | Gate opening time; zero follows the original Natural or Tight mode timing. |
 | **Hold** | 0–300 ms | 0 ms | Time before closure; zero follows the original Natural or Tight mode hold. |
@@ -96,7 +96,7 @@ The final gate is the same as Smart Gate's and starts **Off**. It listens to the
 
 ![Digital Black Gate editor](../screenshots/modules/digital-black-gate.png)
 
-A simple, fast gate based on Airwindows DigitalBlack, with no attack or release knobs to set. It closes quickly once a note falls below Threshold, and how long it waits first follows the pitch: low notes stay open longer than high ones. Hysteresis mode, from Airwindows CStrip, is a steadier gate for noise that hovers around Threshold.
+A simple, fast, stereo-linked gate with a smooth 2 ms open ramp and darkening closure to silence, with no attack or release knobs to set. **Zero crossing** closes quickly once a note falls below Threshold, and how long it waits first follows the pitch: low notes stay open longer than high ones. **Hysteresis** mode adds -3 dB of downward hysteresis and a smooth 40 ms release for noise that hovers around Threshold.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 // Algorithm references: AudioDSPTools (MIT, Steven Atkinson) and LEAF's

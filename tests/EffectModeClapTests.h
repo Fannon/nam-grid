@@ -89,6 +89,28 @@ void TestEffectModeClap(const clap_plugin* plugin, json cleared, Save save, Load
     colour["Pre 1 Console Colour Input"]=3.; colour["Post 4 Console Colour Output"]=-2.;
     load(colour); assert(save().config()==colour);
   }
+  {
+    auto legacy = cleared;
+    legacy["schema"] = 36;
+    for (int slot = 0; slot < 16; ++slot)
+    {
+      legacy.erase(GridSlotName(slot) + " Butter Style");
+      legacy.erase(GridSlotName(slot) + " Butter Speed");
+    }
+    legacy["SlotEffects"][15] = static_cast<int>(SlotEffect::ButterComp);
+    legacy["Post 4 Butter Compress"] = 72.;
+    legacy["Post 4 Butter Output"] = -3.;
+    legacy["Post 4 Butter Mix"] = 48.;
+    load(legacy);
+    const auto restored = save().config();
+    for (int slot = 0; slot < 16; ++slot)
+    {
+      assert(restored.at(GridSlotName(slot) + " Butter Style") == 0);
+      assert(restored.at(GridSlotName(slot) + " Butter Speed") == 50.);
+    }
+    assert(restored.at("Post 4 Butter Compress") == 72. && restored.at("Post 4 Butter Output") == -3.
+           && restored.at("Post 4 Butter Mix") == 48.);
+  }
   for (auto effect : {SlotEffect::OutboardChannel,SlotEffect::ConsoleEQ,SlotEffect::ButterComp})
   {
     auto outboard=cleared; outboard["SlotEffects"][0]=outboard["SlotEffects"][15]=static_cast<int>(effect);

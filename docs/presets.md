@@ -111,8 +111,9 @@ staging, with normal playing peaking around -9 dBFS.
 
 | Modules | Factory starting points |
 | --- | --- |
+| Butter Comp | Silk leveling, Cream sustain, Snap rhythm, Thick parallel |
 | Pedal Comp | Light always-on, Snappy clean picking, Long lead notes, Acoustic strumming, Parallel keys |
-| Smooth / Punch Compressor, Butter Comp, Peak Limiter | Clean guitar leveling, Even bass notes; Tight picking, Parallel punch; Thick parallel; Louder, controlled |
+| Smooth / Punch Compressor, Peak Limiter | Clean guitar leveling, Even bass notes; Tight picking, Parallel punch; Louder, controlled |
 | Outboard Channel | Tight rhythm bus, Clean parallel glue, Pushed lead |
 | Console EQ | Warm, Bright and open, Fat, Smooth top, Lean for the mix |
 | Guitar EQ, Cut EQ, Parametric EQ | Scooped mids, Mid-forward lead, Dark jazz clean; Tight high gain, Bass cleanup, Telephone band; Low-mid mud cut, Harshness cut |

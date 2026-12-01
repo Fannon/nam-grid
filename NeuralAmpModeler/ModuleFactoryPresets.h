@@ -67,7 +67,14 @@ inline const Preset punchComp[]{
     {U(uPunchRatio), 6.}, {U(uCompMix), 50.}}},
 };
 inline const Preset butterComp[]{
-  {"Thick parallel", {{U(uButterCompress), 100.}, {U(uButterOutput), 0.}, {U(uButterMix), 50.}}},
+  {"Silk leveling", {{U(uButterCompress), 35.}, {U(uButterStyle), 0.}, {U(uButterSpeed), 45.},
+    {U(uButterOutput), -.5}, {U(uButterMix), 100.}}},
+  {"Cream sustain", {{U(uButterCompress), 60.}, {U(uButterStyle), 1.}, {U(uButterSpeed), 25.},
+    {U(uButterOutput), 0.}, {U(uButterMix), 100.}}},
+  {"Snap rhythm", {{U(uButterCompress), 55.}, {U(uButterStyle), 2.}, {U(uButterSpeed), 80.},
+    {U(uButterOutput), 0.}, {U(uButterMix), 75.}}},
+  {"Thick parallel", {{U(uButterCompress), 80.}, {U(uButterStyle), 1.}, {U(uButterSpeed), 35.},
+    {U(uButterOutput), 0.}, {U(uButterMix), 50.}}},
 };
 // Outboard Channel sits after the amp and cab. Its Compress works relative to full scale,
 // so Input lifts guitar-level signals into it; Output is measured to stay within 0.5 dB

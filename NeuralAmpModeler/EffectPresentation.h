@@ -170,6 +170,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int NoiseGateOrder[]{-1, -2, -3, uGateAttack, uGateHold, uGateHysteresis};
   static constexpr int SmoothCompOrder[]{-1, -2, -3, uCompAttack, uSmoothRatio, uCompDetectorCut, uCompMix};
   static constexpr int PunchCompOrder[]{-1, -2, -3, uPunchAttack, uPunchRatio, uCompDetectorCut, uCompMix};
+  static constexpr int ButterCompOrder[]{uButterCompress, uButterSpeed, uButterOutput, uButterMix};
   static constexpr int OutboardChannelOrder[]{uStripInput, uStripLowCut, uStripHighCut, uStripCompress, uStripSpeed, uStripSaturate, uStripOutput, uStripMix};
   static constexpr int LimiterOrder[]{uLimiterInput, uLimiterCeiling, uLimiterRelease, uLimiterClip};
   static constexpr int WahOrder[]{uWahPosition, uWahResonance, uWahRange, uWahOutput, uWahMix};
@@ -221,6 +222,7 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::NoiseGate: order = NoiseGateOrder; break;
     case SlotEffect::SmoothComp: order = SmoothCompOrder; break;
     case SlotEffect::PunchComp: order = PunchCompOrder; break;
+    case SlotEffect::ButterComp: order = ButterCompOrder; break;
     case SlotEffect::OutboardChannel: order = OutboardChannelOrder; break;
     case SlotEffect::Limiter: order = LimiterOrder; break;
     case SlotEffect::Wah: order = WahOrder; break;
@@ -468,7 +470,9 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uStripSaturate: return "Native unity-to-Spiral output section: increases drive and blends saturation. Output independently matches final loudness.";
     case uStripOutput: case uButterOutput: return "Final gain after dry/wet blending, in dB. Match bypass loudness before judging compression.";
     case uStripMix: case uButterMix: return "Parallel dry/wet blend. Output follows this blend. The gain-reduction meter excludes automatic gain recovery and Output.";
-    case uButterCompress: return "ButterComp2 intensity and automatic gain recovery, with output-dependent release and independent left/right detectors.";
+    case uButterStyle: return "Silk gives clean stereo leveling. Cream adds asymmetric warmth as compression deepens. Snap catches picks faster with a lighter touch of warmth.";
+    case uButterSpeed: return "Turn up for faster attack and recovery. The midpoint balances pick control and sustain.";
+    case uButterCompress: return "Lower the threshold and increase the ratio to even out picks and chords. At zero the compression cell is dry.";
     case uConsoleTreble: case uConsoleMid: case uConsoleBass: return "Band boost or cut in dB on quiet signals. Louder notes add harmonics to boosted bands.";
     case uConsoleTrebleFreq: case uConsoleBassFreq: return "Corner of the broad, first-order band. Mid covers what lies between Bass freq and Treble freq.";
     case uCosmicStyle: return effect_modes::cosmicHelp[std::clamp(mode, 0, effect_modes::cosmicCount-1)];
@@ -720,7 +724,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::OutboardChannel: return "Capacitor cuts into CStrip2 compression and Spiral colour; Output matches level.";
     case SlotEffect::ConsoleColour: return "Eight nonlinear console voices; Input drives the colour, Output matches loudness.";
     case SlotEffect::ConsoleEQ: return "Nonlinear band density and native cuts; louder notes add harmonics beyond the curve.";
-    case SlotEffect::ButterComp: return "Gentle polarity-sensitive glue with output-dependent recovery; Mix retains dry attack.";
+    case SlotEffect::ButterComp: return "Stereo-linked compression for guitar. Speed sets the recovery between notes and Mix brings back dry attack.";
     case SlotEffect::NAM: return "Input drives the capture; EQ and Output shape its result.";
     case SlotEffect::CabinetIR: return "Convolution for cabinets, reverbs and textures. Long IR keeps tails up to 30 seconds; Mix blends with dry.";
     case SlotEffect::NoiseGate: return "Threshold opens the gate; Release and Reduction shape the gaps.";

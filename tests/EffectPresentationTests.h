@@ -8,6 +8,11 @@
 
 void TestEffectPresentation()
 {
+  {
+    const std::array order{uButterCompress, uButterSpeed, uButterOutput, uButterMix};
+    for (int i = 0; i < int(order.size()); ++i)
+      assert(effect_presentation::Position(SlotEffect::ButterComp, order[i]) == i);
+  }
   for (int mode = 0; mode < 4; ++mode)
     assert(effect_presentation::ModeVisible(SlotEffect::FeedbackFXDelay, uEchoResonance, mode) == (mode < 2));
   for (int p = 0; p < kUtilityControls; ++p)

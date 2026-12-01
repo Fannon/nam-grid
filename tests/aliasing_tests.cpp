@@ -77,6 +77,7 @@ void Stress(Controls& c, E effect)
   if (effect == E::TubeBoost) u.tube[0] = 24.;
   if (effect == E::Tape) u.tape[0] = 12.;
   if (effect == E::ConsoleColour) u.colour[0] = 18.;
+  if (effect == E::ButterComp) u.butter[0] = 100.;
   if (effect == E::OutboardChannel) u.strip[4] = 100.;
   // Exercise nonlinear paths that neutral settings would bypass. In particular,
   // Console EQ is an exact dry return when flat, and the limiter's input can

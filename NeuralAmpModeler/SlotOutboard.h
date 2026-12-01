@@ -3,7 +3,7 @@
 #include "dsp/MinimumPhaseOversampling.h"
 #include "dsp/airwindows/outboard/CStrip2.h"
 #include "dsp/ConsoleBands.h"
-#include "dsp/airwindows/outboard/ButterComp2.h"
+#include "dsp/ButterComp.h"
 #include "dsp/airwindows/outboard/BussColors4.h"
 #include <memory>
 
@@ -12,8 +12,7 @@ inline bool IsOutboard(SlotEffect effect)
 inline bool IsOutboardCompressor(SlotEffect effect)
 { return effect == SlotEffect::OutboardChannel || effect == SlotEffect::ButterComp; }
 
-// Each upstream core owns independent L/R histories. Owning the pair here
-// avoids running its stereo math twice; it does not link the compressors.
+// One prepared processor owns both channels of the selected outboard effect.
 class SlotOutboard
 {
 public:
@@ -45,10 +44,7 @@ public:
       mBands.Reset();
     }
     if (effect == SlotEffect::ButterComp)
-    {
-      mButter = std::make_unique<airwindows_outboard::ButterComp2::Core>();
-      mButter->Reset(mRate);
-    }
+      mButter = std::make_unique<ButterComp>(mRate);
     if (effect == SlotEffect::ConsoleColour)
     {
       mColour = std::make_unique<airwindows_outboard::BussColors4::Core>();
@@ -63,12 +59,17 @@ public:
   }
   void Process(double* left, double* right, int frames, const UtilityControls& c)
   {
+    if (mButter)
+    {
+      mMinimumGain = mButter->Process(left, right, frames, c);
+      return;
+    }
     mInputControl.Target({c.extra.stripInput}, uStripInput);
     if (mStrip)
       mControls.Target(mEffect == SlotEffect::ConsoleEQ ? c.consoleEQ : c.strip,
                        mEffect == SlotEffect::ConsoleEQ ? uConsoleTreble : uStripLowCut);
     else
-      mShort.Target(mButter ? c.butter : c.colour, mButter ? uButterCompress : uColourInput);
+      mShort.Target(c.colour, uColourInput);
     mMixBypass.Target(c.colour[2] > 0.);
     const int desk = std::clamp(c.colourDesk, 0, 7);
     if (mDesk < 0)
@@ -109,11 +110,6 @@ public:
                    || v[3] != mLastStrip[3] || v[4] != mLastStrip[4])
             mStrip->Set({.5, .5, .5, .5, .5, v[1] * .01, v[0] * .01, v[2] * .01, v[3] * .01, (1. + v[4] * .01) / 3.});
           mLastStrip = v;
-        }
-        if (mButter && (!mControlSetValid || s[0] != mLastShort[0]))
-        {
-          mButter->Set({s[0] * .01, .5, 1.});
-          mLastShort[0] = s[0];
         }
         if (mColour && (!mControlSetValid || mDesk != mLastSetDesk))
         {
@@ -156,29 +152,6 @@ public:
           output = mOutput(v[5] / 20., [](double x) { return std::pow(10., x); });
           Monitor(mStrip->Gain(0), right ? mStrip->Gain(1) : 1., mix);
         }
-      }
-      if (mButter)
-      {
-        // ButterComp2 works relative to full scale, like a mix bus; guitar sits far lower.
-        // Drive the core by a fixed amount and undo it afterwards: the algorithm is unchanged,
-        // only its operating level. Makeup, measured on a guitar DI and after a clean capture,
-        // keeps typical notes near bypass loudness across the Compress range.
-        const double makeup = mButterMakeup(s[0] * .01, [](double x) {
-          return std::pow(10., (butterMakeupDB * std::pow(std::clamp(x, 0., 1.), 3.5) - butterDriveDB) / 20.);
-        });
-        wetL *= butterDrive;
-        if (right)
-        {
-          wetR *= butterDrive;
-          mButter->Tick(wetL, wetR);
-          wetR *= makeup;
-        }
-        else
-          mButter->TickMono(wetL);
-        wetL *= makeup;
-        mix = s[2] * .01;
-        output = mOutput(s[1] / 20., [](double x) { return std::pow(10., x); });
-        Monitor(mButter->Gain(0), right ? mButter->Gain(1) : 1., mix);
       }
       if (mColour)
       {
@@ -265,17 +238,15 @@ private:
   }
   std::unique_ptr<airwindows_outboard::CStrip2::Core> mStrip;
   console_eq::Bands mBands;
-  std::unique_ptr<airwindows_outboard::ButterComp2::Core> mButter;
+  std::unique_ptr<ButterComp> mButter;
   std::unique_ptr<airwindows_outboard::BussColors4::Core> mColour;
   grid_fx::SmoothControls<7> mControls;
   grid_fx::SmoothControls<3> mShort;
   grid_fx::SmoothControls<1> mInputControl;
   grid_fx::Memo mStripInput;
-  grid_fx::Memo mInput, mTrim, mOutput, mButterMakeup;
-  static constexpr double butterDriveDB = 7., butterMakeupDB = 4.8;
-  static inline const double butterDrive = std::pow(10., butterDriveDB / 20.);
+  grid_fx::Memo mInput, mTrim, mOutput;
   std::array<double, 7> mUnused{}, mLastStrip{};
-  std::array<double, 3> mUnusedShort{}, mLastShort{};
+  std::array<double, 3> mUnusedShort{};
   SlotEffect mEffect = SlotEffect::OutboardChannel;
   double mRate = 48000., mMinimumGain = 1., mVoice = 1.;
   int mCounter = 0, mDesk = -1, mLastSetDesk = -1;

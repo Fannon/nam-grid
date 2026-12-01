@@ -179,8 +179,11 @@ bypasses saturation exactly; the full tape core, head bump and softening remain 
   decay and level tests; no published code or parameters were copied.
 - **Wah** follows [Simper's trapezoidal SVF equations](https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf)
   for its band-pass and body voicing, without third-party code.
+- **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.
+  Cream and Snap apply first-order antiderivative antialiasing to the nonlinear
+  part of the gain cell. See the [outboard implementation](airwindows-outboard.md).
 - **Airwindows** modules (Tape, kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4,
-  ButterComp2, DigitalBlack) are native ports of MIT Airwindows source reviewed at
+  DigitalBlack) are native ports of MIT Airwindows source reviewed at
   `b79c7a3f9053f408f38f740bef56ca3291a09ad4`, with licenses beside the code and in shipped
   notices. Changes remove the VST2 SDK, use an explicit sample rate, seed random state
   deterministically and add smoothed wrapper Mix/Output controls. Native intensity and size

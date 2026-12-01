@@ -58,6 +58,18 @@ void TestEffectModeClap(const clap_plugin* plugin, json cleared, Save save, Load
       }
     }
   }
+  {
+    auto legacy = cleared;
+    legacy["schema"] = 37;
+    for (int slot = 0; slot < 16; ++slot)
+      for (int p : {uLimiterMode, uCrushDrive, uCrushMode})
+        legacy.erase(GridSlotName(slot) + " " + kEffectParameters[p].name);
+    load(legacy);
+    const auto restored = save().config();
+    for (int slot = 0; slot < 16; ++slot)
+      for (int p : {uLimiterMode, uCrushDrive, uCrushMode})
+        assert(restored.at(GridSlotName(slot) + " " + kEffectParameters[p].name) == kEffectParameters[p].initial);
+  }
   // Six-style state recall uses actual integer values, independent of host
   // normalization. Include both new modes at opposite ends of the slot bank.
   auto configured = cleared;

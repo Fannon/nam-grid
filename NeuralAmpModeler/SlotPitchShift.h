@@ -12,8 +12,24 @@ class Grains
 public:
   void Reset(double rate)
   {
+    mCompact = false;
     mRate = rate; for (auto& line : mLine) line.Reset(static_cast<int>(.08 * rate) + 8);
     mDelay = .025 * rate; mNext = mDelay; mFade = 1.;
+  }
+  // Doubler uses shorter asymmetric centers and cubic moving taps. The
+  // default pitch-shift path keeps its released timing and interpolation.
+  void Compact(double seconds)
+  {
+    const double center = seconds * mRate;
+    if (!mCompact) { mDelay = mNext = center; mFade = 1.; }
+    else
+    {
+      const double shift = center - mCenter;
+      mDelay = std::max(1., mDelay + shift);
+      mNext = std::max(1., mNext + shift);
+    }
+    mCenter = center;
+    mCompact = true;
   }
   void Clear()
   {
@@ -25,18 +41,21 @@ public:
   {
     mLine[0].Push(l); if (stereo) mLine[1].Push(r);
     constexpr double fadeSeconds = .004;
-    const double lower = 2. + fadeSeconds * mRate * std::max(1., ratio - 1.);
-    if (mFade >= 1. && (mDelay < lower || mDelay > .046 * mRate))
+    const double lower = mCompact ? std::max(.004 * mRate, mCenter - .006 * mRate)
+                                  : 2. + fadeSeconds * mRate * std::max(1., ratio - 1.);
+    if (mFade >= 1. && (mDelay < lower || mDelay > (mCompact ? mCenter + .006 * mRate : .046 * mRate)))
     {
-      mNext = Match(ratio > 1. ? .045 * mRate : .012 * mRate, stereo);
+      mNext = Match(mCompact ? (ratio > 1. ? mCenter + .003 * mRate : lower + .003 * mRate)
+                             : ratio > 1. ? .045 * mRate : .012 * mRate, stereo);
       mFade = 0.;
     }
     const double blend = mFade >= 1. ? 1. : .5 - .5 * std::cos(grid_fx::pi * mFade);
     std::array<double, 2> out{};
     for (int ch = 0; ch < (stereo ? 2 : 1); ++ch)
     {
-      const double a = mLine[ch].Read(mDelay);
-      out[ch] = mFade >= 1. ? a : a + blend * (mLine[ch].Read(mNext) - a);
+      const auto read = [&](double delay) { return mCompact ? mLine[ch].ReadCubic(delay) : mLine[ch].Read(delay); };
+      const double a = read(mDelay);
+      out[ch] = mFade >= 1. ? a : a + blend * (read(mNext) - a);
     }
     const double step = 1. - ratio;
     const double baseFadeStep = 1. / (fadeSeconds * mRate);
@@ -69,7 +88,7 @@ private:
       { const double x = reference[ch][i] = mLine[ch].Read(mDelay + i * spacing); energy += x * x; }
     if (energy < 1.e-12) return target;
     const int stride = std::max(1, static_cast<int>(mRate / 6000.));
-    const int radius = static_cast<int>(.008 * mRate);
+    const int radius = static_cast<int>((mCompact ? .003 : .008) * mRate);
     const int64_t center = static_cast<int64_t>(std::llround(target));
     const auto errorInt = [&](int64_t delay) {
       double sum = 0.;
@@ -104,7 +123,8 @@ private:
     return best;
   }
   std::array<grid_fx::DelayLine, 2> mLine;
-  double mRate = 48000., mDelay = 1200., mNext = 1200., mFade = 1.;
+  double mRate = 48000., mDelay = 1200., mNext = 1200., mFade = 1., mCenter = 600.;
+  bool mCompact = false;
 };
 } // namespace pitch_shift
 

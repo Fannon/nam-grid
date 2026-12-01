@@ -1,6 +1,8 @@
 #pragma once
 #include "dsp/OversampledMix.h"
 #include "SlotEQ.h"
+#include "dsp/StateVariableFilter.h"
+#include "dsp/HalfbandOversampling.h"
 #include "EffectParameters.h"
 #include "SlotTimeEffects.h"
 
@@ -320,7 +322,14 @@ private:
 
 class SlotEnvelopeFilter
 {
+  struct LadderPath
+  {
+    grid_oversampling::IIR<4> four;
+    grid_oversampling::IIR<2> two;
+    std::array<double, 4> state{};
+  };
 public:
+  static int LadderFactorForRate(double rate) { return rate < 88200. ? 4 : 2; }
   void Reset(double rate)
   {
     mRate = std::isfinite(rate) && rate > 0. ? std::clamp(rate, 1., 1'000'000.) : 48000.;
@@ -332,17 +341,19 @@ public:
     mCut = 2500.;
     mQ = .7;
     mDepth = 0.;
-    mWeights = {1., 0., 0.}; mFirstMode = true;
-    mCount = 0;
+    mWeights = {1., 0., 0., 0., 0., 0.}; mFirstMode = true;
     mLastSensParam = mLastOutParam = std::numeric_limits<double>::quiet_NaN();
     mSweep = {};
-    mFilter.Reset();
-    mHighPass.Reset(); mBandPass.Reset();
+    mFilter = {}; mFormant = {};
+    mLadder = std::make_unique<std::array<LadderPath, 2>>();
+    for (auto& path : *mLadder) { path.four.Reset(); path.two.Reset(); }
+    mLadderActive = mFormantActive = false;
+    mLadderFactor = LadderFactorForRate(mRate);
     Update();
   }
-  void Process(double* samples, int frames, const UtilityControls& c)
+  void Process(double* samples, int frames, const UtilityControls& c, double* right = nullptr)
   {
-    const int mode = std::clamp(c.filterMode, 0, 2);
+    const int mode = std::clamp(c.filterMode, 0, 5);
     if (mFirstMode && frames > 0)
     {
       mWeights = {}; mWeights[mode] = 1.; mFirstMode = false;
@@ -368,7 +379,10 @@ public:
     if (mFirstLevel) { mOutput = output; mMix = mix; mFirstLevel = false; }
     for (int i = 0; i < frames; ++i)
     {
-      const double dry = samples[i], peak = std::abs(dry);
+      const double dry = std::isfinite(samples[i]) ? samples[i] : 0.;
+      const double inputRight = right ? right[i] : dry;
+      const double dryRight = std::isfinite(inputRight) ? inputRight : 0.;
+      const double peak = std::max(std::abs(dry), std::abs(dryRight));
       mEnv = peak + (peak > mEnv ? mAttack : mRelease) * (mEnv - peak);
       if (std::abs(mEnv) < 1.e-30) mEnv = 0.;
       const double depth = direction * std::clamp(c.envelope, 0., 4.);
@@ -381,21 +395,46 @@ public:
       mCut = std::abs(mCut - hz) < 1.e-7 ? hz : hz + mSmooth * (mCut - hz);
       const double targetQ = std::clamp(c.resonance, .5, 4.);
       mQ = std::abs(mQ - targetQ) < 1.e-7 ? targetQ : targetQ + mSmooth * (mQ - targetQ);
-      if (mCount++ % 16 == 0 && (std::min(.4 * mRate, mCut) != mAppliedCut || mQ != mAppliedQ))
-        Update();
-      mCount %= 16;
-      const double low = mFilter.Tick(samples[i]), high = mHighPass.Tick(samples[i]), band = mBandPass.Tick(samples[i]);
-      for (int j = 0; j < 3; ++j)
+      if (std::min(.4 * mRate, mCut) != mAppliedCut || mQ != mAppliedQ) Update();
+      for (int j = 0; j < 6; ++j)
       {
         const double target = j == mode ? 1. : 0.;
         mWeights[j] = std::abs(mWeights[j] - target) < 1.e-12 ? target : target + mSmooth * (mWeights[j] - target);
       }
-      // Band-pass keeps a unity-gain peak up to Q 1 and gains Q above it, like an SVF's
-      // band output, so resonant settings are not far quieter than the other modes.
-      const double wet = low + mWeights[1] * (high - low) + mWeights[2] * (band * std::max(1., mAppliedQ) - low);
+      const bool ladderActive = mWeights[3] > 1.e-12, formantActive = mWeights[5] > 1.e-12;
+      if (ladderActive && !mLadderActive)
+        for (auto& path : *mLadder)
+        {
+          path.state = {};
+          path.four.Reset(); path.two.Reset();
+        }
+      if (formantActive && !mFormantActive) mFormant = {};
+      mLadderActive = ladderActive; mFormantActive = formantActive;
       mOutput = std::abs(mOutput - output) < 1.e-9 ? output : output + mSmooth * (mOutput - output);
       mMix = std::abs(mMix - mix) < 1.e-9 ? mix : mix + mSmooth * (mMix - mix);
-      samples[i] = (mMix == 1. ? wet : dry + mMix * (wet - dry)) * mOutput;
+      for (int ch = 0; ch < (right ? 2 : 1); ++ch)
+      {
+        const double input = ch ? dryRight : dry;
+        const auto filtered = mFilter[ch].Tick(input, mG, 1. / mAppliedQ);
+        double wet = mWeights[0] * filtered.low + mWeights[1] * filtered.high
+                     + mWeights[2] * filtered.band * std::max(1., 1. / mAppliedQ)
+                     + mWeights[4] * (filtered.low + filtered.high);
+        if (ladderActive)
+        {
+          auto& path = (*mLadder)[ch];
+          const auto process = [&](double sample) { return Ladder(sample, ch); };
+          const double ladder = mLadderFactor == 4 ? path.four.Tick(input, process) : path.two.Tick(input, process);
+          wet += mWeights[3] * ladder;
+        }
+        if (formantActive)
+        {
+          const double a = mFormant[ch][0].Tick(input, mFormantG[0], 1. / mAppliedQ).band;
+          const double b = mFormant[ch][1].Tick(input, mFormantG[1], 1. / mAppliedQ).band;
+          wet += mWeights[5] * .5 * (a + b);
+        }
+        const double processed = (mMix == 1. ? wet : input + mMix * (wet - input)) * mOutput;
+        if (ch) right[i] = processed; else samples[i] = processed;
+      }
     }
   }
   double AppliedCutoff() const { return mAppliedCut; }
@@ -405,13 +444,42 @@ private:
   void Update()
   {
     mAppliedCut = std::min(.4 * mRate, mCut); mAppliedQ = mQ;
-    const recursive_linear_filter::BiquadParams params(mRate, mAppliedCut, mAppliedQ, 0.);
-    mFilter.SetParams(params); mHighPass.SetParams(params); mBandPass.SetParams(params);
+    mG = std::tan(grid_fx::pi * mAppliedCut / mRate);
+    mLadderG = std::tan(grid_fx::pi * mAppliedCut / (mLadderFactor * mRate));
+    for (int i = 0; i < 2; ++i)
+      mFormantG[i] = std::tan(grid_fx::pi * std::min(.4 * mRate, mAppliedCut * (i ? 1.5 : .6)) / mRate);
   }
-  ScalarFilter<CutCoefficients<false>> mFilter;
-  ScalarFilter<CutCoefficients<true>> mHighPass;
-  ScalarFilter<BandPassCoefficients> mBandPass;
-  std::array<double, 3> mWeights{1., 0., 0.};
+  // Four trapezoidal one-poles with an implicit nonlinear feedback boundary.
+  // Newton solves that scalar boundary before any state is advanced.
+  double Ladder(double x, int ch)
+  {
+    auto& z = (*mLadder)[ch].state;
+    const double g = mLadderG / (1. + mLadderG), feedback = 3.8 * (mAppliedQ - .5) / 3.5;
+    const double g4 = g * g * g * g;
+    const double history = (1. - g) * (z[3] + g * z[2] + g * g * z[1] + g * g * g * z[0]);
+    double out = history;
+    for (int iteration = 0; iteration < 4; ++iteration)
+    {
+      const double driven = std::tanh(x - feedback * out);
+      out -= (out - g4 * driven - history) / (1. + feedback * g4 * (1. - driven * driven));
+    }
+    double stage = std::tanh(x - feedback * out);
+    for (double& state : z)
+    {
+      const double next = g * stage + (1. - g) * state;
+      state = grid_fx::Flush(2. * next - state);
+      stage = next;
+    }
+    return stage * (1. + feedback);
+  }
+  std::array<grid_filter::StateVariable, 2> mFilter;
+  std::array<std::array<grid_filter::StateVariable, 2>, 2> mFormant;
+  std::unique_ptr<std::array<LadderPath, 2>> mLadder;
+  std::array<double, 2> mFormantG{};
+  double mG = 0., mLadderG = 0.;
+  int mLadderFactor = 4;
+  bool mLadderActive = false, mFormantActive = false;
+  std::array<double, 6> mWeights{1., 0., 0., 0., 0., 0.};
   bool mFirstMode = true;
   double mRate = 48000., mSmooth = 0., mAttack = 0., mRelease = 0., mEnv = 0., mCut = 2500., mQ = .7, mDepth = 0.;
   double mDecayMs = 80., mOutput = 1., mMix = 1.;
@@ -419,7 +487,6 @@ private:
   double mLastOutParam = std::numeric_limits<double>::quiet_NaN(), mOutputTarget = 1.;
   grid_fx::Memo mSweep;
   bool mFirstLevel = true;
-  int mCount = 0;
   double mAppliedCut = 2500., mAppliedQ = .7;
 };
 

@@ -89,6 +89,8 @@ inline const Preset outboardChannel[]{
     {U(uStripSpeed), 20.}, {U(uStripSaturate), 35.}, {U(uStripOutput), 2.}}},
 };
 inline const Preset limiter[]{
+  {"Rounded clipper", {{U(uLimiterMode), 1.}, {U(uLimiterInput), 6.}, {U(uLimiterCeiling), -1.},
+    {U(uLimiterClip), 70.}}},
   {"Louder, controlled",
    {{U(uLimiterInput), 6.}, {U(uLimiterCeiling), -1.}, {U(uLimiterRelease), 100.}, {U(uLimiterClip), 30.}}},
 };
@@ -188,6 +190,12 @@ inline const Preset dynamicEQ[]{
     {U(uDynamicEQRange), 4.}, {U(uDynamicEQAttack), 3.}, {U(uDynamicEQRelease), 100.}}},
 };
 inline const Preset filter[]{
+  {"Ladder bass", {{U(uFilterMode), 3.}, {U(uFilterCutoff), 300.}, {U(uFilterResonance), 2.5},
+    {U(uFilterEnvelope), 2.}, {U(uFilterDecay), 180.}}},
+  {"Vocal formant", {{U(uFilterMode), 5.}, {U(uFilterCutoff), 900.}, {U(uFilterResonance), 3.},
+    {U(uFilterEnvelope), 1.5}, {U(uFilterMix), 70.}}},
+  {"Moving notch", {{U(uFilterMode), 4.}, {U(uFilterCutoff), 600.}, {U(uFilterResonance), 1.},
+    {U(uFilterEnvelope), 3.}}},
   {"Touch wah", {{U(uFilterCutoff), 500.}, {U(uFilterResonance), 2.}, {U(uFilterEnvelope), 2.}}},
   {"Bass envelope", {{U(uFilterCutoff), 200.}, {U(uFilterResonance), 2.5}, {U(uFilterEnvelope), 3.5}}},
   // Band-pass quack for clean funk strumming. Lower Sensitivity follows the picking instead
@@ -594,6 +602,10 @@ inline const Preset ringMod[]{
     {U(uRingTone), 5000.}, {U(uRingMix), 45.}, {U(uRingOutput), 4.}}},
 };
 inline const Preset crusher[]{
+  {"Low-bit guitar", {{U(uCrushMode), 1.}, {U(uCrushDrive), 6.}, {U(uCrushBits), 3.},
+    {U(uCrushRate), 12000.}, {U(uCrushTone), 5000.}, {U(uCrushMix), 65.}}},
+  {"Vintage DAC", {{U(uCrushMode), 2.}, {U(uCrushDrive), 3.}, {U(uCrushBits), 8.},
+    {U(uCrushRate), 22050.}, {U(uCrushTone), 7500.}, {U(uCrushMix), 100.}}},
   {"Broken small sampler", {{U(uCrushBits), 6.}, {U(uCrushRate), 6000.}, {U(uCrushTone), 3500.}, {U(uCrushMix), 65.}}},
   // 12 bits at 26.04 kHz, the format of classic 1980s sampling drum machines.
   {"12-bit sampler", {{U(uCrushBits), 12.}, {U(uCrushRate), 26040.}, {U(uCrushTone), 12000.}, {U(uCrushMix), 100.}}},

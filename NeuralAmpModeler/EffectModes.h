@@ -119,7 +119,7 @@ inline constexpr std::array<const char*, pedalDistortionCount> pedalDistortionHe
   "Chainsaw: a dense, raspy distortion with huge low and upper-mid peaks, like a Swedish death-metal pedal with every knob at maximum."};
 inline constexpr std::array<const char*, 4> junoNames{"I", "I+II", "II", "I+II vintage"};
 inline constexpr std::array<const char*, 2> gateNames{"Natural", "Tight"};
-inline constexpr std::array<const char*, 3> filterNames{"Low-pass", "High-pass", "Band-pass"};
+inline constexpr std::array<const char*, 6> filterNames{"Low-pass", "High-pass", "Band-pass", "Ladder 24 dB", "Notch", "Formant"};
 inline constexpr std::array<const char*, 8> tapeHeadNames{
   "Single", "Dual", "Syncopated", "All heads", "Early pair", "Late pair", "Stereo dual", "Stereo cascade"};
 struct TapeHeadPattern

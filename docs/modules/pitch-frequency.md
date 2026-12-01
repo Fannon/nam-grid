@@ -33,7 +33,10 @@ The shifted voice uses short moving playback windows, with waveform alignment at
 
 ![Mono Octaver editor](../screenshots/modules/mono-octaver.png)
 
-Add one or two octaves below single notes. High cut rounds the generated tone. Play cleanly: chords and weak fundamentals confuse tracking.
+Add one or two octaves below single notes. A four-pole tracking filter follows the
+fundamental, with its own level reference so high notes can still trigger the dividers.
+High cut rounds the generated tone and a DC blocker clears the sub when you mute.
+Play cleanly, since chords and weak fundamentals can confuse tracking.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -50,12 +53,14 @@ Add one or two octaves below single notes. High cut rounds the generated tone. P
 
 ![Stereo Doubler editor](../screenshots/modules/stereo-doubler.png)
 
-Opposite pitch detuning and short delays on the left and right suggest a second take.
+Opposite pitch detuning and different short delays on the left and right suggest a second
+take. Waveform matching smooths grain changes on sustained notes. Humanize adds independent
+timing and pitch drift.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Detune** | 1–25 cents | 6 cents | Opposite pitch offsets in cents; higher settings make a wider, more obvious double. |
-| **Delay** | 1–30 ms | 15 ms | Base separation before each detuned voice; increases the double-tracked feel. |
+| **Delay** | 1–30 ms | 15 ms | Sets the average separation of the two voices, with a shorter left delay and longer right delay. |
 | **Spread** | 0–100% | 100% | Spread of detuned voices; zero centers the wet pair, 100 keeps them on opposite sides. |
 | **Humanize** | 0–100% | 0% | Adds slow, independent timing and pitch variation to the double; zero retains fixed offsets. |
 | **High cut** | 1000–20000 Hz | 20000 Hz | Softens only the doubled voices; maximum bypasses this added filter. |

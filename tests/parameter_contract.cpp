@@ -145,6 +145,10 @@ static_assert(kEffectParameters[uIRBalance].introducedIn == 36 && kEffectParamet
 static_assert(SlotUtilityParam(0, uButterStyle) == 6513 && SlotUtilityParam(15, uButterSpeed) == 6544);
 static_assert(IsAlgorithmMode(uButterStyle) && !IsAlgorithmMode(uButterSpeed));
 
+static_assert(SlotUtilityParam(0, uLimiterMode) == 6545 && SlotUtilityParam(15, uCrushMode) == 6592);
+static_assert(kEffectParameters[uCrushDrive].introducedIn == 38);
+static_assert(IsAlgorithmMode(uLimiterMode) && IsAlgorithmMode(uCrushMode));
+
 int main(int argc, char** argv)
 {
   IsolatedUserHome userHome("nam-grid-parameter-contract"); // Never the user's settings or library.

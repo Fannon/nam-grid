@@ -54,6 +54,18 @@ public:
     const double first = mData[a], second = mData[b];
     return first + fraction * (second - first);
   }
+  // Four-point cubic interpolation for moving audio taps. The outer samples
+  // are bounded by the prepared ring, including during timing automation.
+  double ReadCubic(double delay) const
+  {
+    delay = std::clamp(delay, 2., std::max(2., mMaxDelay - 1.));
+    const auto whole = static_cast<int64_t>(delay);
+    const double t = delay - whole;
+    const double a = ReadInt(whole - 1), b = ReadInt(whole);
+    const double c = ReadInt(whole + 1), d = ReadInt(whole + 2);
+    return b + .5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d
+                                    + t * (3. * (b - c) + d - a)));
+  }
   void Push(double x)
   {
     mData[mIndex] = static_cast<Sample>(Flush(x));

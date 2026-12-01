@@ -1,5 +1,9 @@
 #pragma once
 #include "SlotTimeEffects.h"
+#include "dsp/PeakLimiter.h"
+#include "dsp/StateVariableFilter.h"
+#include "SlotPitchShift.h"
+#include "dsp/BitQuantizer.h"
 
 // Original NAM Grid DSP. All storage is prepared while processing is stopped.
 // These are musical algorithms, not reproductions of commercial products.
@@ -14,89 +18,52 @@ inline double Pole(grid_fx::Memo& memo, double hz, double rate)
 inline double Low(double x, double& state, double coefficient)
 { return state = grid_fx::Flush(x + coefficient * (state - x)); }
 
-class Limiter
-{
-public:
-  void Reset(double rate) { mRate = rate; mGain = 1.; mReduction = 0.; mControls.Reset(rate); mClip.Reset(rate); mInput.Reset(rate); }
-  // Clip then limit: a soft knee from 3 dB below the ceiling, flattening towards 3 dB above it,
-  // shaves the fastest peaks so the limiter's gain moves less; the limiter still holds the ceiling.
-  static double SoftClip(double x, double ceiling)
-  {
-    constexpr double knee = .70794578438, top = 1.41253754462; // -3 dB and +3 dB re the ceiling
-    const double level = std::abs(x) / ceiling;
-    if (level <= knee) return x;
-    return std::copysign(ceiling * (knee + (top - knee) * std::tanh((level - knee) / (top - knee))), x);
-  }
-  void Process(double* l, double* r, int n, const UtilityControls& c)
-  {
-    mControls.Target(c.limiter, uLimiterCeiling);
-    mInput.Target({c.extra.limiterInput}, uLimiterInput);
-    mClip.Target({c.limiterClip}, uLimiterClip);
-    double minimumGain = 1.;
-    for (int i = 0; i < n; ++i)
-    {
-      const auto& v = mControls.Tick();
-      const double input = Gain(mInputGain, mInput.Tick()[0]);
-      l[i] *= input; if (r) r[i] *= input;
-      const double clip = mClip.Tick()[0] * .01;
-      const double ceiling = Gain(mCeiling, v[0]);
-      if (clip > 0.) // Exactly the plain limiter at 0%.
-      {
-        l[i] += clip * (SoftClip(l[i], ceiling) - l[i]);
-        if (r) r[i] += clip * (SoftClip(r[i], ceiling) - r[i]);
-      }
-      const double peak = std::max(std::abs(l[i]), r ? std::abs(r[i]) : 0.);
-      const double target = peak > ceiling ? ceiling / peak : 1.;
-      const double release = mRelease(-1. / (.001 * v[1] * mRate), [](double x) { return std::exp(x); });
-      mGain = std::min(target, 1. + release * (mGain - 1.));
-      l[i] *= mGain;
-      if (r) r[i] *= mGain;
-      minimumGain = std::min(minimumGain, mGain);
-    }
-    mReduction = -20. * std::log10(std::max(1.e-12, minimumGain));
-  }
-  double Reduction() const { return mReduction; }
-private:
-  grid_fx::SmoothControls<2> mControls;
-  grid_fx::SmoothControls<1> mClip, mInput;
-  grid_fx::Memo mInputGain;
-  grid_fx::Memo mCeiling, mRelease;
-  double mRate = 48000., mGain = 1., mReduction = 0.;
-};
-
 class Rotary
 {
 public:
   void Reset(double rate)
   {
-    mRate = rate; mPhase = mDrumPhase = 0.; mSpeed = .8; mLow = {}; mBalance.Reset(rate);
-    for (auto& line : mLine) line.Reset(static_cast<int>(rate * .012));
-    mControls.Reset(rate);
+    mRate = rate; mPhase = mDrumPhase = 0.; mSpeed = .8; mDrumSpeed = .584;
+    mSplit = {}; mShadow = {};
+    mControls.Reset(rate); mBalance.Reset(rate);
+    for (auto& line : mHorn) line.Reset(static_cast<int>(rate * .012));
+    for (auto& line : mDrum) line.Reset(static_cast<int>(rate * .012));
+    for (auto& filter : mDriveFilters) filter.Reset();
+    for (auto& shaper : mDriveShape) shaper.Reset();
+    mSplitG = std::tan(grid_fx::pi * std::min(800., .4 * rate) / rate);
   }
   void Process(double* l, double* r, int n, const UtilityControls& c)
   {
     mControls.Target(c.rotary, uRotarySlow);
     mBalance.Target({c.extra.rotaryBalance}, uRotaryBalance);
-    const double crossover = Pole(800., mRate);
     for (int i = 0; i < n; ++i)
     {
       const auto& v = mControls.Tick();
       const double balance = mBalance.Tick()[0] * .01;
       const double speed = c.rotary[2] >= .5 ? v[1] : v[0];
-      mSpeed = speed + mInertia(-1. / (v[3] * mRate), [](double x) { return std::exp(x); }) * (mSpeed - speed);
+      const double inertia = mInertia(v[3], [&](double seconds) { return std::exp(-1. / (seconds * mRate)); });
+      const double drumInertia = std::sqrt(inertia);
+      mSpeed = speed + inertia * (mSpeed - speed);
+      mDrumSpeed = .73 * speed + drumInertia * (mDrumSpeed - .73 * speed);
       mPhase = std::fmod(mPhase + mSpeed / mRate, 1.);
-      mDrumPhase = std::fmod(mDrumPhase + .73 * mSpeed / mRate, 1.);
-      const double dry[2]{l[i], r ? r[i] : 0.}, drive = Gain(mDrive, v[4]), mix = v[6] * .01;
+      mDrumPhase = std::fmod(mDrumPhase + mDrumSpeed / mRate, 1.);
+      const double dry[]{l[i], r ? r[i] : l[i]}, drive = Gain(mDrive, v[4]), mix = v[6] * .01;
       double wet[2]{};
       for (int ch = 0; ch < (r ? 2 : 1); ++ch)
       {
         const double angle = 2. * grid_fx::pi * (mPhase + (ch ? .25 * v[5] * .01 : 0.));
-        const double low = Low(dry[ch], mLow[ch], crossover);
-        const double high = std::tanh((dry[ch] - low) * drive) / std::max(1., drive * .5);
-        const double horn = mLine[ch].Read(mRate * (.004 + .0018 * std::sin(angle)));
-        mLine[ch].Push(high);
-        wet[ch] = (1. - std::max(0., balance)) * low * (.78 + .22 * std::sin(2. * grid_fx::pi * mDrumPhase + ch * v[5] * .01))
-                  + (1. + std::min(0., balance)) * horn * (.72 + .28 * std::cos(angle));
+        const double drumAngle = 2. * grid_fx::pi * (mDrumPhase + (ch ? .25 * v[5] * .01 : 0.));
+        const double voiced = mDriveFilters[ch].Tick(dry[ch], [&](double x) { return mDriveShape[ch].Tanh(x * drive); });
+        const auto split = mSplit[ch].Tick(voiced, mSplitG, std::sqrt(2.));
+        const double low = split.low, high = split.high;
+        const double horn = mHorn[ch].ReadCubic(mRate * (.004 + .0005 * std::sin(angle)));
+        const double drum = mDrum[ch].ReadCubic(mRate * (.003 + .0003 * std::sin(drumAngle)));
+        mHorn[ch].Push(high); mDrum[ch].Push(low);
+        const double facing = .5 + .5 * std::cos(angle);
+        const double shadow = std::exp(-2. * grid_fx::pi * std::min(1800. + 8000. * facing, .4 * mRate) / mRate);
+        const double shaded = Low(horn, mShadow[ch], shadow);
+        wet[ch] = (1. - std::max(0., balance)) * drum * (.78 + .22 * std::cos(drumAngle))
+                  + (1. + std::min(0., balance)) * shaded * (.32 + .68 * facing);
       }
       l[i] = dry[0] + mix * (wet[0] - dry[0]);
       if (r) r[i] = dry[1] + mix * (wet[1] - dry[1]);
@@ -105,10 +72,13 @@ public:
 private:
   grid_fx::SmoothControls<7> mControls;
   grid_fx::SmoothControls<1> mBalance;
-  std::array<grid_fx::DelayLine, 2> mLine;
-  std::array<double, 2> mLow{};
+  std::array<grid_fx::DelayLine, 2> mHorn, mDrum;
+  std::array<grid_oversampling::IIR<2>, 2> mDriveFilters;
+  std::array<grid_adaa::Average, 2> mDriveShape;
+  std::array<grid_filter::StateVariable, 2> mSplit;
+  std::array<double, 2> mShadow{};
   grid_fx::Memo mInertia, mDrive;
-  double mRate = 48000., mPhase = 0., mDrumPhase = 0., mSpeed = .8;
+  double mRate = 48000., mPhase = 0., mDrumPhase = 0., mSpeed = .8, mDrumSpeed = .584, mSplitG = 0.;
 };
 
 class Vibe
@@ -183,30 +153,50 @@ class Octaver
 {
 public:
   void Reset(double rate)
-  { mRate = rate; mDetect = mEnv = mTone1 = mTone2 = 0.; mPositive = false; mOne = mTwo = 1.; mControls.Reset(rate); }
+  {
+    mRate = rate; mEnv = mDetectEnv = mLastDetect = 0.; mPositive = false; mOne = mTwo = 1.;
+    mTracking.Reset(); mTracking2.Reset();
+    mTone = {}; mDcLow = {};
+    mControls.Reset(rate); mTracker.Reset(rate);
+  }
   void Process(double* l, double* r, int n, const UtilityControls& c)
   {
     mControls.Target(c.octaver, uOctDry);
-    const double detector = Pole(std::clamp(c.extra.octTrackingFilter, 80., 1200.), mRate);
+    mTracker.Target({c.extra.octTrackingFilter}, uOctTrackingFilter);
     const double attack = std::exp(-1. / (.002 * mRate)), release = std::exp(-1. / (.04 * mRate));
+    const double dc = Pole(20., mRate);
     for (int i = 0; i < n; ++i)
     {
       const auto& v = mControls.Tick();
       const double dryL = l[i], dryR = r ? r[i] : dryL, mono = .5 * (dryL + dryR);
-      const double detect = Low(mono, mDetect, detector);
-      const double peak = std::abs(mono);
+      const double tracking = mTrackingG(mTracker.Tick()[0], [&](double hz) { return std::tan(grid_fx::pi * std::min(hz, .4 * mRate) / mRate); });
+      const double detect = mTracking2.Tick(mTracking.Tick(mono, tracking, std::sqrt(2.)).low, tracking, std::sqrt(2.)).low;
+      const double detectedPeak = std::abs(detect), peak = std::abs(mono);
       mEnv = grid_fx::Flush(peak + (peak > mEnv ? attack : release) * (mEnv - peak));
-      const double hysteresis = std::max(1.e-6, mEnv * .03);
+      mDetectEnv = grid_fx::Flush(detectedPeak + (detectedPeak > mDetectEnv ? attack : release) * (mDetectEnv - detectedPeak));
+      const double hysteresis = std::max(1.e-9, mDetectEnv * .03);
+      const double oldOne = mOne, oldTwo = mTwo;
       if (!mPositive && detect > hysteresis)
       {
         mPositive = true; mOne = -mOne;
         if (mOne > 0.) mTwo = -mTwo;
       }
       else if (mPositive && detect < -hysteresis) mPositive = false;
-      const double amplitude = mEnv > 1.e-5 ? mEnv : 0.;
-      const double pole = Pole(mTone, v[3], mRate);
-      const double sub = (Low(mOne * amplitude, mTone1, pole) * v[1]
-                          + Low(mTwo * amplitude, mTone2, pole) * v[2]) * .01;
+      // Integrate an edge at its interpolated detector crossing. This limits
+      // the excitation before the two-pole reconstruction and DC blocker.
+      const double crossing = std::clamp((hysteresis - mLastDetect) / std::max(1.e-15, detect - mLastDetect), 0., 1.);
+      mLastDetect = detect;
+      const double amplitude = mEnv * std::clamp((mEnv - 1.e-6) / 9.e-6, 0., 1.);
+      const double g = mToneG(v[3], [&](double hz) { return std::tan(grid_fx::pi * std::min(hz, .4 * mRate) / mRate); });
+      const double wave[]{oldOne == mOne ? mOne : crossing * oldOne + (1. - crossing) * mOne,
+                          oldTwo == mTwo ? mTwo : crossing * oldTwo + (1. - crossing) * mTwo};
+      double sub = 0.;
+      for (int j = 0; j < 2; ++j)
+      {
+        const double low = mTone[j].Tick(wave[j] * amplitude, g, std::sqrt(2.)).low;
+        mDcLow[j] = grid_fx::Flush(low + dc * (mDcLow[j] - low));
+        sub += (low - mDcLow[j]) * v[j + 1] * .01;
+      }
       const double gain = Gain(mGain, v[4]);
       l[i] = (dryL * v[0] * .01 + sub) * gain;
       if (r) r[i] = (dryR * v[0] * .01 + sub) * gain;
@@ -214,8 +204,12 @@ public:
   }
 private:
   grid_fx::SmoothControls<5> mControls;
-  grid_fx::Memo mTone, mGain;
-  double mRate = 48000., mDetect = 0., mEnv = 0., mTone1 = 0., mTone2 = 0., mOne = 1., mTwo = 1.;
+  grid_fx::SmoothControls<1> mTracker;
+  grid_filter::StateVariable mTracking, mTracking2;
+  std::array<grid_filter::StateVariable, 2> mTone;
+  std::array<double, 2> mDcLow{};
+  grid_fx::Memo mTrackingG, mToneG, mGain;
+  double mRate = 48000., mEnv = 0., mDetectEnv = 0., mLastDetect = 0., mOne = 1., mTwo = 1.;
   bool mPositive = false;
 };
 
@@ -224,8 +218,8 @@ class Doubler
 public:
   void Reset(double rate)
   {
-    mRate = rate; mPhase = {0., .5}; mControls.Reset(rate); mExtension.Reset(rate); mHumanPhase = 0.; mWetLow = {};
-    for (auto& line : mLine) line.Reset(static_cast<int>(rate * .09));
+    mRate = rate; mControls.Reset(rate); mExtension.Reset(rate); mHumanPhase = 0.; mWetLow = {};
+    for (auto& grains : mGrains) grains.Reset(rate);
   }
   void Process(double* l, double* r, int n, const UtilityControls& c)
   {
@@ -240,15 +234,18 @@ public:
       if (mHumanPhase >= 1000.) mHumanPhase -= 1000.;
       for (int ch = 0; ch < 2; ++ch)
       {
-        const double ratio = mRatio[ch]((ch ? -v[0] : v[0]) / 1200., [](double x) { return std::exp2(x); });
-        mPhase[ch] = std::fmod(mPhase[ch] + std::abs(1. - ratio) / (.04 * mRate), 1.);
-        const double p = mPhase[ch], q = std::fmod(p + .5, 1.);
-        const double a = .5 - .5 * std::cos(2. * grid_fx::pi * p);
-        const auto read = [&](double phase) {
-          return mLine[ch].Read(mRate * (v[1] * .001 + .04 * (ch ? phase : 1. - phase) + extra[0] * .00003 * (1. + std::sin(2. * grid_fx::pi * mHumanPhase * (ch ? .173 : .137)))));
-        };
-        wet[ch] = a * read(p) + (1. - a) * read(q);
-        mLine[ch].Push(dry[ch]);
+        const double t = mHumanPhase;
+        const double drift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .173 : .137))
+                             + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .317 : .283) + .7);
+        const double pitchDrift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .157 : .113) + 1.3)
+                                  + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .331 : .271) + .4);
+        const double cents = (ch ? -v[0] : v[0]) + std::min(extra[0] * .04, .75 * v[0]) * pitchDrift;
+        const double ratio = mRatio[ch](cents / 1200., [](double x) { return std::exp2(x); });
+        // Delay separates the two grain centers. Human timing drift remains
+        // independent of the matched pitch-grain transitions.
+        const double center = std::clamp(.004 + v[1] * .001 * (ch ? 1. : .5) + extra[0] * .00002 * drift, .004, .055);
+        mGrains[ch].Compact(center);
+        wet[ch] = mGrains[ch].Tick(dry[ch], 0., ratio, false)[0];
         mWetLow[ch] = Low(wet[ch], mWetLow[ch], Pole(mTone, extra[1], mRate));
         const double cutBlend = std::clamp((20000. - extra[1]) / 1000., 0., 1.);
         wet[ch] += cutBlend * (mWetLow[ch] - wet[ch]);
@@ -260,16 +257,13 @@ public:
     }
   }
 private:
-  std::array<grid_fx::DelayLine, 2> mLine;
+  std::array<pitch_shift::Grains, 2> mGrains;
   grid_fx::SmoothControls<2> mExtension;
-  grid_fx::Memo mTone;
-  double mHumanPhase = 0.;
-  std::array<double, 2> mWetLow{};
-  std::array<double, 2> mPhase{};
   grid_fx::SmoothControls<5> mControls;
+  grid_fx::Memo mTone, mGain;
   std::array<grid_fx::Memo, 2> mRatio;
-  grid_fx::Memo mGain;
-  double mRate = 48000.;
+  std::array<double, 2> mWetLow{};
+  double mHumanPhase = 0., mRate = 48000.;
 };
 
 // Stereo history shared by reverse/hold/stutter. Reads are bounded, and overlap
@@ -280,11 +274,17 @@ public:
   void Reset(double rate, double maxSeconds = 8.1)
   {
     mMixLaw.Reset(rate);
-    mRate = rate; mWrite = mStart = mPosition = mLength = mRefresh = mAvailable = 0; mHeld = false;
+    mRate = rate; mWrite = mStart = mPosition = mLength = mLoopPeriod = mRefresh = mAvailable = 0; mHeld = false; mCycleStart = true; mOverlapWritten = mOverlapNeeded = 0;
     mLastSeamFade = 0; mSeamCorrelation = 0.; mInSeam = false; mSeamScanCooldown = 0;
     mLow = {}; mWetGain = 0.; mTransition = 0; mLastWet = mTransitionFrom = {};
-    for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
-    for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds) + 4, 0.);
+    for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds * 1.25) + 4, 0.);
+    for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds * 1.25) + 4, 0.);
+    mFreezePole = Pole(100., rate);
+    mFreezeHP = {}; mFreezeAllpass = {}; mFreezeAllpassIndex = {};
+    for (int ch = 0; ch < 2; ++ch)
+      for (int section = 0; section < 2; ++section)
+        mFreezeAllpass[ch][section].assign(std::max(2, int(rate * (section ? .0037 : .0013))), 0.);
+    for (auto& b : mStutterTransition) b.assign(std::max(1, int(.005 * rate)), 0.);
     mFreeze.Reset(rate); mStutter.Reset(rate); mDelay.Reset(rate); mOutput.Reset(rate); mCaptureExtras.Reset(rate);
     mDrain.Reset(rate);
   }
@@ -309,32 +309,69 @@ public:
       const auto& f = mFreeze.Tick(); const auto& s = mStutter.Tick(); const auto& d = mDelay.Tick();
       const bool freeze = effect == SlotEffect::Freeze, reverse = effect == SlotEffect::ReverseDelay;
       const bool hold = freeze && c.freeze[0] >= .5;
+      const double seamless = effect == SlotEffect::Stutter ? std::clamp(s[1] - 99., 0., 1.) : 0.;
       const size_t length = static_cast<size_t>(std::clamp((freeze ? f[1] : reverse ? d[0] : s[0]) * .001 * mRate,
-                                                        16., static_cast<double>(mHistory[0].size() - 2)));
+                                                        16., static_cast<double>((mHistory[0].size() - 4) / 1.25)));
+      const size_t capturedLength = effect == SlotEffect::Stutter ? length + length / 4 : length;
       const double dry[]{l[i], r ? r[i] : l[i]};
+      // Append the continuation of a full-duty slice during its first quarter
+      // cycle. The seam reads it only near the cycle's end, so no future samples
+      // are required and the first repeat still starts after exactly Window.
+      if (mOverlapWritten < mOverlapNeeded)
+      {
+        const size_t index = (mStart + mLoopPeriod + mOverlapWritten) % mCaptured[0].size();
+        for (int ch = 0; ch < 2; ++ch) mCaptured[ch][index] = dry[ch];
+        ++mOverlapWritten;
+      }
       // Keep recording into mHistory continuously (including while Freeze is held, since
       // mCaptured owns the frozen bank) so chord-to-chord re-latching works immediately.
       for (int ch = 0; ch < 2; ++ch) mHistory[ch][mWrite] = dry[ch] + (reverse ? extra[0] * .01 * mLastWet[ch] * live : 0.);
       if (++mWrite == mHistory[0].size()) mWrite = 0; // Avoid per-sample integer division.
       mAvailable = std::min(mHistory[0].size(), mAvailable + 1);
-      const bool refreshDue = !freeze && (mLength == 0 || (!(effect == SlotEffect::Stutter && c.extra.stutterHold >= .5) && ++mRefresh >= length * (reverse ? 1 : 4)));
+      const bool refreshEnabled = effect != SlotEffect::Stutter || c.extra.stutterHold < .5;
+      const size_t refreshFrames = reverse ? length : std::max(size_t{1}, mLoopPeriod) * 4;
+      const bool refreshDue = !freeze && (mLength == 0 ||
+        (refreshEnabled && ++mRefresh >= refreshFrames && (reverse || mCycleStart)));
       if (mAvailable >= length && ((hold && !mHeld) || refreshDue))
       {
+        if (effect == SlotEffect::Stutter && mLength)
+        {
+          for (int ch = 0; ch < 2; ++ch)
+            for (size_t j = 0; j < mStutterTransition[ch].size(); ++j)
+            {
+              const size_t position = (mPosition + j) % mLoopPeriod;
+              const size_t oldFade = std::min(mLoopPeriod / 4, size_t(s[2] * .001 * mRate));
+              const double sourcePosition = position + seamless * oldFade;
+              const size_t whole = size_t(sourcePosition);
+              const double fraction = sourcePosition - whole;
+              const size_t index = (mStart + whole) % mCaptured[ch].size();
+              const size_t next = (index + 1) % mCaptured[ch].size();
+              const double gateEnd = mLoopPeriod * s[1] * .01;
+              const double edge = std::max(1., std::min(double(mLoopPeriod) / 4., std::min(s[2] * .001 * mRate, .45 * gateEnd)));
+              const double gate = .5 - .5 * std::cos(grid_fx::pi *
+                std::clamp(std::min(position / edge, (gateEnd - position) / edge), 0., 1.));
+              const double taper = gate + seamless * (1. - gate);
+              const double source = mCaptured[ch][index] + fraction * (mCaptured[ch][next] - mCaptured[ch][index]);
+              mStutterTransition[ch][j] = source * taper;
+            }
+        }
         // Swap complete banks rather than copying a potentially multi-second
-        // window on the audio thread. The captured bank stays immutable.
+        // window on the audio thread. Only the reserved overlap is filled afterward.
         for (int ch = 0; ch < 2; ++ch) mHistory[ch].swap(mCaptured[ch]);
-        mLength = length; mStart = (mWrite + mHistory[0].size() - mLength) % mHistory[0].size();
+        mLength = capturedLength; mLoopPeriod = length; mStart = (mWrite + mHistory[0].size() - length) % mHistory[0].size();
         mPosition = mRefresh = mAvailable = 0;
+        mOverlapWritten = 0; mOverlapNeeded = capturedLength - length;
         mLastSeamFade = 0;
         mInSeam = false;
         mSeamScanCooldown = 0;
         mTransitionFrom = mLastWet; mTransition = std::max(1, static_cast<int>(.005 * mRate));
         if (hold) mHeld = true;
       }
+      mCycleStart = false;
       if (!hold) mHeld = false;
       const double targetGain = freeze && !mHeld ? 0. : 1.;
       mWetGain += std::clamp(targetGain - mWetGain, -1. / ((freeze ? extra[2] * .001 : .005) * mRate), 1. / ((freeze ? extra[1] * .001 : .005) * mRate));
-      const size_t fade = std::max(size_t{1}, std::min(mLength / 4,
+      const size_t fade = std::max(size_t{1}, std::min(mLoopPeriod / 4,
                                   static_cast<size_t>(mRate * .001 * (freeze ? f[2] : reverse ? 5. : s[2]))));
       const auto read = [&](int ch, size_t p) {
         // Same indices as modulo: callers pass p < mLength, and mStart, p < size.
@@ -343,6 +380,13 @@ public:
         const size_t index = mStart + p, size = mCaptured[ch].size();
         return mCaptured[ch][index >= size ? index - size : index];
       };
+      const auto readFractional = [&](int ch, double position) {
+        const size_t whole = size_t(position);
+        const double fraction = position - whole;
+        const double sample = read(ch, whole);
+        return sample + fraction * (read(ch, whole + 1) - sample);
+      };
+      const double overlap = effect == SlotEffect::Stutter ? seamless * fade : double(fade);
       const bool inSeam = freeze && mLength > 0 && mPosition >= mLength - fade;
       if (mSeamScanCooldown > 0) --mSeamScanCooldown;
       if (inSeam && !mInSeam && (mHeld || mWetGain > 0.) && fade != mLastSeamFade && mSeamScanCooldown == 0)
@@ -375,26 +419,50 @@ public:
       {
         if (mLength)
         {
-          wet[ch] = read(ch, mPosition);
+          wet[ch] = effect == SlotEffect::Stutter ? readFractional(ch, mPosition + overlap) : read(ch, mPosition);
           // Fade to the next loop's beginning before wrapping (ReverseDelay swaps banks via mTransition).
-          if (!reverse && mPosition >= mLength - fade)
+          if (!reverse && overlap > 0. && mPosition >= mLoopPeriod - overlap)
           {
-            const double a = static_cast<double>(mPosition - (mLength - fade)) / fade;
-            const double u = 1. - a, v = a;
+            const double position = mPosition - (mLoopPeriod - overlap);
+            const double a = position / overlap;
+            const double v = .5 - .5 * std::cos(grid_fx::pi * a), u = 1. - v;
             const double norm = freeze ? std::sqrt(u * u + v * v + 2. * mSeamCorrelation * u * v) : 1.;
             const double outW = u / norm, inW = v / norm;
-            wet[ch] = wet[ch] * outW + read(ch, mPosition - (mLength - fade)) * inW;
+            const double incoming = effect == SlotEffect::Stutter ? readFractional(ch, position) : read(ch, size_t(position));
+            wet[ch] = wet[ch] * outW + incoming * inW;
           }
           if (!freeze && !reverse)
           {
-            const double gateEnd = mLength * s[1] * .01;
-            const double gate = std::clamp(std::min(static_cast<double>(mPosition) / fade,
-                                                   (gateEnd - mPosition) / fade), 0., 1.);
-            wet[ch] *= gate;
+            const double gateEnd = mLoopPeriod * s[1] * .01;
+            const double edge = std::max(1., std::min(double(fade), .45 * gateEnd));
+            const double gate = .5 - .5 * std::cos(grid_fx::pi *
+              std::clamp(std::min(mPosition / edge, (gateEnd - mPosition) / edge), 0., 1.));
+            wet[ch] *= gate + seamless * (1. - gate);
+          }
+        }
+        if (effect == SlotEffect::Stutter && mTransition > 0)
+        {
+          const size_t at = mStutterTransition[ch].size() - std::min(size_t(mTransition), mStutterTransition[ch].size());
+          const double a = .5 - .5 * std::cos(grid_fx::pi * at / mStutterTransition[ch].size());
+          wet[ch] = mStutterTransition[ch][at] + a * (wet[ch] - mStutterTransition[ch][at]);
+        }
+        if (freeze)
+        {
+          const double hp = mFreezePole;
+          mFreezeHP[ch] = grid_fx::Flush(wet[ch] + hp * (mFreezeHP[ch] - wet[ch]));
+          wet[ch] -= mFreezeHP[ch];
+          for (int section = 0; section < 2; ++section)
+          {
+            auto& line = mFreezeAllpass[ch][section];
+            auto& at = mFreezeAllpassIndex[ch][section];
+            const double delayed = line[at], output = delayed - .25 * wet[ch];
+            line[at] = grid_fx::Flush(wet[ch] + .25 * output);
+            wet[ch] = output;
+            if (++at == line.size()) at = 0;
           }
         }
         wet[ch] = Low(wet[ch], mLow[ch], Pole(mTone, freeze ? f[3] : reverse ? d[2] : 18000., mRate));
-        if (mTransition > 0)
+        if (mTransition > 0 && effect != SlotEffect::Stutter)
         {
           const double a = 1. - static_cast<double>(mTransition) / std::max(1, static_cast<int>(.005 * mRate));
           wet[ch] = mTransitionFrom[ch] + a * (wet[ch] - mTransitionFrom[ch]);
@@ -405,20 +473,26 @@ public:
       // Freeze overlaps source-window ends, so its repeat period is length-fade.
       // Stutter's gate fades through zero; Reverse changes banks with mTransition,
       // and still starts a transition fade if a growing Time wraps the old bank first.
-      if (mLength && ++mPosition >= mLength)
+      if (mLength && ++mPosition >= mLoopPeriod)
       {
         mPosition = freeze ? std::min(fade, mLength - 1) : 0;
+        mCycleStart = true;
         if (reverse) { mTransitionFrom = mLastWet; mTransition = std::max(1, static_cast<int>(.005 * mRate)); }
       }
       const double mix = (freeze ? f[4] : reverse ? d[4] : s[3]) * .01;
+      const double appliedGain = freeze ? mWetGain * mWetGain * (3. - 2. * mWetGain) : mWetGain;
       const double output = mOutput.Tick()[0];
       const double gain = reverse ? Gain(mGain, output) : 1.;
-      l[i] = mMixLaw.Apply((freeze ? dry[0] + mix * wet[0] * mWetGain : dry[0] + mix * (wet[0] * mWetGain - dry[0])) * gain, dry[0], reverse ? mix : 0., gain);
-      if (r) r[i] = mMixLaw.Apply((freeze ? dry[1] + mix * wet[1] * mWetGain : dry[1] + mix * (wet[1] * mWetGain - dry[1])) * gain, dry[1], reverse ? mix : 0., gain);
+      l[i] = mMixLaw.Apply((freeze ? dry[0] + mix * wet[0] * appliedGain : dry[0] + mix * (wet[0] * appliedGain - dry[0])) * gain, dry[0], reverse ? mix : 0., gain);
+      if (r) r[i] = mMixLaw.Apply((freeze ? dry[1] + mix * wet[1] * appliedGain : dry[1] + mix * (wet[1] * appliedGain - dry[1])) * gain, dry[1], reverse ? mix : 0., gain);
     }
   }
 private:
   grid_fx::MixLaw mMixLaw;
+  std::array<std::vector<double>, 2> mStutterTransition;
+  std::array<std::array<std::vector<double>, 2>, 2> mFreezeAllpass;
+  std::array<std::array<size_t, 2>, 2> mFreezeAllpassIndex{};
+  std::array<double, 2> mFreezeHP{};
   std::array<std::vector<double>, 2> mHistory;
   std::array<std::vector<double>, 2> mCaptured;
   grid_fx::SmoothControls<5> mFreeze, mDelay;
@@ -428,9 +502,10 @@ private:
   grid_fx::SmoothControls<1> mOutput;
   grid_fx::Memo mTone, mGain;
   std::array<double, 2> mLow{};
-  size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
-  double mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
-  bool mHeld = false, mInSeam = false;
+  size_t mOverlapWritten = 0, mOverlapNeeded = 0;
+  size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mLoopPeriod = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
+  double mFreezePole = 0., mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
+  bool mHeld = false, mInSeam = false, mCycleStart = true;
   int mTransition = 0, mSeamScanCooldown = 0;
   std::array<double, 2> mLastWet{}, mTransitionFrom{};
 };
@@ -489,13 +564,16 @@ class Texture
 public:
   void Reset(double rate)
   {
-    mRate = rate; mPhase = mHeld = mLow = 0.; mCarrierWeights = {1., 0., 0.}; mFirstCarrier = true; mCrush.Reset(rate); mRing.Reset(rate);
+    mRate = rate; mPhase = mHeld = mLow = 0.; mCarrierWeights = {1., 0., 0.}; mFirstCarrier = true; mCrush.Reset(rate); mRing.Reset(rate); mCrushDrive.Reset(rate); mCrushMode.Reset(rate);
+    mCrushPrevious = 0.; mReconstruct = {};
     mLfoPhase = 0.; mSweep = 0.; mLfoRate = 1.; mRingOut = 1.; mFirstLfo = true; mSmooth = std::exp(-1. / (.02 * rate));
   }
   void Process(double* x, int n, SlotEffect effect, const UtilityControls& c)
   {
     const int shape = std::clamp(static_cast<int>(c.extra.ringShape), 0, 2);
     if (mFirstCarrier) { mCarrierWeights = {}; mCarrierWeights[shape] = 1.; mFirstCarrier = false; }
+    mCrushDrive.Target({c.crushDrive}, uCrushDrive);
+    mCrushMode.Target({double(c.crushMode)}, uCrushMode);
     mCrush.Target(c.crusher, uCrushBits); mRing.Target(c.ring, uRingFrequency);
     // The carrier LFO sweeps Frequency up to two octaves either way (Sweep 100%), in the
     // manner of a Moog MF-102; Sweep 0 keeps the released fixed carrier exactly.
@@ -511,13 +589,22 @@ public:
       double wet, mix;
       if (crusher)
       {
-        mPhase += std::min(crush[1], mRate) / mRate;
+        const double drive = Gain(mCrushGain, mCrushDrive.Tick()[0]);
+        const double mode = mCrushMode.Tick()[0];
+        const double step = std::min(crush[1], mRate) / mRate;
+        mPhase += step;
         if (mPhase >= 1.)
         {
-          mPhase -= 1.; const double levels = std::exp2(std::round(crush[0]) - 1.);
-          mHeld = std::round(std::clamp(x[i], -1., 1.) * levels) / levels;
+          mPhase -= 1.;
+          const double sample = drive * (x[i] + mPhase / step * (mCrushPrevious - x[i]));
+          mHeld = grid_quantizer::Quantize(sample, crush[0], mode) / drive;
         }
-        wet = Low(mHeld, mLow, Pole(mTone, crush[2], mRate)); mix = crush[3] * .01;
+        mCrushPrevious = x[i];
+        const double g = mReconstructG(crush[2], [&](double hz) { return std::tan(grid_fx::pi * std::min(hz, .4 * mRate) / mRate); });
+        const double two = mReconstruct[0].Tick(mHeld, g, std::sqrt(2.)).low;
+        const double four = mReconstruct[1].Tick(two, g, std::sqrt(2.)).low;
+        wet = two + std::max(0., mode - 1.) * (four - two);
+        mix = crush[3] * .01;
       }
       else
       {
@@ -548,6 +635,10 @@ public:
     }
   }
 private:
+  grid_fx::SmoothControls<1> mCrushDrive, mCrushMode;
+  std::array<grid_filter::StateVariable, 2> mReconstruct;
+  grid_fx::Memo mCrushGain, mReconstructG;
+  double mCrushPrevious = 0.;
   grid_fx::SmoothControls<5> mCrush;
   grid_fx::SmoothControls<4> mRing;
   std::array<double, 3> mCarrierWeights{1., 0., 0.};

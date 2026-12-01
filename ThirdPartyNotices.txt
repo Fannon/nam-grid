@@ -27,7 +27,8 @@ Pedal Drive design references
 -----------------------------
 
 Pedal Drive is original MIT-licensed NAM Grid code; no pedal-model code was copied.
-The oversampling filters of Pedal Drive, Distortion and Pedal Distortion are original
+The oversampling filters of Pedal Drive, Distortion, Pedal Distortion, Peak Limiter,
+Rotary and Filter are original
 code after published designs: halfband filters as two allpass paths (Valenzuela and
 Constantinides, IEE Proceedings G 130(6), 1983) and an elliptic lowpass as two allpass
 paths (Vaidyanathan, Mitra and Neuvo, IEEE Trans. ASSP 34(2), 1986).
@@ -1033,8 +1034,8 @@ includes a NOTICE file.
    limitations under the License.
 
 
-Dynamic EQ design references
-----------------------------
+Dynamic EQ, Filter, Octaver and Rotary design references
+------------------------------------------------------
 
 Original NAM Grid MIT implementation of the state-variable filter equations in
 Andrew Simper, "Linear Trapezoidal Integrated State Variable Filter"
@@ -1085,3 +1086,11 @@ on:
 The single-precision exponential approximation uses the polynomial
 coefficients of the Cephes Mathematical Library (Stephen L. Moshier). No
 third-party source file or runtime dependency is included.
+
+Peak Limiter antialiasing design references
+------------------------------------------
+
+Original NAM Grid MIT implementation of first-order antiderivative antialiasing
+as described by Parker, Zavalishin and Le Bivic (DAFx 2016). The implementation
+integrates its own piecewise polynomial ceiling. No third-party code or runtime
+dependency is included.

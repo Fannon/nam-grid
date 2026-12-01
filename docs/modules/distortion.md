@@ -219,17 +219,23 @@ In the header:
 
 ![Bitcrusher editor](../screenshots/modules/bitcrusher.png)
 
-Bit-depth and sample-rate reduction with a high cut after the crush.
+Bit-depth and sample-rate reduction with a reconstruction filter after the crush.
+The header **Mode** starts on **Linear** for evenly spaced quantization steps.
+**Companded** gives quiet notes finer resolution, keeping more guitar sustain at low
+bit depths. **Vintage DAC** adds a four-pole reconstruction filter.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
+| **Drive** | 0–30 dB | 0 dB | Gain into the quantizer, compensated afterward. Raise it when low-bit Linear settings cut off quiet notes. |
 | **Bits** | 2–16 bits | 10 bits | Bit depth of the quantizer; fewer bits add stronger grain and distortion. |
 | **Sample rate** | 100–48000 Hz | 16000 Hz | Sample-and-hold rate, capped at the host rate. Lower settings add aliasing and stepped texture. |
 | **High cut** | 200–20000 Hz | 6500 Hz | High-cut frequency of the processed signal. Lower values tame brightness and harshness. |
 | **Output** | -24 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Mix** | 0–100% | 50% | Balance between dry sound and effect. |
 
-**Display:** One cycle of a test tone, dry against crushed, with the high cut applied.
+**Display:** One cycle of a test tone, dry against crushed, including Mode, Drive and High cut.
+
+**Presets:** Broken small sampler, 12-bit sampler, Low-bit guitar and Vintage DAC.
 
 **Tips:**
 

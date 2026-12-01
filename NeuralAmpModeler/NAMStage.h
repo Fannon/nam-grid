@@ -691,6 +691,7 @@ public:
                                   r, r && !p->right->dynamicsMonitor.empty() ? p->right->dynamicsMonitor.data() : nullptr);
               if (mMonitoring) mMeter.reduction = std::max(mMeter.reduction, static_cast<float>(p->dynamics.PeakReduction() * mMix));
             }
+            else if (p->effect == SlotEffect::SynthFilter) p->filter.Process(out, frames, utility, r);
             else if (p->effect == SlotEffect::AutoSwell) p->swell.Process(out, frames, utility, r);
             else if (p->effect == SlotEffect::Limiter)
             {
@@ -819,10 +820,8 @@ public:
         {
           mMeter.filterCutoff[0] = static_cast<float>(p->filter.AppliedCutoff());
           mMeter.filterQ[0] = static_cast<float>(p->filter.AppliedResonance());
-          mMeter.filterCutoff[1] = rightSamples && p->right->dsp
-            ? static_cast<float>(p->right->dsp->filter.AppliedCutoff()) : mMeter.filterCutoff[0];
-          mMeter.filterQ[1] = rightSamples && p->right->dsp
-            ? static_cast<float>(p->right->dsp->filter.AppliedResonance()) : mMeter.filterQ[0];
+          mMeter.filterCutoff[1] = mMeter.filterCutoff[0];
+          mMeter.filterQ[1] = mMeter.filterQ[0];
         }
         if (mMonitoring && p->effect == SlotEffect::VolumePedal)
         {

@@ -73,16 +73,34 @@ public:
     mNotch.SetParams(Params(mRate, center, q, 0.));
     mNotchOn = utility.eqMode >= .5;
     mBandPass.SetParams(Params(mRate, filterHz, filterQ, 0.));
-    mFilterMode = std::clamp(utility.filterMode, 0, 2);
+    mFilterMode = std::clamp(utility.filterMode, 0, 5);
     mFilterOutput = std::pow(10., std::clamp(utility.extra.filterOutput, -24., 24.) / 20.);
     mFilterMix = std::clamp(utility.extra.filterMix, 0., 100.) * .01;
     mBandGain = std::max(1., filterQ);
+    mFilterHz = filterHz; mFilterQ = filterQ;
+    for (int i = 0; i < 2; ++i)
+      mFormant[i].SetParams(Params(mRate, std::min(.4 * mRate, filterHz * (i ? 1.5 : .6)), filterQ, 0.));
   }
   double Magnitude(double hz) const
   {
     if (mEffect == SlotEffect::SynthFilter)
     {
-      const auto wet = mFilterMode == 1 ? mHP.At(hz, mRate) : mFilterMode == 2 ? mBandGain * mBandPass.At(hz, mRate) : mLP.At(hz, mRate);
+      auto wet = mFilterMode == 1 ? mHP.At(hz, mRate) : mFilterMode == 2 ? mBandGain * mBandPass.At(hz, mRate) : mLP.At(hz, mRate);
+      if (mFilterMode == 3)
+      {
+        const int factor = SlotEnvelopeFilter::LadderFactorForRate(mRate);
+        const double highRate = factor * mRate;
+        const auto z = std::polar(1., -2. * grid_fx::pi * hz / highRate);
+        const double g = std::tan(grid_fx::pi * mFilterHz / highRate);
+        const auto pole = g * (1. + z) / ((1. + g) + (g - 1.) * z);
+        const auto fourth = pole * pole * pole * pole;
+        const double feedback = 3.8 * (mFilterQ - .5) / 3.5;
+        wet = (factor == 4 ? grid_oversampling::IIR<4>::Linear(hz, highRate)
+                           : grid_oversampling::IIR<2>::Linear(hz, highRate))
+              * (1. + feedback) * fourth / (1. + feedback * fourth);
+      }
+      if (mFilterMode == 4) wet = mHP.At(hz, mRate) + mLP.At(hz, mRate);
+      if (mFilterMode == 5) wet = .5 * mFilterQ * (mFormant[0].At(hz, mRate) + mFormant[1].At(hz, mRate));
       return mFilterOutput * std::abs(1. - mFilterMix + mFilterMix * wet);
     }
     if (mEffect == SlotEffect::ToneEQ)
@@ -99,6 +117,8 @@ private:
   SlotEffect mEffect;
   bool mHPOn, mLPOn, mNotchOn, mLowShelfOn = false;
   int mFilterMode = 0;
+  std::array<Biquad<BandPassCoefficients>, 2> mFormant;
+  double mFilterHz = 2500., mFilterQ = .7;
   double mFilterOutput = 1., mFilterMix = 1., mBandGain = 1.;
   Biquad<recursive_linear_filter::LowShelf> mBass, mLowShelf;
   Biquad<recursive_linear_filter::Peaking> mMid, mBell;

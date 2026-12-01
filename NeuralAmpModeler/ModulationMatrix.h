@@ -143,6 +143,9 @@ void VisitSlotControls(C& c, Visit&& visit)
   family(uColourInput, t.colour);
   family(uConsoleTreble, t.consoleEQ);
   family(uButterCompress, t.butter);
+  u(uLimiterMode, t.limiterMode);
+  u(uCrushDrive, t.crushDrive);
+  u(uCrushMode, t.crushMode);
   u(uButterStyle, t.butterStyle);
   u(uButterSpeed, t.butterSpeed);
   u(uColourDesk, t.colourDesk);

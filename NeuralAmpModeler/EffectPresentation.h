@@ -172,6 +172,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int PunchCompOrder[]{-1, -2, -3, uPunchAttack, uPunchRatio, uCompDetectorCut, uCompMix};
   static constexpr int ButterCompOrder[]{uButterCompress, uButterSpeed, uButterOutput, uButterMix};
   static constexpr int OutboardChannelOrder[]{uStripInput, uStripLowCut, uStripHighCut, uStripCompress, uStripSpeed, uStripSaturate, uStripOutput, uStripMix};
+  static constexpr int CrusherOrder[]{uCrushDrive, uCrushBits, uCrushRate, uCrushTone, uCrushOutput, uCrushMix};
   static constexpr int LimiterOrder[]{uLimiterInput, uLimiterCeiling, uLimiterRelease, uLimiterClip};
   static constexpr int WahOrder[]{uWahPosition, uWahResonance, uWahRange, uWahOutput, uWahMix};
   static constexpr int ChorusOrder[]{uModRate, uModDepth, uModCharacter, uChorusDelay, uChorusSpread, uModMix};
@@ -224,6 +225,7 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::PunchComp: order = PunchCompOrder; break;
     case SlotEffect::ButterComp: order = ButterCompOrder; break;
     case SlotEffect::OutboardChannel: order = OutboardChannelOrder; break;
+    case SlotEffect::Bitcrusher: order = CrusherOrder; break;
     case SlotEffect::Limiter: order = LimiterOrder; break;
     case SlotEffect::Wah: order = WahOrder; break;
     case SlotEffect::Chorus: order = ChorusOrder; break;
@@ -516,7 +518,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uFilterDown: return "Sweep the cutoff down from its resting frequency instead of up.";
     case uFilterOutput: return "Final level. Band-pass and high-pass remove much of the guitar; match bypass volume here.";
     case uFilterMix: return "Balance between dry sound and filter. Partial mix keeps the low end and attack of the dry signal.";
-    case uFilterMode: return "Low-pass darkens, high-pass thins, band-pass isolates a vocal band.";
+    case uFilterMode: return "Low-pass darkens, high-pass thins, band-pass isolates a vocal band. Ladder adds a resonant four-pole drive, Notch removes a band, and Formant combines two vocal bands.";
     case uSwellRise: return "Fade-in time after the input crosses threshold; longer settings soften the pick attack.";
     case uSwellThreshold: return "Input level that triggers a swell. Set below quiet notes but above background noise.";
     case uSwellRelease: return "How quickly the swell closes after the input falls below threshold.";
@@ -626,6 +628,9 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uVibeMode: return "Vibrato uses only the phase-shifted signal; chorus mode retains the selected dry/wet blend.";
     case uLimiterCeiling: return "Peak target. This zero-lookahead limiter cannot guarantee an intersample true-peak ceiling.";
     case uLimiterRelease: return "How quickly gain recovers after a loud peak; short settings can sound more aggressive.";
+    case uLimiterMode: return "Limiter smooths gain with a short attack and peak hold. Clipper shapes peaks directly. Both oversample the nonlinear path.";
+    case uCrushDrive: return "Gain into the quantizer, compensated after quantization. Raise it to keep quiet guitar audible at low bit depths.";
+    case uCrushMode: return "Linear gives uniform steps. Companded gives quiet notes finer resolution. Vintage DAC adds a four-pole reconstruction filter.";
     case uLimiterClip: return "Soft-clips peaks from 3 dB below the ceiling before limiting, so the gain moves less on fast transients. Adds harmonics; 0% is off.";
     case uOctDry: return "Level of the original guitar alongside the generated sub-octaves.";
     case uOctSub: case uOctSub2: return "Level of this generated sub-octave. Best tracking comes from clean, single-note playing.";

@@ -1,6 +1,8 @@
 #pragma once
 #include "EffectPresentation.h"
 #include "SlotDistortion.h"
+#include "dsp/BitQuantizer.h"
+#include "dsp/StateVariableFilter.h"
 #include "TempoSync.h"
 #include "dsp/reverb/CosmicReverb.h"
 #include "dsp/reverb/ReverbCores.h"
@@ -181,17 +183,26 @@ inline CrusherCycle CrusherReference(const UtilityControls& c, double rate)
 {
   CrusherCycle result;
   const int period=std::max(8,static_cast<int>(std::lround(rate/220.)));
-  const double steps=std::exp2(std::round(c.crusher[0])-1.);
-  const double pole=std::exp(-2.*3.14159265358979323846*std::min(.45*rate,c.crusher[2])/rate);
-  double phase=0.,held=0.,low=0.;
-  result.start=period;
-  for (int i=0;i<=2*period;++i)
+  const double drive = std::pow(10., c.crushDrive / 20.);
+  const double g = std::tan(3.14159265358979323846 * std::min(.4 * rate, c.crusher[2]) / rate);
+  std::array<grid_filter::StateVariable, 2> filters;
+  double phase = 0., held = 0., previous = 0.;
+  result.start = period;
+  for (int i = 0; i <= 2 * period; ++i)
   {
-    const double dry=.8*std::sin(2.*3.14159265358979323846*220.*i/rate);
-    phase+=std::min(c.crusher[1],rate)/rate;
-    if (phase>=1.) { phase-=1.; held=std::round(dry*steps)/steps; }
-    low=held+pole*(low-held);
-    if (i>=period) { result.dry.push_back(dry); result.held.push_back(held); result.wet.push_back(low); }
+    const double dry = .8 * std::sin(2. * 3.14159265358979323846 * 220. * i / rate);
+    const double step = std::min(c.crusher[1], rate) / rate;
+    phase += step;
+    if (phase >= 1.)
+    {
+      phase -= 1.;
+      held = grid_quantizer::Quantize(drive * (dry + phase / step * (previous - dry)), c.crusher[0], c.crushMode) / drive;
+    }
+    previous = dry;
+    const double two = filters[0].Tick(held, g, std::sqrt(2.)).low;
+    const double four = filters[1].Tick(two, g, std::sqrt(2.)).low;
+    const double wet = c.crushMode == 2 ? four : two;
+    if (i >= period) { result.dry.push_back(dry); result.held.push_back(held); result.wet.push_back(wet); }
   }
   return result;
 }

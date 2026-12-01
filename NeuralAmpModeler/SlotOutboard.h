@@ -175,21 +175,21 @@ public:
             if (right) wetR = mBands.Tick(wetR, 1);
           }
         }
-          if (mEffect == SlotEffect::ConsoleEQ)
+        if (mEffect == SlotEffect::ConsoleEQ)
+        {
+          if (mBandsFactor == 2 && mBandsOversampler)
           {
-            if (mBandsFactor == 2 && mBandsOversampler)
-            {
-              mMixBypass.Target(!flat);
-              mMixBypass.Tick();
-              wetL = mMixBypass.Apply(dryL, wetL);
-              if (right) wetR = mMixBypass.Apply(dryR, wetR);
-            }
-            else if (flat)
-            {
-              wetL = dryL;
-              if (right) wetR = dryR;
-            }
+            mMixBypass.Target(!flat);
+            mMixBypass.Tick();
+            wetL = mMixBypass.Apply(dryL, wetL);
+            if (right) wetR = mMixBypass.Apply(dryR, wetR);
           }
+          else if (flat)
+          {
+            wetL = dryL;
+            if (right) wetR = dryR;
+          }
+        }
         if (mEffect == SlotEffect::OutboardChannel)
         {
           mix = v[6] * .01;

@@ -666,7 +666,6 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
       }
     }
   }
-  std::feupdateenv(&fe_state);
   // Mono host outputs downmix; stereo host outputs retain independent channels.
   _ProcessOutput(hpfPointers, outputs, numFrames, numChannelsInternal, numChannelsExternalOut, held.outputGain, !switching);
   if (metering)
@@ -686,7 +685,7 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
     packet.hasWindow = mMonitorCapture.Take(packet.window);
     mMonitorSender.PushData(mMonitorPacket);
   }
-
+  std::feupdateenv(&fe_state);
 }
 
 void NeuralAmpModeler::OnReset()
@@ -2854,7 +2853,10 @@ void NeuralAmpModeler::_ProcessInput(iplug::sample** inputs, const size_t nFrame
   {
     mGlobalInputGain = target + mMasterCoefficient * (mGlobalInputGain - target);
     for (size_t c = 0; c < nChansOut; ++c)
-      mInputArray[c][s] = nChansIn ? inputs[std::min(c, nChansIn - 1)][s] * mGlobalInputGain : 0.;
+    {
+      const double v = nChansIn ? inputs[std::min(c, nChansIn - 1)][s] * mGlobalInputGain : 0.;
+      mInputArray[c][s] = std::abs(v) < 1.e-30 ? 0. : v;
+    }
   }
 }
 
@@ -2873,7 +2875,9 @@ void NeuralAmpModeler::_ProcessOutput(iplug::sample** inputs, iplug::sample** ou
     for (size_t c = 0; c < nChansOut; ++c)
     {
       const double value = nChansOut == 1 ? .5 * (inputs[0][s] + inputs[1][s]) : inputs[std::min(c, nChansIn - 1)][s];
-      outputs[c][s] = applyMasterGain ? mMasterGain * mTunerGain * value : mTunerGain * value;
+      double out = applyMasterGain ? mMasterGain * mTunerGain * value : mTunerGain * value;
+      if (std::abs(out) < 1.e-30) out = 0.;
+      outputs[c][s] = out;
 #ifdef APP_API
       outputs[c][s] = std::clamp(outputs[c][s], -1., 1.);
 #endif

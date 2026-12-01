@@ -165,7 +165,7 @@ A console-style EQ with broad bands and extra harmonic colour on louder notes, a
 
 ![Filter editor](../screenshots/modules/filter.png)
 
-A resonant low-pass, high-pass or band-pass envelope filter. Envelope sweeps the cutoff up (or down) as much as four octaves as you play harder; Sensitivity sets how hard that is, and Decay how slowly it falls back.
+A resonant envelope filter with a shared stereo detector. Envelope sweeps the cutoff up (or down) as much as four octaves as you play harder; Sensitivity sets how hard that is, and Decay how slowly it falls back.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -179,12 +179,12 @@ A resonant low-pass, high-pass or band-pass envelope filter. Envelope sweeps the
 
 In the header:
 
-- **Mode** (Low-pass, High-pass, Band-pass; starts at Low-pass) Low-pass darkens, high-pass thins, band-pass isolates a vocal band. Above Resonance 1, band-pass gains as much as its resonance, like an analog state-variable filter, so it is not far quieter than the other modes.
+- **Mode** (Low-pass, High-pass, Band-pass, Ladder 24 dB, Notch, Formant; starts at Low-pass) Low-pass darkens, high-pass thins, band-pass isolates a vocal band. Above Resonance 1, band-pass gains as much as its resonance, like an analog state-variable filter. Ladder adds a four-pole response with soft drive in its feedback boundary. Notch removes a moving band. Formant combines two resonant bands.
 - **Down sweep** (Off / On; starts Off) Sweeps the cutoff down from its resting frequency instead of up: bright at rest, darker on each attack.
 
 **Display:** The filter response, including Output and Mix, over the live output spectrum; the shaded range shows the envelope's reach and the peak level that reaches it fully.
 
-**Presets:** Touch wah, Bass envelope, Funk quack (band-pass, for clean strumming), Slow vowel (a long Decay) and Down sweep.
+**Presets:** Touch wah, Bass envelope, Funk quack (band-pass, for clean strumming), Slow vowel (a long Decay) Down sweep, Ladder bass, Vocal formant and Moving notch.
 
 **Tips:**
 

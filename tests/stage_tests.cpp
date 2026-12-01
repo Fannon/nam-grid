@@ -62,6 +62,7 @@ std::unique_ptr<NAMStage::Prepared> prepare(nlohmann::json j, double rate)
 #include "TimeEffectsTests.h"
 #include "TunerTempoUtilityTests.h"
 #include "RoadmapEffectsTests.h"
+#include "Tier1Tests.h"
 #include "ModulationMatrixTests.h"
 #include "HQEffectsTests.h"
 #include "StereoGuitarEffectsTests.h"
@@ -515,6 +516,7 @@ try
     {"ir-controls", TestIRControls},
     {"time-effects", TestTimeEffects},
     {"tuner-tempo-utility", TestTunerTempoUtility},
+    {"tier1-upgrades", TestTier1Upgrades},
     {"roadmap-effects", TestRoadmapEffects},
     {"modulation-matrix", TestModulationMatrix},
     {"hq-effects", TestHQEffects},
@@ -709,6 +711,7 @@ try
   run("ir-controls", TestIRControls);
   run("time-effects", TestTimeEffects);
   run("tuner-tempo-utility", TestTunerTempoUtility);
+  run("tier1-upgrades", TestTier1Upgrades);
   run("roadmap-effects", TestRoadmapEffects);
   run("modulation-matrix", TestModulationMatrix);
   run("hq-effects", TestHQEffects);

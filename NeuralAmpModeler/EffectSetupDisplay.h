@@ -49,6 +49,8 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
   {
     UtilityControls crush;
     for (int i=0;i<5;++i) crush.crusher[i]=value(uCrushBits+i);
+    crush.crushDrive = value(uCrushDrive);
+    crush.crushMode = static_cast<int>(value(uCrushMode));
     caption("Sample hold / quantization");
     PlotDetail(g,plot,"One 220 Hz cycle, 100% wet");
     // The classic crusher picture: the held, quantized staircase filled to zero over the dry sine.
@@ -263,11 +265,11 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
                           : c.sync ? 1000. * grid_tempo::Seconds(tempo, c.division)
                           : value(reverse ? uDelayTime : uStutterTime);
     const double fade = reverse ? 5. : value(freeze ? uFreezeFade : uStutterFade);
+    const double duty = freeze || reverse ? 1. : value(uStutterDuty) * .01;
     const double period = effect_preview::CapturePeriod(effect, window, fade);
     if (freeze) text.SetFormatted(64, "%s | %.0f ms loop", value(uFreezeHold) >= .5 ? "Hold requested" : "Hold off", period * 1000.);
     else text.Set(reverse ? "Reverse windows" : "Slice pattern");
     caption(text.Get());
-    const double duty = freeze || reverse ? 1. : value(uStutterDuty) * .01;
     const double overlap = std::min(.25, fade / std::max(1., window));
     const double wet = value(freeze ? uFreezeMix : reverse ? uDelayMix : uStutterMix) * .01;
     if (reverse)
@@ -305,7 +307,9 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
     const int marks=PlotTimeMarks(g,plot,[&](double t) { return plot.L+plot.W()*static_cast<float>(t/(windows*period)); });
     curve([&](double x) {
       const double phase = std::fmod(x * windows, 1.);
-      const double envelope = std::clamp(std::min(phase / std::max(.001, overlap), (duty - phase) / std::max(.001, overlap)), 0., 1.);
+      const double edge = std::max(.001, std::min(overlap, .45 * duty));
+      const double envelope = duty >= 1. ? 1. : .5 - .5 * std::cos(grid_fx::pi *
+        std::clamp(std::min(phase / edge, (duty - phase) / edge), 0., 1.));
       if (freeze || reverse)
         return wet*(phase<1.-overlap ? 1. : (1.-phase)/overlap);
       return 1.-wet+wet*envelope;

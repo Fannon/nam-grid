@@ -6,10 +6,10 @@ void TestEQResponse()
   // Compare the visualized magnitude with actual settled audio processing.
   for (double rate : {44100., 48000., 96000., 192000.})
     for (auto effect : {SlotEffect::ToneEQ, SlotEffect::CutEQ, SlotEffect::ParametricEQ, SlotEffect::SynthFilter})
-      for (int variant = 0; variant < 4; ++variant)
+      for (int variant = 0; variant < 6; ++variant)
         for (double hz : {50., 180., 250., 1000., 4200., 6000.})
         {
-          if (variant > (effect == SlotEffect::SynthFilter ? 2 : effect == SlotEffect::ParametricEQ ? 3 : 0)) continue;
+          if (variant > (effect == SlotEffect::SynthFilter ? 5 : effect == SlotEffect::ParametricEQ ? 3 : 0)) continue;
           EQControls eq; eq.bass = 6.; eq.mid = -5.; eq.treble = 8.;
           eq.highPass = 180.; eq.lowPass = 4000.; eq.presence = 3.;
           UtilityControls utility; utility.frequency = 1000.; utility.gain = 9.; utility.q = 2.; utility.eqMode = variant == 1;
@@ -32,7 +32,8 @@ void TestEQResponse()
           {
             const int frames = std::min(512, total - pos);
             for (int i = 0; i < frames; ++i)
-              dry[i] = audio[i] = .1 * std::sin(2. * MATH_PI * hz * (pos + i) / rate);
+              dry[i] = audio[i] = (effect == SlotEffect::SynthFilter && variant == 3 ? 1.e-4 : .1)
+                                      * std::sin(2. * MATH_PI * hz * (pos + i) / rate);
             if (effect == SlotEffect::SynthFilter) filter.Process(audio.data(), frames, utility);
             else if (effect == SlotEffect::ParametricEQ) parametric.Process(audio.data(), frames, utility, eq);
             else tone.Process(audio.data(), frames, effect == SlotEffect::CutEQ, eq);
@@ -113,7 +114,7 @@ void TestEQResponse()
     tracking = false;
   }
   const auto meter = stage.TakeMeter();
-  assert(meter.filterCutoff[0] > 2 * meter.filterCutoff[1] && meter.filterCutoff[1] >= 300.f);
+  assert(meter.filterCutoff[0] == meter.filterCutoff[1] && meter.filterCutoff[0] > 600.f);
   assert(std::abs(meter.filterQ[0] - 1.6f) < 1.e-4f && std::abs(meter.filterQ[1] - 1.6f) < 1.e-4f);
   stage.Process(left.data(), 512, false, 0., 0., {}, {}, utility, right.data());
   assert((stage.TakeMeter().filterCutoff == std::array<float, 2>{}));

@@ -16,6 +16,9 @@ Freeze, stutter, granular textures and lo-fi tape.
 ![Freeze / Hold editor](../screenshots/modules/freeze-hold.png)
 
 Captures a window of your playing and loops it underneath while you keep playing.
+The held layer has a 100 Hz low cut and light allpass smearing for a smoother pad.
+Fade in and Fade out use an S-shaped envelope. Recording continues while held,
+so you can release Hold and capture the next chord.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -40,7 +43,10 @@ In the header:
 
 ![Stutter editor](../screenshots/modules/stutter.png)
 
-Gated slices of the signal at a set window, with soft edges.
+Gated slices of the signal at a set window, with rounded edges sized to the audible part
+of each slice. Gate length at 100% loops without a gate dip and keeps the requested Window period.
+Extra captured overlap supplies the seam without changing tempo. Fresh slices
+crossfade at a cycle boundary.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

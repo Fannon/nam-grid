@@ -202,7 +202,12 @@ Downward and Upward map to ratios exponentially: Downward 50% is about 4.5:1, Up
 
 ![Peak Limiter editor](../screenshots/modules/peak-limiter.png)
 
-A fast peak limiter for catching transients at the end of the rig. Clip rounds peaks before limiting, so fast notes need less gain reduction.
+Peak control for the end of the rig. The header **Mode** starts on **Limiter**, which uses
+a short attack, peak hold and two recovery times to keep low notes steady. **Clipper**
+shapes peaks directly for a more driven sound. Both modes oversample their nonlinear
+paths. Reconstruction trim keeps output samples under Ceiling. Intersample peaks
+between those samples can still exceed it. The resampling filters shift phase even
+below the ceiling, so parallel blending can change the high-frequency response.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -213,7 +218,7 @@ A fast peak limiter for catching transients at the end of the rig. Clip rounds p
 
 **Display:** The limiter curve with a dot at the live input, and the history.
 
-**Presets:** Louder, controlled. The insertion default is already a transparent safety limiter.
+**Presets:** Louder, controlled and Rounded clipper. Leave Input at zero for light peak protection.
 
 **Tips:**
 

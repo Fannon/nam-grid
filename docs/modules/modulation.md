@@ -180,7 +180,9 @@ In the header:
 
 ![Rotary editor](../screenshots/modules/rotary.png)
 
-A rotating-speaker simulation with separate slow and fast rates, a ramp between them, drive and stereo spread.
+A rotating-speaker simulation with separate horn and drum motion. The horn changes speed
+faster than the drum. Short moving delays create Doppler pitch movement, while direction
+changes brightness and level. Drive saturates the signal before the horn/drum split.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

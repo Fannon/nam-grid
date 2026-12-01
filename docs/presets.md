@@ -113,7 +113,7 @@ staging, with normal playing peaking around -9 dBFS.
 | --- | --- |
 | Butter Comp | Silk leveling, Cream sustain, Snap rhythm, Thick parallel |
 | Pedal Comp | Light always-on, Snappy clean picking, Long lead notes, Acoustic strumming, Parallel keys |
-| Smooth / Punch Compressor, Peak Limiter | Clean guitar leveling, Even bass notes; Tight picking, Parallel punch; Louder, controlled |
+| Smooth / Punch Compressor, Peak Limiter | Clean guitar leveling, Even bass notes; Tight picking, Parallel punch; Louder, controlled, Rounded clipper |
 | Outboard Channel | Tight rhythm bus, Clean parallel glue, Pushed lead |
 | Console EQ | Warm, Bright and open, Fat, Smooth top, Lean for the mix |
 | Guitar EQ, Cut EQ, Parametric EQ | Scooped mids, Mid-forward lead, Dark jazz clean; Tight high gain, Bass cleanup, Telephone band; Low-mid mud cut, Harshness cut |
@@ -121,7 +121,7 @@ staging, with normal playing peaking around -9 dBFS.
 | Transient Shaper | Defined picking, Soft acoustic, Tight palm mutes, Gentle note sustain, Shorten the room |
 | Graphic EQ | Lead mid boost, Tight into amp, Bass clarity, Acoustic air, Warm keys; each selects its voicing |
 | Dynamic EQ | Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control, Resonant synth tamer |
-| Filter, Wah, Auto Swell | Touch wah, Bass envelope, Funk quack, Slow vowel, Down sweep; Cocked wah, throaty and lead bite; Slow chord bloom, Long ambient fade |
+| Filter, Wah, Auto Swell | Touch wah, Bass envelope, Funk quack, Slow vowel, Down sweep, Ladder bass, Vocal formant, Moving notch; Cocked wah, throaty and lead bite; Slow chord bloom, Long ambient fade |
 | Volume Pedal | Rhythm to lead boost, Slow swells, Linear pedal |
 | Boost, Tube Boost, Distortion | Tight amp push, Warm push, Mid push; Warm tube edge, Hot preamp grit; Clean lows, warm grit, Hard rhythm, Octave-up fuzz, Sputtering gated fuzz, Parallel drum grit |
 | Pedal Drive | Screamer boost, Blues breakup, Rodent distortion, Sustaining fuzz, Bass drive, clean lows, Pick edge |
@@ -153,7 +153,7 @@ staging, with normal playing peaking around -9 dBFS.
 | Chorus, Juno Chorus, Flanger, Phaser | Subtle clean width, Lush 80s chorus, Deep watery chorus; Wide two voices, Mode II sweep, Fast vintage shimmer; Slow jet sweep, Light comb motion, Parked metallic comb; Slow vintage phase, Deep stereo phase, Resonant vintage phase |
 | Harmonic Tremolo | Brown-panel amp, Slow swirl, Synced throb, Subtle shimmer, Slow stereo pad |
 | Auto Tremolo, Vibrato, Uni-Vibe, Rotary | Amp tremolo, Hard eighth-note chop, Stereo auto-pan; Seasick warble, Delayed lead vibrato, Vintage amp vibrato, Slow tape drift; Vibrato mode swirl, Fast chorus churn; Slow chorale, Fast tremolo, Overdriven cabinet, Drum rotor only |
-| Mono Octaver, Stereo Doubler, Stutter, Bitcrusher | Octave-down blend, Synth bass, Two-octave blend; Wide loose double, Tight rhythm double, Thick lead double; Sixteenth-note chops, Eighth-note gate, Triplet chop; Broken small sampler, 12-bit sampler |
+| Mono Octaver, Stereo Doubler, Stutter, Bitcrusher | Octave-down blend, Synth bass, Two-octave blend; Wide loose double, Tight rhythm double, Thick lead double; Sixteenth-note chops, Eighth-note gate, Triplet chop; Broken small sampler, 12-bit sampler, Low-bit guitar, Vintage DAC |
 | Pitch Shift | Fifth underneath, Shifted fifth only, Octave above, Octave below, Subtle detuned blend |
 | Ring Modulator | Square chopper, Robot growl, Metallic bells, Sci-fi sweep, Synced warble |
 | Frequency Shifter | Barberpole sweep, Spiraling echoes |

@@ -30,6 +30,49 @@ Tape Spiral function (clamped at its peak with square-root makeup so high Drive 
 monotonically without wavefolding) inside the shared 4x oversampler, ahead of the transport. Zero Drive
 bypasses saturation exactly; the full tape core, head bump and softening remain in Airwindows Tape.
 
+## Peak, pitch and texture processors
+
+Peak Limiter uses local 4x halfband oversampling below 88.2 kHz and 2x at higher
+rates. A 0.3 ms gain attack, 2 ms peak hold and two release branches precede an
+ADAA soft safety curve. Clipper uses that curve directly. The shared reconstruction
+trim holds briefly before releasing, avoiding repeated host-rate peak clipping.
+The gain cell reserves reconstruction headroom. There is no lookahead or reported
+delay. The meter shows detector and reconstruction attenuation, excluding pre-clipping.
+
+Rotary drives both bands through 2x oversampled ADAA saturation before a TPT
+crossover. The horn and drum have separate inertia and cubic moving taps, with
+0.5 and 0.3 ms excursions. Horn direction controls both attenuation and low-pass
+shadowing. Drum stereo phase scales to a quarter turn.
+
+Mono Octaver uses two cascaded TPT low-pass sections in its tracker. Hysteresis
+follows the filtered envelope, while a separate input envelope controls sub level.
+Fractional edge integration, two-pole reconstruction and a 20 Hz DC blocker
+soften the divide-down waveforms. Tracking cutoff is smoothed.
+
+Stereo Doubler reuses the bounded waveform matcher with shorter asymmetric
+grain centers and cubic reads. Pitch Shift and Pitch Delay retain their default
+timing and interpolation. Humanize combines independent slow timing and pitch drift.
+
+Freeze keeps its correlation-aware seam normalization, using raised-cosine seam
+weights, a 100 Hz held-layer low cut, two short allpasses and S-shaped fades.
+Stutter limits gate edges to 45% of the audible slice, skips gating at full duty,
+and crossfades actual outgoing audio when its bank refreshes on a cycle boundary.
+Capture banks reserve an extra quarter-window for full-duty overlap. Its
+continuation is recorded during the first quarter of a cycle, before any read
+can reach it. This reserves 25% more capture-bank storage. This keeps both the initial capture time and the loop period.
+
+Bitcrusher has continuous bit resolution and fractional sample-hold timing.
+Linear retains the original quantizer's integer step sizes. Companded applies
+µ-law with µ=255 before quantization and expands afterward. Vintage DAC adds
+a second TPT low-pass section. Drive is compensated after quantization.
+
+Filter uses one per-sample TPT state-variable section per channel with a linked
+peak envelope. The released LP/HP/BP settled responses are preserved. Added
+Notch sums LP and HP, Formant sums two bands, and Ladder solves a nonlinear
+four-pole trapezoidal feedback boundary by bounded Newton iterations at 4x
+the host rate. Its display
+uses the small-signal response. Filter mode changes fade over 5 ms.
+
 ## DSP character and sources
 
 - **Delays** ([SlotTimeEffects.h](../NeuralAmpModeler/SlotTimeEffects.h)) are original MIT
@@ -192,7 +235,8 @@ bypasses saturation exactly; the full tape core, head bump and softening remain 
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Tape and Console Colour
-run their cores at 2x below 88.2 kHz. Other built-in effects run at the host rate. Built-in
+run their cores at 2x below 88.2 kHz. Peak Limiter and Rotary use the rates described
+above. Built-in
 effects keep independent left/right histories. A mono NAM stage downmixes once and broadcasts
 its result, so stereo effects belong after the last mono capture. With neutral settings, one
 NAM stage matches the official NeuralAmpModelerPlugin shell down to resampler rounding; the

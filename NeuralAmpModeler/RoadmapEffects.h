@@ -535,7 +535,7 @@ public:
       const double dry[]{l[i], r ? r[i] : l[i]}; double wet[2]{};
       for (int ch = 0; ch < 2; ++ch)
       {
-        wet[ch] = Low(mLine[ch].Read(v[0] * .001 * mRate * (ch ? extra[0] : 1.)), mLow[ch], Pole(mTone, v[2], mRate));
+        wet[ch] = Low(mLine[ch].ReadSmooth(v[0] * .001 * mRate * (ch ? extra[0] : 1.)), mLow[ch], Pole(mTone, v[2], mRate));
       }
       // Read both taps before either write so cross-feedback is sample accurate.
       const double send[]{(1. - ping) * dry[0] + ping * .5 * (dry[0] + dry[1]), (1. - ping) * dry[1]};

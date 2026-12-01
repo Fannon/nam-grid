@@ -402,6 +402,9 @@ enum UtilityParam
   uLimiterMode = 385,
   uCrushDrive = 386,
   uCrushMode = 387,
+  uDynamicEQShape = 388,
+  uConsoleBassRange = 389,
+  uConsoleBassLowFreq = 390,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -422,6 +425,8 @@ inline constexpr const char* kFeedbackFX[]{"Sweep", "Phaser", "Tremolo", "Ring"}
 inline constexpr const char* kPatternFeedback[]{"Repeat", "Swell", "Matrix", "Drum"};
 inline constexpr const char* kDigitalDelayVoice[]{"Clean", "Rack", "Lo-fi"};
 inline constexpr const char* kGrainDelayMode[]{"Scatter", "Reverse", "Glitch", "Shimmer"};
+inline constexpr const char* kDynamicEQShapes[]{"Bell", "Low shelf", "High shelf"};
+inline constexpr const char* kConsoleBassRanges[]{"Original", "Classic"};
 inline constexpr std::span<const char* const> EffectChoices(int control)
 {
   switch (control)
@@ -459,6 +464,8 @@ inline constexpr std::span<const char* const> EffectChoices(int control)
     case uSpringTank: return effect_modes::springTankNames;
     case uGraphicVoicing: return kGraphicVoicings;
     case uNoiseTrackingMode: return kNoiseTrackingModes;
+    case uDynamicEQShape: return kDynamicEQShapes;
+    case uConsoleBassRange: return kConsoleBassRanges;
     default: return {};
   }
 }
@@ -520,6 +527,8 @@ inline constexpr AlgorithmIdentity grainDelayMode[]{{0, "scatter"}, {1, "reverse
 inline constexpr AlgorithmIdentity granulator[]{
   {0, "cloud"}, {1, "haze"}, {2, "shimmer"}, {3, "tunnel"}, {4, "mosaic"}, {5, "reverse"}, {6, "blocks"}, {7, "interrupt"}, {8, "arp"},
   {9, "pick-burst"}};
+inline constexpr AlgorithmIdentity dynamicEQShape[]{{0, "bell"}, {1, "low-shelf"}, {2, "high-shelf"}};
+inline constexpr AlgorithmIdentity consoleBassRange[]{{0, "original"}, {1, "classic"}};
 } // namespace algorithm_identities
 inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int control)
 {
@@ -560,6 +569,8 @@ inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int cont
     case uSpringTank: return springTank;
     case uGraphicVoicing: return graphicVoicing;
     case uNoiseTrackingMode: return noiseTracking;
+    case uDynamicEQShape: return dynamicEQShape;
+    case uConsoleBassRange: return consoleBassRange;
     default: return {};
   }
 }
@@ -573,7 +584,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 38; // 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 39; // 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -980,7 +991,10 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Butter Speed", "Speed", 50, 0, 100, .1, "%", 1, false, 1., 37},
    {"Limiter Mode", "Mode", 0, 0, 1, 1, "", 0, false, 1., 38},
    {"Bitcrusher Drive", "Drive", 0, 0, 30, .1, "dB", 0, false, 1., 38},
-   {"Bitcrusher Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 38}}};
+   {"Bitcrusher Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 38},
+   {"Dynamic EQ Shape", "Shape", 0, 0, 2, 1, "", 0, false, 1., 39},
+   {"Console Bass Range", "Bass range", 0, 0, 1, 1, "", 0, false, 1., 39},
+   {"Console Bass Low Freq", "Bass corner", 120, 30, 1600, 1, "Hz", 4, true, 1., 39}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1118,6 +1132,8 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p == uLimiterMode) return e == SlotEffect::Limiter;
   if (p == uCrushDrive || p == uCrushMode) return e == SlotEffect::Bitcrusher;
   if (p == uButterStyle || p == uButterSpeed) return e == SlotEffect::ButterComp;
+  if (p == uDynamicEQShape) return e == SlotEffect::DynamicEQ;
+  if (p == uConsoleBassRange || p == uConsoleBassLowFreq) return e == SlotEffect::ConsoleEQ;
   if (p >= uIRBalance && p <= uIRAlign) return e == SlotEffect::CabinetIR;
   // Noise Gate (AI) shares Smart Gate's final gate.
   if (p == uNoiseGateThreshold || p == uNoiseGateRelease) return e == SlotEffect::NoisePrint || e == SlotEffect::AIGate;
@@ -1354,6 +1370,8 @@ struct UtilityControls
   double crushDrive = 0.;
   int butterStyle = 0;
   double butterSpeed = 50.;
+  int dynamicEQShape = 0, consoleBassRange = 0;
+  double consoleBassLowFreq = 120.;
   std::array<double, 3> butter{35., -1., 100.};
   std::array<double, 3> black{-55.,100.,0.};
   int blackMode = 0;

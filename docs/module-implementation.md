@@ -576,17 +576,34 @@ show behavior on one instrument and input level. Neither replaces listening.
 
 ## Dynamic EQ
 
-A normalized TPT band-pass feeds a stereo-linked max-power detector whose RMS
-window spans about two periods of the band frequency (0.5 to 25 ms): high bands
-react to pick bursts, and low bands do not modulate their own cycles. A fixed
-4:1 reduction curve applies up to Range. Attack and Release smooth reduction.
-A separate TPT peaking section uses denominator damping `k / sqrt(G)` for centre
-gain `G`, so its half-depth bandwidth stays consistent as cuts deepen. The detector
-retains its fixed tuning. Range zero or Mix zero at unity Output is exactly dry.
-The reduction meter reports blended centre attenuation; the display models the
-same digital response and Mix. There is no lookahead. Detector frequency/Q update
-on a continuous 16-sample schedule, with interpolated tuning for the audio bell
-and sample-by-sample gain updates.
+In **Bell** mode, a normalized TPT band-pass feeds a stereo-linked max-power
+detector whose RMS window spans about two periods of the band frequency
+(0.5 to 25 ms): high bands react to pick bursts, and low bands do not modulate
+their own cycles. **Low shelf** and **High shelf** modes switch the detector to
+second-order Butterworth low-pass and high-pass filters at `Frequency` while
+applying symmetric bilinear TPT shelf filters (`dsp/PeakingEQ.h`). A 4:1
+reduction curve with a 6 dB quadratic soft knee around Threshold applies up to
+Range; Attack and Release smooth reduction. Shape transitions crossfade cleanly
+to dry over 10 ms and clear filter state at zero wet blend. The Bell audio section
+uses denominator damping `k / sqrt(G)` for centre gain `G`, so its half-depth
+bandwidth stays consistent as cuts deepen. Range zero or Mix zero at unity
+Output is exactly dry. The reduction meter reports blended centre attenuation; the
+display models the same digital Bell or Shelf response and Mix. There is no
+lookahead or reported latency.
+
+## Shared DSP upgrades (Parametric EQ & Cubic Delay Interpolation)
+
+- **Parametric EQ (`SlotUtility.h`):** The main bell and notch bands use
+  per-sample zero-delay trapezoidal SVF equations (`grid_peaking::Coefficients`
+  and `MakeNotch` in `dsp/PeakingEQ.h`) driven by per-sample smoothed parameters,
+  eliminating 16-sample coefficient stepping at extreme `Q` values up to 20 while
+  preserving settled transfer-function parity and exact dry bypass at 0 dB.
+- **Cubic delay interpolation (`SlotTimeEffects.h`, `StereoUtility.h`):** Moving
+  and fractional delay taps across modulated delays, choruses, LoFi Tape, Shimmer,
+  Frequency Shifter, Dual Delay, Multi-head Tape, and Utility Skew/Fine delay use
+  four-point Catmull-Rom cubic interpolation (`BasicDelayLine::ReadSmooth`, falling
+  back safely below 2 samples, and causal 3-point Lagrange below 1 sample in
+  `StereoUtility`) to avoid half-sample `-3 dB` HF rolloff at `fs/4`.
 
 The implementation is original MIT code derived from published mathematical
 equations, with no external runtime or copied plugin code. The filter reference

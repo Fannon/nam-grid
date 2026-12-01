@@ -74,6 +74,21 @@ void TestEQResponse()
       assert(now == previous && allocations == 0 && deletions == 0);
       for (double sample : now) assert(std::isfinite(sample) && std::abs(sample) < 100.);
     }
+    // Rapid Q=20 sweeps across 20 Hz <-> 20 kHz stay finite, bounded, and block-invariant under TPT SVF.
+    SlotParametricEQ sweepWhole, sweepSingle; sweepWhole.Reset(rate); sweepSingle.Reset(rate);
+    allocations = deletions = 0;
+    for (int block = 0; block < 120; ++block)
+    {
+      UtilityControls c; c.frequency = block % 2 ? 20000. : 20.; c.gain = 12.; c.q = 20.; c.eqMode = (block / 15) % 2;
+      EQControls eq;
+      for (int i = 0; i < 512; ++i) now[i] = previous[i] = .1 * std::sin((block * 512 + i) * .031);
+      tracking = true;
+      sweepWhole.Process(now.data(), 512, c, eq);
+      for (int i = 0; i < 512; ++i) sweepSingle.Process(&previous[i], 1, c, eq);
+      tracking = false;
+      assert(now == previous && allocations == 0 && deletions == 0);
+      for (double sample : now) assert(std::isfinite(sample) && std::abs(sample) < 100.);
+    }
   }
   // Boost/Tilt/Low cut preview uses the same filters as the audio path.
   for (double rate : {44100., 48000., 96000., 192000.})

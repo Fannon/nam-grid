@@ -90,6 +90,17 @@ void TestEQBandwidth()
       const double cut = Measure(rate, 800., c, fx);
       assert(std::abs(cut + fx.Reduction()) < .01); // meter reports the actual blended centre attenuation
     }
+    // Dynamic EQ Low shelf and High shelf audio responses match DynamicResponse across frequencies and Q.
+    for (int shape : {1, 2})
+      for (double hz : {80., 350., 1500., 6000.})
+      {
+        if (hz >= .4 * rate) continue;
+        UtilityControls c; c.dynamicEQ = {1000., .9, -72., 12., .2, 1000., 0., 100.}; c.dynamicEQShape = shape;
+        SlotDynamicEQ fx;
+        const double measured = Measure(rate, hz, c, fx);
+        const double expected = 20. * std::log10(std::abs(grid_peaking::DynamicResponse(hz, 1000., .9, std::pow(10., -12. * .05), rate, shape)));
+        assert(std::abs(measured - expected) < .05);
+      }
     // Same automation timestamps with whole vs one-sample processing. Extreme
     // voicing/gain/frequency/Q changes remain finite, stereo linked and bounded.
     SlotGraphicEQ whole, split; whole.Reset(rate); split.Reset(rate);
@@ -101,6 +112,7 @@ void TestEQBandwidth()
       c.graphicVoicing = block / 5 % 3;
       for (int band = 0; band < graphic_eq::kBands; ++band) c.graphicEQ[band] = ((block / 7 + band) % 2 ? -15. : 15.);
       c.dynamicEQ = {block % 2 ? 20. : 20000., block % 2 ? .2 : 12., -60., 18., .2, 10., 0., 100.};
+      c.dynamicEQShape = (block / 20) % 3;
       for (int i = 0; i < 128; ++i) { a[i] = b[i] = .001 * std::sin((block * 128 + i) * .11); ar[i] = br[i] = -a[i]; }
       whole.Process(a.data(), ar.data(), 128, c);
       for (int i = 0; i < 128; ++i) split.Process(b.data() + i, br.data() + i, 1, c);

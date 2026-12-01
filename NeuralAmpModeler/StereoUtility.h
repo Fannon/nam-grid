@@ -20,7 +20,7 @@ public:
     mStep = 1. / std::max(1., mRate * .005);
     mFirst = true;
     mDelay = mSkew = 0.; mIndex = 0; mMode = {1., 0., 0., 0.};
-    for (auto& history : mHistory) history.assign(static_cast<size_t>(std::ceil(mRate * .041)) + 2, 0.);
+    for (auto& history : mHistory) history.assign(static_cast<size_t>(std::ceil(mRate * .041)) + 4, 0.);
   }
   void Process(double* left, double* right, int frames, const UtilityControls& c)
   {
@@ -62,13 +62,23 @@ public:
       mDelay += std::clamp(delay - mDelay, -.25, .25);
       mHistory[0][mIndex] = l; mHistory[1][mIndex] = r;
       const auto read = [&](int ch, double d) {
-        const double maxDelay = static_cast<double>(mHistory[ch].size() - 2);
+        const size_t size = mHistory[ch].size();
+        const double maxDelay = static_cast<double>(size - 4);
         d = clampNaN(d, 0., maxDelay);
+        if (d == 0.) return mHistory[ch][mIndex];
+        const auto at = [&](size_t off) {
+          return mHistory[ch][mIndex >= off ? mIndex - off : size - (off - mIndex)];
+        };
+        if (d < 1.)
+        {
+          // Causal 3-point Lagrange for sub-sample delays (no future sample available).
+          const double y0 = at(0), y1 = at(1), y2 = at(2);
+          return y0 * (.5 * (1. - d) * (2. - d)) + y1 * (d * (2. - d)) + y2 * (-.5 * d * (1. - d));
+        }
         const size_t whole = static_cast<size_t>(d);
-        const double fraction = d - whole;
-        const size_t a = mIndex >= whole ? mIndex - whole : mHistory[ch].size() - (whole - mIndex);
-        const size_t b = a == 0 ? mHistory[ch].size() - 1 : a - 1;
-        return mHistory[ch][a] + fraction * (mHistory[ch][b] - mHistory[ch][a]);
+        const double t = d - static_cast<double>(whole);
+        const double a = at(whole - 1), b = at(whole), c = at(whole + 1), d4 = at(whole + 2);
+        return b + .5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d4 + t * (3. * (b - c) + d4 - a)));
       };
       const double originalL = read(0, mDelay + std::max(0., -mSkew));
       const double originalR = read(1, mDelay + std::max(0., mSkew));

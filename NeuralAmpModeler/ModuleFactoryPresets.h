@@ -140,13 +140,13 @@ inline const Preset consoleEQ[]{
   {"Warm", {{U(uConsoleTreble), -3.}, {U(uConsoleTrebleFreq), 3000.}, {U(uConsoleBass), 2.5}, {U(uEQOutput), -2.}}},
   {"Bright and open", {{U(uConsoleTreble), 3.}, {U(uConsoleTrebleFreq), 3500.}, {U(uConsoleBass), -1.5},
     {U(uConsoleLowCut), 8.}, {U(uEQOutput), 1.5}}},
-  {"Fat", {{U(uConsoleBass), 4.}, {U(uConsoleBassFreq), 400.}, {U(uConsoleMid), 1.}, {U(uConsoleLowCut), 6.},
-    {U(uEQOutput), -3.}}},
+  {"Fat", {{U(uConsoleBass), 4.}, {U(uConsoleBassRange), 1.}, {U(uConsoleBassLowFreq), 180.}, {U(uConsoleMid), 1.},
+    {U(uConsoleLowCut), 6.}, {U(uEQOutput), -3.}}},
   // High-gain fizz sits above about 5 kHz; a lower Treble freq also tames pick harshness.
   {"Smooth top", {{U(uConsoleTreble), -4.}, {U(uConsoleTrebleFreq), 3000.}, {U(uConsoleHighCut), 95.}}},
   // Less low end and a little presence so a guitar sits in a band mix.
-  {"Lean for the mix", {{U(uConsoleBass), -4.}, {U(uConsoleBassFreq), 500.}, {U(uConsoleTreble), 1.5}, {U(uConsoleLowCut), 10.},
-    {U(uEQOutput), 4.}}},
+  {"Lean for the mix", {{U(uConsoleBass), -4.}, {U(uConsoleBassRange), 1.}, {U(uConsoleBassLowFreq), 220.},
+    {U(uConsoleTreble), 1.5}, {U(uConsoleLowCut), 10.}, {U(uEQOutput), 4.}}},
 };
 inline const Preset cutEQ[]{
   {"Tight high gain", {{parameter_layout::kSlotEQHighPass, 110.}, {parameter_layout::kSlotEQLowPass, 7000.}}},
@@ -192,6 +192,10 @@ inline const Preset dynamicEQ[]{
     {U(uDynamicEQRange), 6.}, {U(uDynamicEQAttack), 10.}, {U(uDynamicEQRelease), 160.}}},
   {"Resonant synth tamer", {{U(uDynamicEQFrequency), 1800.}, {U(uDynamicEQQ), 2.2}, {U(uDynamicEQThreshold), -30.},
     {U(uDynamicEQRange), 4.}, {U(uDynamicEQAttack), 3.}, {U(uDynamicEQRelease), 100.}}},
+  {"Palm-mute low shelf", {{U(uDynamicEQShape), 1.}, {U(uDynamicEQFrequency), 180.}, {U(uDynamicEQQ), .7},
+    {U(uDynamicEQThreshold), -20.}, {U(uDynamicEQRange), 6.}, {U(uDynamicEQAttack), 6.}, {U(uDynamicEQRelease), 120.}}},
+  {"Cab fizz high shelf", {{U(uDynamicEQShape), 2.}, {U(uDynamicEQFrequency), 3500.}, {U(uDynamicEQQ), .7},
+    {U(uDynamicEQThreshold), -28.}, {U(uDynamicEQRange), 5.}, {U(uDynamicEQAttack), 2.}, {U(uDynamicEQRelease), 80.}}},
 };
 inline const Preset filter[]{
   {"Ladder bass", {{U(uFilterMode), 3.}, {U(uFilterCutoff), 300.}, {U(uFilterResonance), 2.5},

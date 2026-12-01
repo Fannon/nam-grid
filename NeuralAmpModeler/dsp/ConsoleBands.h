@@ -37,11 +37,19 @@ inline double Shape(double x, double density)
 class Bands
 {
 public:
-  void Reset() { mLow = {}; mTop = {}; mFirst = true; mSteps = 0; }
-  // Gains in dB (-6 to +6), corners in Hz. The densities ramp linearly over `steps`
-  // samples (the caller's control interval); the first settings apply immediately.
+  void Reset()
+  {
+    mLow = {}; mTop = {};
+    mDensity = {}; mTarget = {}; mStep = {};
+    mLowAmount = mLowTarget = mLowStep = 0.;
+    mTopAmount = mTopTarget = mTopStep = 0.;
+    mFirst = true; mSteps = 0;
+  }
+  // Gains in dB (-6 to +6), corners in Hz. The densities and corners ramp linearly
+  // over `steps` samples (the caller's control interval); the first settings apply immediately.
   void Set(double rate, double trebleDB, double midDB, double bassDB, double trebleHz, double bassHz, int steps)
   {
+    bassHz = std::min(bassHz, trebleHz);
     // Bilinear (TPT) one-poles: the analogue first-order response, so the high band
     // reaches its full change near Nyquist instead of stopping short of it.
     const auto coefficient = [rate](double hz) {
@@ -49,22 +57,39 @@ public:
       return g / (1. + g);
     };
     const std::array<double, 3> target{DensityFor(trebleDB), DensityFor(midDB), DensityFor(bassDB)};
-    if (mFirst || steps < 1) { mDensity = target; mStep = {}; mSteps = 0; mFirst = false; }
+    const double lowTarget = coefficient(bassHz), topTarget = coefficient(trebleHz);
+    if (mFirst || steps < 1)
+    {
+      mDensity = target; mStep = {};
+      mLowAmount = mLowTarget = lowTarget; mLowStep = 0.;
+      mTopAmount = mTopTarget = topTarget; mTopStep = 0.;
+      mSteps = 0; mFirst = false;
+    }
     else
     {
       for (int b = 0; b < 3; ++b) mStep[b] = (target[b] - mDensity[b]) / steps;
       mTarget = target;
+      mLowStep = (lowTarget - mLowAmount) / steps; mLowTarget = lowTarget;
+      mTopStep = (topTarget - mTopAmount) / steps; mTopTarget = topTarget;
       mSteps = steps;
     }
-    mLowAmount = coefficient(bassHz);
-    mTopAmount = coefficient(trebleHz);
   }
-  // Advance the density ramps once per sample, before both channels' Tick.
+  // Advance the density and corner ramps once per sample, before both channels' Tick.
   void Advance()
   {
     if (mSteps == 0) return;
-    if (--mSteps == 0) mDensity = mTarget;
-    else for (int b = 0; b < 3; ++b) mDensity[b] += mStep[b];
+    if (--mSteps == 0)
+    {
+      mDensity = mTarget;
+      mLowAmount = mLowTarget;
+      mTopAmount = mTopTarget;
+    }
+    else
+    {
+      for (int b = 0; b < 3; ++b) mDensity[b] += mStep[b];
+      mLowAmount += mLowStep;
+      mTopAmount += mTopStep;
+    }
   }
   double Tick(double x, int channel)
   {
@@ -84,7 +109,8 @@ private:
   std::array<double, 3> mDensity{}, mTarget{}, mStep{}; // Treble, Mid, Bass.
   int mSteps = 0;
   bool mFirst = true;
-  double mLowAmount = 0., mTopAmount = 0.;
+  double mLowAmount = 0., mLowTarget = 0., mLowStep = 0.;
+  double mTopAmount = 0., mTopTarget = 0., mTopStep = 0.;
   std::array<double, 2> mLow{}, mTop{};
 };
 } // namespace console_eq

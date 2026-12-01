@@ -178,14 +178,14 @@ def generate(name, source, destination):
         # Smooth native Mid, Capacitor High Cut and output/Spiral drive over
         # the wrapper's 32-sample coefficient quantum, preserving settled math.
         includes = '#include "CoefficientRamp.h"'
-        prefix += "    mCoefficientRamp.Target({densityB, lowpassAmount, outputgain});\n    ApplySmoothedCoefficients();\n"
-        helpers = """  // Interpolate the quantities that step during Mid, High Cut and Saturate
+        prefix += "    mCoefficientRamp.Target({densityB, lowpassAmount, outputgain, highpassAmount});\n    ApplySmoothedCoefficients();\n"
+        helpers = """  // Interpolate the quantities that step during Mid, High Cut, Low Cut and Saturate
   // automation. Recompute dependent absolute values/branches after interpolation
   // so crossing zero does not itself introduce a discontinuity.
   void ApplySmoothedCoefficients()
   {
     const auto& values = mCoefficientRamp.Values();
-    densityB = values[0]; lowpassAmount = values[1]; outputgain = values[2];
+    densityB = values[0]; lowpassAmount = values[1]; outputgain = values[2]; highpassAmount = values[3];
     outB = fabs(densityB);
     density = outputgain - 1.0;
     if (density < 0.0) density = 0.0;
@@ -195,7 +195,7 @@ def generate(name, source, destination):
     engageEQ = densityA != 0.0 || densityB != 0.0 || densityC != 0.0;
     engageCapacitor = lowpassAmount < 1.0 || highpassAmount > 0.0;
   }
-  CoefficientRamp<3> mCoefficientRamp;
+  CoefficientRamp<4> mCoefficientRamp;
 """
         body = "if (mCoefficientRamp.Tick()) ApplySmoothedCoefficients();\nmonitor0 = monitor1 = 1.;\n" + body
         for ch, idx in (("L", 0), ("R", 1)):

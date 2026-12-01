@@ -129,7 +129,7 @@ public:
         const double input = saturationMix == 0. ? dry : dry + saturationMix * (saturated - dry);
         mDC[ch] = grid_fx::Flush(input + mDCCoefficient * (mDC[ch] - input));
         mLine[ch].Push(input - mDC[ch]);
-        const double signal = mLine[ch].Read(delay) * dropout
+        const double signal = mLine[ch].ReadSmooth(delay) * dropout
                               + (draining ? 0. : mNoiseGain * (noise - mNoiseLow[ch]));
         mLow[ch] = grid_fx::Flush(signal + mLowCoefficient * (mLow[ch] - signal));
         mLow2[ch] = grid_fx::Flush(mLow[ch] + mLowCoefficient * (mLow2[ch] - mLow[ch]));

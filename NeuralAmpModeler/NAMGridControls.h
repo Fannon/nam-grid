@@ -2663,31 +2663,32 @@ private:
       DrawOutboardChannel(g, plot, color);
     else if (effect == SlotEffect::DynamicEQ)
     {
-      // The digital peaking response matches the independent audio bell and wet/dry blend.
+      // The digital response matches the independent Bell or Shelf filter and wet/dry blend.
       const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
       const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
       const double upper = std::min(20000., .49 * rate), center = std::min(value(uDynamicEQFrequency), .4 * rate);
       const double q = std::clamp(value(uDynamicEQQ), .2, 12.), mix = value(uDynamicEQMix) * .01;
+      const int shape = std::clamp(static_cast<int>(value(uDynamicEQShape)), 0, 2);
       const double low = -6. * std::max(1., std::ceil(value(uDynamicEQRange) / 6.));
-      const auto bell = [&](double gain) {
+      const auto curve = [&](double gain) {
         return [=](double x) {
           const double hz = 20. * std::pow(upper / 20., x);
-          const auto wet = grid_peaking::Response(hz, center, q, gain, rate);
+          const auto wet = grid_peaking::DynamicResponse(hz, center, q, gain, rate, shape);
           return 20. * std::log10(std::max(1.e-9, std::abs(1. + mix * (wet - 1.))));
         };
       };
       WDL_String caption;
-      caption.SetFormatted(64, "Dynamic EQ | cut %.1f dB", mReductionNow);
+      caption.SetFormatted(64, "Dynamic EQ | %s | cut %.1f dB", kDynamicEQShapes[shape], mReductionNow);
       PlotTitle(g, plot, color, caption.Get());
       PlotDetail(g, plot, "Faint: cut at full Range | bright: live cut");
       // 3 dB of headroom keeps the resting 0 dB curve off the top border.
       WDL_String scale; scale.SetFormatted(32, "Curve %.0f / +3 dB", low);
       PlotFrequencyAxis(g, plot, upper, scale.Get());
       DrawSignalSpectrum(g, plot);
-      PlotCurve(g, plot, bell(std::pow(10., -value(uDynamicEQRange) * .05)), low, 3., color.WithOpacity(.35f), 1.f);
+      PlotCurve(g, plot, curve(std::pow(10., -value(uDynamicEQRange) * .05)), low, 3., color.WithOpacity(.35f), 1.f);
       const double liveGain = mix > 0. ? std::clamp((std::pow(10., -mReductionNow * .05) - (1. - mix)) / mix,
                                                  std::pow(10., -value(uDynamicEQRange) * .05), 1.) : 1.;
-      PlotCurve(g, plot, bell(liveGain), low, 3., color);
+      PlotCurve(g, plot, curve(liveGain), low, 3., color);
     }
     else if (effect == SlotEffect::Multiband)
       DrawMultiband(g, plot, color);
@@ -3427,7 +3428,8 @@ private:
     const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
     std::array<double, 7> controls{};
     for (int i = 0; i < 7; ++i) controls[i] = value(uConsoleTreble + i);
-    UpdateMeasuredResponse(SlotEffect::ConsoleEQ, controls, rate);
+    UpdateMeasuredResponse(SlotEffect::ConsoleEQ, controls, rate,
+                           static_cast<int>(value(uConsoleBassRange)), value(uConsoleBassLowFreq));
     WDL_String caption;
     caption.Set("Measured EQ response");
     PlotTitle(g, plot, color, caption.Get());
@@ -3445,16 +3447,21 @@ private:
   // Magnitude from a quiet impulse through a private copy of the module's DSP. With
   // Outboard Channel's compression and saturation off, and at Console EQ's quiet-signal
   // level, the strip is linear, so this is the response the controls actually produce.
-  void UpdateMeasuredResponse(SlotEffect effect, const std::array<double, 7>& values, double rate)
+  void UpdateMeasuredResponse(SlotEffect effect, const std::array<double, 7>& values, double rate,
+                              int consoleBassRange = 0, double consoleBassLowFreq = 120.)
   {
-    std::array<double, 9> key{static_cast<double>(effect), rate};
+    std::array<double, 11> key{static_cast<double>(effect), rate};
     std::copy(values.begin(), values.end(), key.begin() + 2);
+    key[9] = static_cast<double>(consoleBassRange);
+    key[10] = consoleBassLowFreq;
     if (key == mResponseKey) return;
     mResponseKey = key;
     SlotOutboard strip;
     strip.Reset(rate, effect);
     UtilityControls controls;
     (effect == SlotEffect::ConsoleEQ ? controls.consoleEQ : controls.strip) = values;
+    controls.consoleBassRange = consoleBassRange;
+    controls.consoleBassLowFreq = consoleBassLowFreq;
     constexpr int length = 4096;
     constexpr double level = 1.e-3;
     std::vector<double> silence(length, 0.), impulse(length, 0.);
@@ -3672,15 +3679,18 @@ private:
       const auto flag = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Bool(); };
       const bool sync = flag(uTempoSync), notch = flag(uEQMode), vibrato = flag(uVibeMode), shelf = flag(uParamLowMode);
       const bool dualIRActive = ir && PLUG()->IsSlotIR1Loaded(mSlot) && PLUG()->IsSlotIR2Loaded(mSlot);
-      const int delayMode = IsExpandedDelay(effect)
-        ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, ExpandedDelayModeControl(effect)))->Int() : -1;
+      const int activeMode = IsExpandedDelay(effect)
+        ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, ExpandedDelayModeControl(effect)))->Int()
+        : effect == SlotEffect::ConsoleEQ
+          ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, uConsoleBassRange))->Int()
+          : -1;
       for (int i = 0; i < kUtilityControls; ++i)
       {
         const bool onPage = effect_presentation::HeaderControl(i) || effect_presentation::ReplacedControl(effect, i) >= 0
                          || effect_presentation::DetailPage(effect, i) == mDelayPage;
         const bool visible = effect_presentation::Visible(effect, i, sync, notch, vibrato, shelf)
                           && !effect_presentation::DisplayControl(i) && onPage
-                          && effect_presentation::ModeVisible(effect, i, delayMode);
+                          && effect_presentation::ModeVisible(effect, i, activeMode);
         const bool dimmed = effect_presentation::DimmedControl(effect, i, dualIRActive);
         if (auto* knob = dynamic_cast<grid_ui::Knob*>(mUtilityKnobs[i])) knob->SetDimmed(dimmed);
         else if (auto* toggle = dynamic_cast<grid_ui::Toggle*>(mUtilityKnobs[i])) toggle->SetDimmed(dimmed);
@@ -4034,7 +4044,7 @@ private:
   std::array<float, 120> mInputHistory{}, mOutputHistory{}, mCleanHistory{}, mReductionHistory{};
   std::array<float, 96> mResponse{};
   std::array<float, grid_eq_signal::scopeSize> mScopeLeft{}, mScopeRight{};
-  std::array<double, 9> mResponseKey{-1.};
+  std::array<double, 11> mResponseKey{-1.};
   std::array<double, 25> mEQKey{};
   std::array<std::array<float, 3>, 386> mEQCurve{};
   std::array<float, signal_monitor::spectrumPoints> mSpectrum{};

@@ -148,6 +148,9 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uCrushMode, t.crushMode);
   u(uButterStyle, t.butterStyle);
   u(uButterSpeed, t.butterSpeed);
+  u(uDynamicEQShape, t.dynamicEQShape);
+  u(uConsoleBassRange, t.consoleBassRange);
+  u(uConsoleBassLowFreq, t.consoleBassLowFreq);
   u(uColourDesk, t.colourDesk);
   family(uBlackThreshold, t.black);
   u(uBlackMode, t.blackMode);
@@ -415,7 +418,8 @@ struct Destination
   const char* label;
 };
 // The modulatable knobs a module shows, in editor order, with its own labels.
-inline std::vector<Destination> Destinations(SlotEffect effect, bool loaded, bool sync, bool notch, bool vibrato, bool shelf = false)
+inline std::vector<Destination> Destinations(SlotEffect effect, bool loaded, bool sync, bool notch, bool vibrato,
+                                             bool shelf = false, int mode = -1)
 {
   using namespace parameter_layout;
   std::vector<Destination> result;
@@ -436,7 +440,8 @@ inline std::vector<Destination> Destinations(SlotEffect effect, bool loaded, boo
   if (effect == SlotEffect::CabinetIR) result = {{kSlotIRLevel, effect_presentation::kOutputPosition, "Output"}};
   for (int p = 0; p < kUtilityControls; ++p)
     if (Modulatable(standardControls + p) && !effect_presentation::HeaderControl(p) && !effect_presentation::DisplayControl(p)
-        && effect_presentation::Visible(effect, p, sync, notch, vibrato, shelf))
+        && effect_presentation::Visible(effect, p, sync, notch, vibrato, shelf)
+        && effect_presentation::ModeVisible(effect, p, mode))
       result.push_back({standardControls + p, effect_presentation::Position(effect, p), effect_presentation::Label(effect, p)});
   std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.position < b.position; });
   return result;

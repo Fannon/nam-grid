@@ -1,5 +1,6 @@
 #pragma once
 #include "dsp/OversampledMix.h"
+#include "dsp/PeakingEQ.h"
 #include "SlotEQ.h"
 #include "dsp/StateVariableFilter.h"
 #include "dsp/HalfbandOversampling.h"
@@ -93,11 +94,10 @@ public:
     mRate = std::max(1., rate);
     mSmoothing = std::exp(-1. / (.005 * mRate));
     mCurrent = {800., 0., .7};
-    mCounter = 0;
-    mDirty = false;
-    mBell.Reset();
-    mNotch.Reset(); mMode = 0.;
-    Update(); // Allocate coefficient storage outside audio.
+    mBell = {};
+    mNotch = {};
+    mMode = 0.;
+    Update();
     mCuts.Reset(rate);
   }
   void Process(double* samples, int frames, const UtilityControls& c, EQControls cuts)
@@ -107,20 +107,16 @@ public:
       std::clamp(c.frequency, 20., 20000.), std::clamp(c.gain, -12., 12.), std::clamp(c.q, .1, 20.)};
     for (int i = 0; i < frames; ++i)
     {
+      bool moved = false;
       for (int j = 0; j < 3; ++j)
       {
         const double next =
           std::abs(mCurrent[j] - target[j]) < 1.e-7 ? target[j] : target[j] + mSmoothing * (mCurrent[j] - target[j]);
-        mDirty |= next != mCurrent[j];
+        moved |= next != mCurrent[j];
         mCurrent[j] = next;
       }
-      if (mCounter++ == 0 && mDirty)
-      {
-        Update();
-        mDirty = false;
-      }
-      mCounter %= 16;
-      const double bell = mBell.Tick(samples[i]), notch = mNotch.Tick(samples[i]);
+      if (moved) Update();
+      const double bell = mBell.Tick(samples[i], mBellCoeffs), notch = mNotch.Tick(samples[i], mNotchCoeffs);
       mMode += std::clamp((c.eqMode >= .5 ? 1. : 0.) - mMode, -1. / (.005 * mRate), 1. / (.005 * mRate));
       samples[i] = bell + mMode * (notch - bell);
     }
@@ -129,17 +125,17 @@ public:
 private:
   void Update()
   {
-    mBell.SetParams(
-      recursive_linear_filter::BiquadParams(mRate, std::min(mCurrent[0], .4 * mRate), mCurrent[2], mCurrent[1]));
-    mNotch.SetParams(recursive_linear_filter::BiquadParams(mRate, std::min(mCurrent[0], .4 * mRate), mCurrent[2], 0.));
+    const double g = std::tan(grid_fx::pi * std::min(mCurrent[0], .4 * mRate) / mRate);
+    const double k = 1. / mCurrent[2];
+    const double gain = std::pow(10., mCurrent[1] * .05);
+    mBellCoeffs = grid_peaking::Coefficients::Make(g, k, gain);
+    mNotchCoeffs = grid_peaking::Coefficients::MakeNotch(g, k);
   }
-  ScalarFilter<recursive_linear_filter::Peaking> mBell;
-  ScalarFilter<NotchCoefficients> mNotch;
+  grid_peaking::State mBell{}, mNotch{};
+  grid_peaking::Coefficients mBellCoeffs{}, mNotchCoeffs{};
   SlotParametricCuts mCuts;
   std::array<double, 3> mCurrent{};
   double mRate = 48000., mSmoothing = 0.;
-  int mCounter = 0;
-  bool mDirty = false;
   double mMode = 0.;
 };
 

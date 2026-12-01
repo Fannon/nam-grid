@@ -36,6 +36,17 @@ void TestEQBandwidth()
   using namespace eq_bandwidth_test;
   for (double rate : {44100., 48000., 96000., 192000.})
   {
+    // Initial coefficients snap immediately on sample 0 after Reset without a 16-sample ramp.
+    {
+      SlotGraphicEQ init; init.Reset(rate);
+      UtilityControls ic; ic.graphicEQ[6] = 15.;
+      double x = 1.;
+      init.Process(&x, nullptr, 1, ic);
+      const double g = std::tan(grid_fx::pi * std::min(6400., .45 * rate) / rate);
+      const auto coeff = grid_peaking::Coefficients::Make(g, 1. / graphic_eq::Q(0, 6), std::pow(10., 15. * .05));
+      const double expected = 1. + coeff.mix * coeff.a2;
+      assert(std::abs(x - expected) < 1.e-12);
+    }
     for (int voicing = 0; voicing < 3; ++voicing)
       for (int band = 0; band < graphic_eq::kBands; ++band)
         for (double offset : {.7, 1., 1.4})

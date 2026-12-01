@@ -119,8 +119,8 @@ staging, with normal playing peaking around -9 dBFS.
 | Guitar EQ, Cut EQ, Parametric EQ | Scooped mids, Mid-forward lead, Dark jazz clean; Tight high gain, Bass cleanup, Telephone band; Low-mid mud cut, Harshness cut |
 | Multiband Dynamics | Gentle glue, Over the top, Fast and tight, Clean sparkle, Pad detail; factory recipes restore Threshold and band splits |
 | Transient Shaper | Defined picking, Soft acoustic, Tight palm mutes, Gentle note sustain, Shorten the room |
-| Graphic EQ | Lead mid boost, Tight into amp, Bass clarity, Acoustic air, Warm keys; each selects its voicing |
-| Dynamic EQ | Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control, Resonant synth tamer |
+| Graphic EQ | Broad mid scoop, Lead mid boost, Tight into amp, Bass clarity, Acoustic air, Warm keys; each selects its voicing |
+| Dynamic EQ | Broad low-mid control, Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control, Resonant synth tamer |
 | Filter, Wah, Auto Swell | Touch wah, Bass envelope, Funk quack, Slow vowel, Down sweep, Ladder bass, Vocal formant, Moving notch; Cocked wah, throaty and lead bite; Slow chord bloom, Long ambient fade |
 | Volume Pedal | Rhythm to lead boost, Slow swells, Linear pedal |
 | Boost, Tube Boost, Distortion | Tight amp push, Warm push, Mid push; Warm tube edge, Hot preamp grit; Clean lows, warm grit, Hard rhythm, Octave-up fuzz, Sputtering gated fuzz, Parallel drum grit |

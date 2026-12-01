@@ -18,6 +18,8 @@ public:
     mLastBandDB.fill(std::numeric_limits<double>::quiet_NaN());
     mBandGain.fill(1.);
     mGlide = std::exp(-1. / (.01 * mRate / kUpdate));
+    mFirst = true;
+    mInterpolating = false;
   }
   void Process(double* l, double* r, int n, const UtilityControls& c)
   {
@@ -74,10 +76,15 @@ private:
       if (coeffChanged)
       {
         mTarget[b] = grid_peaking::Coefficients::Make(mG[b], mK[b], mBandGain[b]);
-        mInterpolating = true;
+        if (mFirst)
+          mApplied[b] = mTarget[b];
+        else
+          mInterpolating = true;
       }
-      mStep[b] = grid_peaking::Coefficients::Step(mApplied[b], mTarget[b], 1. / kUpdate);
+      mStep[b] = mFirst ? grid_peaking::Coefficients{0., 0., 0., 0.}
+                        : grid_peaking::Coefficients::Step(mApplied[b], mTarget[b], 1. / kUpdate);
     }
+    mFirst = false;
     if (allSettled) mCoeffVoicing = mVoicing;
   }
   grid_fx::SmoothControls<kBands + 1> mControls;
@@ -88,5 +95,5 @@ private:
   std::array<double, kBands> mLastBandDB{}, mBandGain{};
   double mRate = 48000., mGlide = 0.;
   int mCounter = 0, mVoicing = -1, mCoeffVoicing = -1;
-  bool mInterpolating = false;
+  bool mFirst = true, mInterpolating = false;
 };

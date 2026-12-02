@@ -4,10 +4,11 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
-- Reduced audio-thread CPU and memory overhead across active modulation, empty/parallel routing, and several built-in effects (Wah Crybaby/Vox, Stereo Doubler, Dark Gate, Granular Delay, Filter, Flanger, Diffused Delay, Smooth Compressor, Spring/Room/Hall reverbs, Tube Boost, and Peak Limiter) without changing sound. Cached NAM post-EQ, Graphic EQ, and Cabinet/Dual-IR response curves during playback, fixed Cabinet IR cut updates that finish between coefficient steps, and updated the Module Browser details view to list all controls for Gate, Smooth/Punch Comp, Guitar EQ, and Cut EQ.
-- Modulation previews now follow Jet Flanger, Shin-ei 68, Tremolo waveform and Bipolar Frequency Shifter modes. Optical Tremolo shows its photocell target explicitly.
+## [0.9.0] - 2026-12-03
 
-### Sound changes and DSP fixes
+Dual-IR cabinet blending, new EQ and modulation voicings, expression-pedal control, and extensive DSP revisions. Existing projects, presets and automation keep loading; several effects deliberately sound different at the same settings, as detailed below.
+
+### New voicings and pedal control
 
 - **Flanger, Uni-Vibe, Auto Tremolo, Harmonic Tremolo, Frequency Shifter, Vibrato, Ring Modulator, and Pitch Shift:**
   - **Flanger:** added **Jet +** and **Jet -** header modes that sweep exponentially down to `0.15 ms` with decoupled positive/negative feedback polarity and independent wet tone darkening, alongside **Classic** (bit-identical default) plus two new presets.
@@ -18,13 +19,6 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
   - **Vibrato:** added an **Onset** retrigger header mode with a ~120 Hz detector high-pass filter and smooth Rise reset on fresh legato attacks alongside **Gate** (bit-identical default) plus a **Legato rise shimmer** preset.
   - **Ring Modulator:** upgraded modulation to causal halfband IIR oversampling (4× at 44.1/48 kHz, 2× at 88.2/96 kHz, with a phase-aligned dry reference for partial Mix and exact dry at Mix 0%) and band-limited PolyBLAMP Triangle / PolyBLEP Square carriers, substantially reducing inharmonic aliasing on existing Ring Modulator rigs at moderate/high carrier frequencies.
   - **Pitch Shift:** added **Tight** (shorter grain window that defers splices across pick transients) and **Smooth** (longer polyphonic overlap window for cleaner chords) header modes alongside **Classic** (bit-identical default) plus two new presets.
-- **Airwindows Tape, Console Colour, Outboard Channel, Bucket Brigade, Dual Delay, Granular Delay, and Cosmic Echo:**
-  - **Airwindows Tape & Console Colour:** added a **Headroom** header toggle (**Studio** / **Guitar**, defaulting to **Guitar** on new slots while older saved rigs load in **Studio** to preserve existing tone); **Guitar** applies +12 dB pre-drive and −12 dB post-trim so instrument-level guitar reaches musical tape and console saturation near bypass loudness. Console Colour also interpolates its convolution taps fractionally at non-44.1 kHz sample rates (48/96/192 kHz) for smoother frequency response across rates.
-  - **Outboard Channel:** replaced the dead `0–35%` compression zone with a responsive `H^1.8` drive curve, stereo-linked the compressor detector so asymmetric signals keep a centered stereo image, and upgraded **Saturate** to a 2× oversampled, loudness-compensated Spiral stage (0% bypasses bit-identically). Existing Outboard Channel rigs compress more actively at low Compress settings and stay steadier in loudness as Saturate changes.
-  - **Bucket Brigade:** extended the top of the **Feedback** range (above 65%, up to 1.22 loop gain at 82%) for warm, saturation-bounded analog self-oscillation, and added subtle quadrature stereo modulation in stereo slots. Existing Bucket Brigade rigs at Feedback above 65% sustain longer and self-oscillate near maximum.
-  - **Dual Delay:** wired the **Modulation** dial (default 0% on new slots) for subtle independent stereo pitch motion and added a ~70 Hz feedback high-pass filter so high-feedback tails stay clear without thinning the first repeat.
-  - **Granular Delay:** **Density** now layers 2 up to 6 overlapping, constant-power-normalized Hann grains at the true **Grain** window length instead of shortening two grains. Existing Granular Delay rigs sound denser and smoother at moderate to high Density.
-  - **Cosmic Echo (Aurora Hall, Velvet Chamber, Solstice Hall, Sunken Cathedral):** added per-line FDN decay normalization for even tail decay across all delay lines, and moved the low-end cut to a single 60 Hz input high-pass with a normalized 20 Hz loop DC blocker so long reverb tails retain guitar body. Existing rigs using these four Cosmic Echo styles sound fuller in the low end with smoother decay.
 - **Volume Pedal, Wah, and Auto Swell:**
   - **Volume Pedal:** MIDI CC messages now broadcast to all matching slots (CLAP, standalone, and VST3), and a new **Invert** header toggle reverses heel/toe travel so a single expression pedal can crossfade parallel A/B lanes (plus an **Inverted crossfade** preset).
   - **Wah:** added direct **MIDI CC** input (default Off, sharing broadcast CCs with Volume Pedal) and **Crybaby** and **Vox** header voicings with high-pass-biased rolloff, position-dependent Q, and 10 ms voicing crossfades alongside **Classic** (plus **Crybaby expression** and **Vox vintage sweep** presets).
@@ -34,6 +28,16 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
   - **Cut EQ:** added selectable **6 / 12 / 18 / 24 dB/oct** Butterworth roll-off slopes in the header (defaulting to **12 dB/oct** to preserve existing rigs bit-identically) plus a **Steep metal cuts** preset.
   - **Boost:** added **JFET** (warm asymmetric preamp saturation and subtle sheen) and **Rangemaster** (420 Hz low roll-off, 2.4 kHz upper-mid lift, and touch-sensitive germanium grit) voicings alongside **Clean**, using zero-latency minimum-phase oversampling (4× below 88.2 kHz, 2× below 176.4 kHz) and live transfer/EQ visualization plus two new presets.
   - **Parametric EQ:** wired the **Output** level trim (-24 to +12 dB, default 0 dB) into audio processing, the EQ response curve, and a dedicated **Output** detail page.
+
+### Sound changes and DSP fixes
+
+- **Airwindows Tape, Console Colour, Outboard Channel, Bucket Brigade, Dual Delay, Granular Delay, and Cosmic Echo:**
+  - **Airwindows Tape & Console Colour:** added a **Headroom** header toggle (**Studio** / **Guitar**, defaulting to **Guitar** on new slots while older saved rigs load in **Studio** to preserve existing tone); **Guitar** applies +12 dB pre-drive and −12 dB post-trim so instrument-level guitar reaches musical tape and console saturation near bypass loudness. Console Colour also interpolates its convolution taps fractionally at non-44.1 kHz sample rates (48/96/192 kHz) for smoother frequency response across rates.
+  - **Outboard Channel:** replaced the dead `0–35%` compression zone with a responsive `H^1.8` drive curve, stereo-linked the compressor detector so asymmetric signals keep a centered stereo image, and upgraded **Saturate** to a 2× oversampled, loudness-compensated Spiral stage (0% bypasses bit-identically). Existing Outboard Channel rigs compress more actively at low Compress settings and stay steadier in loudness as Saturate changes.
+  - **Bucket Brigade:** extended the top of the **Feedback** range (above 65%, up to 1.22 loop gain at 82%) for warm, saturation-bounded analog self-oscillation, and added subtle quadrature stereo modulation in stereo slots. Existing Bucket Brigade rigs at Feedback above 65% sustain longer and self-oscillate near maximum.
+  - **Dual Delay:** wired the **Modulation** dial (default 0% on new slots) for subtle independent stereo pitch motion and added a ~70 Hz feedback high-pass filter so high-feedback tails stay clear without thinning the first repeat.
+  - **Granular Delay:** **Density** now layers 2 up to 6 overlapping, constant-power-normalized Hann grains at the true **Grain** window length instead of shortening two grains. Existing Granular Delay rigs sound denser and smoother at moderate to high Density.
+  - **Cosmic Echo (Aurora Hall, Velvet Chamber, Solstice Hall, Sunken Cathedral):** added per-line FDN decay normalization for even tail decay across all delay lines, and moved the low-end cut to a single 60 Hz input high-pass with a normalized 20 Hz loop DC blocker so long reverb tails retain guitar body. Existing rigs using these four Cosmic Echo styles sound fuller in the low end with smoother decay.
 - **Pitch Shift, Wah, Tube Boost, Analog/Tape/Multi-head Delays, Console Colour, Shimmer, Chorus, and Uni-Vibe:**
   - **Pitch Shift (and Pitch Delay Forward / Granular Delay Shimmer):** widened the shared waveform matcher to cover low-E and Drop-B guitar fundamentals (16 ms search radius), upgraded grain interpolation to cubic, and decoupled Pitch Shift's anti-aliasing pre-filtering from its post-shift High cut control so pitched notes keep clearer highs without double-filtering at High cut.
   - **Wah:** tightened Position smoothing to 5 ms for snappier pedal feel and added subtle ADAA1 inductor warmth on loud resonant peaks.
@@ -71,6 +75,16 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 ### Library browser
 
 - Gain-first NAM exports now show searchable gain, make, model, and pedal tags, including both models in a dual rig. Compact DI names can identify cabinet-free captures. The browser also recognises more amp settings and Culture Vulture bias settings and keeps Mesa Rectifier channel labels tied to Rectifier captures.
+
+### Editor
+
+- Modulation previews now follow Jet Flanger, Shin-ei 68, Tremolo waveform and Bipolar Frequency Shifter modes. Optical Tremolo shows its photocell target explicitly.
+- The editor caches NAM post-EQ, Graphic EQ, and Cabinet/Dual-IR response curves to reduce redraw work. The Module Browser lists the additional controls for Noise Gate, Smooth and Punch Compressors, Guitar EQ, and Cut EQ.
+
+### Audio and performance
+
+- Reduced audio-thread CPU and memory use for empty grids, parallel routing, active modulation, and several built-in effects, including Crybaby and Vox Wah, Stereo Doubler, Dark Gate, and Granular Delay. These optimizations preserve settled audio.
+- Cabinet IR low- and high-cut filters now reach the requested settings when smoothing ends between coefficient updates. Filter keeps the correct cutoff after a host sample-rate change.
 
 ## [0.8.1] - 2026-11-26
 

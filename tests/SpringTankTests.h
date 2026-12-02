@@ -136,5 +136,47 @@ inline void TestSpringTank()
     }
     assert(maxDiff > 1.e-4 && maxDiffStep < .002); // Uninterpolated 1-sample snap spiked >0.015 past 47.3 ms.
   }
-  std::cout << "Spring tank: dispersive chirps follow Drip, 1 kHz decay, Classic-matched level, blocks and allocation at 44.1-96 kHz passed\n";
+  // Cross-rate chirp alignment: 48 kHz and 44.1 kHz nested Thiran allpasses agree closely at 2.5 kHz.
+  {
+    const auto ir44 = Impulse(44100., 1., 1.8, 100., .2);
+    const auto ir48 = Impulse(48000., 1., 1.8, 100., .2);
+    const double t44 = Arrival(ir44, 44100., 2500.), t48 = Arrival(ir48, 48000., 2500.);
+    assert(std::abs(t48 - t44) < 3.);
+  }
+  // Stereo cross-coupling: exciting only the left channel spreads into the right spring tail.
+  {
+    SlotSpring spring; spring.Reset(48000.);
+    const auto c = Controls(1., 1.8, 70.);
+    std::vector<double> l(48000), r(48000);
+    l[0] = .5;
+    spring.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
+    double rLate = 0.;
+    for (int i = 4800; i < 24000; ++i) rLate = std::max(rLate, std::abs(r[i]));
+    assert(rLate > 1.e-4);
+  }
+  // Sample-rate-scaled tank modulation stays inside cubic interpolation capacity across 44.1-192 kHz.
+  for (double rate : {44100., 48000., 88200., 96000., 192000.})
+  {
+    SlotSpring spring; spring.Reset(rate);
+    assert(spring.ReadsFit());
+    if (rate >= 88200.)
+    {
+      const auto c = Controls(1., 3.5, 70.);
+      std::vector<double> l(static_cast<size_t>(3. * rate)), r(static_cast<size_t>(3. * rate));
+      const int burst = static_cast<int>(.01 * rate);
+      for (int i = 0; i < burst; ++i)
+        l[i] = r[i] = .5 * std::sin(2. * grid_fx::pi * 1000. * i / rate);
+      spring.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
+      double maxAbs = 0., tailPeak = 0.;
+      for (size_t i = 0; i < l.size(); ++i)
+      {
+        assert(std::isfinite(l[i]) && std::isfinite(r[i]));
+        maxAbs = std::max({maxAbs, std::abs(l[i]), std::abs(r[i])});
+        if (i >= l.size() / 2)
+          tailPeak = std::max({tailPeak, std::abs(l[i]), std::abs(r[i])});
+      }
+      assert(maxAbs < 2. && tailPeak > 1.e-4);
+    }
+  }
+  std::cout << "Spring tank: dispersive chirps follow Drip, 1 kHz decay, Classic-matched level, cross-coupling, blocks and allocation at 44.1-96 kHz passed\n";
 }

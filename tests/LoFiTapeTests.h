@@ -211,6 +211,32 @@ void TestLoFiTape()
       assert(peak >= previous - 1.e-4 && peak < .35);
       previous = peak;
     }
+    // Zero Wow/Flutter collapses the carrier delay under 1 ms (minimal dry/wet comb filtering),
+    // and Wear dropouts attenuate high frequencies (5 kHz) more deeply than lows (200 Hz).
+    SlotLoFiTape crisp; crisp.Reset(rate);
+    UtilityControls z; z.lofi = {30., 0., 0., 0., 0., 100., 0.};
+    std::vector<double> imp(512, 0.); imp[0] = .5;
+    crisp.Process(imp.data(), nullptr, 512, z);
+    int peakAt = 0; double peakVal = 0.;
+    for (int i = 0; i < 512; ++i)
+      if (std::abs(imp[i]) > peakVal) { peakVal = std::abs(imp[i]); peakAt = i; }
+    assert(peakAt < static_cast<int>(.001 * rate));
+
+    auto wornMin = [&](double hz) {
+      UtilityControls wc; wc.lofi = {30., 0., 0., 0., 100., 100., 0.};
+      const auto ref = lofi_test::Render(rate, UtilityControls{.lofi = {30., 0., 0., 0., 0., 100., 0.}}, hz, 3.);
+      const auto out = lofi_test::Render(rate, wc, hz, 3.);
+      const int win = static_cast<int>(rate * .02);
+      double minRatio = 1.;
+      for (size_t pos = static_cast<size_t>(rate * .5); pos + win < out.size(); pos += win)
+      {
+        double eRef = 0., eOut = 0.;
+        for (int i = 0; i < win; ++i) { eRef += ref[pos + i] * ref[pos + i]; eOut += out[pos + i] * out[pos + i]; }
+        minRatio = std::min(minRatio, eOut / eRef);
+      }
+      return minRatio;
+    };
+    assert(wornMin(5000.) < wornMin(200.) * .7);
   }
   std::cout << "LoFi tape: speed loss, transport sidebands, wear/dropouts, noise, stereo, mono-lane, block invariance and bypass at 44.1-192 kHz\n";
 }

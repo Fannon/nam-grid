@@ -275,7 +275,7 @@ public:
       if (effect == SlotEffect::Octaver) octaver.Reset(rate);
       if (effect == SlotEffect::Doubler) doubler.Reset(rate);
       if (effect == SlotEffect::Freeze || effect == SlotEffect::Stutter || effect == SlotEffect::ReverseDelay)
-        capture.Reset(rate, effect == SlotEffect::Freeze ? 2.1 : 8.1);
+        capture.Reset(rate, effect == SlotEffect::Freeze ? 2.1 : 8.1, effect);
       if (effect == SlotEffect::DualDelay) dualDelay.Reset(rate);
       if (effect == SlotEffect::ShimmerReverb) shimmer.Reset(rate);
       if (effect == SlotEffect::JunoChorus) juno.Reset(rate);

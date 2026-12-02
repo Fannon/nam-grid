@@ -382,8 +382,10 @@ rejected without affecting the current sound.
 ## LoFi Tape Machine
 
 An original transport and degradation effect, not a measured cassette/deck emulation or a
-magnetic-hysteresis model; no Dusk/CHOWTape DSP is copied. The transport is a 10 ms wet delay
-modulated by up to 5 ms of wow and 0.35 ms of flutter. Both channels share the transport and
+magnetic-hysteresis model; no Dusk/CHOWTape DSP is copied. The transport scales a causal
+minimum-offset carrier delay dynamically with Wow and Flutter (from 0.25 ms when static up
+to 6.25 ms at maximum depth), modulated by up to 5 ms of wow and 0.35 ms of flutter, with
+frequency-selective Wear dropouts that attenuate high frequencies more deeply than bass. Both channels share the transport and
 dropout envelope; their audio histories and hiss are independent. With Noise off, a centered
 mono input stays mono with no crossfeed. Slower Speed changes bandwidth and modulation rate
 rather than performing a lasting playback-speed pitch shift.
@@ -487,8 +489,8 @@ wrapped by `SlotGranulator.h`.
 Freeze's Capture is the source window. It repeats every Capture minus the effective
 Crossfade, bounded to a quarter of the window: 500 ms Capture and 20 ms Crossfade repeat every
 480 ms. Stutter keeps the requested Window period and fades through zero even at 100% Gate
-length. Reverse Delay replaces its window each period with a short transition. Captured audio
-is transient and never saved in presets.
+length. Reverse Delay plays backwards across two 50%-overlapped Hann-windowed read heads
+with a 70 Hz feedback high-pass filter. Captured audio is transient and never saved in presets.
 
 ## Cabinet IR
 

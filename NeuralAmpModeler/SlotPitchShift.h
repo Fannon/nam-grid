@@ -53,9 +53,8 @@ public:
     std::array<double, 2> out{};
     for (int ch = 0; ch < (stereo ? 2 : 1); ++ch)
     {
-      const auto read = [&](double delay) { return mCompact ? mLine[ch].ReadCubic(delay) : mLine[ch].Read(delay); };
-      const double a = read(mDelay);
-      out[ch] = mFade >= 1. ? a : a + blend * (read(mNext) - a);
+      const double a = mLine[ch].ReadCubic(mDelay);
+      out[ch] = mFade >= 1. ? a : a + blend * (mLine[ch].ReadCubic(mNext) - a);
     }
     const double step = 1. - ratio;
     const double baseFadeStep = 1. / (fadeSeconds * mRate);
@@ -88,7 +87,7 @@ private:
       { const double x = reference[ch][i] = mLine[ch].Read(mDelay + i * spacing); energy += x * x; }
     if (energy < 1.e-12) return target;
     const int stride = std::max(1, static_cast<int>(mRate / 6000.));
-    const int radius = static_cast<int>((mCompact ? .003 : .008) * mRate);
+    const int radius = static_cast<int>((mCompact ? .003 : .016) * mRate);
     const int64_t center = static_cast<int64_t>(std::llround(target));
     const auto errorInt = [&](int64_t delay) {
       double sum = 0.;
@@ -129,7 +128,7 @@ private:
 } // namespace pitch_shift
 
 // Fixed interval for both channels; no pitch/key tracking, mono sum or dry
-// delay. Wet source filtering precedes resampling; output high cut is wet only.
+// delay. Pre-filtering anti-aliases upward shifts; output high cut is post-shift only.
 class SlotPitchShift
 {
 public:
@@ -152,7 +151,7 @@ public:
       mPitchBlend += std::clamp(pitchTarget - mPitchBlend, -1. / (.02 * mRate), 1. / (.02 * mRate));
       if (mCounter++ == 0)
       {
-        const double cutoff = std::min(v[2], .4 * mRate / std::max(1., ratio));
+        const double cutoff = .4 * mRate / std::max(1., ratio);
         if (cutoff != mLastCutoff)
         {
           const double g = std::tan(grid_fx::pi * cutoff / mRate);
@@ -174,11 +173,11 @@ public:
       const double toneBlend = std::clamp((16000. - v[2]) / 1000., 0., 1.);
       for (int ch = 0; ch < (r ? 2 : 1); ++ch)
       {
-        const double dry = ch ? dryR : dryL, pre = ch ? preR : preL;
+        const double dry = ch ? dryR : dryL;
+        double toned = dry + mPitchBlend * (wet[ch] - dry);
         for (auto& pole : mPost[ch])
-        { pole = grid_fx::Flush(wet[ch] + mLow * (pole - wet[ch])); wet[ch] = pole; }
-        const double unison = dry + toneBlend * (pre - dry);
-        const double voice = unison + mPitchBlend * (wet[ch] - unison);
+        { pole = grid_fx::Flush(toned + mLow * (pole - toned)); toned = pole; }
+        const double voice = mPitchBlend == 0. ? dry + toneBlend * (toned - dry) : toned;
         (ch ? r[i] : l[i]) = mix == 0. || (mPitchBlend == 0. && toneBlend == 0.)
           ? dry * output : (dry + mix * (voice - dry)) * output;
       }

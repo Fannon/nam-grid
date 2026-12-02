@@ -96,7 +96,7 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
       set(uCosmicDensity, 85.); set(uCosmicTone, 7500.); set(uCosmicMotion, 30.);
       set(uCosmicMix, 20.); break;
     case SlotEffect::Chorus:
-      mod(.8, 35., 0., 0., 40.); break;
+      mod(.8, 35., 0., 0., 40.); set(uChorusDelay, 11.); break;
     case SlotEffect::JunoChorus:
       set(uJunoMode, 0.); set(uJunoBrightness, 80.); break;
     case SlotEffect::Flanger:
@@ -110,7 +110,7 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
     case SlotEffect::Vibrato:
       mod(4.5, 15., 0., 0., 100.); break;
     case SlotEffect::UniVibe:
-      mod(1.2, 65., 0., 35., 50.); break;
+      mod(1.2, 65., 0., 35., 100.); break;
     case SlotEffect::Rotary:
       set(uRotaryDrive, 1.5); set(uRotaryMix, 100.); break;
     case SlotEffect::RingMod:

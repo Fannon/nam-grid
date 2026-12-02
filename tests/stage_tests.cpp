@@ -107,6 +107,7 @@ std::unique_ptr<NAMStage::Prepared> prepare(nlohmann::json j, double rate)
 #include "TrailsTests.h"
 #include "DSPBehaviorTests.h"
 #include "ModuleUpgradeTests.h"
+#include "Tier3DSPPolishTests.h"
 #include "DSPSafetyTests.h"
 #include "NeonParityTests.h"
 
@@ -524,6 +525,7 @@ try
     {"modulation-matrix", TestModulationMatrix},
     {"hq-effects", TestHQEffects},
     {"dsp-behavior", TestDSPBehavior},
+    {"tier3-dsp-polish", TestTier3DSPPolish},
     {"stereo-guitar-effects", TestStereoGuitarEffects},
     {"dsp-review-fixes", TestDSPReviewFixes},
     {"distortion-and-mono-meters", TestDistortionAndMonoMeters},
@@ -777,6 +779,7 @@ try
   run("envelope-filter-controls", TestEnvelopeFilterControls);
   run("ring-carrier-lfo", TestRingCarrierLfo);
   run("volume-pedal", TestVolumePedal);
+  run("tier3-dsp-polish", TestTier3DSPPolish);
   run("neon-parity", TestNeonParity);
   run("prepared-footprint", TestPreparedFootprintAndAllocation);
   if (argc > 2)

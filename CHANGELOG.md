@@ -6,6 +6,14 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ### Sound changes and DSP fixes
 
+- **Pitch Shift, Wah, Tube Boost, Analog/Tape/Multi-head Delays, Console Colour, Shimmer, Chorus, and Uni-Vibe:**
+  - **Pitch Shift (and Pitch Delay Forward / Granular Delay Shimmer):** widened the shared waveform matcher to cover low-E and Drop-B guitar fundamentals (16 ms search radius), upgraded grain interpolation to cubic, and decoupled Pitch Shift's anti-aliasing pre-filtering from its post-shift High cut control so pitched notes keep clearer highs without double-filtering at High cut.
+  - **Wah:** tightened Position smoothing to 5 ms for snappier pedal feel and added subtle ADAA1 inductor warmth on loud resonant peaks.
+  - **Tube Boost:** added level-following grid-bias shift at positive Bias so high-Drive settings keep asymmetric even-harmonic tube compression instead of squaring off symmetrically.
+  - **Analog Echo, Tape Echo, and Multi-head Tape:** moved the low-end high-pass filter into the feedback loop and upgraded feedback saturation to first-order ADAA `tanh`, preventing sub-bass repeat mud and high-Character aliasing.
+  - **Console Colour:** clamped its post-stage rectifier at `pi/2` so hot inputs saturate cleanly instead of folding back.
+  - **Shimmer Reverb:** skipped the unused right reverb tank in mono slots (cutting mono CPU cost roughly in half) and smoothed gain compensation updates inside the tank.
+  - **Chorus and Uni-Vibe insertion defaults:** new Chorus insertions now start at 11 ms Base delay (previously 18 ms) and new Uni-Vibe insertions start at 100% Mix for full notch depth; existing saved rigs keep their settings.
 - **Modulated delays, choruses, and Utility time alignment:** upgraded modulated and fractional delay taps (Digital/Analog/Tape Echo, Space Tape Echo, Bucket Brigade, Pitch Delay, Diffused/Multi-head/Dual Delay, Chorus, Juno Chorus, Flanger, Vibrato, Shimmer, Frequency Shifter, LoFi Tape, and Utility Skew/Fine delay) from linear to cubic interpolation (`ReadCubic` / causal cubic Lagrange) so moving and sub-sample delays retain top-end sparkle instead of rolling off highs at half-sample offsets. Existing modulated delay, chorus, and Utility-aligned rigs sound slightly brighter and clearer.
 - **Parametric EQ:** migrated the Bell and Notch filters to per-sample trapezoidal state-variable (TPT SVF) filtering for smooth, click-free fast sweeps even at `Q = 20`.
 - **Dynamic EQ:** added **Low shelf** and **High shelf** shapes in the header selector alongside **Bell** (plus **Palm-mute low shelf** and **Cab fizz high shelf** factory presets) and replaced the sharp threshold corner with a 6 dB soft knee for gentler transitions around Threshold. Existing Bell rigs compress slightly more smoothly near Threshold while keeping the same response well above Threshold.

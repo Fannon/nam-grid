@@ -250,8 +250,10 @@ public:
     mTone.Reset(rate);
     mSmooth = std::exp(-1. / (.005 * std::max(1., rate)));
     mDCCoefficient = std::exp(-2. * 3.14159265358979323846 * 5. / std::max(1., rate));
+    mGridAttack = std::exp(-1. / (.003 * mRate));
+    mGridRelease = std::exp(-1. / (.06 * mRate));
     mDrive = 1.;
-    mBias = mDC = 0.;
+    mBias = mDC = mGridEnv = 0.;
     mMix = 1.;
     mOutput = 1.; mPostLow = 0.; mPostCut.Reset(rate);
   }
@@ -273,8 +275,11 @@ public:
       mBias = std::abs(mBias - bias) < 1.e-9 ? bias : bias + mSmooth * (mBias - bias);
       mMix = std::abs(mMix - mix) < 1.e-9 ? mix : mix + mSmooth * (mMix - mix);
       mOutput = std::abs(mOutput - output) < 1.e-9 ? output : output + mSmooth * (mOutput - output);
-      const double offset = mBiasOffset(mBias, [](double v) { return std::tanh(v); });
-      const auto shape = [&](double x) { return (std::tanh(x * mDrive + mBias) - offset) / (1. - offset * offset); };
+      const double peak = std::min(2., std::abs(samples[i]) * mDrive);
+      mGridEnv = grid_fx::Flush(peak + (peak > mGridEnv ? mGridAttack : mGridRelease) * (mGridEnv - peak));
+      const double effBias = mBias > 0. ? std::min(1.35, mBias * (1. + .35 * std::max(0., mGridEnv - .35))) : 0.;
+      const double offset = mBiasOffset(effBias, [](double v) { return std::tanh(v); });
+      const auto shape = [&](double x) { return (std::tanh(x * mDrive + effBias) - offset) / (1. - offset * offset); };
       double shaped = mFactor == 2 ? mOversample2->Tick(samples[i], shape)
                     : mFactor == 4 ? mOversample4->Tick(samples[i], shape) : shape(samples[i]);
       const double cutoff = mPostCut.Tick()[0];
@@ -314,6 +319,7 @@ private:
   double mRate = 48000., mPostLow = 0.;
   SlotBoost mTone;
   double mSmooth = 0., mDCCoefficient = 0., mDrive = 1., mBias = 0., mDC = 0., mMix = 1., mOutput = 1.;
+  double mGridEnv = 0., mGridAttack = 0., mGridRelease = 0.;
 };
 
 class SlotEnvelopeFilter

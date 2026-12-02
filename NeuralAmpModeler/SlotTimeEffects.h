@@ -7,6 +7,7 @@
 #include <vector>
 #include "EffectParameters.h"
 #include "ExactMemo.h"
+#include "dsp/Antiderivative.h"
 #include "dsp/OversampledMix.h"
 #include "TempoSync.h"
 
@@ -224,7 +225,7 @@ public:
     mControls.Reset(rate);
     mExtras.Reset(rate);
     mPing.Reset(rate);
-    mLP = mLP2 = mDC = mEnv = mPhase = 0.; mDuckRelease.Reset(rate); mDrain.Reset(rate);
+    mLP = mLP2 = mDC = mEnv = mPhase = 0.; mSaturator.Reset(); mDuckRelease.Reset(rate); mDrain.Reset(rate);
     mCounter = 0;
     mFade = 1.;
     mFadeStep = 1. / std::max(1., kFadeSeconds * rate);
@@ -352,10 +353,15 @@ public:
         tank.mLP = grid_fx::Flush(read + mDamping * (tank.mLP - read));
         tank.mLP2 = grid_fx::Flush(tank.mLP + mDamping * (tank.mLP2 - tank.mLP));
         wet[ch] = effect == SlotEffect::AnalogDelay ? tank.mLP2 : tank.mLP;
-        if (effect != SlotEffect::DigitalDelay && character > 0.)
+        if (effect != SlotEffect::DigitalDelay)
         {
-          const double drive = 1. + 3. * character;
-          wet[ch] = std::tanh(wet[ch] * drive) / drive;
+          if (character > 0.)
+          {
+            const double drive = 1. + 3. * character;
+            wet[ch] = tank.mSaturator.Tanh(wet[ch] * drive) / drive;
+          }
+          else
+            tank.mSaturator.Prime(wet[ch]);
         }
       }
       const double send[2]{(1. - ping) * x[0] + ping * .5 * (x[0] + x[1]), (1. - ping) * x[1]};
@@ -363,10 +369,15 @@ public:
       for (int ch = 0; ch < count; ++ch)
       {
         auto& tank = *channels[ch];
-        tank.mDC = grid_fx::Flush(send[ch] + dcCoefficient * (tank.mDC - send[ch]));
         const double feedback = (1. - ping) * wet[ch] + ping * wet[1 - ch];
-        tank.mLine.Push((effect == SlotEffect::DigitalDelay ? send[ch] : send[ch] - tank.mDC)
-                        + c[1] * .01 * live * feedback);
+        const double loopIn = send[ch] + c[1] * .01 * live * feedback;
+        if (effect == SlotEffect::DigitalDelay)
+          tank.mLine.Push(loopIn);
+        else
+        {
+          tank.mDC = grid_fx::Flush(loopIn + dcCoefficient * (tank.mDC - loopIn));
+          tank.mLine.Push(loopIn - tank.mDC);
+        }
         const double peak = (1. - ping) * std::abs(x[ch]) + ping * std::max(std::abs(x[0]), std::abs(x[1]));
         tank.mEnv = grid_fx::Flush(peak + (peak > tank.mEnv ? envelopeAttack : envelopeRelease) * (tank.mEnv - peak));
         const double duck = effect == SlotEffect::DigitalDelay ? 1. / (1. + character * 12. * tank.mEnv) : 1.;
@@ -405,6 +416,7 @@ private:
   double mVoiceStep = 1.;
   grid_fx::MixLaw mMixLaw;
   grid_fx::DelayLine mLine;
+  grid_adaa::Average mSaturator;
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;
   grid_fx::SmoothControls<1> mPing, mDuckRelease;

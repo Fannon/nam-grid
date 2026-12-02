@@ -53,7 +53,11 @@ soften the divide-down waveforms. Tracking cutoff is smoothed.
 
 Stereo Doubler reuses the bounded waveform matcher with shorter asymmetric
 grain centers and cubic reads. Center changes move the active read heads on every
-sample. Pitch Shift and Pitch Delay retain their default timing and interpolation. Humanize combines independent
+sample. Pitch Shift (along with Pitch Delay's Forward/Stereo Octaves voices and
+Granular Delay's Shimmer voice, which share `pitch_shift::Grains`) extends the non-compact
+waveform match search to 16 ms (covering low-E and Drop-B guitar fundamentals) with
+cubic grain reads, and Pitch Shift decouples its 4-pole anti-aliasing pre-filter from
+post-shift High cut. Humanize combines independent
 slow timing and pitch drift, bounded to keep the voices oppositely detuned.
 
 Freeze keeps its correlation-aware seam normalization, using raised-cosine seam
@@ -82,13 +86,13 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 - **Delays** ([SlotTimeEffects.h](../NeuralAmpModeler/SlotTimeEffects.h)) are original MIT
   implementations: fractional delay with bounded filtered feedback (0–82%), 5–4000 ms with a
   quadratic dial and 800–12000 Hz High cut. Time changes are smoothed and bend pitch. Analog
-  Echo adds two-pole darkening and soft feedback saturation; Tape Echo adds saturation and
-  wow/flutter; Digital Delay's Ducking lowers repeats beneath playing. Its Modulation moves
+  Echo adds two-pole darkening, ADAA1 feedback saturation and an in-loop 70 Hz high-pass;
+  Tape Echo adds ADAA1 saturation, in-loop 70 Hz high-pass and wow/flutter; Digital Delay's Ducking lowers repeats beneath playing. Its Modulation moves
   the two channels in opposite directions at 0.67 Hz. Its Rack and Lo-fi voices pass each
   repeat through one-pole band limits, a sample hold (24 or 12 kHz) and truncation toward
   zero (12 or 8 bits) inside the loop, so sub-LSB signals cannot circulate indefinitely.
   Clean skips the converter, and voice changes fade over 10 ms. Multi-head Tape feeds
-  back only from the last head. Diffused Delay sends repeats through rotating allpasses.
+  back only from the last head through ADAA1 tape saturation and an in-loop 60 Hz high-pass. Diffused Delay sends repeats through rotating allpasses.
 - **Expanded delays** ([ExpandedDelay.h](../NeuralAmpModeler/ExpandedDelay.h)) share
   sample-based control smoothing, fractional delay lines and a bounded feedback return.
   Space Tape Echo uses the Airwindows Spiral transfer from LoFi Tape Machine at 4×
@@ -142,7 +146,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   its amount fades toward Off; Off retains the original processing exactly. The wet
   high band retains the oversampler's phase, while dry and restored lows are unshifted.
   **Tube Boost** is an original biased soft saturator with Boost's
-  Tilt/Low cut voicing and a locally oversampled saturator (4x/2x/1x at the same host-rate bands). It uses the shared minimum-phase FIR with 32 base taps; the host-rate tone and DC filters remain outside it. The FIR loops share input loads across interpolation phases; on x64 each 4x dot product is split over four accumulators held in registers, and the variants agree to roundoff. A collapsed identity FIR
+  Tilt/Low cut voicing, level-following grid-bias shift at positive Bias, and a locally oversampled saturator (4x/2x/1x at the same host-rate bands). It uses the shared minimum-phase FIR with 32 base taps; the host-rate tone and DC filters remain outside it. The FIR loops share input loads across interpolation phases; on x64 each 4x dot product is split over four accumulators held in registers, and the variants agree to roundoff. A collapsed identity FIR
   aligns the partial-Mix dry reference; a 20 ms fade handles the exact-dry bypass at Mix zero.
 - **Pedal Drive** ([SlotPedalDrive.h](../NeuralAmpModeler/SlotPedalDrive.h),
   [DSP](../NeuralAmpModeler/dsp/PedalDrive.h)) is an original set of voiced drives
@@ -225,7 +229,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   echo times, loop gains and levels are NAM Grid's own, measured against the chirp,
   decay and level tests; no published code or parameters were copied.
 - **Wah** follows [Simper's trapezoidal SVF equations](https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf)
-  for its band-pass and body voicing, without third-party code.
+  for its band-pass and body voicing, with 5 ms Position smoothing and zero-linear-delay ADAA1 peak saturation, without third-party code.
 - **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.
   Cream and Snap apply first-order antiderivative antialiasing to the nonlinear
   part of the gain cell. See the [outboard implementation](airwindows-outboard.md).

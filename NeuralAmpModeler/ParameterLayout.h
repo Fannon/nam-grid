@@ -82,8 +82,9 @@ struct Segment
 // {0, 2}: Butter Comp Style and Speed (schema 37).
 // {0, 3}: Limiter Mode, Bitcrusher Drive and Mode (schema 38).
 // {0, 3}: Dynamic EQ Shape, Console Bass Range and Bass Corner (schema 39).
+// {0, 3}: Tone EQ Voicing, Cut EQ Slope and Boost Voicing (schema 40).
 // Reserved schema 21 adds no controls.
-inline constexpr Segment segments[]{{83, 217}, {0, 9}, {0, 4}, {24, 0}, {0, 6}, {0, 37}, {1, 0}, {1, 0}, {0, 1}, {0, 6}, {0, 1}, {0, 1}, {0, 8}, {0, 6}, {0, 1}, {0, 11}, {0, 9}, {0, 5}, {1, 0}, {3, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 4}, {0, 9}, {0, 32}, {0, 10}, {0, 1}, {0, 15}, {0, 3}, {0, 2}, {0, 3}, {0, 3}};
+inline constexpr Segment segments[]{{83, 217}, {0, 9}, {0, 4}, {24, 0}, {0, 6}, {0, 37}, {1, 0}, {1, 0}, {0, 1}, {0, 6}, {0, 1}, {0, 1}, {0, 8}, {0, 6}, {0, 1}, {0, 11}, {0, 9}, {0, 5}, {1, 0}, {3, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 4}, {0, 9}, {0, 32}, {0, 10}, {0, 1}, {0, 15}, {0, 3}, {0, 2}, {0, 3}, {0, 3}, {0, 3}};
 inline constexpr Segment released[]{{83, 216}}; // The 0.1.0 baseline layout
 
 constexpr int GlobalID(std::span<const Segment> table, int index)

@@ -152,6 +152,10 @@ static_assert(SlotUtilityParam(0, uDynamicEQShape) == 6593 && SlotUtilityParam(1
 static_assert(kEffectParameters[uDynamicEQShape].introducedIn == 39 && kEffectParameters[uConsoleBassRange].introducedIn == 39
               && kEffectParameters[uConsoleBassLowFreq].introducedIn == 39);
 static_assert(IsAlgorithmMode(uDynamicEQShape) && IsAlgorithmMode(uConsoleBassRange) && !IsAlgorithmMode(uConsoleBassLowFreq));
+static_assert(SlotUtilityParam(0, uToneVoicing) == 6641 && SlotUtilityParam(15, uBoostVoicing) == 6688);
+static_assert(kEffectParameters[uToneVoicing].introducedIn == 40 && kEffectParameters[uCutSlope].introducedIn == 40
+              && kEffectParameters[uBoostVoicing].introducedIn == 40);
+static_assert(IsAlgorithmMode(uToneVoicing) && IsAlgorithmMode(uCutSlope) && IsAlgorithmMode(uBoostVoicing));
 
 int main(int argc, char** argv)
 {

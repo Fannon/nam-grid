@@ -137,16 +137,20 @@ Design references (no circuit-model code was copied): published owner's manuals,
 
 ![Boost editor](../screenshots/modules/boost.png)
 
-A clean level boost with opposing shelves around 800 Hz (Tilt) and a low cut. It adds no saturation; use it to push the next module harder.
+A level boost with opposing shelves around 800 Hz (Tilt), a mid bell and a low cut. Choose **Clean** for strictly linear level gain, **JFET** for warm asymmetric preamp saturation and gentle sheen, or **Rangemaster** for classic treble-booster bass roll-off, upper-mid push and germanium grit. Nonlinear voicings use minimum-phase oversampling (4x at 44.1/48 kHz, 2x at 88.2/96 kHz, 1x from 176.4 kHz upward) with zero reported latency.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Gain** | 0–18 dB | 3 dB | Clean level boost before the next module. Drive a following NAM or distortion harder. |
+| **Gain** | 0–18 dB | 3 dB | Level boost into the preamp stage and next module. Drive a following NAM or distortion harder. |
 | **Tilt** | -6 to +6 dB | 0 dB | Tilt around 800 Hz: positive is brighter/thinner, negative is darker/fuller. |
 | **Low cut** | 0–300 Hz | 0 Hz | Removes low end before the boost; 0 is off. |
 | **Mid gain** | -12–12 dB | 0 dB | Broad 800 Hz mid boost or cut before the next module; zero leaves the original boost unchanged. |
 
-**Display:** The gain stage's transfer line and the Tilt/Low cut response.
+In the header:
+
+- **Voicing** (Clean, JFET, Rangemaster; starts at Clean): Clean preserves the strictly linear boost bit-identically. JFET adds subtle low-end warmth, upper-mid sheen and smooth asymmetric even-harmonic saturation. Rangemaster rolls off low end below 420 Hz, pushes upper mids around 2.4 kHz and adds touch-sensitive asymmetric germanium grit. Switching voicings crossfades smoothly over 10 ms.
+
+**Display:** The gain/preamp stage transfer curve and the small-signal EQ response.
 
 **Tips:**
 

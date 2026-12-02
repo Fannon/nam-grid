@@ -6,6 +6,11 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ### Sound changes and DSP fixes
 
+- **Guitar EQ, Cut EQ, Boost, and Parametric EQ:**
+  - **Guitar EQ:** added **Blackface**, **Plexi**, and **Top Boost** passive amp tone-stack voicings alongside **Active** (which preserves existing rigs bit-identically), with interactive Bass/Mid/Treble response, noon loudness normalization, Mid freq register scaling, and matching EQ response display plus three starting presets.
+  - **Cut EQ:** added selectable **6 / 12 / 18 / 24 dB/oct** Butterworth roll-off slopes in the header (defaulting to **12 dB/oct** to preserve existing rigs bit-identically) plus a **Steep metal cuts** preset.
+  - **Boost:** added **JFET** (warm asymmetric preamp saturation and subtle sheen) and **Rangemaster** (420 Hz low roll-off, 2.4 kHz upper-mid lift, and touch-sensitive germanium grit) voicings alongside **Clean**, using zero-latency minimum-phase oversampling (4× below 88.2 kHz, 2× below 176.4 kHz) and live transfer/EQ visualization plus two new presets.
+  - **Parametric EQ:** wired the **Output** level trim (-24 to +12 dB, default 0 dB) into audio processing, the EQ response curve, and a dedicated **Output** detail page.
 - **Pitch Shift, Wah, Tube Boost, Analog/Tape/Multi-head Delays, Console Colour, Shimmer, Chorus, and Uni-Vibe:**
   - **Pitch Shift (and Pitch Delay Forward / Granular Delay Shimmer):** widened the shared waveform matcher to cover low-E and Drop-B guitar fundamentals (16 ms search radius), upgraded grain interpolation to cubic, and decoupled Pitch Shift's anti-aliasing pre-filtering from its post-shift High cut control so pitched notes keep clearer highs without double-filtering at High cut.
   - **Wah:** tightened Position smoothing to 5 ms for snappier pedal feel and added subtle ADAA1 inductor warmth on loud resonant peaks.

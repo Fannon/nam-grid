@@ -940,7 +940,8 @@ public:
           if (p->effect == SlotEffect::Utility)
             if (auto* u = p->GetStereo<StereoUtility>())
               u->Process(out, rightSamples ? p->right->wet.data() : nullptr, frames, utility);
-          if (p->effect == SlotEffect::ToneEQ || p->effect == SlotEffect::CutEQ || p->effect == SlotEffect::ConsoleEQ)
+          if (p->effect == SlotEffect::ToneEQ || p->effect == SlotEffect::CutEQ
+              || p->effect == SlotEffect::ParametricEQ || p->effect == SlotEffect::ConsoleEQ)
           {
             p->eqOutput.Target({utility.extra.eqOutput}, uEQOutput);
             for (int i = 0; i < frames; ++i)
@@ -1108,7 +1109,7 @@ private:
       if (dsp)
       {
         if (effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ)
-        { if (auto* e = dsp->Get<SlotEQ>()) e->Process(out, frames, effect == SlotEffect::CutEQ, eq); }
+        { if (auto* e = dsp->Get<SlotEQ>()) e->Process(out, frames, effect == SlotEffect::CutEQ, eq, utility.toneVoicing, utility.cutSlope); }
         else if (effect == SlotEffect::ParametricEQ)
         { if (auto* e = dsp->Get<SlotParametricEQ>()) e->Process(out, frames, utility, eq); }
         else if (effect == SlotEffect::Boost)

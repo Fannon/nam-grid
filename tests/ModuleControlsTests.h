@@ -51,6 +51,7 @@ void TestModuleControls()
     {
       UtilityControls aControls, bControls;
       bControls.extra.boostMidGain = 12.;
+      bControls.boostVoicing = 2;
       SlotTubeBoost a, b; a.Reset(rate); b.Reset(rate);
       std::array<double, 512> input{}, actual{}, expected{};
       for (size_t i = 0; i < input.size(); ++i) input[i] = actual[i] = expected[i] = .2 * std::sin(i * .071);

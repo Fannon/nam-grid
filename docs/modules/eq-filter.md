@@ -17,15 +17,19 @@ Tone shaping, filters and wah.
 
 ![Guitar EQ editor](../screenshots/modules/guitar-eq.png)
 
-Three broad bands for everyday tone shaping: a 150 Hz shelf, a broad 800 Hz bell and a 3 kHz shelf.
+Three broad bands for everyday tone shaping (**Active**: a 150 Hz shelf, a broad 800 Hz bell and a 3 kHz shelf), plus three loudness-normalized passive amp tone stacks (**Blackface**, **Plexi** and **Top Boost**) with interactive Bass, Mid and Treble curves.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Bass** | -12 to +12 dB | 0 dB | 150 Hz shelf. |
-| **Mid** | -12 to +12 dB | 0 dB | Broad 800 Hz bell. |
-| **Treble** | -12 to +12 dB | 0 dB | 3 kHz shelf. |
-| **Mid freq** | 100–4000 Hz | 800 Hz | Moves the Guitar EQ mid bell; 800 Hz retains the original response. |
+| **Bass** | -12 to +12 dB | 0 dB | 150 Hz shelf in Active mode, or interactive bass control in passive amp voicings. |
+| **Mid** | -12 to +12 dB | 0 dB | Broad 800 Hz bell in Active mode, or interactive mid notch/push in passive amp voicings. |
+| **Treble** | -12 to +12 dB | 0 dB | 3 kHz shelf in Active mode, or interactive treble balance in passive amp voicings. |
+| **Mid freq** | 100–4000 Hz | 800 Hz | Moves the Guitar EQ mid bell, or shifts the passive tone stack's center register around 800 Hz. |
 | **Output** | -24–12 dB | 0 dB | Final EQ level for matching bypass loudness after boosts and cuts. |
+
+In the header:
+
+- **Voicing** (Active, Blackface, Plexi, Top Boost; starts at Active): Active keeps three independent bands and preserves earlier projects bit-identically. Blackface models a classic American scooped-mid passive tone stack; Plexi models a punchy British upper-mid tone stack; Top Boost models a chimey interactive bass/treble tone stack with variable mid. Switching voicings crossfades smoothly over 10 ms.
 
 **Display:** The combined EQ curve over the live output spectrum.
 
@@ -33,7 +37,7 @@ Three broad bands for everyday tone shaping: a 150 Hz shelf, a broad 800 Hz bell
 
 ![Cut EQ editor](../screenshots/modules/cut-eq.png)
 
-Low cut and high cut for rumble and fizz, plus a 3.5 kHz presence shelf.
+Low cut and high cut for rumble and fizz with selectable Butterworth roll-off slope, plus a 3.5 kHz presence shelf.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -41,6 +45,10 @@ Low cut and high cut for rumble and fizz, plus a 3.5 kHz presence shelf.
 | **High cut** | 2000–20000 Hz | 10000 Hz | Removes fizz above this frequency; 20000 is open. |
 | **Presence** | -6 to +6 dB | 0 dB | 3.5 kHz shelf for bite or smoothness. |
 | **Output** | -24–12 dB | 0 dB | Final EQ level for matching bypass loudness after boosts and cuts. |
+
+In the header:
+
+- **Slope** (6 dB/oct, 12 dB/oct, 18 dB/oct, 24 dB/oct; starts at 12 dB/oct): Sets the Butterworth roll-off steepness for both Low cut and High cut while keeping the -3 dB corner aligned to the selected cutoff. Earlier projects load at 12 dB/oct. Switching slopes crossfades smoothly over 10 ms.
 
 **Display:** The combined EQ curve over the live output spectrum.
 
@@ -101,6 +109,7 @@ The top row groups the bell/notch controls and optional Shelf gain. The bottom r
 
 In the header:
 
+- **Main / Output** (page toggle on the left): Switches between the main eight EQ controls and the **Output** (-24 to +12 dB, starts at 0 dB) level trim for matching bypass loudness.
 - **Band: Bell / Notch** (starts at Bell): Notch rejects a narrow band without a Gain control; Bell boosts or cuts using Gain.
 - **Low: Cut / Shelf** (starts at Cut): Choose a resonant low cut or a low shelf with its own gain. Both use Low Q.
 

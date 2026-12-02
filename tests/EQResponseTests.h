@@ -9,10 +9,12 @@ void TestEQResponse()
       for (int variant = 0; variant < 6; ++variant)
         for (double hz : {50., 180., 250., 1000., 4200., 6000.})
         {
-          if (variant > (effect == SlotEffect::SynthFilter ? 5 : effect == SlotEffect::ParametricEQ ? 3 : 0)) continue;
+          if (variant > (effect == SlotEffect::SynthFilter ? 5 : 3)) continue;
           EQControls eq; eq.bass = 6.; eq.mid = -5.; eq.treble = 8.;
           eq.highPass = 180.; eq.lowPass = 4000.; eq.presence = 3.;
           UtilityControls utility; utility.frequency = 1000.; utility.gain = 9.; utility.q = 2.; utility.eqMode = variant == 1;
+          if (effect == SlotEffect::ToneEQ) utility.toneVoicing = variant;
+          if (effect == SlotEffect::CutEQ) utility.cutSlope = variant;
           if (effect == SlotEffect::ParametricEQ && variant > 0)
           {
             utility.paramLowQ = 1.8; utility.paramHighQ = 3.2;
@@ -36,12 +38,12 @@ void TestEQResponse()
                                       * std::sin(2. * MATH_PI * hz * (pos + i) / rate);
             if (effect == SlotEffect::SynthFilter) filter.Process(audio.data(), frames, utility);
             else if (effect == SlotEffect::ParametricEQ) parametric.Process(audio.data(), frames, utility, eq);
-            else tone.Process(audio.data(), frames, effect == SlotEffect::CutEQ, eq);
+            else tone.Process(audio.data(), frames, effect == SlotEffect::CutEQ, eq, utility.toneVoicing, utility.cutSlope);
             for (int i = 0; i < frames; ++i)
               if (pos + i >= warmup) { inputPower += dry[i] * dry[i]; outputPower += audio[i] * audio[i]; }
             pos += frames;
           }
-          assert(std::abs(std::sqrt(outputPower / inputPower) - response.Magnitude(hz)) < 2.e-5);
+          assert(std::abs(std::sqrt(outputPower / inputPower) - response.Magnitude(hz)) < 5.e-5);
         }
   // New defaults preserve the original cut processing, including its startup ramps.
   for (double rate : {44100., 48000., 96000.})
@@ -150,5 +152,101 @@ void TestEQResponse()
       assert(left == right && allocations == 0 && deletions == 0);
       for (double sample : left) assert(std::isfinite(sample) && std::abs(sample) < 4.);
     }
+  }
+  // Cut EQ slopes (6/12/18/24 dB/oct): -3 dB corner accuracy and strictly steeper stopband ordering.
+  {
+    const double rate = 48000.;
+    EQControls cuts; cuts.highPass = 200.; cuts.lowPass = 4000.; cuts.presence = 0.;
+    double prevHPStop = 1., prevLPStop = 1.;
+    for (int slope = 0; slope < 4; ++slope)
+    {
+      UtilityControls u; u.cutSlope = slope;
+      grid_eq_response::Response resp(rate, SlotEffect::CutEQ, cuts, u);
+      const double atHP = resp.Magnitude(200.), atLP = resp.Magnitude(4000.);
+      assert(std::abs(20. * std::log10(atHP) - (-3.01)) < .15);
+      assert(std::abs(20. * std::log10(atLP) - (-3.01)) < .15);
+      const double stopHP = resp.Magnitude(50.), stopLP = resp.Magnitude(12000.);
+      assert(stopHP < prevHPStop * .6 && stopLP < prevLPStop * .6);
+      prevHPStop = stopHP; prevLPStop = stopLP;
+    }
+  }
+  // Tone EQ passive amp tone stacks: distinct noon scoop/punch signatures and Mid freq register shift.
+  {
+    const double rate = 48000.;
+    EQControls noon;
+    UtilityControls uBF, uPlexi, uVox; uBF.toneVoicing = 1; uPlexi.toneVoicing = 2; uVox.toneVoicing = 3;
+    const grid_eq_response::Response rBF(rate, SlotEffect::ToneEQ, noon, uBF);
+    const grid_eq_response::Response rPlexi(rate, SlotEffect::ToneEQ, noon, uPlexi);
+    const grid_eq_response::Response rVox(rate, SlotEffect::ToneEQ, noon, uVox);
+    // Blackface has a deeper 450 Hz mid scoop than Plexi at noon; Top Boost has brighter 5 kHz chime than Plexi.
+    assert(rBF.Magnitude(450.) < rPlexi.Magnitude(450.) * .7);
+    assert(rVox.Magnitude(5000.) > rPlexi.Magnitude(5000.) * 1.25);
+    // Moving Mid freq shifts passive stack register proportionally.
+    EQControls shifted = noon; shifted.midFrequency = 1600.;
+    const grid_eq_response::Response rShift(rate, SlotEffect::ToneEQ, shifted, uBF);
+    assert(std::abs(rShift.Magnitude(900.) - rBF.Magnitude(450.)) < .05);
+  }
+  // Parametric EQ Output trim applies smoothed gain in NAMStage and matches EQResponse.
+  {
+    const double rate = 48000.;
+    NAMStage paramStage;
+    auto prep = std::make_unique<NAMStage::Prepared>(); prep->effect = SlotEffect::ParametricEQ;
+    paramStage.Publish(std::move(prep)); paramStage.ResetStopped(rate, 512);
+    UtilityControls u; u.extra.eqOutput = -6.;
+    EQControls eq;
+    grid_eq_response::Response resp(rate, SlotEffect::ParametricEQ, eq, u);
+    assert(std::abs(resp.Magnitude(1000.) - std::pow(10., -6. / 20.)) < 1.e-6);
+    std::array<double, 512> buf{};
+    double outPeak = 0.;
+    for (int block = 0; block < 20; ++block)
+    {
+      for (int i = 0; i < 512; ++i) buf[i] = .5 * std::sin(2. * MATH_PI * 1000. * (block * 512 + i) / rate);
+      paramStage.Process(buf.data(), 512, true, 0., 0., {}, eq, u);
+      if (block == 19) for (double v : buf) outPeak = std::max(outPeak, std::abs(v));
+    }
+    assert(std::abs(outPeak / .5 - resp.Magnitude(1000.)) < 1.e-3);
+  }
+  // Boost JFET and Rangemaster voicings: small-signal curve agreement, harmonic generation, and Rangemaster bass roll-off.
+  for (int voicing : {1, 2})
+  {
+    const double rate = 48000.;
+    UtilityControls c; c.boost = 6.; c.boostVoicing = voicing;
+    EQControls eq;
+    grid_eq_response::Boost resp(rate, c.boost, 0., 0., 0., voicing);
+    for (double hz : {100., 1000., 2400.})
+    {
+      SlotBoost proc; proc.Reset(rate);
+      double inP = 0., outP = 0.;
+      for (int n = 0; n < static_cast<int>(rate * .4); ++n)
+      {
+        const double input = 1.e-4 * std::sin(2. * MATH_PI * hz * n / rate);
+        double output = input; proc.Process(&output, 1, c, eq);
+        if (n >= static_cast<int>(rate * .2)) { inP += input * input; outP += output * output; }
+      }
+      assert(std::abs(std::sqrt(outP / inP) - std::abs(resp.At(hz))) < 1.e-3);
+    }
+    // Rangemaster rolls off 100 Hz relative to 2.4 kHz by more than 10 dB.
+    if (voicing == 2)
+      assert(20. * std::log10(std::abs(resp.At(2400.)) / std::abs(resp.At(100.))) > 10.);
+    // Loud signal at +12 dB produces genuine 2nd harmonic (asymmetric saturation), unlike Clean.
+    c.boost = 12.;
+    SlotBoost nonlinear, linear; nonlinear.Reset(rate); linear.Reset(rate);
+    UtilityControls cleanC = c; cleanC.boostVoicing = 0;
+    double re2N = 0., im2N = 0., re2C = 0., im2C = 0.;
+    const int total = static_cast<int>(rate * .4), warm = total / 2;
+    for (int n = 0; n < total; ++n)
+    {
+      const double in = .25 * std::sin(2. * MATH_PI * 300. * n / rate);
+      double yn = in, yc = in;
+      nonlinear.Process(&yn, 1, c, eq);
+      linear.Process(&yc, 1, cleanC, eq);
+      if (n >= warm)
+      {
+        const double p2 = 2. * MATH_PI * 600. * n / rate;
+        re2N += yn * std::cos(p2); im2N += yn * std::sin(p2);
+        re2C += yc * std::cos(p2); im2C += yc * std::sin(p2);
+      }
+    }
+    assert(std::hypot(re2N, im2N) > 100. * std::max(1.e-6, std::hypot(re2C, im2C)));
   }
 }

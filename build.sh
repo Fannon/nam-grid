@@ -132,9 +132,9 @@ fi
 cmake --build "$build_dir" --config Release --target "${targets[@]}" --parallel "$jobs"
 if [[ $tests == 1 ]]; then
   if [[ $platform == linux && -z ${DISPLAY:-} ]]; then
-    xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir "$build_dir" -C Release --output-on-failure
+    xvfb-run -a -s '-screen 0 1920x1080x24' ctest --test-dir "$build_dir" -C Release --parallel "$jobs" --output-on-failure
   else
-    ctest --test-dir "$build_dir" -C Release --output-on-failure
+    ctest --test-dir "$build_dir" -C Release --parallel "$jobs" --output-on-failure
   fi
   "$python_cmd" -m unittest discover -s tests -p 'test_*.py'
 fi

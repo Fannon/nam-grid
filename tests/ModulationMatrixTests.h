@@ -71,11 +71,11 @@ void TestModulationMatrix()
     assert(snapshot(outside) == initial && ReadControl(outside, -1) == 0. && ReadControl(outside, slotControls) == 0.);
   }
   // Only continuous controls are destinations.
-  assert(Modulatable(parameter_layout::kSlotIn) && Modulatable(standardControls + uDelayMix));
+  assert(Modulatable(parameter_layout::kSlotIn) && Modulatable(parameter_layout::SlotControlIndex(uDelayMix)));
   assert(!Modulatable(parameter_layout::kSlotEnabled) && !Modulatable(parameter_layout::kSlotFullQuality));
-  assert(!Modulatable(standardControls + uTempoSync) && !Modulatable(standardControls + uTempoDivision));
-  assert(!Modulatable(standardControls + uDistStyle) && !Modulatable(standardControls + uEQMode));
-  assert(!Modulatable(standardControls + uFreezeHold) && !Modulatable(slotControls));
+  assert(!Modulatable(parameter_layout::SlotControlIndex(uTempoSync)) && !Modulatable(parameter_layout::SlotControlIndex(uTempoDivision)));
+  assert(!Modulatable(parameter_layout::SlotControlIndex(uDistStyle)) && !Modulatable(parameter_layout::SlotControlIndex(uEQMode)));
+  assert(!Modulatable(parameter_layout::SlotControlIndex(uFreezeHold)) && !Modulatable(slotControls));
   assert(ValidDestination(gridSlot, GridSplit) && !ValidDestination(gridSlot, GridDestinations) && !ValidDestination(17, 0));
   for (int i = 0; i < Count; ++i)
     assert(StateOnly(i) == ((i >= ModRow && i < RowParam(rows, 0) && (i - ModRow) % RowFields != RowDepth)
@@ -276,17 +276,17 @@ void TestModulationMatrix()
       v[RowParam(row, RowSource)] = source; v[RowParam(row, RowSlot)] = slot; v[RowParam(row, RowDestination)] = control;
       v[RowParam(row, RowDepth)] = depth; v[RowParam(row, RowVia)] = via;
     };
-    set(0, SourceMacro1, 4, standardControls + uDelayMix, 20.);
-    set(1, SourceMacro2, 4, standardControls + uDelayMix, 40.);
+    set(0, SourceMacro1, 4, parameter_layout::SlotControlIndex(uDelayMix), 20.);
+    set(1, SourceMacro2, 4, parameter_layout::SlotControlIndex(uDelayMix), 40.);
     set(2, SourceMacro1, 4, parameter_layout::kSlotEnabled, 50.); // Not modulatable.
-    set(3, SourceMacro1, 9, standardControls + uReverbMix, 0.);   // Depth 0: inactive.
+    set(3, SourceMacro1, 9, parameter_layout::SlotControlIndex(uReverbMix), 0.);   // Depth 0: inactive.
     set(4, SourceMacro1, gridSlot, GridLaneB, -30., SourceMacro2);
     set(5, SourceMacro1, 2, parameter_layout::kSlotIn, 30., SourceMacro3);
     assert(sources.Active(v));
     Matrix::Targets targets;
     const int count = Matrix::Collect(v, sources, targets);
     assert(count == 3);
-    assert(targets[0].slot == 4 && targets[0].control == standardControls + uDelayMix && std::abs(targets[0].offset - .4) < 1.e-12);
+    assert(targets[0].slot == 4 && targets[0].control == parameter_layout::SlotControlIndex(uDelayMix) && std::abs(targets[0].offset - .4) < 1.e-12);
     assert(targets[1].slot == gridSlot && std::abs(targets[1].offset + .15) < 1.e-12);
     assert(targets[2].slot == 2 && targets[2].offset == 0.);
     // Restore returns only modulated fields to their host values.
@@ -298,11 +298,11 @@ void TestModulationMatrix()
     assert(Scale(SourceLFO, 0.) == .5 && Scale(SourceMacro1, .25) == .25);
     // The ring spans the reach of every row on a destination.
     Modulation::Monitor monitor;
-    const auto ring = DestinationRing(v, monitor, 4, standardControls + uDelayMix);
+    const auto ring = DestinationRing(v, monitor, 4, parameter_layout::SlotControlIndex(uDelayMix));
     assert(ring.rows == 2 && ring.source == SourceMacro1 && ring.low == 0. && std::abs(ring.high - .6) < 1.e-12);
     assert(ring.showLive && std::abs(ring.live - .4) < 1.e-12);
-    set(6, SourceLFO, 4, standardControls + uDelayMix, 10.);
-    const auto bipolar = DestinationRing(v, monitor, 4, standardControls + uDelayMix);
+    set(6, SourceLFO, 4, parameter_layout::SlotControlIndex(uDelayMix), 10.);
+    const auto bipolar = DestinationRing(v, monitor, 4, parameter_layout::SlotControlIndex(uDelayMix));
     assert(std::abs(bipolar.low + .1) < 1.e-12 && std::abs(bipolar.high - .7) < 1.e-12 && !bipolar.showLive);
   }
   // LFO shapes and the held Random value.
@@ -476,9 +476,9 @@ void TestModulationMatrix()
     const auto has = [](const auto& list, int control) {
       return std::any_of(list.begin(), list.end(), [&](const auto& d) { return d.control == control; });
     };
-    assert(has(delay, standardControls + uDelayMix) && has(delay, standardControls + uDelayTime));
-    assert(!has(delay, standardControls + uTempoSync) && !has(delay, standardControls + uDelayPingPong));
-    assert(!has(Destinations(SlotEffect::DigitalDelay, false, true, false, false), standardControls + uDelayTime));
+    assert(has(delay, parameter_layout::SlotControlIndex(uDelayMix)) && has(delay, parameter_layout::SlotControlIndex(uDelayTime)));
+    assert(!has(delay, parameter_layout::SlotControlIndex(uTempoSync)) && !has(delay, parameter_layout::SlotControlIndex(uDelayPingPong)));
+    assert(!has(Destinations(SlotEffect::DigitalDelay, false, true, false, false), parameter_layout::SlotControlIndex(uDelayTime)));
     const auto nam = Destinations(SlotEffect::NAM, true, false, false, false);
     assert(nam.size() == 7 && nam.front().control == parameter_layout::kSlotIn && has(nam, parameter_layout::kSlotTrim));
     assert(Destinations(SlotEffect::NAM, false, false, false, false).empty());
@@ -489,16 +489,16 @@ void TestModulationMatrix()
     assert(cuts[5].control == parameter_layout::kSlotEQLowPass && cuts[5].position == 6);
     assert(std::string(shelf[4].label) == "Low shelf" && shelf[4].position == 4);
     const auto ir = Destinations(SlotEffect::CabinetIR, true, false, false, false);
-    assert(ir.front().control == parameter_layout::standardControls + uIRInput);
+    assert(ir.front().control == parameter_layout::SlotControlIndex(uIRInput));
     assert(ir.size() == 8);
-    assert(ir[4].control == parameter_layout::kSlotIRLevel && ir[5].control == parameter_layout::standardControls + uIRBalance
-           && ir[6].control == parameter_layout::standardControls + uIRAlign
-           && ir.back().control == parameter_layout::standardControls + uIRMix);
+    assert(ir[4].control == parameter_layout::kSlotIRLevel && ir[5].control == parameter_layout::SlotControlIndex(uIRBalance)
+           && ir[6].control == parameter_layout::SlotControlIndex(uIRAlign)
+           && ir.back().control == parameter_layout::SlotControlIndex(uIRMix));
     for (int e = 0; e <= static_cast<int>(SlotEffect::Last); ++e)
       if (IsValidSlotEffect(static_cast<SlotEffect>(e)))
         for (const auto& d : Destinations(static_cast<SlotEffect>(e), true, false, false, false))
           assert(Modulatable(d.control) && d.label && *d.label);
-    assert(std::string(ControlName(standardControls + uDelayMix)) == "Delay Mix");
+    assert(std::string(ControlName(parameter_layout::SlotControlIndex(uDelayMix))) == "Delay Mix");
   }
   std::cout << "Modulation matrix: field map, destinations, 0.1 conversion, collection, rings, LFO shapes, follower shaping, retrigger and tap passed\n";
 }

@@ -165,6 +165,7 @@ inline const char* SlotEffectName(SlotEffect effect)
     case SlotEffect::LoFiTape: return "LoFi Tape Machine";
     case SlotEffect::NoisePrint: return "Noise Gate (Smart)";
     case SlotEffect::AIGate: return "Noise Gate (AI)";
+    case SlotEffect::Reserved63: break;
   }
   return "Unknown";
 }

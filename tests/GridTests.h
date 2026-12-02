@@ -1,5 +1,6 @@
 #pragma once
 #include "FixedNAMGrid.h"
+#include "UserPaths.h"
 
 // Included after the stage harness's prepare()/allocation counters.
 void TestFixedGrid()
@@ -452,7 +453,7 @@ void TestRealGrid(int count, char** files)
   std::array<FixedNAMGrid::Controls, 16> controls;
   for (int i = 0; i < count; ++i)
   {
-    auto model = nam::get_dsp(std::filesystem::u8path(files[i]));
+    auto model = nam::get_dsp(user_paths::FromUtf8(files[i]));
     assert(model->NumInputChannels() == 1 && model->NumOutputChannels() == 1);
     auto prepared = std::make_unique<NAMStage::Prepared>();
     prepared->model = std::make_unique<ResamplingNAM>(std::move(model), 48000.);

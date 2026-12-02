@@ -162,12 +162,12 @@ jobs:
           cmake --build build/ci-vst3-validator --target validator --parallel 3
       - name: Compiler cache statistics
         run: sccache --show-stats
-      - run: ctest --test-dir build/ci -C Release --output-on-failure
+      - run: ctest --test-dir build/ci -C Release --parallel 4 --output-on-failure
         if: runner.os != 'Linux'
         env:
           GALLIUM_DRIVER: llvmpipe
       # The Linux editor checks need an X server; Xvfb renders through Mesa llvmpipe.
-      - run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build/ci -C Release --output-on-failure
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build/ci -C Release --parallel 4 --output-on-failure
         if: runner.os == 'Linux'
       - name: Validate CLAP and VST3 plugins
         shell: bash

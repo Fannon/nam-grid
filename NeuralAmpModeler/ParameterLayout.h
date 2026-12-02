@@ -55,7 +55,9 @@ inline constexpr ControlRange slotControlRanges[standardControls]{{-40., 40.}, {
 // grid_performance parameters. New globals append after the last index.
 inline constexpr int fixedGlobals = 5;
 inline constexpr int globalControls = fixedGlobals + grid_performance::Count;
-inline constexpr int slotControls = standardControls + kUtilityControls;
+inline constexpr int SlotControlIndex(UtilityParam param)
+{ return static_cast<int>(standardControls) + static_cast<int>(param); }
+inline constexpr int slotControls = SlotControlIndex(kUtilityControls);
 
 struct Segment
 {

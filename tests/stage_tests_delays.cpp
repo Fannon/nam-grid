@@ -1,0 +1,21 @@
+#include "StageTestHarness.h"
+#include "TimeEffectsTests.h"
+#include "MultiHeadStereoTests.h"
+#include "DelayTimeChangeTests.h"
+#include "ExpandedDelayTests.h"
+#include "ExpandedDelayPreviewTests.h"
+#include "DigitalDelayVoiceTests.h"
+#include "DSPInvariantsTests.h"
+
+std::vector<StageCase> StageCasesDelays()
+{
+  return {
+    {"time-effects", "delays", TestTimeEffects},
+    {"multi-head-stereo", "delays", TestMultiHeadStereo},
+    {"delay-time-change", "delays", TestDelayTimeChange},
+    {"expanded-delays", "delays", TestExpandedDelays},
+    {"expanded-delay-preview", "delays", TestExpandedDelayPreview},
+    {"digital-delay-voice", "delays", TestDigitalDelayVoice},
+    {"max-tempo-window", "delays", dsp_invariants::TestMaxTempoWindow},
+  };
+}

@@ -3598,7 +3598,7 @@ private:
   void AssignAutoWah()
   {
     // Matrix destinations store the slot-control index, not the module control index.
-    const int position = parameter_layout::standardControls + uWahPosition;
+    const int position = parameter_layout::SlotControlIndex(uWahPosition);
     if (PLUG()->AddModulation(grid_performance::SourceEnv1, static_cast<int>(mSlot), position) < 0)
       grid_ui::ShowNotice(GetUI(), "Modulation",
                           "All eight modulation rows are in use. Clear a row on the Modulation page.");

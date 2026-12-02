@@ -131,7 +131,18 @@ foreach(dependency CLAP_SDK CLAP_HELPERS VST3_SDK)
     list(APPEND NAM_RESOURCES "${copy}")
   endif()
 endforeach()
-add_executable(nam-stage-tests ../tests/stage_tests.cpp ../tests/NeonParity.cpp ${NAM_CORE_SOURCES} ${NAM_IR_SOURCES}
+set(NAM_STAGE_TEST_SOURCES
+  ../tests/stage_tests.cpp
+  ../tests/stage_tests_core.cpp
+  ../tests/stage_tests_dynamics.cpp
+  ../tests/stage_tests_drives.cpp
+  ../tests/stage_tests_eq.cpp
+  ../tests/stage_tests_delays.cpp
+  ../tests/stage_tests_reverbs.cpp
+  ../tests/stage_tests_mod_pitch.cpp
+  ../tests/stage_tests_clicks_trails.cpp
+  ../tests/NeonParity.cpp)
+add_executable(nam-stage-tests ${NAM_STAGE_TEST_SOURCES} ${NAM_CORE_SOURCES} ${NAM_IR_SOURCES}
   ../AudioDSPTools/dsp/dsp.cpp ../AudioDSPTools/dsp/RecursiveLinearFilter.cpp
   ../AudioDSPTools/dsp/ImpulseResponse.cpp ../AudioDSPTools/dsp/wav.cpp)
 target_include_directories(nam-stage-tests PRIVATE . ../eigen
@@ -146,7 +157,12 @@ if(MSVC)
 else()
   target_compile_options(nam-stage-tests PRIVATE -UNDEBUG)
 endif()
-add_test(NAME stages COMMAND nam-stage-tests "${CMAKE_SOURCE_DIR}")
+set(NAM_STAGE_DOMAINS core dynamics drives eq delays reverbs mod-pitch clicks-trails)
+set(NAM_STAGE_DOMAIN_TESTS)
+foreach(domain IN LISTS NAM_STAGE_DOMAINS)
+  add_test(NAME stages-${domain} COMMAND nam-stage-tests "${CMAKE_SOURCE_DIR}" --domain ${domain})
+  list(APPEND NAM_STAGE_DOMAIN_TESTS stages-${domain})
+endforeach()
 add_executable(nam-aliasing-tests ../tests/aliasing_tests.cpp ${NAM_CORE_SOURCES} ${NAM_IR_SOURCES}
   ../AudioDSPTools/dsp/dsp.cpp ../AudioDSPTools/dsp/RecursiveLinearFilter.cpp
   ../AudioDSPTools/dsp/ImpulseResponse.cpp ../AudioDSPTools/dsp/wav.cpp)
@@ -372,15 +388,15 @@ if(TARGET nam-grid-clap)
     set_tests_properties(editor-host PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
   endif()
 endif()
-# The full DSP suite includes long tail renders and the click sweep at two rates.
-# Hosted Windows runners need more than a minute to complete this coverage.
-# The complete gate and pedal matrices exceed two minutes on hosted runners.
-set_tests_properties(stages PROPERTIES TIMEOUT 600)
+# The DSP domain buckets run in parallel under ctest --parallel; clicks-trails
+# includes long tail renders and the click sweep at two rates.
+set_tests_properties(${NAM_STAGE_DOMAIN_TESTS} PROPERTIES TIMEOUT 300)
 # Every test that loads the plugin gets a private settings and default-folder home, so no test
-# reads or rewrites the developer's own settings.json or Documents/NAM Grid.
+# reads or rewrites the developer's own settings.json or Documents/NAM Grid, and parallel CTest
+# runs never contend on shared state.
 get_property(nam_grid_tests DIRECTORY PROPERTY TESTS)
-set_tests_properties(${nam_grid_tests} PROPERTIES ENVIRONMENT "NAM_GRID_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-home")
 foreach(test IN LISTS nam_grid_tests)
+  set_tests_properties(${test} PROPERTIES ENVIRONMENT "NAM_GRID_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-home/${test}")
   if(test STREQUAL "clap-smoke" OR test STREQUAL "editor-host")
     set_property(TEST ${test} APPEND PROPERTY LABELS "ui")
     set_property(TEST ${test} PROPERTY RESOURCE_LOCK native-editor)
@@ -388,9 +404,9 @@ foreach(test IN LISTS nam_grid_tests)
     set_property(TEST ${test} APPEND PROPERTY LABELS "headless")
   endif()
 endforeach()
-set_property(TEST stages aliasing APPEND PROPERTY LABELS "dsp")
+set_property(TEST ${NAM_STAGE_DOMAIN_TESTS} aliasing APPEND PROPERTY LABELS "dsp")
 set_property(TEST capture-library APPEND PROPERTY LABELS "library")
 if(TEST library-startup)
   set_property(TEST library-startup APPEND PROPERTY LABELS "library")
 endif()
-set_property(TEST stages APPEND PROPERTY LABELS "slow")
+set_property(TEST stages-clicks-trails APPEND PROPERTY LABELS "slow")

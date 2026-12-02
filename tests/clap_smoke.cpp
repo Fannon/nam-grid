@@ -2860,6 +2860,10 @@ int main(int argc, char** argv)
     for (int p = 0; p < kUtilityControls; ++p)
       if (UsesUtility(effect, p) && !effect_presentation::DisplayControl(p)) // Display drags: tested below.
       {
+        // Exercise both the default layout and controls that require sync or shelf mode.
+        if (!effect_presentation::Visible(effect, p)
+            && !effect_presentation::Visible(effect, p, true, false, false, true))
+          continue;
         // A mode substitute (Ring's Carrier) is visible only in its mode.
         if (effect_presentation::ReplacedControl(effect, p) >= 0)
         {

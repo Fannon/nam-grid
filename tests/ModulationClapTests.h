@@ -177,7 +177,7 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     config["LFO One Shot"] = config["LFO 2 One Shot"] = 1.;
     config["Sequencer Retrigger"] = config["Sequencer 2 Retrigger"] = RetriggerMidi;
     config[row(0, RowSource)] = first; config[row(0, RowSlot)] = 0.;
-    config[row(0, RowDestination)] = parameter_layout::standardControls + uUtilityLevel;
+    config[row(0, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel);
     config[row(0, RowDepth)] = -25.;
     load(config);
     const auto expected = render({0, 256, 1900});
@@ -204,7 +204,7 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     config["Envelope Sensitivity"] = 12.; config["Envelope 2 Sensitivity"] = 12.;
     config["Envelope Listen At"] = 1.; config["Envelope 2 Listen At"] = 2.;
     config[row(0, RowSource)] = SourceEnv1; config[row(0, RowSlot)] = 12.;
-    config[row(0, RowDestination)] = parameter_layout::standardControls + uUtilityLevel;
+    config[row(0, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel);
     config[row(0, RowDepth)] = -50.; config[row(0, RowVia)] = SourceEnv2;
     load(config);
     const auto quiet = render();
@@ -221,7 +221,7 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     config["SlotEffects"][4] = static_cast<int>(SlotEffect::Utility);
     config["Macro 1"] = 100.; config["A/B Blend"] = 0.;
     config[row(0, RowSource)] = SourceMacro1; config[row(0, RowSlot)] = 4.;
-    config[row(0, RowDestination)] = parameter_layout::standardControls + uUtilityBalance; config[row(0, RowDepth)] = 20.;
+    config[row(0, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityBalance); config[row(0, RowDepth)] = 20.;
     load(config);
     clap_param_info info{};
     for (uint32_t i = 0; i < params->count(plugin); ++i)
@@ -248,14 +248,14 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     const auto dry = render();
     config["Macro 1"] = 100.;
     config[row(2, RowSource)] = SourceMacro1; config[row(2, RowSlot)] = 0.;
-    config[row(2, RowDestination)] = parameter_layout::standardControls + uUtilityLevel; config[row(2, RowDepth)] = -25.;
+    config[row(2, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel); config[row(2, RowDepth)] = -25.;
     load(config);
     assert(save().config() == config);
     const auto quieter = render();
     assert(rms(quieter) < rms(dry) * .5);
     // A second row on the same control adds.
     config[row(5, RowSource)] = SourceMacro1; config[row(5, RowSlot)] = 0.;
-    config[row(5, RowDestination)] = parameter_layout::standardControls + uUtilityLevel; config[row(5, RowDepth)] = 25.;
+    config[row(5, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel); config[row(5, RowDepth)] = 25.;
     load(config);
     assert(difference(render(), dry) < 1.e-9);
     // Routing destination: lane A's level, with the blend fully on A.
@@ -277,7 +277,7 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     load(config);
     const auto dry = render();
     config[row(0, RowSource)] = SourceEnvelope; config[row(0, RowSlot)] = 12.;
-    config[row(0, RowDestination)] = parameter_layout::standardControls + uUtilityLevel; config[row(0, RowDepth)] = -50.;
+    config[row(0, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel); config[row(0, RowDepth)] = -50.;
     config["Envelope Sensitivity"] = 12.;
     load(config);
     const auto input = render();
@@ -294,7 +294,7 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     config["SlotEffects"][0] = static_cast<int>(SlotEffect::Utility);
     config["LFO Shape"] = 3.; config["LFO One Shot"] = 1.; config["LFO Retrigger"] = RetriggerMidi; config["LFO Rate"] = 2.;
     config[row(0, RowSource)] = SourceLFO; config[row(0, RowSlot)] = 0.;
-    config[row(0, RowDestination)] = parameter_layout::standardControls + uUtilityLevel; config[row(0, RowDepth)] = -40.;
+    config[row(0, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel); config[row(0, RowDepth)] = -40.;
     load(config);
     const int at = 2 * (512 + 127 + 1 + 256) + 100; // Inside a 512-frame block.
     const auto idle = render(), played = render({at});
@@ -316,7 +316,7 @@ void TestModulationMatrixClap(const clap_plugin* plugin, json cleared, Save save
     config["LFO Shape"] = 2.; config["LFO Sync"] = 1.; config["LFO Division"] = 7.; // 1/2 note: two beats
     config["LFO Retrigger"] = RetriggerSong;
     config[row(0, RowSource)] = SourceLFO; config[row(0, RowSlot)] = 0.;
-    config[row(0, RowDestination)] = parameter_layout::standardControls + uUtilityLevel; config[row(0, RowDepth)] = -40.;
+    config[row(0, RowDestination)] = parameter_layout::SlotControlIndex(uUtilityLevel); config[row(0, RowDepth)] = -40.;
     load(config);
     const auto zero = render({}, {512, 127, 1, 256}, 0.);
     assert(difference(zero, render({}, {512, 127, 1, 256}, 4.)) < 1.e-9);

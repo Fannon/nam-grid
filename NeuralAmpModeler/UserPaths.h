@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -18,6 +19,8 @@
 // machine is read or written.
 namespace user_paths
 {
+inline std::filesystem::path FromUtf8(std::string_view text)
+{ return std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t*>(text.data()), text.size())); }
 inline std::filesystem::path Environment(const char* name)
 {
 #ifdef _WIN32
@@ -28,7 +31,7 @@ inline std::filesystem::path Environment(const char* name)
   return length > 0 && length < 32768 ? std::filesystem::path(value) : std::filesystem::path{};
 #else
   const char* value = std::getenv(name);
-  return value && *value ? std::filesystem::u8path(value) : std::filesystem::path{};
+  return value && *value ? FromUtf8(value) : std::filesystem::path{};
 #endif
 }
 inline std::filesystem::path Home() { return Environment("NAM_GRID_HOME"); }

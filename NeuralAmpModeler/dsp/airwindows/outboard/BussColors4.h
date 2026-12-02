@@ -67,19 +67,11 @@ overallscale = 1.0;
 	slowdynCharge = (1.0 - slowdynDecay) / 0.001;
 	maxConvolutionBufferSize = (int)(34.0 * overallscale); //we won't use more of the buffer than we have to
 	for (count = 0; count < 34; count++) c[count] = (int)(count * overallscale); //assign conv taps
-	drySampleL;
-	drySampleR;
-	applyconvL;
-	applyconvR;
 	offsetA = 3;
 	dynamicconvL = 3.0;
 	dynamicconvR = 3.0;
 	gain = 0.436;
 	outgain = 1.0;
-	bridgerectifier;
-
-	inputSampleL;
-	inputSampleR;
 
 	console = (int)( A * 7.999 )+1; //the AU used a 1-8 index, will just keep it
 	switch (console)

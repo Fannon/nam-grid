@@ -2,9 +2,12 @@
 #include "IsolatedUserHome.h"
 #include "A2Fixture.h"
 #include "ClapTestHost.h"
+#include <algorithm>
 #include <atomic>
-#include <thread>
 #include <cstdlib>
+#include <set>
+#include <sstream>
+#include <thread>
 #include "WinEditorCapture.h"
 #include "WinEditMenuDriver.h"
 #ifdef _WIN32
@@ -26,6 +29,7 @@
 #include "VolumePedalClapTests.h"
 #include "CachedControlsClapTests.h"
 #include "PerformanceSceneClapTests.h"
+#include "Float32DenormalClapTests.h"
 #include <cstdlib>
 #include "WinFileDialogDriver.h"
 #include "LinuxEditorSmoke.h"
@@ -52,9 +56,77 @@ constexpr int kPresetDeleteX = grid_layout::pageRight - 221;
 int main(int argc, char** argv)
 {
   std::cout << std::unitbuf;
-  assert(argc == 3 || argc == 4);
+  static constexpr const char* kClapCases[] = {
+    "library-startup", "state", "noise-print", "lo-fi-tape", "roadmap",
+    "modulation", "effect-modes", "pedal-drive", "pedal-comp", "digital-delay",
+    "module-presets", "global-input-gain", "volume-pedal", "cached-controls",
+    "performance-scenes", "denormal-probe", "headless",
+  };
+  for (int i = 1; i < argc; ++i)
+  {
+    if (std::strcmp(argv[i], "--list-cases") == 0)
+    {
+      for (const char* name : kClapCases) std::cout << name << '\n';
+      return 0;
+    }
+  }
+  assert(argc >= 3 && argc <= 5);
+  bool libraryStartupOnly = false;
+  bool hasCaseFilter = false;
+  std::set<std::string> selectedCases;
+  const char* linuxCapturePath = nullptr;
+  for (int i = 3; i < argc; ++i)
+  {
+    if (std::strcmp(argv[i], "--library-startup-only") == 0)
+    {
+      libraryStartupOnly = true;
+    }
+    else if (std::strcmp(argv[i], "--case") == 0 && i + 1 < argc)
+    {
+      hasCaseFilter = true;
+      std::stringstream ss(argv[++i]);
+      std::string token;
+      while (std::getline(ss, token, ','))
+      {
+        if (token.empty()) continue;
+        bool known = false;
+        for (const char* name : kClapCases)
+          if (token == name) { known = true; break; }
+        if (!known)
+        {
+          std::cerr << "Unknown clap-smoke case: " << token << " (use --list-cases)\n";
+          return 2;
+        }
+        selectedCases.insert(token);
+      }
+      if (selectedCases.empty())
+      {
+        std::cerr << "--case requires a section name (use --list-cases)\n";
+        return 2;
+      }
+    }
+    else if (argv[i][0] != '-')
+    {
+      linuxCapturePath = argv[i];
+    }
+    else
+    {
+      std::cerr << "Unknown clap-smoke option: " << argv[i] << '\n';
+      return 2;
+    }
+  }
+  if (selectedCases.size() == 1 && selectedCases.count("library-startup"))
+    libraryStartupOnly = true;
+  const auto wantCase = [&](const char* name) {
+    if (!hasCaseFilter || selectedCases.count("headless")) return true;
+    return selectedCases.count(name) > 0;
+  };
+  const bool needFullStateSetup = !hasCaseFilter || selectedCases.count("headless")
+                                  || selectedCases.count("state")
+                                  || selectedCases.count("noise-print")
+                                  || selectedCases.count("lo-fi-tape");
 #ifdef _WIN32
-  if (argc == 4 && std::strcmp(argv[3], "--library-startup-only") == 0)
+  if (libraryStartupOnly)
   {
     // Canonical scan paths can differ from the host's temporary-path spelling.
     // Exercise that distinction on every Windows startup test, including local runs.
@@ -124,7 +196,7 @@ int main(int argc, char** argv)
     }));
     first->destroy(first);
     std::cout << "First start: settings folder, empty capture folders, starter presets and first index passed\n";
-    if (argc == 4 && std::strcmp(argv[3], "--library-startup-only") == 0)
+    if (libraryStartupOnly)
     {
       TestLibraryStartup(factory, host, settingsBackup);
       entry->deinit();
@@ -135,6 +207,8 @@ int main(int argc, char** argv)
 #endif
       return 0;
     }
+    if (hasCaseFilter && selectedCases.count("library-startup"))
+      TestLibraryStartup(factory, host, settingsBackup);
     // The rest of the test starts from its own preferences and no default folders.
     nam_library::Settings preferences;
     preferences.showVisualizations = true;
@@ -167,8 +241,8 @@ int main(int argc, char** argv)
       const auto path = config["SlotPaths"][i].get<std::string>();
       config["SlotHashes"].push_back(
         (effect == static_cast<int>(SlotEffect::NAM) || effect == static_cast<int>(SlotEffect::CabinetIR)) && !path.empty()
-          && std::filesystem::is_regular_file(std::filesystem::u8path(path))
-          ? nam_library::ContentHash(std::filesystem::u8path(path)) : "");
+          && std::filesystem::is_regular_file(user_paths::FromUtf8(path))
+          ? nam_library::ContentHash(user_paths::FromUtf8(path)) : "");
     }
     Stream s;
     s.string("###nam-grid###");
@@ -207,6 +281,40 @@ int main(int argc, char** argv)
   base["Lane Mode"] = grid_performance::Parallel;
   load(base);
   assert(!base.contains("NamFolders") && !base.contains("IrFolders") && !base.contains("PresetFolders"));
+  if (!needFullStateSetup)
+  {
+    const auto fastFixtures = std::filesystem::current_path() / "fixtures";
+    std::filesystem::create_directories(fastFixtures);
+    auto fastCleared = base;
+    fastCleared["SlotPaths"][0] = "";
+    fastCleared["SlotPaths"][1] = "";
+    load(fastCleared);
+    if (wantCase("roadmap")) TestRoadmapClap(plugin, fastCleared, save, load);
+    if (wantCase("modulation")) TestModulationMatrixClap(plugin, fastCleared, save, load, loadRaw);
+    if (wantCase("effect-modes")) TestEffectModeClap(plugin, fastCleared, save, load);
+    if (wantCase("pedal-drive")) TestPedalDriveClap(plugin, fastCleared, save, load);
+    if (wantCase("pedal-comp")) TestPedalCompClap(plugin, fastCleared, save, load);
+    if (wantCase("digital-delay")) TestDigitalDelayUpgradeClap(fastCleared, save, load);
+    if (wantCase("module-presets"))
+    {
+      TestModulePresetRecall(fastCleared, save, load, settingsBackup.home);
+      TestModulePresetValueDomains(plugin);
+    }
+    if (wantCase("global-input-gain")) TestGlobalInputGain(plugin, fastCleared, load);
+    if (wantCase("volume-pedal")) TestVolumePedalMidiClap(plugin, fastCleared, load);
+    if (wantCase("cached-controls")) TestCachedControlsClap(plugin, fastCleared, load, fastFixtures);
+    if (wantCase("performance-scenes")) TestPerformanceSceneState(plugin, fastCleared, save, load, loadRaw, settingsBackup.home);
+    if (wantCase("denormal-probe")) TestFloat32DenormalProbe(plugin, fastCleared, load);
+    plugin->destroy(plugin);
+    entry->deinit();
+#ifdef _WIN32
+    FreeLibrary(library);
+#else
+    dlclose(library);
+#endif
+    std::cout << "Selected CLAP smoke cases passed\n";
+    return 0;
+  }
   {
     // Previously installed starter rigs still load with their original capture.
     const auto fixture = std::filesystem::path(argv[2]) / "tests/fixtures/gallery";
@@ -757,8 +865,8 @@ int main(int argc, char** argv)
         const auto path = cfg["SlotPaths"][i].get<std::string>();
         cfg["SlotHashes"].push_back(
           (effect == static_cast<int>(SlotEffect::NAM) || effect == static_cast<int>(SlotEffect::CabinetIR)) && !path.empty()
-            && std::filesystem::is_regular_file(std::filesystem::u8path(path))
-            ? nam_library::ContentHash(std::filesystem::u8path(path)) : "");
+            && std::filesystem::is_regular_file(user_paths::FromUtf8(path))
+            ? nam_library::ContentHash(user_paths::FromUtf8(path)) : "");
       }
       Stream s;
       s.string("###nam-grid###");
@@ -1319,22 +1427,34 @@ int main(int argc, char** argv)
     plugin->stop_processing(plugin);
     plugin->deactivate(plugin);
   }
+  json learnedNoiseState;
+  clap_param_info learnInfo{};
+  if (wantCase("noise-print"))
+  {
 #include "NoisePrintClapTests.inc"
+  }
+  if (wantCase("lo-fi-tape"))
+  {
 #include "LoFiTapeClapTests.inc"
+  }
   load(base);
-  TestRoadmapClap(plugin, cleared, save, load);
-  TestModulationMatrixClap(plugin, cleared, save, load, loadRaw);
-  TestEffectModeClap(plugin, cleared, save, load);
-  TestPedalDriveClap(plugin, cleared, save, load);
-  TestPedalCompClap(plugin, cleared, save, load);
-  TestDigitalDelayUpgradeClap(cleared, save, load);
-  TestModulePresetRecall(cleared, save, load, settingsBackup.home);
-  TestModulePresetValueDomains(plugin);
-  TestGlobalInputGain(plugin, cleared, load);
-  TestVolumePedalMidiClap(plugin, cleared, load);
-  TestCachedControlsClap(plugin, cleared, load, fixtures);
-  TestPerformanceSceneState(plugin, cleared, save, load, loadRaw, settingsBackup.home);
-  if (const char* headless = std::getenv("NAM_GRID_HEADLESS_SMOKE"); headless && std::strcmp(headless, "1") == 0)
+  if (wantCase("roadmap")) TestRoadmapClap(plugin, cleared, save, load);
+  if (wantCase("modulation")) TestModulationMatrixClap(plugin, cleared, save, load, loadRaw);
+  if (wantCase("effect-modes")) TestEffectModeClap(plugin, cleared, save, load);
+  if (wantCase("pedal-drive")) TestPedalDriveClap(plugin, cleared, save, load);
+  if (wantCase("pedal-comp")) TestPedalCompClap(plugin, cleared, save, load);
+  if (wantCase("digital-delay")) TestDigitalDelayUpgradeClap(cleared, save, load);
+  if (wantCase("module-presets"))
+  {
+    TestModulePresetRecall(cleared, save, load, settingsBackup.home);
+    TestModulePresetValueDomains(plugin);
+  }
+  if (wantCase("global-input-gain")) TestGlobalInputGain(plugin, cleared, load);
+  if (wantCase("volume-pedal")) TestVolumePedalMidiClap(plugin, cleared, load);
+  if (wantCase("cached-controls")) TestCachedControlsClap(plugin, cleared, load, fixtures);
+  if (wantCase("performance-scenes")) TestPerformanceSceneState(plugin, cleared, save, load, loadRaw, settingsBackup.home);
+  if (wantCase("denormal-probe")) TestFloat32DenormalProbe(plugin, cleared, load);
+  if (hasCaseFilter || (std::getenv("NAM_GRID_HEADLESS_SMOKE") && std::strcmp(std::getenv("NAM_GRID_HEADLESS_SMOKE"), "1") == 0))
   {
     plugin->destroy(plugin); entry->deinit();
 #ifdef _WIN32
@@ -1346,7 +1466,7 @@ int main(int argc, char** argv)
     return 0;
   }
 #ifdef __linux__
-  TestLinuxEditor(plugin, host, [&] { return save().config(); }, argc == 4 ? argv[3] : nullptr);
+  TestLinuxEditor(plugin, host, [&] { return save().config(); }, linuxCapturePath);
 #endif
 #ifdef _WIN32
   // Create native editor attached to a hidden parent, without launching a visible application.
@@ -3520,7 +3640,7 @@ int main(int argc, char** argv)
     assert(autoRow().first < 0.);
     const auto parked = save().config()["Pre 1 Wah Position"];
     click(autoX, grid_layout::optionsY);
-    assert(autoRow().first == parameter_layout::standardControls + uWahPosition && autoRow().second == 25.);
+    assert(autoRow().first == parameter_layout::SlotControlIndex(uWahPosition) && autoRow().second == 25.);
     assert(save().config()["Pre 1 Wah Position"] == parked); // Quick setup adds a row, it never turns knobs.
     assert(save().config()["SlotEffects"][0] == static_cast<int>(SlotEffect::Wah));
     // The button belongs to the Wah header: another module leaves the matrix untouched.

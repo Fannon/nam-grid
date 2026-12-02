@@ -43,6 +43,7 @@ Interpretation Classify(E effect)
     case E::CosmicEcho: case E::Chorus: case E::JunoChorus: case E::Flanger:
     case E::Phaser: case E::Tremolo: case E::HarmonicTremolo: case E::Vibrato: case E::Rotary: case E::UniVibe:
       return Interpretation::Dynamic;
+    case E::Reserved63: break;
   }
   throw std::runtime_error("New module needs a spectral interpretation");
 }
@@ -129,7 +130,7 @@ Rendered Render(E effect, const Controls& c, double rate, int bin, double amplit
     noise_print::Profile profile;
     profile.valid = true;
     profile.power.fill(1.e-6);
-    p->noise.Restore(profile);
+    p->EnsureNoise().Restore(profile);
   }
   if (effect == E::NAM)
     p->model = std::make_unique<ResamplingNAM>(nam::get_dsp(capture), rate);
@@ -147,12 +148,13 @@ Rendered Render(E effect, const Controls& c, double rate, int bin, double amplit
   {
     const auto configureChannel = [&](NAMStage::ChannelDSP* state) {
       if (!state) return;
-      if (effect == E::TubeBoost) state->tube.Reset(rate, candidateFactor);
-      if (effect == E::Tape) state->tape.Reset(rate, candidateFactor);
-      if (effect == E::PedalDrive) state->pedal.Reset(rate, adaa);
+      if (effect == E::TubeBoost) { if (auto* e = state->Get<SlotTubeBoost>()) e->Reset(rate, candidateFactor); }
+      if (effect == E::Tape) { if (auto* e = state->Get<SlotTape>()) e->Reset(rate, candidateFactor); }
+      if (effect == E::PedalDrive) { if (auto* e = state->GetHeap<SlotPedalDrive>()) e->Reset(rate, adaa); }
     };
     configureChannel(prepared);
-    if (effect == E::ConsoleColour || effect == E::ConsoleEQ) prepared->outboard.Reset(rate, effect, candidateFactor);
+    if (effect == E::ConsoleColour || effect == E::ConsoleEQ)
+    { if (auto* e = prepared->GetStereo<SlotOutboard>()) e->Reset(rate, effect, candidateFactor); }
     if (prepared->right) configureChannel(prepared->right->dsp.get());
   }
   Rendered result{{std::vector<double>(analysisCount), std::vector<double>(analysisCount)},
@@ -312,9 +314,11 @@ void StudyDistortion(const std::filesystem::path& report)
   std::cout << "Distortion oversampling/ADAA study complete\n";
 }
 
-void TestFollowupQuality(const std::filesystem::path& capture)
+void TestFollowupQuality(const std::filesystem::path& capture, int only = -1)
 {
   for (auto effect : {E::TubeBoost, E::Tape, E::ConsoleColour, E::PedalDrive})
+  {
+    if (only >= 0 && only != static_cast<int>(effect)) continue;
     for (double rate : {44100., 48000., 88200., 96000.})
       for (double frequency : {6500., 10000.})
       {
@@ -335,6 +339,7 @@ void TestFollowupQuality(const std::filesystem::path& capture)
                   + " " + std::to_string(rate) + ": " + std::to_string(reduction) + " dB");
         }
       }
+  }
 }
 
 void StudyVoicing(const std::filesystem::path& report, const std::filesystem::path& capture)
@@ -404,11 +409,77 @@ void StudyDrives(const std::filesystem::path& report, const std::filesystem::pat
   csv.flush(); Require(csv.good(), "Candidate study write failed");
 }
 
+std::string NormalizeModuleKey(const std::string& raw)
+{
+  std::string out;
+  for (unsigned char ch : raw)
+    if (std::isalnum(ch)) out.push_back(static_cast<char>(std::tolower(ch)));
+  return out;
+}
+
+int ParseModuleSpec(const std::string& spec)
+{
+  bool allDigits = !spec.empty();
+  for (unsigned char ch : spec)
+    if (!std::isdigit(ch)) { allDigits = false; break; }
+  if (allDigits) return std::stoi(spec);
+  const std::string key = NormalizeModuleKey(spec);
+  for (int id = 0; id <= static_cast<int>(E::Last); ++id)
+  {
+    const auto effect = static_cast<E>(id);
+    if (!IsValidSlotEffect(effect)) continue;
+    if (NormalizeModuleKey(SlotEffectName(effect)) == key) return id;
+  }
+  static const std::pair<const char*, E> aliases[] = {
+    {"nam", E::NAM}, {"noisegate", E::NoiseGate}, {"smoothcomp", E::SmoothComp},
+    {"punchcomp", E::PunchComp}, {"toneeq", E::ToneEQ}, {"cuteq", E::CutEQ},
+    {"cabinetir", E::CabinetIR}, {"ir", E::CabinetIR}, {"parametriceq", E::ParametricEQ},
+    {"boost", E::Boost}, {"synthfilter", E::SynthFilter}, {"autoswell", E::AutoSwell},
+    {"digitaldelay", E::DigitalDelay}, {"analogdelay", E::AnalogDelay}, {"tapedelay", E::TapeDelay},
+    {"roomreverb", E::RoomReverb}, {"platereverb", E::PlateReverb}, {"cloudreverb", E::CloudReverb},
+    {"hallreverb", E::HallReverb}, {"spring", E::SpringReverb}, {"springreverb", E::SpringReverb},
+    {"chorus", E::Chorus}, {"flanger", E::Flanger}, {"phaser", E::Phaser}, {"tremolo", E::Tremolo},
+    {"vibrato", E::Vibrato}, {"wah", E::Wah}, {"utility", E::Utility}, {"tape", E::Tape},
+    {"tubeboost", E::TubeBoost}, {"distortion", E::Distortion}, {"rotary", E::Rotary},
+    {"univibe", E::UniVibe}, {"limiter", E::Limiter}, {"bitcrusher", E::Bitcrusher},
+    {"ringmod", E::RingMod}, {"octaver", E::Octaver}, {"doubler", E::Doubler},
+    {"reversedelay", E::ReverseDelay}, {"reverse", E::ReverseDelay}, {"dualdelay", E::DualDelay},
+    {"freeze", E::Freeze}, {"stutter", E::Stutter}, {"shimmer", E::ShimmerReverb},
+    {"shimmerreverb", E::ShimmerReverb}, {"juno", E::JunoChorus}, {"junochorus", E::JunoChorus},
+    {"frequencyshifter", E::FrequencyShifter}, {"noiseprint", E::NoisePrint},
+    {"smartgate", E::NoisePrint}, {"aigate", E::AIGate}, {"lofitape", E::LoFiTape},
+    {"lofi", E::LoFiTape}, {"multiheaddelay", E::MultiHeadDelay}, {"diffuseddelay", E::DiffusedDelay},
+    {"airplate", E::AirPlate}, {"airhall", E::AirHall}, {"galacticspace", E::GalacticSpace},
+    {"cosmicecho", E::CosmicEcho}, {"cosmic", E::CosmicEcho}, {"outboardchannel", E::OutboardChannel},
+    {"outboard", E::OutboardChannel}, {"consolecolour", E::ConsoleColour}, {"consolecolor", E::ConsoleColour},
+    {"consoleeq", E::ConsoleEQ}, {"buttercomp", E::ButterComp}, {"digitalblack", E::DigitalBlack},
+    {"darkgate", E::DigitalBlack}, {"pedaldrive", E::PedalDrive}, {"pedalcomp", E::PedalComp},
+    {"dynamiceq", E::DynamicEQ}, {"transientshaper", E::TransientShaper},
+    {"harmonictremolo", E::HarmonicTremolo}, {"multiband", E::Multiband},
+    {"graphiceq", E::GraphicEQ}, {"pitchshift", E::PitchShift},
+    {"pedaldistortion", E::PedalDistortion}, {"spacetapeecho", E::SpaceTapeEcho},
+    {"bucketbrigade", E::BucketBrigade}, {"pitchdelay", E::PitchDelay},
+    {"feedbackfxdelay", E::FeedbackFXDelay}, {"patterndelay", E::PatternDelay},
+    {"granulardelay", E::GranularDelay}, {"granulator", E::Granulator},
+    {"volumepedal", E::VolumePedal},
+  };
+  for (const auto& [alias, effect] : aliases)
+    if (key == alias) return static_cast<int>(effect);
+  throw std::runtime_error("Unknown module: " + spec + " (use --list-modules to discover names)");
+}
+
 } // namespace
 int main(int argc, char** argv)
 try
 {
-  if (argc < 2) throw std::runtime_error("Usage: nam-aliasing-tests <source-root> [--full] [--report file.csv] [--module id] [--capture file.nam] [--reference-factor 2|4] [--control name value]");
+  if (argc >= 2 && std::string(argv[1]) == "--list-modules")
+  {
+    for (int id = 0; id <= static_cast<int>(E::Last); ++id)
+      if (IsValidSlotEffect(static_cast<E>(id)))
+        std::cout << id << '\t' << SlotEffectName(static_cast<E>(id)) << '\n';
+    return 0;
+  }
+  if (argc < 2) throw std::runtime_error("Usage: nam-aliasing-tests <source-root> [--full] [--report file.csv] [--module id|name] [--list-modules] [--capture file.nam] [--reference-factor 2|4] [--control name value]");
   bool study = false, driveStudy = false, voicing = false; bool full = false; int only = -1, referenceFactor = 1;
   std::filesystem::path report;
   std::vector<std::pair<int, double>> overrides;
@@ -421,8 +492,15 @@ try
     else if (option == "--drive-study") driveStudy = true;
     else if (option == "--distortion-study") study = true;
     else if (option == "--full") full = true;
+    else if (option == "--list-modules")
+    {
+      for (int id = 0; id <= static_cast<int>(E::Last); ++id)
+        if (IsValidSlotEffect(static_cast<E>(id)))
+          std::cout << id << '\t' << SlotEffectName(static_cast<E>(id)) << '\n';
+      return 0;
+    }
     else if (option == "--report" && i + 1 < argc) report = argv[++i];
-    else if (option == "--module" && i + 1 < argc) only = std::stoi(argv[++i]);
+    else if (option == "--module" && i + 1 < argc) only = ParseModuleSpec(argv[++i]);
     else if (option == "--reference-factor" && i + 1 < argc) referenceFactor = std::stoi(argv[++i]);
     else if (option == "--capture" && i + 1 < argc) capture = argv[++i];
     else if (option == "--control" && i + 2 < argc)
@@ -453,8 +531,9 @@ try
   if (voicing) { StudyVoicing(report, capture); return 0; }
   if (driveStudy) { StudyDrives(report, capture); return 0; }
   if (study) { StudyDistortion(report); return 0; }
-  TestDistortionQuality();
-  TestFollowupQuality(capture);
+  if (only < 0 || only == static_cast<int>(E::Distortion))
+    TestDistortionQuality();
+  TestFollowupQuality(capture, only);
   std::ofstream csv;
   if (!report.empty())
   {
@@ -536,6 +615,7 @@ try
   // Verify the spectral renders are independent of callback partitioning.
   for (auto effect : {E::Distortion, E::PedalDrive, E::TubeBoost, E::Tape, E::ConsoleColour})
   {
+    if (only >= 0 && only != static_cast<int>(effect)) continue;
     const auto c = Defaults(effect);
     const auto a = Render(effect, c, 48000., 1093, .2, capture);
     const auto b = Render(effect, c, 48000., 1093, .2, capture, true);

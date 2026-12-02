@@ -159,7 +159,6 @@ overallscale = 1.0;
 	tripletIntensity = -densityA;
 	iirAmountA = (((D*D*15.0)+1.0)*1000)/overallscale;
 	iirAmountB = (((E*E*1570.0)+30.0)*10)/overallscale;
-	bridgerectifier;
 	outA = fabs(densityA);
 	outB = fabs(densityB);
 	outC = fabs(densityC);
@@ -172,13 +171,6 @@ overallscale = 1.0;
 	//end Capacitor
 
 	//begin ButterComp
-	inputpos;
-	inputneg;
-	calcpos;
-	calcneg;
-	outputpos;
-	outputneg;
-	totalmultiplier;
 	inputgain = (pow(H,4)*35)+1.0;
 	compoutgain = inputgain;
 	compoutgain -= 1.0;

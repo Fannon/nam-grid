@@ -252,7 +252,7 @@ void TestNamedUserPreset()
   assert(NamedUserFile(folder, "Warm.v2") == folder / "Warm.v2.json");
   const auto freeze = UserFolder(root, SlotEffect::Freeze);
   assert(NamedUserFile(freeze, "My " + Utf8(freeze.filename())) == freeze / "My Freeze - Hold.json");
-  assert(NamedUserFile(folder, "\xc3\x89" "cho \xe6\x9d\xb1\xe4\xba\xac") == folder / std::filesystem::u8path("\xc3\x89" "cho \xe6\x9d\xb1\xe4\xba\xac.json"));
+  assert(NamedUserFile(folder, "\xc3\x89" "cho \xe6\x9d\xb1\xe4\xba\xac") == folder / user_paths::FromUtf8("\xc3\x89" "cho \xe6\x9d\xb1\xe4\xba\xac.json"));
   for (const std::string name : {"", " ", ".", "..", ".json", "../outside", "/outside", "C:\\outside", "a/b", "a\\b",
                                  "a:b", "a*", "a?", "a\"", "a<", "a>", "a|", "a.", "CON", "aux.json", "COM1", "lpt9.txt"})
   {

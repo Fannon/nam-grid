@@ -239,55 +239,55 @@ void TestClicks()
                   [&] { rig.Set(parameter_layout::standardControls + p, value); });
           };
           set(uDelayTimeChange, 1.);
-          const double time = rig.Get(parameter_layout::standardControls + uDelayTime);
-          for (const double target : Targets(parameter_layout::standardControls + uDelayTime)) set(uDelayTime, target);
+          const double time = rig.Get(parameter_layout::SlotControlIndex(uDelayTime));
+          for (const double target : Targets(parameter_layout::SlotControlIndex(uDelayTime))) set(uDelayTime, target);
           set(uDelayTime, time);
           set(uTempoSync, 1.);
-          for (const double division : Targets(parameter_layout::standardControls + uTempoDivision)) set(uTempoDivision, division);
+          for (const double division : Targets(parameter_layout::SlotControlIndex(uTempoDivision))) set(uTempoDivision, division);
           set(uTempoSync, 0.);
           set(uDelayTimeChange, 0.);
         }
         if (effect == SlotEffect::Chorus)
         {
           // Every Chorus control again with three voices, under the same exemptions.
-          rig.Set(parameter_layout::standardControls + uChorusVoices, 1.);
+          rig.Set(parameter_layout::SlotControlIndex(uChorusVoices), 1.);
           settled = rig.Render(.6);
           for (const int control : EventControls(effect))
           {
-            if (control == parameter_layout::standardControls + uChorusVoices) continue;
+            if (control == parameter_layout::SlotControlIndex(uChorusVoices)) continue;
             const double start = rig.Get(control);
             const char* exemption = Exemption(effect, control);
             for (const double target : Targets(control))
               if (target != start) check(EventName(control, target) + " (3 voices)", exemption, [&] { rig.Set(control, target); });
             check(EventName(control, start) + " (3 voices, start)", exemption, [&] { rig.Set(control, start); });
           }
-          check("3 voices to 1 voice", nullptr, [&] { rig.Set(parameter_layout::standardControls + uChorusVoices, 0.); });
+          check("3 voices to 1 voice", nullptr, [&] { rig.Set(parameter_layout::SlotControlIndex(uChorusVoices), 0.); });
         }
         if (effect == SlotEffect::SpringReverb)
         {
           // Every Spring control again in the Dispersive tank, under the same exemptions.
-          rig.Set(parameter_layout::standardControls + uSpringTank, 1.);
+          rig.Set(parameter_layout::SlotControlIndex(uSpringTank), 1.);
           settled = rig.Render(.6);
           for (const int control : EventControls(effect))
           {
-            if (control == parameter_layout::standardControls + uSpringTank) continue;
+            if (control == parameter_layout::SlotControlIndex(uSpringTank)) continue;
             const double start = rig.Get(control);
             const char* exemption = Exemption(effect, control);
             for (const double target : Targets(control))
               if (target != start) check(EventName(control, target) + " (dispersive)", exemption, [&] { rig.Set(control, target); });
             check(EventName(control, start) + " (dispersive, start)", exemption, [&] { rig.Set(control, start); });
           }
-          check("dispersive to classic", nullptr, [&] { rig.Set(parameter_layout::standardControls + uSpringTank, 0.); });
+          check("dispersive to classic", nullptr, [&] { rig.Set(parameter_layout::SlotControlIndex(uSpringTank), 0.); });
         }
         if (effect == SlotEffect::JunoChorus)
           for (int from = 0; from < 4; ++from)
             for (int to = 0; to < 4; ++to)
               if (from != to)
               {
-                rig.Set(parameter_layout::standardControls + uJunoMode, from);
+                rig.Set(parameter_layout::SlotControlIndex(uJunoMode), from);
                 settled = rig.Render(.6);
                 check("Juno mode " + std::to_string(from) + " to " + std::to_string(to), nullptr,
-                      [&] { rig.Set(parameter_layout::standardControls + uJunoMode, to); });
+                      [&] { rig.Set(parameter_layout::SlotControlIndex(uJunoMode), to); });
               }
         if (IsTrailEffect(effect))
         {

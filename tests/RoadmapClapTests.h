@@ -32,7 +32,7 @@ void TestRoadmapClap(const clap_plugin* plugin, json cleared, Save save, Load lo
     }
     config["Lane A Level"] = -2.; config["Lane Timing"] = .25;
     config["Mod 1 Source"] = grid_performance::SourceLFO; config["Mod 1 Slot"] = 0.;
-    config["Mod 1 Destination"] = parameter_layout::standardControls + uUtilityBalance; config["Mod 1 Depth"] = 20.;
+    config["Mod 1 Destination"] = parameter_layout::SlotControlIndex(uUtilityBalance); config["Mod 1 Depth"] = 20.;
     load(config); assert(save().config() == config);
     for (double rate : {44100., 48000., 96000.})
     {

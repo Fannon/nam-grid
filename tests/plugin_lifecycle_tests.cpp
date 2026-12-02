@@ -780,7 +780,7 @@ int main(int argc, char** argv)
     modRig["Macro 1"] = 100.;
     modRig["Mod 1 Source"] = static_cast<double>(grid_performance::SourceMacro1);
     modRig["Mod 1 Slot"] = 0.; // Modulate slot 0 only; slot 1 stays unmodulated.
-    modRig["Mod 1 Destination"] = static_cast<double>(parameter_layout::standardControls + uUtilityLevel);
+    modRig["Mod 1 Destination"] = static_cast<double>(parameter_layout::SlotControlIndex(uUtilityLevel));
     modRig["Mod 1 Depth"] = -50.; // Drops slot 0 by half its normalized range (~-36 dB).
 
     PluginLifecycleTestAccessor::ApplyRig(*plug, modRig, "ModSlot0", "");

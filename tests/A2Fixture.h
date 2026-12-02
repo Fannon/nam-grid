@@ -6,7 +6,7 @@
 #include "json.hpp"
 namespace fixture
 {
-nlohmann::json build_a2_config(int channels)
+inline nlohmann::json build_a2_config(int channels)
 {
   using nlohmann::json;
 
@@ -63,7 +63,7 @@ nlohmann::json build_a2_config(int channels)
 // Weight count for the A2 layer array with the given channel count.
 // Must match the order and sizes expected by both the generic WaveNet parser
 // and A2FastModel::_load_weights.
-int a2_weight_count(int channels)
+inline int a2_weight_count(int channels)
 {
   const int bn = channels;
   int total = /*rechannel*/ channels;
@@ -79,7 +79,7 @@ int a2_weight_count(int channels)
   return total;
 }
 
-std::vector<float> make_deterministic_weights(int count, uint32_t seed)
+inline std::vector<float> make_deterministic_weights(int count, uint32_t seed)
 {
   std::mt19937 rng(seed);
   std::uniform_real_distribution<float> dist(-0.3f, 0.3f);

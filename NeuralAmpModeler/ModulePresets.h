@@ -3,6 +3,7 @@
 #include "ModuleFactoryPresets.h"
 #include "ParameterLayout.h"
 #include "SlotDefaults.h"
+#include "UserPaths.h"
 #include "RigPreset.h"
 #include "NoisePrintState.h"
 #include <optional>
@@ -172,7 +173,7 @@ inline std::filesystem::path UserFolder(const std::filesystem::path& presetFolde
   std::string name = SlotEffectName(effect);
   for (auto& c : name)
     if (c == '/' || c == '\\' || c == ':') c = '-';
-  return presetFolder / "Module Presets" / std::filesystem::u8path(name);
+  return presetFolder / "Module Presets" / user_paths::FromUtf8(name);
 }
 struct UserPreset
 {
@@ -215,7 +216,7 @@ inline std::filesystem::path NamedUserFile(const std::filesystem::path& folder, 
   if (base == "con" || base == "prn" || base == "aux" || base == "nul"
       || (base.size() == 4 && (base.starts_with("com") || base.starts_with("lpt")) && base[3] >= '1' && base[3] <= '9'))
     throw std::runtime_error("Choose another preset name; this name is reserved on Windows.");
-  return folder / std::filesystem::u8path(name + ".json");
+  return folder / user_paths::FromUtf8(name + ".json");
 }
 // Every readable preset for this module under each folder's "Module Presets", sorted by
 // name. Files for other modules are skipped; unreadable ones only add to `unreadable`.

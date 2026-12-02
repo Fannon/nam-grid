@@ -22,7 +22,10 @@ inline void TestA2Planar()
     auto reference = create_a2_fast_reference_model(channels, weights, 48000.);
     auto planar = create_a2_planar_model(channels, weights, 48000.);
     auto selected = create_a2_fast_config(model["config"], 48000.)->create(weights, 48000.);
-    assert(planar && selected && typeid(*selected) == typeid(*planar));
+    assert(planar && selected);
+    const auto& selectedModel = *selected;
+    const auto& planarModel = *planar;
+    assert(typeid(selectedModel) == typeid(planarModel));
     std::vector<NAM_SAMPLE> input(20000), expected(input.size()), actual(input.size());
     for (double rate : {44100., 48000., 96000.})
     {

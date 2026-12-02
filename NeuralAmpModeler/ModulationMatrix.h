@@ -160,6 +160,13 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uSwellRetrigger, t.swellRetrigger);
   u(uTapeHeadroom, t.tapeHeadroom);
   u(uColourHeadroom, t.colourHeadroom);
+  u(uFlangerMode, t.flangerMode);
+  u(uVibeVoicing, t.vibeVoicing);
+  u(uTremoloMode, t.tremoloMode);
+  u(uHarmonicTremMode, t.harmonicTremMode);
+  u(uShiftMode, t.shiftMode);
+  u(uVibratoRetrigger, t.vibratoRetrigger);
+  u(uPitchMode, t.pitchMode);
   u(uColourDesk, t.colourDesk);
   family(uBlackThreshold, t.black);
   u(uBlackMode, t.blackMode);

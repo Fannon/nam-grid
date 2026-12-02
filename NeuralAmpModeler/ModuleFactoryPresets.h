@@ -538,6 +538,8 @@ inline const Preset flanger[]{
   {"Light comb motion", {{U(uModRate), .4}, {U(uModDepth), 30.}, {U(uModFeedback), 15.}, {U(uFlangerDelay), 5.}, {U(uModMix), 30.}}},
   // Depth at zero parks the comb, like a flanger's filter-matrix setting.
   {"Parked metallic comb", {{U(uModDepth), 0.}, {U(uModFeedback), 60.}, {U(uFlangerDelay), 6.}, {U(uModMix), 50.}}},
+  {"Through-zero jet", {{U(uFlangerMode), 1.}, {U(uModRate), .18}, {U(uModDepth), 90.}, {U(uModFeedback), 68.}, {U(uModCharacter), 20.}, {U(uFlangerDelay), 4.}, {U(uModMix), 50.}}},
+  {"Hollow jet sweep", {{U(uFlangerMode), 2.}, {U(uModRate), .24}, {U(uModDepth), 85.}, {U(uModFeedback), 62.}, {U(uModCharacter), 35.}, {U(uFlangerDelay), 3.5}, {U(uModMix), 50.}}},
 };
 inline const Preset phaser[]{
   // Four stages, no feedback and a slow rate: the subtle vintage script-pedal sweep.
@@ -552,6 +554,8 @@ inline const Preset tremolo[]{
   {"Hard eighth-note chop", {{U(uTempoSync), 1.}, {U(uTempoDivision), 3.}, {U(uModDepth), 100.}, {U(uModCharacter), 100.}}},
   // Opposite left/right phase turns the tremolo into a panner on a stereo rig.
   {"Stereo auto-pan", {{U(uModRate), 1.2}, {U(uModDepth), 80.}, {U(uModSpread), 100.}}},
+  {"Vintage optical pulse", {{U(uTremoloMode), 1.}, {U(uModRate), 4.2}, {U(uModDepth), 65.}, {U(uModCharacter), 45.}}},
+  {"Square chopper", {{U(uTremoloMode), 3.}, {U(uModRate), 6.5}, {U(uModDepth), 95.}, {U(uModCharacter), 80.}}},
 };
 // Early-1960s split-band amp tremolos filter bands near 150 and 650 Hz at about 5-7 Hz;
 // one split near their geometric middle gives the same bass/treble alternation.
@@ -562,6 +566,7 @@ inline const Preset harmonicTremolo[]{
   {"Subtle shimmer", {{U(uModRate), 7.}, {U(uModDepth), 30.}, {U(uModCharacter), 0.}, {U(uHarmonicCrossover), 1200.}}},
   {"Slow stereo pad", {{U(uModRate), 0.32}, {U(uModDepth), 46.}, {U(uModSpread), 85.},
     {U(uHarmonicCrossover), 740.}, {U(uModMix), 75.}}},
+  {"Brownface 6G9 swirl", {{U(uHarmonicTremMode), 1.}, {U(uModRate), 4.8}, {U(uModDepth), 75.}, {U(uModCharacter), 20.}, {U(uHarmonicCrossover), 500.}, {U(uModMix), 100.}}},
 };
 inline const Preset vibrato[]{
   {"Seasick warble", {{U(uModRate), .8}, {U(uModDepth), 45.}}},
@@ -570,10 +575,12 @@ inline const Preset vibrato[]{
   // Pitch-vibrato amps of the late 1950s ran near 6 Hz with an uneven, warm sweep.
   {"Vintage amp vibrato", {{U(uModRate), 6.}, {U(uModDepth), 25.}, {U(uModCharacter), 40.}}},
   {"Slow tape drift", {{U(uModRate), .35}, {U(uModDepth), 20.}, {U(uModCharacter), 80.}}},
+  {"Legato rise shimmer", {{U(uVibratoRetrigger), 1.}, {U(uModRate), 5.2}, {U(uModDepth), 22.}, {U(uVibratoRise), 500.}}},
 };
 inline const Preset vibe[]{
   {"Vibrato mode swirl", {{U(uVibeMode), 1.}, {U(uModRate), 4.5}, {U(uModDepth), 40.}, {U(uModCharacter), 50.}, {U(uModMix), 100.}}},
   {"Fast chorus churn", {{U(uModRate), 5.}, {U(uModDepth), 55.}, {U(uModCharacter), 35.}, {U(uModMix), 50.}}},
+  {"Shin-ei 68 chorus", {{U(uVibeVoicing), 1.}, {U(uVibeMode), 0.}, {U(uModRate), 1.6}, {U(uModDepth), 75.}, {U(uModCharacter), 55.}, {U(uModMix), 75.}}},
 };
 // Leslie speeds: about 0.8 Hz chorale and 6.7 Hz tremolo for the horn.
 inline const Preset rotary[]{
@@ -593,6 +600,8 @@ inline const Preset pitchShift[]{
   {"Octave above", {{U(uPitchInterval), 12.}, {U(uPitchTone), 9000.}, {U(uPitchMix), 22.}}},
   {"Octave below", {{U(uPitchInterval), -12.}, {U(uPitchTone), 7000.}, {U(uPitchMix), 30.}}},
   {"Subtle detuned blend", {{U(uPitchInterval), 0.}, {U(uPitchFine), 8.}, {U(uPitchTone), 12000.}, {U(uPitchMix), 20.}}},
+  {"Tight riff octave down", {{U(uPitchMode), 1.}, {U(uPitchInterval), -12.}, {U(uPitchTone), 8500.}, {U(uPitchMix), 40.}}},
+  {"Smooth poly fifth", {{U(uPitchMode), 2.}, {U(uPitchInterval), 7.}, {U(uPitchTone), 9000.}, {U(uPitchMix), 32.}}},
 };
 inline const Preset octaver[]{
   {"Octave-down blend", {{U(uOctDry), 100.}, {U(uOctSub), 85.}, {U(uOctSub2), 0.}, {U(uOctTone), 800.}, {U(uOctOutput), -3.}}},
@@ -660,6 +669,7 @@ inline const Preset frequencyShifter[]{
   {"Barberpole sweep", {{U(uShiftFrequency), -1.}, {U(uShiftFeedback), 35.}, {U(uShiftDelay), 1.}, {U(uShiftMix), 50.}}},
   {"Spiraling echoes", {{U(uShiftFrequency), 30.}, {U(uShiftFeedback), 60.}, {U(uShiftDelay), 375.}, {U(uShiftTone), 5000.},
     {U(uShiftMix), 30.}}},
+  {"Subtle stereo detune", {{U(uShiftMode), 3.}, {U(uShiftFrequency), 80.}, {U(uShiftFeedback), 0.}, {U(uShiftDelay), 1.}, {U(uShiftMix), 50.}}},
 };
 
 inline const Preset spaceTapeEcho[]{

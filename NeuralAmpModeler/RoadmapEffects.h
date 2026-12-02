@@ -4,6 +4,8 @@
 #include "dsp/StateVariableFilter.h"
 #include "SlotPitchShift.h"
 #include "dsp/BitQuantizer.h"
+#include "dsp/OversampledMix.h"
+#include <memory>
 
 // Original NAM Grid DSP. All storage is prepared while processing is stopped.
 // These are musical algorithms, not reproductions of commercial products.
@@ -87,6 +89,11 @@ public:
   void Reset(double rate)
   {
     mRate = rate; mPhase = mMode = 0.; mState = {}; mCounter = 0; mFirst = mFirstCoefficients = true;
+    mVoicing = 0.; mBulb = .5;
+    mBulbRise = 1. - std::exp(-1. / (.018 * std::max(1., rate)));
+    mBulbFall = 1. - std::exp(-1. / (.055 * std::max(1., rate)));
+    mBulbRise16 = std::exp(-16. / (.018 * std::max(1., rate)));
+    mBulbFall16 = std::exp(-16. / (.055 * std::max(1., rate)));
     mControls.Reset(rate); mExtension.Reset(rate);
   }
   void Process(double* x, int n, const UtilityControls& c, bool right = false)
@@ -95,15 +102,27 @@ public:
     auto values = c.modulation;
     if (c.sync) values[0] = 1. / grid_tempo::Seconds(c.tempo, c.division);
     mControls.Target(values, uModRate, c.sync);
-    if (mFirst) { mMode = c.vibeMode >= .5 ? 1. : 0.; mFirst = false; }
+    const double voicingTarget = c.vibeVoicing >= 1 ? 1. : 0.;
+    if (mFirst) { mMode = c.vibeMode >= .5 ? 1. : 0.; mVoicing = voicingTarget; mFirst = false; }
     constexpr double centers[]{180., 430., 1050., 2900.};
+    // 1968 Shin-ei Uni-Vibe asymmetric capacitor ratios (two widely spaced lower poles and a
+    // clustered upper-mid pair) paired with an incandescent bulb / CdS LDR slew.
+    constexpr double centers68[]{85., 310., 1180., 1680.};
+    const double modeStep = 1. / (.005 * mRate);
     for (int i = 0; i < n; ++i)
     {
       const auto& v = mControls.Tick();
       mPhase = std::fmod(mPhase + v[0] / mRate, 1.);
+      mVoicing += std::clamp(voicingTarget - mVoicing, -modeStep, modeStep);
       // Unequal optical stages and a skewed lamp response produce the deep,
       // asymmetric pulse, distinct from the evenly swept general-purpose phaser.
       const auto& extra = mExtension.Tick();
+      if (mVoicing > 0.)
+      {
+        const double phaseNow = mPhase + .005 * extra[0];
+        const double drive = .5 * (1. + std::sin(2. * grid_fx::pi * phaseNow));
+        mBulb = grid_fx::Flush(mBulb + (drive > mBulb ? mBulbRise : mBulbFall) * (drive - mBulb));
+      }
       // Keep the LFO/control clocks sample-based; amortize expensive optical
       // filter coefficients over 16 samples, independently of host blocks. Each
       // quantum glides linearly to the coefficients 16 samples ahead, so the
@@ -114,11 +133,32 @@ public:
           const double phase = mPhase + ahead * v[0] / mRate + .005 * extra[0];
           const double sine = std::sin(2. * grid_fx::pi * phase);
           const double lamp = (sine + .28 * std::sin(4. * grid_fx::pi * phase + .6)) * v[1] * .01;
+          double sweep68 = 0.;
+          if (mVoicing > 0.)
+          {
+            const double drive = .5 * (1. + sine);
+            const double bulb = ahead > 0. ? drive + (drive > mBulb ? mBulbRise16 : mBulbFall16) * (mBulb - drive) : mBulb;
+            const double lux = std::pow(std::clamp(bulb, 0., 1.), 1.35);
+            sweep68 = (lux - .42) * 2.1 * v[1] * .01 * (1.35 + v[3] * .014);
+          }
           for (int j = 0; j < 4; ++j)
           {
-            const double f = std::min(.4 * mRate, centers[j] * std::exp2(lamp * (1.2 + v[3] * .012)));
-            const double t = std::tan(grid_fx::pi * f / mRate);
-            out[j] = (t - 1.) / (t + 1.);
+            double aClassic = 0.;
+            if (mVoicing < 1.)
+            {
+              const double f = std::min(.4 * mRate, centers[j] * std::exp2(lamp * (1.2 + v[3] * .012)));
+              const double t = std::tan(grid_fx::pi * f / mRate);
+              aClassic = (t - 1.) / (t + 1.);
+            }
+            if (mVoicing <= 0.)
+              out[j] = aClassic;
+            else
+            {
+              const double f68 = std::clamp(centers68[j] * std::exp2(sweep68), 30., .4 * mRate);
+              const double t68 = std::tan(grid_fx::pi * f68 / mRate);
+              const double a68 = (t68 - 1.) / (t68 + 1.);
+              out[j] = mVoicing >= 1. ? a68 : aClassic + mVoicing * (a68 - aClassic);
+            }
           }
         };
         if (mFirstCoefficients) { coefficients(0., mCoefficient); mFirstCoefficients = false; }
@@ -135,7 +175,7 @@ public:
         const double y = a * wet + mState[j];
         mState[j] = grid_fx::Flush(wet - a * y); wet = y;
       }
-      mMode += std::clamp((c.vibeMode >= .5 ? 1. : 0.) - mMode, -1. / (.005 * mRate), 1. / (.005 * mRate));
+      mMode += std::clamp((c.vibeMode >= .5 ? 1. : 0.) - mMode, -modeStep, modeStep);
       const double voiced = .5 * (x[i] + wet) + .5 * mMode * (wet - x[i]);
       x[i] += v[4] * .01 * (voiced - x[i]);
     }
@@ -144,7 +184,8 @@ private:
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<1> mExtension;
   std::array<double, 4> mState{}, mCoefficient{}, mCoefficientStep{};
-  double mRate = 48000., mPhase = 0., mMode = 0.;
+  double mRate = 48000., mPhase = 0., mMode = 0., mVoicing = 0., mBulb = .5;
+  double mBulbRise = 0., mBulbFall = 0., mBulbRise16 = 0., mBulbFall16 = 0.;
   int mCounter = 0;
   bool mFirst = true, mFirstCoefficients = true;
 };
@@ -640,11 +681,21 @@ private:
 class Texture
 {
 public:
-  void Reset(double rate)
+  static int RingFactorForRate(double rate) { return rate < 50000. ? 4 : rate < 100000. ? 2 : 1; }
+  void Reset(double rate, SlotEffect effect = SlotEffect::RingMod)
   {
-    mRate = rate; mPhase = mHeld = mLow = 0.; mCarrierWeights = {1., 0., 0.}; mFirstCarrier = true; mCrush.Reset(rate); mRing.Reset(rate); mCrushDrive.Reset(rate); mCrushMode.Reset(rate);
+    mRate = std::max(1., rate); mPhase = mHeld = mLow = 0.; mCarrierWeights = {1., 0., 0.}; mFirstCarrier = true; mCrush.Reset(mRate); mRing.Reset(mRate); mCrushDrive.Reset(mRate); mCrushMode.Reset(mRate);
     mCrushPrevious = 0.; mReconstruct = {};
-    mLfoPhase = 0.; mSweep = 0.; mLfoRate = 1.; mRingOut = 1.; mFirstLfo = true; mSmooth = std::exp(-1. / (.02 * rate));
+    mLfoPhase = 0.; mSweep = 0.; mLfoRate = 1.; mRingOut = 1.; mFirstLfo = true; mSmooth = std::exp(-1. / (.02 * mRate));
+    mRingMixBypass.Reset(mRate);
+    mRingFactor = effect == SlotEffect::Bitcrusher ? 1 : RingFactorForRate(mRate);
+    if (mRingFactor > 1)
+    {
+      if (!mRingOS) mRingOS = std::make_unique<RingOversampler>();
+      mRingOS->Reset();
+    }
+    else
+      mRingOS.reset();
   }
   void Process(double* x, int n, SlotEffect effect, const UtilityControls& c)
   {
@@ -660,11 +711,23 @@ public:
     // Ring Output trims the ring path after Mix; 0 dB multiplies by exactly 1.
     const double ringOut = std::pow(10., std::clamp(c.extra.ringOutput, -24., 24.) / 20.);
     if (mFirstLfo) { mLfoRate = lfoRate; mSweep = sweep; mRingOut = ringOut; mFirstLfo = false; }
+    const bool crusher = effect == SlotEffect::Bitcrusher;
+    const double osRate = mRate * static_cast<double>(mRingFactor);
+    const auto polyBlep = [](double p, double dt) {
+      if (dt <= 0.) return 0.;
+      if (p < dt) { const double u = p / dt; return u + u - u * u - 1.; }
+      if (p > 1. - dt) { const double v = (p - 1.) / dt; return v * v + v + v + 1.; }
+      return 0.;
+    };
+    const auto polyBlamp = [](double p, double dt) {
+      if (dt <= 0.) return 0.;
+      if (p < dt) { const double v = 1. - p / dt; return (dt / 6.) * v * v * v; }
+      if (p > 1. - dt) { const double u = (p - (1. - dt)) / dt; return (dt / 6.) * u * u * u; }
+      return 0.;
+    };
     for (int i = 0; i < n; ++i)
     {
       const auto& crush = mCrush.Tick(); const auto& ring = mRing.Tick();
-      const bool crusher = effect == SlotEffect::Bitcrusher;
-      double wet, mix;
       if (crusher)
       {
         const double drive = Gain(mCrushGain, mCrushDrive.Tick()[0]);
@@ -681,8 +744,9 @@ public:
         const double g = mReconstructG(crush[2], [&](double hz) { return std::tan(grid_fx::pi * std::min(hz, .4 * mRate) / mRate); });
         const double two = mReconstruct[0].Tick(mHeld, g, std::sqrt(2.)).low;
         const double four = mReconstruct[1].Tick(two, g, std::sqrt(2.)).low;
-        wet = two + std::max(0., mode - 1.) * (four - two);
-        mix = crush[3] * .01;
+        const double wet = two + std::max(0., mode - 1.) * (four - two);
+        const double mix = crush[3] * .01;
+        x[i] = (x[i] + mix * (wet - x[i])) * Gain(mGain, crush[4]);
       }
       else
       {
@@ -695,24 +759,77 @@ public:
           mLfoPhase = std::fmod(mLfoPhase + mLfoRate / mRate, 1.);
           carrierHz = std::min(.45 * mRate, carrierHz * std::exp2(mSweep * std::sin(2. * grid_fx::pi * mLfoPhase)));
         }
-        mPhase = std::fmod(mPhase + carrierHz / mRate, 1.);
-        const double sine = std::sin(2. * grid_fx::pi * mPhase);
-        const std::array<double, 3> carrier{sine, 2. / grid_fx::pi * std::asin(sine), std::tanh(4. * sine) / std::tanh(4.)};
-        double wave = 0.;
         for (int j = 0; j < 3; ++j)
-        {
           mCarrierWeights[j] += std::clamp((shape == j ? 1. : 0.) - mCarrierWeights[j], -1. / (.005 * mRate), 1. / (.005 * mRate));
-          wave += mCarrierWeights[j] * carrier[j];
-        }
-        wet = Low(x[i] * (1. - ring[1] * .01 + ring[1] * .01 * wave),
-                  mLow, Pole(mTone, ring[2], mRate)); mix = ring[3] * .01;
         mRingOut = ringOut + mSmooth * (mRingOut - ringOut);
         if (std::abs(mRingOut - ringOut) < 1.e-12) mRingOut = ringOut;
+        // Keep the oversampled path active until smoothed Mix reaches zero, then crossfade
+        // the phase-aligned dry reference back to exact unshifted dry with zero click.
+        mRingMixBypass.Target(c.ring[3] > 0. || ring[3] > 1.e-5);
+        mRingMixBypass.Tick();
+        const double dry = x[i], depth = ring[1] * .01, mix = c.ring[3] <= 0. && ring[3] <= 1.e-5 ? 0. : ring[3] * .01;
+        const double dt = std::clamp(carrierHz / osRate, 0., .49);
+        const auto modulate = [&](double sample) {
+          mPhase += dt;
+          if (mPhase >= 1.) mPhase -= 1.;
+          double wave = 0.;
+          if (mCarrierWeights[0] > 0.)
+            wave += mCarrierWeights[0] * std::sin(2. * grid_fx::pi * mPhase);
+          if (mCarrierWeights[1] > 0.)
+          {
+            const double p = mPhase;
+            const double triNaive = p < .25 ? 4. * p : p < .75 ? 2. - 4. * p : 4. * p - 4.;
+            const double p1 = p >= .25 ? p - .25 : p + .75;
+            const double p3 = p >= .75 ? p - .75 : p + .25;
+            wave += mCarrierWeights[1] * (triNaive - 8. * polyBlamp(p1, dt) + 8. * polyBlamp(p3, dt));
+          }
+          if (mCarrierWeights[2] > 0.)
+          {
+            const double p = mPhase, pHalf = p >= .5 ? p - .5 : p + .5;
+            wave += mCarrierWeights[2] * ((p < .5 ? 1. : -1.) + polyBlep(p, dt) - polyBlep(pHalf, dt));
+          }
+          return sample * (1. - depth + depth * wave);
+        };
+        if (mRingMixBypass.IsDry() && mix == 0.)
+        {
+          mPhase = std::fmod(mPhase + carrierHz / mRate, 1.);
+          x[i] = mRingOut == 1. ? dry : dry * mRingOut;
+        }
+        else if (mRingFactor > 1 && mRingOS && !mRingMixBypass.IsDry())
+        {
+          // Oversample the ring multiplication (4x at <=48 kHz, 2x at <=96 kHz) with a
+          // matched causal IIR dry reference so partial Mix stays phase-aligned with no comb notch.
+          double modOut = 0., alignedDry = dry;
+          if (mRingFactor == 4)
+          {
+            modOut = mRingOS->wet4.Tick(dry, modulate);
+            alignedDry = mRingOS->dry4.Tick(dry, [](double s) { return s; });
+          }
+          else
+          {
+            modOut = mRingOS->wet2.Tick(dry, modulate);
+            alignedDry = mRingOS->dry2.Tick(dry, [](double s) { return s; });
+          }
+          const double wet = Low(modOut, mLow, Pole(mTone, ring[2], mRate));
+          const double osBlend = alignedDry + mix * (wet - alignedDry);
+          x[i] = mRingMixBypass.Apply(dry, osBlend) * mRingOut;
+        }
+        else
+        {
+          const double wet = Low(modulate(dry), mLow, Pole(mTone, ring[2], mRate));
+          const double blended = mix == 0. ? dry : dry + mix * (wet - dry);
+          x[i] = mRingOut == 1. ? blended : blended * mRingOut;
+        }
       }
-      x[i] = (x[i] + mix * (wet - x[i])) * (crusher ? Gain(mGain, crush[4]) : mRingOut);
     }
   }
 private:
+  struct RingOversampler
+  {
+    grid_oversampling::IIR<2> wet2, dry2;
+    grid_oversampling::IIR<4> wet4, dry4;
+    void Reset() { wet2.Reset(); dry2.Reset(); wet4.Reset(); dry4.Reset(); }
+  };
   grid_fx::SmoothControls<1> mCrushDrive, mCrushMode;
   std::array<grid_filter::StateVariable, 2> mReconstruct;
   grid_fx::Memo mCrushGain, mReconstructG;
@@ -724,5 +841,8 @@ private:
   double mLfoPhase = 0., mSweep = 0., mLfoRate = 1., mRingOut = 1., mSmooth = 0.;
   grid_fx::Memo mTone, mGain;
   double mRate = 48000., mPhase = 0., mHeld = 0., mLow = 0.;
+  grid_oversampling::MixBypass mRingMixBypass;
+  std::unique_ptr<RingOversampler> mRingOS;
+  int mRingFactor = 1;
 };
 } // namespace grid_roadmap

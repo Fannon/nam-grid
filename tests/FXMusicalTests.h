@@ -42,10 +42,31 @@ void TestFXVisualizationMath()
       {
         UtilityControls c; c.ring={440.,80.,tone,mix};
         grid_roadmap::Texture ring; ring.Reset(rate);
-        for(int i=0;i<4000;++i)
+        const int start = static_cast<int>(rate * .05);
+        const int span = std::max(1, static_cast<int>(std::llround(16. * rate / 440.)));
+        double outMean = 0., refMean = 0., outSq = 0., refSq = 0.;
+        double outMin = 1e9, outMax = -1e9, refMin = 1e9, refMax = -1e9;
+        for(int i=0;i<start+span;++i)
         {
           double output=1.; ring.Process(&output,1,SlotEffect::RingMod,c);
-          if(i>2000) assert(std::abs(output-effect_preview::RingGain(440.*(i+1)/rate,c,rate))<1.e-8);
+          if(mix == 0.) { assert(output == 1.); continue; }
+          if(i>=start)
+          {
+            const double ref = effect_preview::RingGain(440.*(i+1)/rate,c,rate);
+            outMean += output; refMean += ref;
+            outSq += output * output; refSq += ref * ref;
+            outMin = std::min(outMin, output); outMax = std::max(outMax, output);
+            refMin = std::min(refMin, ref); refMax = std::max(refMax, ref);
+          }
+        }
+        if(mix > 0.)
+        {
+          outMean /= span; refMean /= span;
+          const double outRms = std::sqrt(std::max(0., outSq / span - outMean * outMean));
+          const double refRms = std::sqrt(std::max(0., refSq / span - refMean * refMean));
+          assert(std::abs(outMean - refMean) < 2.e-3);
+          assert(std::abs(outRms - refRms) < 2.e-3);
+          assert(std::abs(outMin - refMin) < 3.e-3 && std::abs(outMax - refMax) < 3.e-3);
         }
       }
     for(double bits : {2.,8.,16.})

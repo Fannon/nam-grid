@@ -713,14 +713,30 @@ public:
     mLastOffset = -1.;
     mCounter = 0;
     mOscRenorm = 0;
+    mFreqScale = 1.;
+    mBipolarBlend = 0.;
+    mFirstMode = true;
     mDrain.Reset(mRate);
   }
   void Process(double* l, double* r, int n, const UtilityControls& c, bool draining = false)
   {
     mControls.Target(c.shift, uShiftFrequency);
+    const int shiftMode = std::clamp(c.shiftMode, 0, 3);
+    const double freqScaleTarget = (shiftMode == 1 || shiftMode == 3) ? .01 : 1.;
+    const double bipolarTarget = (shiftMode == 2 || shiftMode == 3) ? 1. : 0.;
+    if (mFirstMode)
+    {
+      mFreqScale = freqScaleTarget;
+      mBipolarBlend = bipolarTarget;
+      mFirstMode = false;
+    }
+    const double scaleStep = 1. / (.01 * mRate);
+    const double bipolarStep = 1. / (.005 * mRate);
     for (int i = 0; i < n; ++i)
     {
       const auto& v = mControls.Tick();
+      mFreqScale += std::clamp(freqScaleTarget - mFreqScale, -scaleStep, scaleStep);
+      mBipolarBlend += std::clamp(bipolarTarget - mBipolarBlend, -bipolarStep, bipolarStep);
       if (mCounter++ % 32 == 0 && v[5] != mLastOffset)
       {
         mLastOffset = v[5];
@@ -729,10 +745,11 @@ public:
         mSinOffset = std::sin(offset);
       }
       mCounter %= 32;
-      if (v[0] != mStepFreq)
+      const double effectiveFreq = std::clamp(v[0] * mFreqScale, -2000., 2000.);
+      if (effectiveFreq != mStepFreq)
       {
-        mStepFreq = v[0];
-        const double radians = 2. * grid_fx::pi * std::clamp(v[0], -2000., 2000.) / mRate;
+        mStepFreq = effectiveFreq;
+        const double radians = 2. * grid_fx::pi * effectiveFreq / mRate;
         mStepCos = std::cos(radians);
         mStepSin = std::sin(radians);
       }
@@ -755,6 +772,13 @@ public:
         const double lower = inPhase * cosine + quadrature * sine;
         const double weight = .5 * (side + 1.);
         double shifted = lower + (upper - lower) * weight;
+        if (ch == 1 && mBipolarBlend > 0.)
+        {
+          // Stereo Bipolar conjugates the right carrier (+f left, -f right), which swaps
+          // upper and lower sidebands while preserving stereo phase offset and Side blend.
+          const double bipolar = upper + (lower - upper) * weight;
+          shifted += mBipolarBlend * (bipolar - shifted);
+        }
         mLow[ch] = grid_fx::Flush(
           shifted + lowPole * (mLow[ch] - shifted));
         shifted = mLow[ch];
@@ -801,6 +825,8 @@ private:
   double mFeedbackPole = 1.;
   std::array<double, 2> mFeedbackIn{}, mFeedbackOut{};
   double mLow[2]{};
+  double mFreqScale = 1., mBipolarBlend = 0.;
   int mCounter = 0, mOscRenorm = 0;
+  bool mFirstMode = true;
 };
 } // namespace grid_hq

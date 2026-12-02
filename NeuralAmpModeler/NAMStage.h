@@ -181,7 +181,7 @@ public:
       else if (effect == SlotEffect::UniVibe)
         Ensure<grid_roadmap::Vibe>().Reset(rate);
       else if (effect == SlotEffect::Bitcrusher || effect == SlotEffect::RingMod)
-        Ensure<grid_roadmap::Texture>().Reset(rate);
+        Ensure<grid_roadmap::Texture>().Reset(rate, effect);
       else if (IsModulation(effect))
         Ensure<SlotModulation>().Reset(rate);
       else if (effect == SlotEffect::Wah)

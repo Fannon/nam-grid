@@ -27,6 +27,8 @@ void TestEffectPresentation()
   assert(effect_presentation::HeaderControl(uSwellRetrigger));
   assert(effect_presentation::HeaderControl(uTapeHeadroom));
   assert(effect_presentation::HeaderControl(uColourHeadroom));
+  for (int p : {uFlangerMode, uVibeVoicing, uTremoloMode, uHarmonicTremMode, uShiftMode, uVibratoRetrigger, uPitchMode})
+    assert(effect_presentation::HeaderControl(p));
   assert(SlotDefaultValues(SlotEffect::Tape)[17 + uTapeHeadroom] == 1.);
   assert(SlotDefaultValues(SlotEffect::ConsoleColour)[17 + uColourHeadroom] == 1.);
   assert(effect_presentation::Position(SlotEffect::DualDelay, uDelayMotion) == 6);

@@ -445,6 +445,14 @@ public:
     mAllpass = {}; mFirstStages = true; mStageWeights = {0., 1., 0., 0.};
     mCounter = 0; mFirstVoices = true; mVoices = 0.;
     mFirstPhaser = true; mCoefficient = mCoefficientStep = 0.;
+    mFirstMode = true;
+    mFlangeJet = 0.; mFlangeSign = 1.;
+    mTremWeights = {1., 0., 0., 0.}; mOptEnv = 0.;
+    mOptRise = 1. - std::exp(-1. / (.012 * std::max(1., rate)));
+    mOptFall = 1. - std::exp(-1. / (.032 * std::max(1., rate)));
+    mBrownBlend = 0.; mBrownG = 0.; mBrownLP = {}; mBrownHP = {};
+    mVibHP = mVibFast = mVibSlow = 0.; mVibLockout = 0; mVibResetting = false; mPrevVibOnset = false;
+    mVibHPPole = std::exp(-2. * grid_fx::pi * 120. / std::max(1., rate));
   }
   void Process(double* samples, int frames, SlotEffect effect, const UtilityControls& controls, bool right = false)
   {
@@ -460,19 +468,72 @@ public:
     if (mFirstStages) { mStageWeights = {}; mStageWeights[stages] = 1.; mFirstStages = false; }
     const double voices = effect == SlotEffect::Chorus && controls.extra.chorusVoices >= .5 ? 1. : 0.;
     if (mFirstVoices) { mVoices = voices; mFirstVoices = false; }
+    const int flangeMode = effect == SlotEffect::Flanger ? std::clamp(controls.flangerMode, 0, 2) : 0;
+    const double flangeJetTarget = flangeMode > 0 ? 1. : 0.;
+    const double flangeSignTarget = flangeMode == 2 ? -1. : 1.;
+    const int tremMode = effect == SlotEffect::Tremolo ? std::clamp(controls.tremoloMode, 0, 3) : 0;
+    const double brownTarget = effect == SlotEffect::HarmonicTremolo && controls.harmonicTremMode >= 1 ? 1. : 0.;
+    const bool vibOnsetMode = effect == SlotEffect::Vibrato && controls.vibratoRetrigger >= 1;
+    if (mFirstMode)
+    {
+      mFlangeJet = flangeJetTarget;
+      mFlangeSign = flangeSignTarget;
+      mTremWeights = {}; mTremWeights[tremMode] = 1.;
+      mBrownBlend = brownTarget;
+      mPrevVibOnset = vibOnsetMode;
+      mFirstMode = false;
+    }
+    if (vibOnsetMode && !mPrevVibOnset)
+    {
+      // Switching Gate -> Onset mid-note must not treat a cold detector as a fresh attack.
+      mVibFast = mVibSlow = mEnv;
+      mVibLockout = std::max(1, static_cast<int>(.12 * mRate));
+      mVibResetting = false;
+    }
+    mPrevVibOnset = vibOnsetMode;
+    const double modeStep = 1. / (.005 * mRate);
     const double envelopeAttack = std::exp(-1. / (.005 * mRate)), envelopeRelease = std::exp(-1. / (.15 * mRate));
+    const double vibSlowRelease = std::exp(-1. / (.18 * mRate));
     for (int i = 0; i < frames; ++i)
     {
       const auto& c = mControls.Tick();
       const auto& extension = mExtension.Tick();
       const double x = samples[i];
-      if (mEnv < .001) mRise = std::max(0., mRise - 1. / (.02 * mRate));
-      else mRise = extension[2] <= 0. ? 1. : std::min(1., mRise + 1. / (extension[2] * .001 * mRate));
+      if (vibOnsetMode && extension[2] > 0.)
+      {
+        mVibHP = grid_fx::Flush(x + mVibHPPole * (mVibHP - x));
+        const double det = std::abs(x - mVibHP);
+        mVibFast = grid_fx::Flush(det + (det > mVibFast ? envelopeAttack : envelopeRelease) * (mVibFast - det));
+        mVibSlow = grid_fx::Flush(det + (det > mVibSlow ? envelopeRelease : vibSlowRelease) * (mVibSlow - det));
+        if (mVibLockout > 0) --mVibLockout;
+        if (det > .003 && mVibFast > .003 && mVibFast > mVibSlow * 2.2 && mVibLockout == 0 && mRise > .15)
+        {
+          mVibResetting = true;
+          mVibLockout = std::max(1, static_cast<int>(.12 * mRate));
+        }
+        if (mEnv < .001) { mRise = std::max(0., mRise - 1. / (.02 * mRate)); mVibResetting = false; }
+        else if (mVibResetting)
+        {
+          mRise = std::max(0., mRise - 1. / (.015 * mRate));
+          if (mRise <= .02) mVibResetting = false;
+        }
+        else mRise = std::min(1., mRise + 1. / (extension[2] * .001 * mRate));
+      }
+      else
+      {
+        mVibResetting = false;
+        if (mEnv < .001) mRise = std::max(0., mRise - 1. / (.02 * mRate));
+        else mRise = extension[2] <= 0. ? 1. : std::min(1., mRise + 1. / (extension[2] * .001 * mRate));
+      }
       const double depth = c[1] * .01 * (effect == SlotEffect::Vibrato && extension[2] > 0. ? mRise : 1.), character = c[3] * .01, mix = c[4] * .01;
       const double peak = std::abs(x);
       mEnv = grid_fx::Flush(peak + (peak > mEnv ? envelopeAttack : envelopeRelease) * (mEnv - peak));
-      mPhase += c[0] * (effect == SlotEffect::Tremolo && !controls.sync ? 1. + character * std::min(3., mEnv * 6.) : 1.)
-                / mRate;
+      if (effect == SlotEffect::Tremolo)
+        for (int j = 0; j < 4; ++j)
+          mTremWeights[j] += std::clamp((j == tremMode ? 1. : 0.) - mTremWeights[j], -modeStep, modeStep);
+      const double tremSpeedBoost = effect == SlotEffect::Tremolo && !controls.sync
+        ? mTremWeights[0] * character * std::min(3., mEnv * 6.) : 0.;
+      mPhase += c[0] * (1. + tremSpeedBoost) / mRate;
       if (mPhase >= 1.)
         mPhase -= 1.;
       const double phase = mPhase + .005 * mSpread.Tick()[0];
@@ -480,8 +541,47 @@ public:
       double wet = x;
       if (effect == SlotEffect::Tremolo)
       {
-        const double shape = 1. + 5. * character;
-        wet = x * (1. - .5 * depth * (1. + std::tanh(shape * lfo) / mShape(shape, [](double s) { return std::tanh(s); })));
+        if (mTremWeights[0] >= 1.)
+        {
+          const double shape = 1. + 5. * character;
+          wet = x * (1. - .5 * depth * (1. + std::tanh(shape * lfo) / mShape(shape, [](double s) { return std::tanh(s); })));
+        }
+        else
+        {
+          double dip = 0.;
+          if (mTremWeights[0] > 0.)
+          {
+            const double shape = 1. + 5. * character;
+            dip += mTremWeights[0] * .5 * (1. + std::tanh(shape * lfo) / mShape(shape, [](double s) { return std::tanh(s); }));
+          }
+          if (mTremWeights[1] > 0.)
+          {
+            const double optDrive = std::pow(std::clamp(.5 * (1. + lfo), 0., 1.), 1. + 1.2 * character);
+            mOptEnv = grid_fx::Flush(mOptEnv + (optDrive > mOptEnv ? mOptRise : mOptFall) * (optDrive - mOptEnv));
+            dip += mTremWeights[1] * mOptEnv;
+          }
+          if (mTremWeights[2] > 0. || mTremWeights[3] > 0.)
+          {
+            const double p = phase - std::floor(phase);
+            if (mTremWeights[2] > 0.)
+            {
+              const double apex = .5 - .35 * character;
+              const double tri = p < apex ? p / apex : (1. - p) / (1. - apex);
+              dip += mTremWeights[2] * tri;
+            }
+            if (mTremWeights[3] > 0.)
+            {
+              const double minEdge = std::min(.24, .002 * c[0]);
+              const double edge = std::max(minEdge, .16 * (1. - .85 * character));
+              double sq = 0.;
+              if (p < edge) sq = .5 - .5 * std::cos(grid_fx::pi * p / edge);
+              else if (p < .5) sq = 1.;
+              else if (p < .5 + edge) sq = .5 + .5 * std::cos(grid_fx::pi * (p - .5) / edge);
+              dip += mTremWeights[3] * sq;
+            }
+          }
+          wet = x * (1. - depth * dip);
+        }
       }
       else if (effect == SlotEffect::HarmonicTremolo)
       {
@@ -490,18 +590,41 @@ public:
         {
           mSplitG = std::tan(grid_fx::pi * std::min(crossover, .4 * mRate) / mRate);
           mSplitA = 1. / (1. + mSplitG * (mSplitG + 2.));
+          mBrownG = mSplitG / (1. + mSplitG);
         }
         mCounter %= 16;
-        // Critically damped (Q 0.5) TPT low-pass; the treble band is the exact remainder, so
-        // the bands always sum to the input and Depth 0 is the input itself.
-        const double band = mSplitA * (mSplit[0] + mSplitG * (x - mSplit[1]));
-        const double low = mSplit[1] + mSplitG * band;
-        mSplit[0] = grid_fx::Flush(2. * band - mSplit[0]);
-        mSplit[1] = grid_fx::Flush(2. * low - mSplit[1]);
+        mBrownBlend += std::clamp(brownTarget - mBrownBlend, -modeStep, modeStep);
         const double shape = 1. + 5. * character;
         const double swing = std::tanh(shape * lfo) / mShape(shape, [](double s) { return std::tanh(s); });
-        // Bass dips while treble returns, then the reverse: two gains in opposite phase.
-        wet = x - depth * (.5 * (1. + swing) * low + .5 * (1. - swing) * (x - low));
+        double classicWet = x;
+        if (mBrownBlend < 1.)
+        {
+          // Critically damped (Q 0.5) TPT low-pass; the treble band is the exact remainder, so
+          // the bands always sum to the input and Depth 0 is the input itself.
+          const double band = mSplitA * (mSplit[0] + mSplitG * (x - mSplit[1]));
+          const double low = mSplit[1] + mSplitG * band;
+          mSplit[0] = grid_fx::Flush(2. * band - mSplit[0]);
+          mSplit[1] = grid_fx::Flush(2. * low - mSplit[1]);
+          // Bass dips while treble returns, then the reverse: two gains in opposite phase.
+          classicWet = x - depth * (.5 * (1. + swing) * low + .5 * (1. - swing) * (x - low));
+        }
+        if (mBrownBlend <= 0.)
+          wet = classicWet;
+        else
+        {
+          // Brownface 6G9 voicing: two cascaded 1-pole TPT RC low-pass stages (-90 deg at
+          // crossover) summed with two cascaded 1-pole TPT RC high-pass stages (+90 deg at
+          // crossover) create a true 180-degree sweeping phase-cancellation notch.
+          double lp = x, hp = x;
+          for (double& s : mBrownLP) { const double v = mBrownG * (lp - s); lp = v + s; s = grid_fx::Flush(lp + v); }
+          for (double& s : mBrownHP) { const double v = mBrownG * (hp - s); const double low1 = v + s; s = grid_fx::Flush(low1 + v); hp -= low1; }
+          const double gLow = 1. - depth * .5 * (1. + swing);
+          const double gHigh = 1. - depth * .5 * (1. - swing);
+          const double brown = gLow * lp + gHigh * hp;
+          const double engage = std::min(1., depth * 4.);
+          const double brownWet = x + engage * (brown - x);
+          wet = mBrownBlend >= 1. ? brownWet : classicWet + mBrownBlend * (brownWet - classicWet);
+        }
       }
       else if (effect == SlotEffect::Phaser)
       {
@@ -551,10 +674,25 @@ public:
       {
         const bool flange = effect == SlotEffect::Flanger;
         const bool vibrato = effect == SlotEffect::Vibrato;
+        if (flange)
+        {
+          mFlangeJet += std::clamp(flangeJetTarget - mFlangeJet, -modeStep, modeStep);
+          mFlangeSign += std::clamp(flangeSignTarget - mFlangeSign, -2. * modeStep, 2. * modeStep);
+        }
         const double centre = flange ? extension[1] * .001 : vibrato ? .008 : extension[0] * .001;
         const double excursion = flange ? .0025 : vibrato ? .006 : .006;
         const double wobble = (1. - .25 * character) * lfo + .25 * character * std::sin(4. * grid_fx::pi * phase + .7);
-        wet = mLine.ReadSmooth(mRate * (centre + excursion * depth * wobble));
+        double delaySec = centre + excursion * depth * wobble;
+        if (flange && mFlangeJet > 0.)
+        {
+          // Exponential sweep anchored down to 0.15 ms for jet flanging.
+          const double high = std::max(.0004, extension[1] * .001);
+          constexpr double low = .00015;
+          const double span = std::log2(high / low);
+          const double jetDelay = high * std::exp2(-.5 * depth * span * (1. - lfo));
+          delaySec += mFlangeJet * (jetDelay - delaySec);
+        }
+        wet = mLine.ReadSmooth(mRate * delaySec);
         // Chorus 3 voices: two more taps a third of a cycle apart, at their own depth and
         // delay. Their delays differ by milliseconds, so the voices add by power: 1/sqrt(3)
         // keeps the wet level of one voice. Switching modes fades over 5 ms.
@@ -570,11 +708,18 @@ public:
           }
           wet += mVoices * (sum * .5773502691896258 - wet);
         }
-        const double tone = mToneCoefficient(-2. * grid_fx::pi * (12000. - 9000. * character) / mRate,
+        const double classicHz = 12000. - 9000. * character;
+        const double toneHz = flange && mFlangeJet > 0.
+          ? classicHz + mFlangeJet * (14000. * std::exp2(-2.65 * character) - classicHz)
+          : classicHz;
+        const double tone = mToneCoefficient(-2. * grid_fx::pi * std::min(toneHz, .45 * mRate) / mRate,
                                              [](double x) { return std::exp(x); });
         mTone = grid_fx::Flush(wet + tone * (mTone - wet));
         wet += character * (mTone - wet);
-        mLine.Push(x + (flange ? c[2] * .01 * (1. - 2. * character) * std::tanh(wet) : 0.));
+        const double fbSign = flange && mFlangeJet > 0.
+          ? (1. - 2. * character) + mFlangeJet * (mFlangeSign - (1. - 2. * character))
+          : (1. - 2. * character);
+        mLine.Push(x + (flange ? c[2] * .01 * fbSign * std::tanh(wet) : 0.));
       }
       samples[i] = effect == SlotEffect::Vibrato ? wet : (1. - mix) * x + mix * wet;
     }
@@ -593,14 +738,22 @@ private:
   grid_fx::SmoothControls<1> mCrossover;
   std::array<double, 2> mSplit{};
   double mSplitG = 0., mSplitA = 1.;
+  double mBrownBlend = 0., mBrownG = 0.;
+  std::array<double, 2> mBrownLP{}, mBrownHP{};
   double mRise = 0.;
+  double mVibHP = 0., mVibHPPole = 0., mVibFast = 0., mVibSlow = 0.;
+  int mVibLockout = 0;
+  bool mVibResetting = false, mPrevVibOnset = false;
   std::array<double, 4> mStageWeights{0., 1., 0., 0.};
   bool mFirstStages = true;
   std::array<double, 12> mAllpass{};
   grid_fx::Memo mShape, mToneCoefficient;
   double mRate = 48000., mPhase = 0., mFeedback = 0., mEnv = 0., mTone = 0., mCoefficient = 0., mCoefficientStep = 0., mVoices = 0.;
+  double mFlangeJet = 0., mFlangeSign = 1.;
+  std::array<double, 4> mTremWeights{1., 0., 0., 0.};
+  double mOptEnv = 0., mOptRise = 0., mOptFall = 0.;
   int mCounter = 0;
-  bool mFirstVoices = true, mFirstPhaser = true;
+  bool mFirstVoices = true, mFirstPhaser = true, mFirstMode = true;
 };
 
 #include "dsp/airwindows/AirwindowsTape.h"

@@ -395,7 +395,9 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
   if (effect == SlotEffect::FrequencyShifter)
   {
     caption("Successive frequency shifts");
-    const double shift = value(uShiftFrequency), side = value(uShiftSide) * .01;
+    const int shiftMode = std::clamp(static_cast<int>(std::lround(value(uShiftMode))), 0, 3);
+    const double shiftScale = (shiftMode == 1 || shiftMode == 3) ? .01 : 1.;
+    const double shift = value(uShiftFrequency) * shiftScale, side = value(uShiftSide) * .01;
     const double mix = value(uShiftMix) * .01, feedback = value(uShiftFeedback) * .01;
     // Each feedback pass shifts again by Shift, after Delay, through High cut.
     // Columns are passes; dot height is frequency, brightness is level.

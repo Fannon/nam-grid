@@ -61,9 +61,10 @@ void TestVisualizationInteractions()
       assert(std::abs(measured - effect_preview::SweepCents(.006 * .5, 2.)) < 4.);
     }
 
-    // Room/Hall shelve fixed ratios; Plate/Cloud decay shortens with frequency
-    // through the in-loop damping and is unchanged far below it.
+    // Room/Hall shelve fixed ratios (Hall keeps warmer lows); Plate/Cloud decay
+    // follows in-loop shelf damping and is unchanged far below it.
     assert(std::abs(effect_preview::ReverbDecay(SlotEffect::RoomReverb, 100., 4., 1., 3000., rate) - 4. * .65) < 1.e-12);
+    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::HallReverb, 100., 4., 1., 3000., rate) - 4. * .90) < 1.e-12);
     assert(std::abs(effect_preview::ReverbDecay(SlotEffect::HallReverb, 5000., 4., 1., 3000., rate) - 4. * .35) < 1.e-12);
     assert(effect_preview::ReverbDecay(SlotEffect::RoomReverb, 1000., 4., 1., 3000., rate) == 4.);
     for (auto effect : {SlotEffect::PlateReverb, SlotEffect::CloudReverb})

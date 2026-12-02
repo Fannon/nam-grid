@@ -323,7 +323,11 @@ public:
           for (int tap = 0; tap < 4; ++tap)
             mTaps[tap].Tick(target * .01 * std::clamp(c.DelayOption(uTapTime1 + tap), 5., 100.));
         else
+        {
           mTaps[0].Tick(target);
+          if (pitch)
+            mTaps[1].Tick(std::max(2., target - std::clamp((values[0] - 10.) * .001, 0., .025) * mRate));
+        }
       }
       double motionRate = option(uEchoRate);
       if (fx && mMode != 3 && c.DelayOption(uEchoRateSync) >= .5) motionRate *= grid_tempo::Tempo(c.tempo) / 60.;
@@ -372,7 +376,7 @@ public:
       }
       else
       {
-        Stereo direct{}, shifted{};
+        Stereo direct{}, pitchFeed{}, shifted{};
         const double wave = analog || pitch || fx ? std::sin(2. * grid_fx::pi * mPhase) : 0.;
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -399,6 +403,8 @@ public:
               mSlices.Read(channel.line[0], time, std::clamp(ms, 60., 1000.), mRatio, 0., true, false, ch, shifted[ch], mRate * movement);
             direct[ch] = analog ? channel.line[0].ReadSmooth(time + mRate * movement)
                                 : mTaps[0].Read(channel.line[0], mRate * movement);
+            if (pitch && mMode != 1)
+              pitchFeed[ch] = mTaps[1].Read(channel.line[0], mRate * movement);
           }
         }
         if (granular || (pitch && mMode == 1)) mSlices.Advance();
@@ -421,8 +427,8 @@ public:
           // direct tap have different phases, so fade between them as Interval leaves or reaches zero.
           if (mPitchHold > 0) --mPitchHold;
           else mPitchGain += std::clamp(pitchTarget - mPitchGain, -transition, transition);
-          const double a = mChannel[0].pitchFilter.Tick(direct[0]);
-          const double b = right ? mChannel[1].pitchFilter.Tick(direct[1]) : 0.;
+          const double a = mChannel[0].pitchFilter.Tick(pitchFeed[0]);
+          const double b = right ? mChannel[1].pitchFilter.Tick(pitchFeed[1]) : 0.;
           if (mMode == 2)
           {
             const double up = mPitch.Tick(a, 0., mRatio, false)[0];

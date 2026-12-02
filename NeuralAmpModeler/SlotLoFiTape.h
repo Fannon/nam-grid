@@ -31,7 +31,7 @@ public:
       if (!shaper) shaper = std::make_unique<grid_oversampling::FIR<4>>();
       shaper->Reset();
     }
-    mLow = {}; mLow2 = {}; mDC = {}; mNoiseLow = {};
+    mLow = {}; mLow2 = {}; mDC = {}; mNoiseLow = {}; mDropLow = {};
     mWowPhase = mFlutterPhase = mDrift = mDriftTarget = 0.;
     mDriftFrames = 0;
     mDropPhase = 1.; mDropStep = mDropDepth = 0.;
@@ -41,6 +41,7 @@ public:
     mDriftCoefficient = std::exp(-1. / (.4 * mRate));
     mDCCoefficient = std::exp(-2. * grid_fx::pi * 18. / mRate);
     mNoiseCoefficient = std::exp(-2. * grid_fx::pi * std::min(1200., .2 * mRate) / mRate);
+    mDropCoefficient = mNoiseCoefficient;
     mCounter = 0;
     mHistory = {}; mHistoryClock = mPreviousWow = mPreviousFlutter = 0.;
   }
@@ -84,10 +85,12 @@ public:
       const double wow = std::sin(2. * grid_fx::pi * mWowPhase);
       const double flutter = .8 * std::sin(2. * grid_fx::pi * mFlutterPhase)
                              + .2 * std::sin(4. * grid_fx::pi * mFlutterPhase);
-      // 10 ms carrier delay keeps the modulated read head causal at all settings.
+      // Shrink carrier delay dynamically when Wow/Flutter are low so parallel Mix
+      // minimizes comb filtering while keeping modulated read heads causal.
       const double wowDelay = .005 * v[1] * .01 * (.85 * wow + .15 * mDrift);
       const double flutterDelay = .00035 * v[2] * .01 * flutter;
-      const double delay = mRate * (.01 + wowDelay + flutterDelay);
+      const double carrier = .00025 + .0055 * v[1] * .01 + .0005 * v[2] * .01;
+      const double delay = mRate * (carrier + wowDelay + flutterDelay);
       const double wowVelocity = 1. - mRate * (wowDelay - mPreviousWow);
       const double flutterVelocity = 1. - mRate * (flutterDelay - mPreviousFlutter);
       mPreviousWow = wowDelay; mPreviousFlutter = flutterDelay;
@@ -110,7 +113,9 @@ public:
       }
       const double contact = mDropPhase < 1. ? .5 - .5 * std::cos(2. * grid_fx::pi * mDropPhase) : 0.;
       mDropPhase = std::min(1., mDropPhase + mDropStep);
-      const double dropout = 1. - wear * wear * mDropDepth * contact;
+      const double dropDepth = wear * wear * mDropDepth * contact;
+      const double highDropout = 1. - dropDepth;
+      const double lowDropout = 1. - .6 * dropDepth;
       const double mix = v[5] * .01;
       for (int ch = 0; ch < (right ? 2 : 1); ++ch)
       {
@@ -129,7 +134,9 @@ public:
         const double input = saturationMix == 0. ? dry : dry + saturationMix * (saturated - dry);
         mDC[ch] = grid_fx::Flush(input + mDCCoefficient * (mDC[ch] - input));
         mLine[ch].Push(input - mDC[ch]);
-        const double signal = mLine[ch].ReadSmooth(delay) * dropout
+        const double tap = mLine[ch].ReadSmooth(delay);
+        mDropLow[ch] = grid_fx::Flush(tap + mDropCoefficient * (mDropLow[ch] - tap));
+        const double signal = mDropLow[ch] * lowDropout + (tap - mDropLow[ch]) * highDropout
                               + (draining ? 0. : mNoiseGain * (noise - mNoiseLow[ch]));
         mLow[ch] = grid_fx::Flush(signal + mLowCoefficient * (mLow[ch] - signal));
         mLow2[ch] = grid_fx::Flush(mLow[ch] + mLowCoefficient * (mLow2[ch] - mLow[ch]));
@@ -150,11 +157,11 @@ private:
   grid_fx::SmoothControls<1> mDriveControl;
   grid_fx::Memo mDriveGain, mDriveMakeup;
   std::array<std::unique_ptr<grid_oversampling::FIR<4>>, 2> mSaturator;
-  std::array<double, 2> mLow{}, mLow2{}, mDC{}, mNoiseLow{};
+  std::array<double, 2> mLow{}, mLow2{}, mDC{}, mNoiseLow{}, mDropLow{};
   std::array<uint32_t, 2> mNoiseSeed{};
   uint32_t mTransportSeed = 1;
   double mRate = 48000., mWowPhase = 0., mFlutterPhase = 0.;
-  double mDrift = 0., mDriftTarget = 0., mDriftCoefficient = 0., mDCCoefficient = 0., mNoiseCoefficient = 0.;
+  double mDrift = 0., mDriftTarget = 0., mDriftCoefficient = 0., mDCCoefficient = 0., mNoiseCoefficient = 0., mDropCoefficient = 0.;
   double mDropPhase = 1., mDropStep = 0., mDropDepth = 0.;
   double mWowIncrement = 0., mFlutterIncrement = 0.;
   double mLowCoefficient = 0., mNoiseGain = 0., mOutput = 1.;

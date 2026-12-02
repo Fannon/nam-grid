@@ -451,6 +451,33 @@ void TestExpandedDelays()
       assert(echo >= previous - 1.e-4);
       previous = echo;
     }
+    // PitchDelay Forward pre-advances its shifter feed so shifted notes arrive aligned with direct repeats (no ~25 ms flam).
+    {
+      UtilityControls pc;
+      pc.delay = {120., 0., 12000., 0., 100.};
+      Option(pc, uPitchDelayMode, 0.);
+      Option(pc, uEchoInterval, 12.);
+      Option(pc, uEchoDetune, 0.);
+      const int total = static_cast<int>(rate * .3);
+      Audio burst{std::vector<double>(total), std::vector<double>(total)};
+      for (int i = static_cast<int>(rate * .05); i < static_cast<int>(rate * .06); ++i)
+        burst[0][i] = burst[1][i] = .25 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+      Option(pc, uEchoShiftBlend, 0.);
+      const auto directOnly = Render(E::PitchDelay, pc, rate, 64, burst);
+      Option(pc, uEchoShiftBlend, 100.);
+      const auto shiftedOnly = Render(E::PitchDelay, pc, rate, 64, burst);
+      const auto centroid = [&](const std::vector<double>& x) {
+        double sum = 0., weighted = 0.;
+        for (int i = static_cast<int>(rate * .10); i < total; ++i)
+        {
+          const double e = x[i] * x[i];
+          sum += e;
+          weighted += (static_cast<double>(i) / rate) * e;
+        }
+        return weighted / std::max(1.e-18, sum);
+      };
+      assert(std::abs(centroid(shiftedOnly[0]) - centroid(directOnly[0])) < .012);
+    }
   }
-  std::cout << "Expanded delays: tap timing, parallel spring, spring parking, Spring only, monotonic tape saturation, octave regeneration, bounded tails and partition identity passed\n";
+  std::cout << "Expanded delays: tap timing, parallel spring, spring parking, Spring only, monotonic tape saturation, Pitch Delay alignment, octave regeneration, bounded tails and partition identity passed\n";
 }

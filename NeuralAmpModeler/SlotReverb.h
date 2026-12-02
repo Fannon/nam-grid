@@ -12,7 +12,7 @@ public:
     mDrain.Reset(rate);
     mRate = std::max(1., rate); mEffect = effect; mCounter = 0;
     mControls.Reset(mRate); mExtras.Reset(mRate); mStereo.Reset(mRate);
-    mInputLow = {}; mWetLow = {}; mMusical.Reset(mRate); mDucker.Reset(mRate);
+    mInputLow = {}; mMusical.Reset(mRate); mDucker.Reset(mRate);
     for (auto& line : mPredelay) line.Reset(mRate, .201);
     if (effect == SlotEffect::PlateReverb) mPlate.Reset(mRate);
     else if (effect == SlotEffect::CloudReverb) mCloud.Reset(mRate);
@@ -34,7 +34,6 @@ public:
       if (mCounter == 0)
       {
         mLowCoefficient = grid_reverb::Coefficient(extra[1], mRate);
-        mToneCoefficient = grid_reverb::Coefficient(v[2], mRate);
         const double size = v[1] * .01, motion = extra[0] * .01;
         if (mEffect == SlotEffect::PlateReverb) mPlate.Configure(size, v[0], v[2], motion);
         else if (mEffect == SlotEffect::CloudReverb) mCloud.Configure(size, v[0], v[2], motion);
@@ -55,7 +54,6 @@ public:
       }
       auto wet = mEffect == SlotEffect::PlateReverb ? mPlate.Tick(input, live)
                  : mEffect == SlotEffect::CloudReverb ? mCloud.Tick(input, live) : mFDN.Tick(input, live);
-      for (int ch = 0; ch < 2; ++ch) wet[ch] = grid_reverb::LowPass(wet[ch], mWetLow[ch], mToneCoefficient);
       const double duck = mDucker.Tick(dry[0], dry[1], mEffect == SlotEffect::RoomReverb ? 0. : musical[0]);
       const double mid = .5 * (wet[0] + wet[1]) * duck, side = .5 * (wet[0] - wet[1]) * width * duck;
       const double mix = v[4] * .01;
@@ -75,13 +73,13 @@ private:
   grid_reverb::PlateTank mPlate;
   grid_reverb::CloudTank mCloud;
   std::array<grid_reverb::MovingDelay, 2> mPredelay;
-  grid_reverb::Stereo mInputLow{}, mWetLow{};
+  grid_reverb::Stereo mInputLow{};
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;
   grid_fx::SmoothControls<1> mStereo;
   grid_fx::SmoothControls<1> mMusical;
   grid_fx::WetDucker mDucker;
   SlotEffect mEffect = SlotEffect::RoomReverb;
-  double mRate = 48000., mLowCoefficient = 0., mToneCoefficient = 0.;
+  double mRate = 48000., mLowCoefficient = 0.;
   int mCounter = 0;
 };

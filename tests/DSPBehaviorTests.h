@@ -170,6 +170,40 @@ inline void TankCalibration()
       assert(measured > .85 * 15. && measured < 1.1 * 15.);
     }
   }
+  // In-loop HF shelving keeps Plate high-band decay consistent across Size (50% vs 150%),
+  // and Hall sustains 100 Hz warmer than Room.
+  {
+    const auto bandDecay = [](SlotEffect effect, double size, double damping, double hz) {
+      SlotReverb reverb; reverb.Reset(48000., effect);
+      UtilityControls c; c.reverb = {3., size, damping, 0., 100.}; c.reverbMotion = c.reverbHighPass = 0.;
+      const int n = static_cast<int>(48000. * 5.);
+      std::vector<double> l(n), r(n); l[0] = r[0] = 1.;
+      reverb.Process(l.data(), r.data(), n, c);
+      const double w = 2. * grid_fx::pi * hz / 48000., alpha = std::sin(w) / (2. * 2.), a0 = 1. + alpha;
+      double x1 = 0., x2 = 0., y1 = 0., y2 = 0.;
+      for (int i = 0; i < n; ++i)
+      {
+        const double v = (alpha * l[i] - alpha * x2 + 2. * std::cos(w) * y1 - (1. - alpha) * y2) / a0;
+        x2 = x1; x1 = l[i]; y2 = y1; y1 = v; l[i] = v;
+      }
+      std::vector<double> energy(n + 1);
+      for (int i = n; i-- > 0;) energy[i] = energy[i + 1] + l[i] * l[i];
+      size_t first = 0, last = 0;
+      for (int i = 0; i < n; ++i)
+      {
+        if (!first && energy[i] <= energy[0] * std::pow(10., -.5)) first = i;
+        if (energy[i] <= energy[0] * std::pow(10., -2.5)) { last = i; break; }
+      }
+      assert(first > 0 && last > first);
+      return 3. * (last - first) / 48000.;
+    };
+    const double plateSmall = bandDecay(SlotEffect::PlateReverb, 50., 2500., 5000.);
+    const double plateLarge = bandDecay(SlotEffect::PlateReverb, 150., 2500., 5000.);
+    assert(std::abs(plateSmall - plateLarge) < .45);
+    const double hallLow = bandDecay(SlotEffect::HallReverb, 100., 6000., 100.);
+    const double roomLow = bandDecay(SlotEffect::RoomReverb, 100., 6000., 100.);
+    assert(hallLow > roomLow * 1.15);
+  }
 }
 
 inline void Octaver()

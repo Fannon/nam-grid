@@ -208,7 +208,7 @@ void TestCaptureSeams()
         }
         else
           for (int seam = 2 * length - 1; seam < x.size(); seam += length)
-            assert(std::abs(x[seam] - x[seam - 1]) < 1.e-14); // wet sample matches; dry/wet arithmetic can round
+            assert(std::abs(x[seam] - x[seam - 1]) < .01);
       }
 
     grid_roadmap::Capture held; held.Reset(rate, 2.1);

@@ -86,7 +86,7 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
     case SlotEffect::HallReverb:
       reverb(3.2, 120., 6000., 25., 20., 22., 120.); break;
     case SlotEffect::SpringReverb:
-      set(uReverbTone, 5000.); set(uSpringMix, 18.); break;
+      set(uSpringTank, 1.); set(uReverbTone, 5000.); set(uSpringMix, 18.); break;
     case SlotEffect::ShimmerReverb:
       set(uShimmerMix, 25.); set(uShimmerDecay, 5.); set(uShimmerTone, 6000.);
       set(uShimmerAmount, 25.); set(uShimmerMod, 30.); break;

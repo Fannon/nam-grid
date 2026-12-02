@@ -29,6 +29,7 @@
 #include "VolumePedalClapTests.h"
 #include "CachedControlsClapTests.h"
 #include "PerformanceSceneClapTests.h"
+#include "Float32DenormalClapTests.h"
 #include <cstdlib>
 #include "WinFileDialogDriver.h"
 #include "LinuxEditorSmoke.h"
@@ -59,7 +60,7 @@ int main(int argc, char** argv)
     "library-startup", "state", "noise-print", "lo-fi-tape", "roadmap",
     "modulation", "effect-modes", "pedal-drive", "pedal-comp", "digital-delay",
     "module-presets", "global-input-gain", "volume-pedal", "cached-controls",
-    "performance-scenes", "headless",
+    "performance-scenes", "denormal-probe", "headless",
   };
   for (int i = 1; i < argc; ++i)
   {
@@ -303,6 +304,7 @@ int main(int argc, char** argv)
     if (wantCase("volume-pedal")) TestVolumePedalMidiClap(plugin, fastCleared, load);
     if (wantCase("cached-controls")) TestCachedControlsClap(plugin, fastCleared, load, fastFixtures);
     if (wantCase("performance-scenes")) TestPerformanceSceneState(plugin, fastCleared, save, load, loadRaw, settingsBackup.home);
+    if (wantCase("denormal-probe")) TestFloat32DenormalProbe(plugin, fastCleared, load);
     plugin->destroy(plugin);
     entry->deinit();
 #ifdef _WIN32
@@ -1425,6 +1427,8 @@ int main(int argc, char** argv)
     plugin->stop_processing(plugin);
     plugin->deactivate(plugin);
   }
+  json learnedNoiseState;
+  clap_param_info learnInfo{};
   if (wantCase("noise-print"))
   {
 #include "NoisePrintClapTests.inc"
@@ -1449,6 +1453,7 @@ int main(int argc, char** argv)
   if (wantCase("volume-pedal")) TestVolumePedalMidiClap(plugin, cleared, load);
   if (wantCase("cached-controls")) TestCachedControlsClap(plugin, cleared, load, fixtures);
   if (wantCase("performance-scenes")) TestPerformanceSceneState(plugin, cleared, save, load, loadRaw, settingsBackup.home);
+  if (wantCase("denormal-probe")) TestFloat32DenormalProbe(plugin, cleared, load);
   if (hasCaseFilter || (std::getenv("NAM_GRID_HEADLESS_SMOKE") && std::strcmp(std::getenv("NAM_GRID_HEADLESS_SMOKE"), "1") == 0))
   {
     plugin->destroy(plugin); entry->deinit();

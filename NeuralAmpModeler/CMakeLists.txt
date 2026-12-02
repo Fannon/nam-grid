@@ -368,6 +368,8 @@ if(TARGET nam-grid-clap)
   add_test(NAME clap-smoke COMMAND nam-clap-smoke "$<TARGET_FILE:nam-grid-clap>" "${CMAKE_SOURCE_DIR}")
   add_test(NAME library-startup COMMAND nam-clap-smoke "$<TARGET_FILE:nam-grid-clap>" "${CMAKE_SOURCE_DIR}" --library-startup-only)
   set_tests_properties(library-startup PROPERTIES TIMEOUT 60)
+  add_test(NAME clap-denormal-probe COMMAND nam-clap-smoke "$<TARGET_FILE:nam-grid-clap>" "${CMAKE_SOURCE_DIR}" --case denormal-probe)
+  set_tests_properties(clap-denormal-probe PROPERTIES TIMEOUT 60)
   # Full-rig recall, every catalog FX control, dialogs and menus prepare many models;
   # Windows shell/file-dialog initialization and software OpenGL rendering on CI hosts
   # are also slow.
@@ -405,6 +407,9 @@ foreach(test IN LISTS nam_grid_tests)
   endif()
 endforeach()
 set_property(TEST ${NAM_STAGE_DOMAIN_TESTS} aliasing APPEND PROPERTY LABELS "dsp")
+if(TEST clap-denormal-probe)
+  set_property(TEST clap-denormal-probe APPEND PROPERTY LABELS "dsp")
+endif()
 set_property(TEST capture-library APPEND PROPERTY LABELS "library")
 if(TEST library-startup)
   set_property(TEST library-startup APPEND PROPERTY LABELS "library")

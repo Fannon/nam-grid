@@ -216,6 +216,12 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
             add_ctest('aliasing')
             continue
 
+        if name == 'Float32DenormalClapTests.h' or name == 'iplug2-process-denormals.patch':
+            add_target('nam-grid-clap')
+            add_target('nam-clap-smoke')
+            add_ctest('clap-denormal-probe')
+            continue
+
         if name == 'clap_smoke.cpp' or name.endswith('ClapTests.h') or name.endswith('ClapTests.inc'):
             add_target('nam-grid-clap')
             add_target('nam-clap-smoke')
@@ -243,7 +249,12 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
             add_ctest('resampling')
             continue
 
-        if name in ('SlotDynamics.h', 'NoisePrint.h', 'AIGate.h', 'SlotPedalComp.h', 'SlotAirDynamics.h',
+        if name == 'SlotDynamics.h':
+            add_domain('core')
+            add_domain('dynamics')
+            continue
+
+        if name in ('NoisePrint.h', 'AIGate.h', 'SlotPedalComp.h', 'SlotAirDynamics.h',
                     'SlotTransientShaper.h', 'SlotMultiband.h', 'DynamicsTests.h', 'NoisePrintTests.h',
                     'AIGateTests.h', 'PedalCompTests.h', 'TransientShaperTests.h', 'MultibandTests.h') \
                 or 'airwindows/dynamics/' in p:
@@ -254,6 +265,8 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
             add_domain('dynamics')
             add_domain('drives')
             add_domain('eq')
+            add_target('nam-aliasing-tests')
+            add_ctest('aliasing')
             continue
 
         if name in ('SlotDistortion.h', 'SlotPedalDrive.h', 'SlotPedalDistortion.h', 'SlotLoFiTape.h',
@@ -269,19 +282,70 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
             add_domain('eq')
             continue
 
-        if name in ('SlotTimeEffects.h', 'SlotCreativeDelays.h', 'ExpandedDelay.h', 'ExpandedDelayPreview.h',
-                    'TimeEffectsTests.h', 'MultiHeadStereoTests.h', 'DelayTimeChangeTests.h',
+        if name == 'SlotTimeEffects.h':
+            # Implements BasicDelayLine, SmoothControls, MixLaw, SlotDelay, SlotModulation, and SlotTape.
+            add_domain('delays')
+            add_domain('mod-pitch')
+            add_domain('drives')
+            add_domain('reverbs')
+            add_domain('clicks-trails')
+            add_target('nam-aliasing-tests')
+            add_ctest('aliasing')
+            continue
+
+        if name == 'SlotGuitarEffects.h':
+            # Implements SlotWah, SpringChirp, and SlotSpring.
+            add_domain('reverbs')
+            add_domain('mod-pitch')
+            add_domain('clicks-trails')
+            continue
+
+        if name == 'SlotUtility.h':
+            # Implements SlotParametricEQ, SlotBoost, SlotTubeBoost, SlotEnvelopeFilter, SlotVolumePedal, SlotAutoSwell.
+            add_domain('drives')
+            add_domain('eq')
+            add_domain('mod-pitch')
+            add_target('nam-aliasing-tests')
+            add_ctest('aliasing')
+            continue
+
+        if name == 'RoadmapEffects.h':
+            # Implements Limiter, Rotary, Vibe, Octaver, Doubler, Capture (Freeze/Stutter/Reverse), DualDelay, Texture.
+            add_domain('mod-pitch')
+            add_domain('delays')
+            add_domain('drives')
+            add_domain('reverbs')
+            continue
+
+        if name == 'SlotHQEffects.h':
+            # Implements JunoChorus, PitchShifter, Shimmer, FrequencyShifter.
+            add_domain('mod-pitch')
+            add_domain('reverbs')
+            continue
+
+        if name == 'SlotCreativeDelays.h':
+            # Implements SlotMultiHeadDelay and SlotDiffusedDelay (tested in delays and ReverbDelayCandidatesTests in reverbs).
+            add_domain('delays')
+            add_domain('reverbs')
+            continue
+
+        if name in ('ExpandedDelay.h', 'ExpandedDelayPreview.h'):
+            add_domain('delays')
+            add_domain('reverbs')
+            continue
+
+        if name in ('TimeEffectsTests.h', 'MultiHeadStereoTests.h', 'DelayTimeChangeTests.h',
                     'ExpandedDelayTests.h', 'ExpandedDelayPreviewTests.h', 'DigitalDelayVoiceTests.h'):
             add_domain('delays')
             continue
 
-        if name in ('SlotReverb.h', 'SlotAirReverb.h', 'SlotCosmicEcho.h', 'SlotGranulator.h', 'SlotSpring.h',
+        if name in ('SlotReverb.h', 'SlotAirReverb.h', 'SlotCosmicEcho.h', 'SlotGranulator.h',
                     'ReverbDelayCandidatesTests.h', 'CosmicEchoTests.h', 'GranulatorTests.h', 'SpringTankTests.h') \
                 or 'dsp/reverb/' in p:
             add_domain('reverbs')
             continue
 
-        if name in ('SlotPitchShift.h', 'SlotHQEffects.h', 'RoadmapEffects.h', 'SlotGuitarEffects.h',
+        if name in ('SlotPitchShift.h',
                     'RoadmapEffectsTests.h', 'Tier1Tests.h', 'Tier1ReviewTests.h', 'HQEffectsTests.h',
                     'DSPBehaviorTests.h', 'Tier3DSPPolishTests.h', 'StereoGuitarEffectsTests.h',
                     'DSPReviewTests.h', 'HarmonicTremoloTests.h', 'PitchShiftTests.h', 'ChorusVoicesTests.h'):
@@ -308,9 +372,12 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
 
         if name in ('NAMStage.h', 'FixedNAMGrid.h', 'SlotOperations.h', 'ModulationMatrix.h',
                     'GridPerformance.h', 'AudioControlCache.h', 'RigTransition.h', 'GridDCBlocker.h',
-                    'RealtimeExchange.h', 'StereoUtility.h', 'SlotUtility.h', 'DSPInvariantsTests.h',
+                    'RealtimeExchange.h', 'StereoUtility.h', 'DSPInvariantsTests.h',
                     'DSPSafetyTests.h'):
             add_domain('core')
+            if name == 'DSPInvariantsTests.h':
+                for d in ('dynamics', 'drives', 'delays', 'reverbs'):
+                    add_domain(d)
             continue
 
         if p.startswith('NeuralAmpModeler/') and p.endswith(('.h', '.cpp')):

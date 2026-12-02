@@ -151,14 +151,14 @@ inline void TestCrossRateDelayCapacity()
   std::cout << "Cross-rate (44.1-192 kHz) ReadsFit and delay-line capacity sweep passed\n";
 }
 
-// Invariant 2: Max tempo-synced window (30 BPM, 1/1 = 8.0 s) continuous ramp test
-// across all tempo-synced delays, stutter, and reverse effects.
+// Invariant 2: Max tempo-synced window (30 BPM, 1/1 = 8.0 s) timing & capacity check
+// across all 14 tempo-synced delays, stutter, and reverse effects.
+// Uses a localized burst + silence with 0% feedback so any truncated or ignored sync
+// window fails either the early-silence guard or the 8.0 s arrival window.
 inline void TestMaxTempoWindow()
 {
   constexpr double kRate = 48000.;
   constexpr int kBlock = 512;
-  // 8.2 s > 8.0 s (1/1 at 30 BPM) so every buffer wraps through a full synced window.
-  constexpr int kTotalFrames = static_cast<int>(kRate * 8.2);
   constexpr SlotEffect kTempoEffects[] = {
     SlotEffect::DigitalDelay, SlotEffect::AnalogDelay, SlotEffect::TapeDelay,
     SlotEffect::DualDelay, SlotEffect::MultiHeadDelay, SlotEffect::DiffusedDelay,
@@ -179,28 +179,60 @@ inline void TestMaxTempoWindow()
     c.utility.sync = true;
     c.utility.tempo = 30.;
     c.utility.division = 9; // 1/1 = 4 beats = 8.0 s at 30 BPM.
-    c.utility.delay[1] = 35.;
-    c.utility.delay[4] = 100.; // Full wet to verify the delayed signal directly.
+    c.utility.delay[1] = 0.;   // 0% feedback so shortened delays cannot linger into the 8.0 s window.
+    c.utility.delay[4] = 100.; // 100% wet to measure the delayed/captured window directly.
+    c.utility.delayMotion = 0.;
+    c.utility.dual[0] = 1.;
+    c.utility.dual[1] = 0.;
     c.utility.stutter[1] = 100.; // 100% duty
-    c.utility.stutter[3] = 100.; // Full wet
+    c.utility.stutter[3] = 100.; // 100% wet
+    c.utility.extra.reverseFeedback = 0.;
+    if (effect == SlotEffect::SpaceTapeEcho)
+      c.utility.expandedDelay[uEchoSpring - uSpaceHeads] = 0.; // Disable spring reverb tail during delay timing check.
+    if (effect == SlotEffect::GranularDelay)
+      c.utility.expandedDelay[uGrainDensity - uSpaceHeads] = 100.;
+
+    const bool isReverse = effect == SlotEffect::ReverseDelay;
+    const bool isStutter = effect == SlotEffect::Stutter;
+    const bool isMultiTap = effect == SlotEffect::MultiHeadDelay
+                            || effect == SlotEffect::SpaceTapeEcho
+                            || effect == SlotEffect::PatternDelay;
+
+    // ReverseDelay captures [0, 8.0 s] and plays it backwards over [8.0, 16.0 s], so a burst
+    // at t=1.00..1.15 s (clear of window edge fades) arrives reversed around t=14.85..15.00 s.
+    // All other effects arrive near 8.0 s.
+    const double totalSec = isReverse ? 15.6 : 8.8;
+    const int totalFrames = static_cast<int>(kRate * totalSec);
+    const int burstStart = static_cast<int>(kRate * (isReverse ? 1.00 : 0.05));
+    const int burstEnd = static_cast<int>(kRate * (isReverse ? 1.15 : 0.20));
+
+    // Arrival and quiet-guard windows per effect family.
+    const int quietStart = static_cast<int>(kRate * (isReverse ? 0.50 : 1.20));
+    const int quietEnd = static_cast<int>(kRate * (isReverse ? 14.30 : 7.20));
+    const int arrivalStart = static_cast<int>(kRate * (isReverse ? 14.60 : 7.50));
+    const int arrivalEnd = static_cast<int>(kRate * (isReverse ? 15.30 : 8.60));
 
     std::array<double, kBlock> l{}, r{};
-    double lateWetPeak = 0.;
-    double earlyWetPeak = 0.;
+    double quietPeak = 0.;
+    double arrivalPeak = 0.;
     int pos = 0;
-    while (pos < kTotalFrames)
+    while (pos < totalFrames)
     {
-      const int n = std::min(kBlock, kTotalFrames - pos);
+      const int n = std::min(kBlock, totalFrames - pos);
       for (int i = 0; i < n; ++i)
       {
         const int sample = pos + i;
-        // Continuous ramp-modulated carrier for the first 0.2 s, then gentle ramp across the full 8.2 s.
-        const double env = sample < static_cast<int>(kRate * .2)
-          ? .5 * (sample / (kRate * .2))
-          : .05 + .25 * (static_cast<double>(sample) / kTotalFrames);
-        const double carrier = std::sin(2. * 3.14159265358979323846 * 220. * sample / kRate);
-        l[i] = env * carrier;
-        r[i] = env * std::cos(2. * 3.14159265358979323846 * 220. * sample / kRate);
+        if (sample >= burstStart && sample < burstEnd)
+        {
+          const double env = std::sin(3.14159265358979323846 * (sample - burstStart) / (burstEnd - burstStart));
+          const double phase = 2. * 3.14159265358979323846 * 330. * sample / kRate;
+          l[i] = 0.5 * env * std::sin(phase);
+          r[i] = 0.5 * env * std::cos(phase);
+        }
+        else
+        {
+          l[i] = r[i] = 0.;
+        }
       }
       allocations = deletions = 0; tracking = true; Eigen::internal::set_is_malloc_allowed(false);
       stage.Process(l.data(), n, true, 0., 0., c.dynamics, c.eq, c.utility, r.data());
@@ -211,24 +243,34 @@ inline void TestMaxTempoWindow()
         assert(std::isfinite(l[i]) && std::isfinite(r[i]));
         assert(std::abs(l[i]) < 16. && std::abs(r[i]) < 16.);
         const int sample = pos + i;
-        if (sample >= static_cast<int>(kRate * 1.0) && sample < static_cast<int>(kRate * 7.5))
-          earlyWetPeak = std::max(earlyWetPeak, std::max(std::abs(l[i]), std::abs(r[i])));
-        if (sample >= static_cast<int>(kRate * 8.0))
-          lateWetPeak = std::max(lateWetPeak, std::max(std::abs(l[i]), std::abs(r[i])));
+        const double mag = std::max(std::abs(l[i]), std::abs(r[i]));
+        if (sample >= quietStart && sample < quietEnd)
+          quietPeak = std::max(quietPeak, mag);
+        if (sample >= arrivalStart && sample < arrivalEnd)
+          arrivalPeak = std::max(arrivalPeak, mag);
       }
       pos += n;
     }
-    // Every synced effect must produce audible wet energy by the end of the 8.0 s window.
-    assert(lateWetPeak > 1.e-3);
-    // DigitalDelay at 100% wet with 8.0 s delay must actually hold the 8.0 s window (not truncate early).
-    if (effect == SlotEffect::DigitalDelay)
-      assert(earlyWetPeak < 1.e-4 && lateWetPeak > .05);
+
+    if (!(arrivalPeak > 0.01))
+    {
+      std::cerr << "Max tempo window (8.0 s) missed arrival in " << SlotEffectName(effect)
+                << ": arrivalPeak=" << arrivalPeak << " quietPeak=" << quietPeak << '\n';
+      assert(false && "Tempo-synced effect did not deliver expected 8.0 s delayed/captured burst");
+    }
+    if (!isMultiTap && !(quietPeak < std::max(1.e-3, arrivalPeak * 0.1)))
+    {
+      std::cerr << "Max tempo window (8.0 s) leaked early energy in " << SlotEffectName(effect)
+                << ": quietPeak=" << quietPeak << " arrivalPeak=" << arrivalPeak << '\n';
+      assert(false && "Tempo-synced effect produced unexpected early output before 8.0 s window");
+    }
+    (void)isStutter;
   }
-  std::cout << "Max tempo-synced window (30 BPM, 1/1 = 8.0 s) ramp sweep passed across 14 modules\n";
+  std::cout << "Max tempo-synced window (30 BPM, 1/1 = 8.0 s) timing sweep passed across 14 modules\n";
 }
 
-// Invariant 3: Headless float32 denormal timing regression probe inside CTest.
-// Catches >2x denormal slowdowns locally before Windows CI clap-validator.
+// Invariant 3: Direct double-precision DSP silence-decay denormal timing probe.
+// (Real CLAP float32 data32 conversion is tested separately in clap-denormal-probe.)
 inline void TestDenormalTimingRegression()
 {
   constexpr double kRate = 48000.;

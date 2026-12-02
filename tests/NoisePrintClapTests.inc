@@ -1,9 +1,9 @@
 // Included inside the real CLAP harness after its shared host/state/audio setup.
-auto learnedNoiseState = cleared;
+learnedNoiseState = cleared;
 learnedNoiseState["SlotEffects"][0] = static_cast<int>(SlotEffect::NoisePrint);
 learnedNoiseState["Output"] = 0.;
 load(learnedNoiseState);
-clap_param_info learnInfo{};
+learnInfo = {};
 for (uint32_t i = 0; i < params->count(plugin); ++i)
 {
   assert(params->get_info(plugin, i, &learnInfo));

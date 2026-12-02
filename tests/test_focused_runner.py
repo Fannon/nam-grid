@@ -74,13 +74,43 @@ class FocusedRunnerTests(unittest.TestCase):
 
     def test_changed_file_planning(self):
         targets, ctests, run_py = runner.plan_for_changed_files([
-            'NeuralAmpModeler/SlotSpring.h',
+            'NeuralAmpModeler/SlotGuitarEffects.h',
             'NeuralAmpModeler/SlotPedalComp.h',
             'scripts/test-focused.py',
         ])
         self.assertEqual(targets, ['nam-stage-tests'])
-        self.assertEqual(ctests, ['stages-reverbs', 'stages-dynamics'])
+        self.assertIn('stages-reverbs', ctests)
+        self.assertIn('stages-mod-pitch', ctests)
+        self.assertIn('stages-clicks-trails', ctests)
+        self.assertIn('stages-dynamics', ctests)
         self.assertTrue(run_py)
+
+        # Shared SlotTimeEffects.h must cover delays, mod-pitch, drives, reverbs, clicks-trails, and aliasing.
+        targets, ctests, run_py = runner.plan_for_changed_files([
+            'NeuralAmpModeler/SlotTimeEffects.h',
+        ])
+        self.assertIn('nam-stage-tests', targets)
+        self.assertIn('nam-aliasing-tests', targets)
+        for expected in ('stages-delays', 'stages-mod-pitch', 'stages-drives', 'stages-reverbs', 'stages-clicks-trails', 'aliasing'):
+            self.assertIn(expected, ctests)
+        self.assertFalse(run_py)
+
+        # Shared SlotUtility.h must cover drives (TubeBoost/Boost), eq (Parametric/Filter/VolumePedal), mod-pitch, and aliasing.
+        targets, ctests, _ = runner.plan_for_changed_files(['NeuralAmpModeler/SlotUtility.h'])
+        self.assertIn('nam-aliasing-tests', targets)
+        for expected in ('stages-drives', 'stages-eq', 'stages-mod-pitch', 'aliasing'):
+            self.assertIn(expected, ctests)
+
+        # Shared RoadmapEffects.h must cover mod-pitch, delays (Reverse/Stutter/DualDelay), drives (Limiter), and reverbs.
+        _, ctests, _ = runner.plan_for_changed_files(['NeuralAmpModeler/RoadmapEffects.h'])
+        for expected in ('stages-mod-pitch', 'stages-delays', 'stages-drives', 'stages-reverbs'):
+            self.assertIn(expected, ctests)
+
+        # Shared SlotOutboard.h must cover dynamics, drives, eq, and aliasing.
+        targets, ctests, _ = runner.plan_for_changed_files(['NeuralAmpModeler/SlotOutboard.h'])
+        self.assertIn('nam-aliasing-tests', targets)
+        for expected in ('stages-dynamics', 'stages-drives', 'stages-eq', 'aliasing'):
+            self.assertIn(expected, ctests)
 
         targets, ctests, run_py = runner.plan_for_changed_files([
             'NeuralAmpModeler/SlotPedalDrive.h',

@@ -358,6 +358,7 @@ preferably in CI.
 | `plugin-lifecycle` | Headless rig transitions, host resets, latency changes and state load/save regressions |
 | `reference-parity` | Opt-in: one NAM capture through NAM Grid and the official NeuralAmpModelerPlugin shell with neutral settings, compared sample by sample at 48 and 44.1 kHz with two block sizes; `reference-parity-hot` repeats it at +20 dB input and output, and `reference-parity-lite` repeats the A2 Lite check. Needs `-DNAM_REFERENCE_CLAP=<path>` |
 | `clap-smoke` | The real CLAP plugin: state recall and rejection, automation, every catalog control, presets, library browser and native editor checks |
+| `clap-denormal-probe` | Headless real CLAP `data32` float32 denormal guard and timing regression probe (re-enables host denormals before every callback to verify `iplug2-process-denormals.patch` and catch `>2×` slowdowns) |
 | `tuner` | Tuner detection, mute and automation through CLAP |
 | `parameter-contract` | Frozen host IDs, names, ranges, mappings, module/algorithm IDs and plugin identity; CLAP host-contract regressions (text buffers, stepped text, short writes/reads, rescans, port configurations) |
 | `docs-controls` | Module control tables against compiled ranges, units and insertion defaults, including the plugin's display rounding |

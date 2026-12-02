@@ -492,7 +492,7 @@ void TestHQEffects()
       assert(hq_test::BandPower(*channel, static_cast<size_t>(.15 * rate), 440., rate)
              > 2. * hq_test::BandPower(*channel, static_cast<size_t>(.15 * rate), 220., rate));
   }
-  // Wet level: about 3 dB above Room and Hall (IR energy .14-.4 at default settings;
+  // Wet level: about 3 dB above Room and Hall (IR energy .14-.45 at default settings;
   // Room and Hall sit at .07-.2).
   {
     grid_hq::Shimmer shimmer;
@@ -504,7 +504,7 @@ void TestHQEffects()
     shimmer.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
     double energy = 0.;
     for (size_t i = 0; i < l.size(); ++i) energy += l[i] * l[i] + r[i] * r[i];
-    assert(energy > .14 && energy < .4);
+    assert(energy > .14 && energy < .45);
   }
   // Any Pitch at full Amount and the longest Decay stays bounded and dies away: the
   // shifted share replaces part of the recirculation instead of adding to it. Small

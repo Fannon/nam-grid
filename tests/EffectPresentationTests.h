@@ -15,6 +15,13 @@ void TestEffectPresentation()
   }
   for (int mode = 0; mode < 4; ++mode)
     assert(effect_presentation::ModeVisible(SlotEffect::FeedbackFXDelay, uEchoResonance, mode) == (mode < 2));
+  assert(effect_presentation::HeaderControl(uDynamicEQShape));
+  assert(effect_presentation::HeaderControl(uConsoleBassRange));
+  assert(effect_presentation::ReplacedControl(SlotEffect::ConsoleEQ, uConsoleBassLowFreq) == uConsoleBassFreq);
+  assert(effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassFreq, 0)
+         && !effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassLowFreq, 0));
+  assert(!effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassFreq, 1)
+         && effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassLowFreq, 1));
   for (int p = 0; p < kUtilityControls; ++p)
   {
     const auto choices = EffectChoices(p);

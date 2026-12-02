@@ -148,6 +148,10 @@ static_assert(IsAlgorithmMode(uButterStyle) && !IsAlgorithmMode(uButterSpeed));
 static_assert(SlotUtilityParam(0, uLimiterMode) == 6545 && SlotUtilityParam(15, uCrushMode) == 6592);
 static_assert(kEffectParameters[uCrushDrive].introducedIn == 38);
 static_assert(IsAlgorithmMode(uLimiterMode) && IsAlgorithmMode(uCrushMode));
+static_assert(SlotUtilityParam(0, uDynamicEQShape) == 6593 && SlotUtilityParam(15, uConsoleBassLowFreq) == 6640);
+static_assert(kEffectParameters[uDynamicEQShape].introducedIn == 39 && kEffectParameters[uConsoleBassRange].introducedIn == 39
+              && kEffectParameters[uConsoleBassLowFreq].introducedIn == 39);
+static_assert(IsAlgorithmMode(uDynamicEQShape) && IsAlgorithmMode(uConsoleBassRange) && !IsAlgorithmMode(uConsoleBassLowFreq));
 
 int main(int argc, char** argv)
 {

@@ -99,13 +99,14 @@ void TestRoadmapEffects()
     }
 
     // Fractional timing has exact zero-delay passthrough, and a half-sample
-    // impulse splits between neighboring samples without changing its sum.
+    // impulse uses symmetric 4-point Catmull-Rom weights (-1/16, 9/16, 9/16, -1/16) summing to unity.
     StereoUtility utility; utility.Reset(rate); UtilityControls c;
     c.fineDelay = 10.5 * 1000. / rate;
     std::array<double, 512> l{}, r{}; l[0] = 1.; r[0] = -.5;
     utility.Process(l.data(), r.data(), 512, c);
-    assert(std::abs(l[10] - .5) < 1.e-10 && std::abs(l[11] - .5) < 1.e-10);
-    assert(std::abs(r[10] + .25) < 1.e-10 && std::abs(r[11] + .25) < 1.e-10);
+    assert(std::abs(l[10] - .5625) < 1.e-10 && std::abs(l[11] - .5625) < 1.e-10);
+    assert(std::abs(l[9] + .0625) < 1.e-10 && std::abs(l[12] + .0625) < 1.e-10);
+    assert(std::abs(r[10] + .28125) < 1.e-10 && std::abs(r[11] + .28125) < 1.e-10);
 
     grid_roadmap::Limiter limiter; limiter.Reset(rate); c = {}; c.limiter = {-6., 75.};
     for (int block = 0; block < 8; ++block)
@@ -374,7 +375,8 @@ void TestRoadmapEffects()
     grid.ResetStopped(rate, 512); route = {}; route.timing = 8.5 * 1000. / rate;
     l.fill(0.); r.fill(0.); l[0] = 1.; r[0] = -.5;
     grid.Process(l.data(), 512, controls, 0., r.data(), route);
-    assert(std::abs(l[8] - .5) < 1.e-10 && std::abs(l[9] - .5) < 1.e-10);
+    assert(std::abs(l[8] - .5625) < 1.e-10 && std::abs(l[9] - .5625) < 1.e-10);
+    assert(std::abs(l[7] + .0625) < 1.e-10 && std::abs(l[10] + .0625) < 1.e-10);
     grid.ResetStopped(rate, 512); route = {}; route.soloA = true;
     l.fill(.2); r.fill(-.1); grid.Process(l.data(), 512, controls, .5, r.data(), route);
     assert(std::abs(l.back() - .1) < 1.e-12 && std::abs(r.back() + .05) < 1.e-12);

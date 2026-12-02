@@ -29,6 +29,7 @@ inline const char* ChoiceDescription(int p, int mode)
     "Changing harmonic patterns", "Uneven clipping, even harmonics", "Octave-like buzz",
     "Open, touch-sensitive overdrive", "Gated, buzzing fuzz", "Smooth, synth-like folding"};
   static constexpr const char* juno[]{"Slower voice", "Both voices", "Faster voice", "Fast, shallow, centered vintage chorus"};
+  static constexpr const char* dynamicShape[]{"Target one resonant band", "Reduce lows below Frequency", "Reduce highs above Frequency"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -38,6 +39,7 @@ inline const char* ChoiceDescription(int p, int mode)
     case uPDistStyle: descriptions = effect_modes::pedalDistortionHelp; break;
     case uGranulatorMode: descriptions = effect_modes::granulatorSummary; break;
     case uJunoMode: descriptions = juno; break;
+    case uDynamicEQShape: descriptions = dynamicShape; break;
     default: break;
   }
   return mode >= 0 && mode < static_cast<int>(descriptions.size()) ? descriptions[mode] : "";
@@ -91,12 +93,23 @@ inline const char* PageLabel(SlotEffect e, int page)
   return page == 1 ? "Timing / Level" : "Pan";
 }
 // A control that takes another dial's place while its mode is selected, or -1.
-// Feedback FX Delay's Ring mode replaces Rate with Carrier.
+// Feedback FX Delay's Ring mode replaces Rate with Carrier; Console EQ Classic
+// range replaces Bass freq with Bass corner.
 inline int ReplacedControl(SlotEffect e, int p)
-{ return e == SlotEffect::FeedbackFXDelay && p == uEchoRingRate ? uEchoRate : -1; }
+{
+  if (e == SlotEffect::FeedbackFXDelay && p == uEchoRingRate) return uEchoRate;
+  if (e == SlotEffect::ConsoleEQ && p == uConsoleBassLowFreq) return uConsoleBassFreq;
+  return -1;
+}
 // Controls that the selected algorithm mode does not use.
 inline bool ModeVisible(SlotEffect e, int p, int mode)
 {
+  if (e == SlotEffect::ConsoleEQ)
+  {
+    if (p == uConsoleBassLowFreq) return mode == 1;
+    if (p == uConsoleBassFreq) return mode != 1;
+    return true;
+  }
   if (e != SlotEffect::FeedbackFXDelay) return true;
   const bool ring = mode == 3;
   if (p == uEchoRingRate) return ring;
@@ -416,6 +429,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uDynamicEQRelease: return "Time for reduction to recover after the selected band becomes quiet.";
     case uDynamicEQOutput: return "Final module level, after the dry/wet blend. Match bypass loudness when comparing.";
     case uDynamicEQMix: return "Balance the immediate dry signal with the processed signal; zero is exactly dry at unity Output.";
+    case uDynamicEQShape: return "Bell targets one frequency band. Low shelf tames bass boom and palm mutes. High shelf tames bright fizz.";
     case uTransientShaperAttack: return "Boost or soften the first milliseconds of each picked note; the rest of the note stays as it was.";
     case uTransientShaperSustain: return "Raise or reduce each note as it decays; positive values also raise background noise between notes.";
     case uTransientShaperRecovery: return "How long a note's peak is remembered. Longer values let Sustain act more strongly on slowly decaying notes.";
@@ -477,6 +491,8 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uButterCompress: return "Lower the threshold and increase the ratio to even out picks and chords. At zero the compression cell is dry.";
     case uConsoleTreble: case uConsoleMid: case uConsoleBass: return "Band boost or cut in dB on quiet signals. Louder notes add harmonics to boosted bands.";
     case uConsoleTrebleFreq: case uConsoleBassFreq: return "Corner of the broad, first-order band. Mid covers what lies between Bass freq and Treble freq.";
+    case uConsoleBassRange: return "Original preserves 300-16000 Hz from earlier states. Classic provides 30-1600 Hz console bass shelf tuning.";
+    case uConsoleBassLowFreq: return "Classic-range bass shelf corner from 30 Hz to 1600 Hz; also sets Mid's lower boundary.";
     case uCosmicStyle: return effect_modes::cosmicHelp[std::clamp(mode, 0, effect_modes::cosmicCount-1)];
     case uCosmicTime: return "Delay-line time scale, from 20 ms to eight seconds. The dial gives more space to long intervals. Warp spreads shorter lines below this value; Sagittarius can build up over several intervals. In Velvet Chamber, Solstice Hall and Sunken Cathedral, Time sets the room size and long settings keep a dense tail.";
     case uCosmicWarp: return "Spread the delay-line lengths: zero clusters them for echoes, higher values create uneven spacing and more reverb-like texture. Aurora Hall retains some spacing at zero. In Velvet Chamber, Solstice Hall and Sunken Cathedral, Warp separates the left and right walls and spreads the tail lengths.";

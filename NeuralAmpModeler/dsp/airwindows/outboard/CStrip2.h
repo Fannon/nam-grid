@@ -203,7 +203,7 @@ overallscale = 1.0;
 
     lowpassAmount = 1.0 - pow(1.0 - lowpassAmount, 44100.0 / mRate);
     highpassAmount = 1.0 - pow(1.0 - highpassAmount, 44100.0 / mRate);
-    mCoefficientRamp.Target({densityB, lowpassAmount, outputgain});
+    mCoefficientRamp.Target({densityB, lowpassAmount, outputgain, highpassAmount});
     ApplySmoothedCoefficients();
 
   }
@@ -957,7 +957,7 @@ private:
   void ApplySmoothedCoefficients()
   {
     const auto& values = mCoefficientRamp.Values();
-    densityB = values[0]; lowpassAmount = values[1]; outputgain = values[2];
+    densityB = values[0]; lowpassAmount = values[1]; outputgain = values[2]; highpassAmount = values[3];
     outB = fabs(densityB);
     density = outputgain - 1.0;
     if (density < 0.0) density = 0.0;
@@ -967,7 +967,7 @@ private:
     engageEQ = densityA != 0.0 || densityB != 0.0 || densityC != 0.0;
     engageCapacitor = lowpassAmount < 1.0 || highpassAmount > 0.0;
   }
-  CoefficientRamp<3> mCoefficientRamp;
+  CoefficientRamp<4> mCoefficientRamp;
   double getSampleRate() const { return mRate; }
   double mRate = 48000.;
   double monitor0 = 1., monitor1 = 1.;

@@ -116,7 +116,32 @@ void TestModuleControls()
       const auto& delayed = sign > 0. ? r : l;
       const auto& original = sign > 0. ? l : r;
       assert(original[0] == 1. && delayed[0] == 0.);
-      assert(std::abs(delayed[2] - .5) < 1.e-10 && std::abs(delayed[3] - .5) < 1.e-10);
+      // 4-point Catmull-Rom half-sample impulse center weights equal 9/16 (0.5625).
+      assert(std::abs(delayed[2] - .5625) < 1.e-10 && std::abs(delayed[3] - .5625) < 1.e-10);
+    }
+    // Zero delay is bit-exact dry; half-sample fractional delays (0.5 and 2.5 samples)
+    // preserve fs/4 magnitude within 1.1 dB (vs -3.01 dB for linear interpolation).
+    {
+      StereoUtility dryUtil; dryUtil.Reset(rate);
+      std::array<double, 128> dl{}, dr{};
+      for (int i = 0; i < 128; ++i) dl[i] = dr[i] = .4 * std::sin(i * .21);
+      const auto expectedL = dl, expectedR = dr;
+      dryUtil.Process(dl.data(), dr.data(), 128, {});
+      assert(dl == expectedL && dr == expectedR);
+      for (double fracSamples : {.5, 2.5})
+      {
+        StereoUtility hf; hf.Reset(rate);
+        UtilityControls uc; uc.extra.utilitySkew = fracSamples * 1000. / rate;
+        const int n = 1024;
+        std::vector<double> hl(n), hr(n);
+        for (int i = 0; i < n; ++i)
+          hl[i] = hr[i] = .5 * std::sin(.5 * grid_fx::pi * i); // fs/4
+        hf.Process(hl.data(), hr.data(), n, uc);
+        double inE = 0., outE = 0.;
+        for (int i = n / 2; i < n; ++i) { inE += hl[i] * hl[i]; outE += hr[i] * hr[i]; }
+        const double hfDB = 10. * std::log10(outE / inE);
+        assert(hfDB > -1.1 && hfDB < .5);
+      }
     }
 
     // Every affected module, all new controls at both extremes, variable blocks,

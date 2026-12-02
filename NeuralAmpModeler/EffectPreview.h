@@ -152,8 +152,13 @@ inline double ModulationMagnitude(SlotEffect effect, double hz, double phase, co
   if (flange)
   {
     const double wobble=(1.-.25*character)*std::sin(2.*pi*phase)+.25*character*std::sin(4.*pi*phase+.7);
-    const double samples=rate*(c.extra.flangerDelay*.001+.0025*depth*wobble),whole=std::floor(samples),fraction=samples-whole;
-    const auto delay=std::pow(z,whole)*((1.-fraction)+fraction*z);
+    const double samples=std::max(1.,rate*(c.extra.flangerDelay*.001+.0025*depth*wobble));
+    const double whole=std::floor(samples),t=samples-whole;
+    const auto interp=samples<2.
+      ? std::complex<double>((1.-t))+t*z
+      : (-.5*t*(1.-t)*(1.-t))/z+(1.-2.5*t*t+1.5*t*t*t)
+        +(t*(.5+2.*t-1.5*t*t))*z+(-.5*t*t*(1.-t))*z*z;
+    const auto delay=std::pow(z,whole)*interp;
     const auto tone=1.-character+character*PoleResponse(hz,12000.-9000.*character,rate);
     stage=delay*tone;
   }

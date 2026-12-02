@@ -152,7 +152,7 @@ Rendered Render(E effect, const Controls& c, double rate, int bin, double amplit
       if (effect == E::PedalDrive) state->pedal.Reset(rate, adaa);
     };
     configureChannel(prepared);
-    if (effect == E::ConsoleColour) prepared->outboard.Reset(rate, effect, candidateFactor);
+    if (effect == E::ConsoleColour || effect == E::ConsoleEQ) prepared->outboard.Reset(rate, effect, candidateFactor);
     if (prepared->right) configureChannel(prepared->right->dsp.get());
   }
   Rendered result{{std::vector<double>(analysisCount), std::vector<double>(analysisCount)},

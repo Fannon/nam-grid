@@ -2863,7 +2863,8 @@ int main(int argc, char** argv)
         // A mode substitute (Ring's Carrier) is visible only in its mode.
         if (effect_presentation::ReplacedControl(effect, p) >= 0)
         {
-          const int modeControl = ExpandedDelayModeControl(effect);
+          const int modeControl = effect == SlotEffect::ConsoleEQ ? static_cast<int>(uConsoleBassRange)
+                                                                  : ExpandedDelayModeControl(effect);
           int mode = 0;
           while (!effect_presentation::ModeVisible(effect, p, mode)) ++mode;
           auto modeState = save().config();

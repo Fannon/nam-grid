@@ -129,11 +129,15 @@ One band that cuts only while it is loud, then recovers. Use it where a static c
 | **Output** | -24 to +12 dB | 0 dB | Final level after Mix. Match bypass loudness when comparing. |
 | **Mix** | 0–100% | 100% | Balance between dry and processed sound; zero is exactly dry at 0 dB Output. |
 
-The cut follows a 4:1 ratio above Threshold, up to Range. Q keeps the half-depth bandwidth consistent as the cut deepens; the detector listens to the original selected band, independently of the applied reduction. Thresholds are absolute levels, so a setting that rests on a DI can cut constantly after an amp capture. Watch the live cut in the display while you play: it should move with your loudest notes and return to zero between them.
+The cut follows a 4:1 ratio with a 6 dB soft knee around Threshold, up to Range. Q keeps the half-depth bandwidth consistent as the cut deepens; the detector listens to the original selected band, independently of the applied reduction. Thresholds are absolute levels, so a setting that rests on a DI can cut constantly after an amp capture. Watch the live cut in the display while you play: it should move with your loudest notes and return to zero between them.
 
-**Display:** The faint curve is the cut at full Range; the bright curve is the cut right now. Both include Mix and sit over the live output spectrum. The reduction readout shows the attenuation at the band centre after Mix, before Output.
+In the header:
 
-**Presets:** Broad low-mid control, Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control and Resonant synth tamer. Thresholds suit a guitar or bass DI peaking near -6 dBFS and the output of a clean capture; adjust Threshold first if your levels differ.
+- **Shape: Bell / Low shelf / High shelf** (starts at Bell): Bell detects and cuts one focused band; Low shelf tracks low frequencies to tame palm-mute boom and sub rumble; High shelf tracks highs to tame pick harshness and cab fizz.
+
+**Display:** The faint curve is the cut at full Range; the bright curve is the cut right now. Both follow the selected Bell or Shelf shape and Mix over the live output spectrum. The reduction readout shows the attenuation at the band centre after Mix, before Output.
+
+**Presets:** Broad low-mid control, Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control, Resonant synth tamer, Palm-mute low shelf and Cab fizz high shelf. Thresholds suit a guitar or bass DI peaking near -6 dBFS and the output of a clean capture; adjust Threshold first if your levels differ.
 
 **Tips:**
 
@@ -153,9 +157,13 @@ A console-style EQ with broad bands and extra harmonic colour on louder notes, a
 | **Mid** | -6 to +6 dB | 0 dB | Boost or cut between the two corners, most around their middle. |
 | **Bass** | -6 to +6 dB | 0 dB | Boost or cut below Bass freq. Boosts add harmonics on louder notes. |
 | **Treble freq** | 1000–16000 Hz | 4750 Hz | Corner of the treble shelf; around 3 kHz reaches pick presence after an amp. |
-| **Bass freq** | 300–16000 Hz | 300 Hz | Corner of the bass shelf; it also moves Mid's lower edge. |
+| **Bass freq** | 300–16000 Hz | 300 Hz | Corner of the bass shelf in Original mode; it also moves Mid's lower edge. |
 | **Low cut** | 0–100% | 0% | Removes low end; 0% is off. A relative amount, not a frequency. |
 | **High cut** | 0–100% | 100% | Removes highs; 100% is open, lower is darker. A relative amount, not a frequency. |
+
+In the header:
+
+- **Bass range: Classic / Original** (new modules start at Classic): Classic replaces **Bass freq** with **Bass corner** (30–1600 Hz, starts at 120 Hz) for musical guitar and bass shelf tuning. Earlier projects and presets load in **Original** mode to preserve their 300–16000 Hz range. If the bass corner exceeds Treble freq, DSP clamps it to Treble freq so Mid never phase-inverts.
 
 **Display:** The quiet-signal response over the live output spectrum. Louder notes add harmonics the curve cannot show.
 

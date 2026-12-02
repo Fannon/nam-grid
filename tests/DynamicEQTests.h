@@ -51,5 +51,34 @@ void TestDynamicEQ()
       return std::hypot(s, c);
     };
     assert(steady.Reduction() > 4. && harmonic(180.) < .01 * harmonic(60.));
+    // Low shelf (Shape = 1) and High shelf (Shape = 2) attenuate their respective bands while sparing the opposite band.
+    {
+      UtilityControls ls; ls.dynamicEQ = {200., .7, -24., 12., 2., 100., 0., 100.}; ls.dynamicEQShape = 1;
+      auto lsDry = ls; lsDry.dynamicEQ[3] = 0.;
+      assert(Energy(Render(rate, 60., .5, ls)) < .09 * Energy(Render(rate, 60., .5, lsDry)));
+      assert(Energy(Render(rate, 4000., .5, ls)) > .95 * Energy(Render(rate, 4000., .5, lsDry)));
+
+      UtilityControls hs; hs.dynamicEQ = {3000., .7, -24., 12., 2., 100., 0., 100.}; hs.dynamicEQShape = 2;
+      auto hsDry = hs; hsDry.dynamicEQ[3] = 0.;
+      assert(Energy(Render(rate, 8000., .5, hs)) < .09 * Energy(Render(rate, 8000., .5, hsDry)));
+      assert(Energy(Render(rate, 100., .5, hs)) > .95 * Energy(Render(rate, 100., .5, hsDry)));
+    }
+    // 6 dB soft knee: over = -3 dB is untouched, over = 0 dB reduces by ~0.5625 dB, over = +3 dB by ~2.25 dB.
+    {
+      const auto probe = [&](double overDB) {
+        UtilityControls kc; kc.dynamicEQ = {800., 1., -20., 18., .5, 20., 0., 100.};
+        const double amp = std::pow(10., (-20. + overDB) / 20.);
+        SlotDynamicEQ knee; knee.Reset(rate);
+        std::vector<double> audio(static_cast<size_t>(rate));
+        for (size_t i = 0; i < audio.size(); ++i) audio[i] = amp * std::sin(2. * grid_fx::pi * 800. * i / rate);
+        for (size_t i = 0; i < audio.size(); i += 64)
+          knee.Process(audio.data() + i, nullptr, static_cast<int>(std::min<size_t>(64, audio.size() - i)), kc);
+        return knee.Reduction();
+      };
+      assert(probe(-3.5) < .05);
+      const double atThresh = probe(0.);
+      assert(std::abs(atThresh - .5625) < .15);
+      assert(std::abs(probe(3.) - 2.25) < .15);
+    }
   }
 }

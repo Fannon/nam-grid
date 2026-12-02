@@ -135,13 +135,15 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
       set(uWahOutput, 5.5); break;
     case SlotEffect::OutboardChannel:
       set(uStripCompress, 20.); set(uStripOutput, 0.); break;
+    case SlotEffect::ConsoleEQ:
+      set(uConsoleBassRange, 1.); break;
     // Neutral EQ/utility, modest octave blend and unlatched Freeze retain the descriptor defaults.
     case SlotEffect::NAM: case SlotEffect::CabinetIR: case SlotEffect::ToneEQ:
     case SlotEffect::ParametricEQ: case SlotEffect::Utility: case SlotEffect::Limiter:
     case SlotEffect::Octaver: case SlotEffect::Freeze: case SlotEffect::Stutter:
     case SlotEffect::AirPlate: case SlotEffect::AirHall:
     case SlotEffect::GalacticSpace:
-    case SlotEffect::ConsoleColour: case SlotEffect::ConsoleEQ: case SlotEffect::ButterComp:
+    case SlotEffect::ConsoleColour: case SlotEffect::ButterComp:
     case SlotEffect::DigitalBlack: case SlotEffect::PedalDrive: case SlotEffect::PedalComp:
     case SlotEffect::PedalDistortion: case SlotEffect::Granulator: case SlotEffect::VolumePedal: break;
   }

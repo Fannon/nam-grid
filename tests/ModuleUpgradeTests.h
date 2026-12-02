@@ -3,11 +3,13 @@
 #include "RoadmapEffects.h"
 
 // Steady-state quiet sine gain of Console EQ, in dB.
-static double ConsoleEQGain(const std::array<double, 7>& eq, double hz, double level = 1.e-3)
+static double ConsoleEQGain(const std::array<double, 7>& eq, double hz, double level = 1.e-3,
+                            int bassRange = 0, double bassLowFreq = 120., int factor = 0)
 {
   constexpr double rate = 48000.;
-  SlotOutboard strip; strip.Reset(rate, SlotEffect::ConsoleEQ);
+  SlotOutboard strip; strip.Reset(rate, SlotEffect::ConsoleEQ, factor);
   UtilityControls c; c.consoleEQ = eq;
+  c.consoleBassRange = bassRange; c.consoleBassLowFreq = bassLowFreq;
   const int n = 48000;
   std::vector<double> x(n);
   for (int i = 0; i < n; ++i) x[i] = level * std::sin(2. * grid_fx::pi * hz * i / rate);
@@ -37,6 +39,45 @@ void TestConsoleEQCalibration()
   assert(ConsoleEQGain({0., 6., 0., 4750., 300., 100., 0.}, 60.) < 1.5);
   // Louder notes still saturate a boosted band: less gain than on quiet ones.
   assert(ConsoleEQGain({0., 6., 0., 4750., 300., 100., 0.}, 1200., .5) < ConsoleEQGain({0., 6., 0., 4750., 300., 100., 0.}, 1200.) - .5);
+  // Classic Bass Range puts the bass shelf at 30..1600 Hz instead of 300..16000 Hz.
+  assert(ConsoleEQGain({0., 0., 6., 4750., 300., 100., 0.}, 50., 1.e-3, 1, 100.) > 4.5);
+  assert(ConsoleEQGain({0., 0., 6., 4750., 300., 100., 0.}, 500., 1.e-3, 1, 100.) < .6);
+  // Clamping bassHz <= trebleHz avoids phase inversion when Bass freq exceeds Treble freq.
+  assert(ConsoleEQGain({0., 6., 0., 2000., 6000., 100., 0.}, 2000.) > -1.);
+  // Low cut step ramps smoothly across control updates without single-sample jumps.
+  {
+    SlotOutboard lc; lc.Reset(48000., SlotEffect::ConsoleEQ);
+    UtilityControls uc; uc.consoleEQ = {0., 0., 0., 4750., 300., 100., 0.};
+    std::array<double, 512> warm{}; warm.fill(.2);
+    lc.Process(warm.data(), nullptr, 512, uc);
+    uc.consoleEQ[6] = 100.;
+    std::array<double, 64> jump{}; jump.fill(.2);
+    lc.Process(jump.data(), nullptr, 64, uc);
+    double maxStep = 0.;
+    for (size_t i = 1; i < jump.size(); ++i) maxStep = std::max(maxStep, std::abs(jump[i] - jump[i - 1]));
+    assert(maxStep < .05);
+  }
+  // 2x halfband oversampling suppresses nonlinear band aliasing (folded 3rd harmonic of 10 kHz) at 48 kHz.
+  {
+    constexpr double rate = 48000.;
+    constexpr int bin = 1707, count = 8192, foldedThird = count - 3 * bin;
+    auto foldedAliasDB = [&](int factor) {
+      SlotOutboard strip; strip.Reset(rate, SlotEffect::ConsoleEQ, factor);
+      UtilityControls c; c.consoleEQ = {6., 3., 6., 4750., 300., 100., 0.};
+      const int total = 4 * count;
+      std::vector<double> x(total);
+      for (int i = 0; i < total; ++i) x[i] = .8 * std::sin(2. * grid_fx::pi * bin * i / count);
+      strip.Process(x.data(), nullptr, total, c);
+      double s = 0., co = 0.;
+      for (int i = total - count; i < total; ++i)
+      {
+        const double v = x[i], ph = 2. * grid_fx::pi * foldedThird * i / count;
+        s += v * std::sin(ph); co += v * std::cos(ph);
+      }
+      return 20. * std::log10(std::max(1.e-12, 2. * std::hypot(s, co) / count));
+    };
+    assert(foldedAliasDB(2) < foldedAliasDB(1) - 35.);
+  }
 }
 
 void TestEnvelopeFilterControls()

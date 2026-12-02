@@ -243,9 +243,15 @@ inline std::string SlotModuleName(const PLUG_CLASS_NAME& plug, int slot)
 // The module's own knob labels, as the slot editor shows them now.
 inline std::vector<grid_modulation::Destination> SlotDestinations(const PLUG_CLASS_NAME& plug, int slot)
 {
+  const auto effect = plug.GetSlotEffect(slot);
   const auto flag = [&](int p) { return plug.GetParam(SlotUtilityParam(slot, p))->Bool(); };
-  return grid_modulation::Destinations(plug.GetSlotEffect(slot), !plug.GetSlotPath(slot).empty(), flag(uTempoSync),
-                                       flag(uEQMode), flag(uVibeMode), flag(uParamLowMode));
+  const int mode = IsExpandedDelay(effect)
+    ? plug.GetParam(SlotUtilityParam(slot, ExpandedDelayModeControl(effect)))->Int()
+    : effect == SlotEffect::ConsoleEQ
+      ? plug.GetParam(SlotUtilityParam(slot, uConsoleBassRange))->Int()
+      : -1;
+  return grid_modulation::Destinations(effect, !plug.GetSlotPath(slot).empty(), flag(uTempoSync),
+                                       flag(uEQMode), flag(uVibeMode), flag(uParamLowMode), mode);
 }
 // Destination: "A2 › Mix" with the module name, or the routing control. The
 // nested menu lists each slot's module and its modulatable knobs.

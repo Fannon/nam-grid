@@ -64,10 +64,10 @@ public:
   }
   double Read(const Line& line, double modulation = 0.) const
   {
-    const double tap = line.Read(mTo + modulation);
+    const double tap = line.ReadSmooth(mTo + modulation);
     if (mFade == 1.) return tap;
     const double weight = mFade * mFade * (3. - 2. * mFade);
-    return Blend(line.Read(mFrom + modulation), tap, weight);
+    return Blend(line.ReadSmooth(mFrom + modulation), tap, weight);
   }
 private:
   double mFrom = 0., mTo = 0., mLastTarget = 0., mFade = 1.;
@@ -110,8 +110,8 @@ public:
     }
     const double phase = mGrains[0].phase;
     const double window = .5 - .5 * std::cos(2. * grid_fx::pi * phase);
-    result = Blend(source.Read(mGrains[1].age + modulation + (channel ? mGrains[1].offset : 0.)),
-                   source.Read(mGrains[0].age + modulation + (channel ? mGrains[0].offset : 0.)), window);
+    result = Blend(source.ReadSmooth(mGrains[1].age + modulation + (channel ? mGrains[1].offset : 0.)),
+                   source.ReadSmooth(mGrains[0].age + modulation + (channel ? mGrains[0].offset : 0.)), window);
   }
   void Advance()
   {
@@ -383,7 +383,7 @@ public:
 
             for (int head = 0; head < 3; ++head)
               if (mask & (1u << head))
-                direct[ch] += headGain * channel.line[0].Read(mTransport.Tap() * HeadFraction(head));
+                direct[ch] += headGain * channel.line[0].ReadSmooth(mTransport.Tap() * HeadFraction(head));
           }
           else if (granular)
           {
@@ -397,7 +397,7 @@ public:
               : pitch ? option(uEchoDetune) * .00013 * wave * stereo : 0.;
             if (pitch && mMode == 1)
               mSlices.Read(channel.line[0], time, std::clamp(ms, 60., 1000.), mRatio, 0., true, false, ch, shifted[ch], mRate * movement);
-            direct[ch] = analog ? channel.line[0].Read(time + mRate * movement)
+            direct[ch] = analog ? channel.line[0].ReadSmooth(time + mRate * movement)
                                 : mTaps[0].Read(channel.line[0], mRate * movement);
           }
         }

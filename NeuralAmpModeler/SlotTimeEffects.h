@@ -58,14 +58,26 @@ public:
   // are bounded by the prepared ring, including during timing automation.
   double ReadCubic(double delay) const
   {
-    delay = std::clamp(delay, 2., std::max(2., mMaxDelay - 1.));
-    const auto whole = static_cast<int64_t>(delay);
-    const double t = delay - whole;
-    const double a = ReadInt(whole - 1), b = ReadInt(whole);
-    const double c = ReadInt(whole + 1), d = ReadInt(whole + 2);
+    if (mData.size() < 5)
+      return Read(delay);
+    const double maxCubic = mMaxDelay > 3. ? mMaxDelay - 1. : 2.;
+    delay = !(delay >= 2.) ? 2. : (delay > maxCubic ? maxCubic : delay);
+    const auto integer = static_cast<int64_t>(delay);
+    const auto whole = static_cast<size_t>(integer);
+    const double t = delay - static_cast<double>(integer);
+    const size_t size = mData.size();
+    const size_t ib = mIndex >= whole ? mIndex - whole : size - (whole - mIndex);
+    const size_t ia = ib + 1 == size ? 0 : ib + 1;
+    const size_t ic = ib == 0 ? size - 1 : ib - 1;
+    const size_t id = ic == 0 ? size - 1 : ic - 1;
+    const double a = static_cast<double>(mData[ia]);
+    const double b = static_cast<double>(mData[ib]);
+    const double c = static_cast<double>(mData[ic]);
+    const double d = static_cast<double>(mData[id]);
     return b + .5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d
                                     + t * (3. * (b - c) + d - a)));
   }
+  double ReadSmooth(double delay) const { return !(delay >= 2.) ? Read(delay) : ReadCubic(delay); }
   void Push(double x)
   {
     mData[mIndex] = static_cast<Sample>(Flush(x));
@@ -323,11 +335,11 @@ public:
       {
         auto& tank = *channels[ch];
         const double move = ch == 1 && effect == SlotEffect::DigitalDelay ? -flutter : flutter;
-        double read = tank.mLine.Read(c[0] * .001 * mRate + move);
+        double read = tank.mLine.ReadSmooth(c[0] * .001 * mRate + move);
         // The feedback path takes the same blend, so repeats switch without a chirp too.
         if (fade < 1.) [[unlikely]]
         {
-          const double old = tank.mLine.Read(mFrom * .001 * mRate + move);
+          const double old = tank.mLine.ReadSmooth(mFrom * .001 * mRate + move);
           read = old + fade * (read - old);
         }
         if (converter) [[unlikely]]
@@ -528,7 +540,7 @@ public:
         const double centre = flange ? extension[1] * .001 : vibrato ? .008 : extension[0] * .001;
         const double excursion = flange ? .0025 : vibrato ? .006 : .006;
         const double wobble = (1. - .25 * character) * lfo + .25 * character * std::sin(4. * grid_fx::pi * phase + .7);
-        wet = mLine.Read(mRate * (centre + excursion * depth * wobble));
+        wet = mLine.ReadSmooth(mRate * (centre + excursion * depth * wobble));
         // Chorus 3 voices: two more taps a third of a cycle apart, at their own depth and
         // delay. Their delays differ by milliseconds, so the voices add by power: 1/sqrt(3)
         // keeps the wet level of one voice. Switching modes fades over 5 ms.
@@ -540,7 +552,7 @@ public:
           {
             const double p = phase + voice.phase;
             const double motion = (1. - .25 * character) * std::sin(2. * grid_fx::pi * p) + .25 * character * std::sin(4. * grid_fx::pi * p + .7);
-            sum += mLine.Read(mRate * (centre + voice.delay + excursion * depth * voice.depth * motion));
+            sum += mLine.ReadSmooth(mRate * (centre + voice.delay + excursion * depth * voice.depth * motion));
           }
           wet += mVoices * (sum * .5773502691896258 - wet);
         }

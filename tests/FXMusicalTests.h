@@ -117,15 +117,15 @@ void TestDualDelayMusicalControls()
       for (int i = 0; i < audio.size(); ++i) if (std::abs(audio[i]) > 1.e-10) return i;
       return -1;
     };
-    assert(std::abs(first(independent[0]) - .02 * rate) <= 1.);
+    assert(std::abs(first(independent[0]) - .02 * rate) <= 2.);
     assert(first(independent[1]) == -1); // Independent taps do not invent cross-channel audio.
-    assert(std::abs(first(ping[0]) - .02 * rate) <= 1.);
-    assert(std::abs(first(ping[1]) - .035 * rate) <= 1.); // Left time + right time.
+    assert(std::abs(first(ping[0]) - .02 * rate) <= 2.);
+    assert(std::abs(first(ping[1]) - .035 * rate) <= 2.); // Left time + right time (Catmull-Rom reads from whole - 1).
     UtilityControls preview; preview.delay = {20., 50., 12000., 0., 100.};
     preview.dual = {.75, 50.}; preview.pingPong = true;
     const auto echoes = effect_preview::Delay(SlotEffect::DualDelay, preview, rate);
-    assert(std::abs(first(ping[0]) - echoes.taps[0].seconds * rate) <= 1.);
-    assert(std::abs(first(ping[1]) - echoes.taps[1].seconds * rate) <= 1.);
+    assert(std::abs(first(ping[0]) - echoes.taps[0].seconds * rate) <= 2.);
+    assert(std::abs(first(ping[1]) - echoes.taps[1].seconds * rate) <= 2.);
     const auto large = render(false, false, true, false), partitioned = render(false, true, true, false);
     for (int ch = 0; ch < 2; ++ch)
       for (int i = 0; i < count; ++i)

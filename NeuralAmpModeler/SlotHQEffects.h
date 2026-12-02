@@ -96,10 +96,10 @@ public:
       if (mPhase[1] >= 1.)
         mPhase[1] -= 1.;
       constexpr double minimum = .00166, range = .00369;
-      const double tap1L = mLine.Read(mRate * (minimum + range * Tri(mPhase[0])));
-      const double tap1R = mLine.Read(mRate * (minimum + range * (1. - Tri(mPhase[0]))));
-      const double tap2L = mLine.Read(mRate * (minimum + range * Tri(mPhase[1])));
-      const double tap2R = mLine.Read(mRate * (minimum + range * (1. - Tri(mPhase[1]))));
+      const double tap1L = mLine.ReadSmooth(mRate * (minimum + range * Tri(mPhase[0])));
+      const double tap1R = mLine.ReadSmooth(mRate * (minimum + range * (1. - Tri(mPhase[0]))));
+      const double tap2L = mLine.ReadSmooth(mRate * (minimum + range * Tri(mPhase[1])));
+      const double tap2R = mLine.ReadSmooth(mRate * (minimum + range * (1. - Tri(mPhase[1]))));
       double wetL = tap1L * mGainA + tap2L * mGainB;
       double wetR = tap1R * mGainA + tap2R * mGainB;
       // Crossfade a separate tap; changing mode never jumps a running delay.
@@ -109,7 +109,7 @@ public:
         mVintagePhase += 9.75 / mRate;
         if (mVintagePhase >= 1.) mVintagePhase -= 1.;
         const double delay = .0035 + .0002 * std::sin(2. * grid_fx::pi * mVintagePhase);
-        const double vintage = mLine.Read(mRate * delay) * mVintageGain;
+        const double vintage = mLine.ReadSmooth(mRate * delay) * mVintageGain;
         wetL += vintage;
         wetR += vintage;
       }
@@ -216,7 +216,7 @@ public:
       // A wrap moves the read across the whole window, where the window is silent.
       if (std::abs(phase - mLast[ch][g]) > .5) mOffset[ch][g] = Random(ch) * mJitter;
       mLast[ch][g] = phase;
-      sum += window[g] * mLine[ch].Read(std::max(1., phase * mWindow + mOffset[ch][g]));
+      sum += window[g] * mLine[ch].ReadSmooth(std::max(1., phase * mWindow + mOffset[ch][g]));
     }
     // Grains that happen to read coherent audio sum louder, by up to 1.63x. Inside
     // a feedback loop that would grow, so the output power follows the input
@@ -529,7 +529,7 @@ private:
           }
           motion = modDepth * lfoSin[j];
         }
-        const double tap = line[j].Read(mRate * length[j] + motion);
+        const double tap = line[j].ReadSmooth(mRate * length[j] + motion);
         damp[j] = grid_fx::Flush(tap + damping * (damp[j] - tap));
         double shelved = highRatio[j] * tap + (1. - highRatio[j]) * damp[j];
         // The grains add a little DC on every pitched pass; without a blocker in the
@@ -744,7 +744,7 @@ public:
       for (int ch = 0; ch < (r ? 2 : 1); ++ch)
       {
         const double dry = ch ? dryR : dryL;
-        const auto [inPhase, quadrature] = mHilbert[ch].Process(mLine[ch].Read(delaySamples));
+        const auto [inPhase, quadrature] = mHilbert[ch].Process(mLine[ch].ReadSmooth(delaySamples));
         const double cosine = ch ? rightCosine : mCosine, sine = ch ? rightSine : mSine;
         const double upper = inPhase * cosine - quadrature * sine;
         const double lower = inPhase * cosine + quadrature * sine;

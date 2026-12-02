@@ -1,5 +1,6 @@
 #pragma once
 #include "SlotTimeEffects.h"
+#include "dsp/HalfbandOversampling.h"
 #include "dsp/MinimumPhaseOversampling.h"
 #include "dsp/airwindows/outboard/CStrip2.h"
 #include "dsp/ConsoleBands.h"
@@ -24,16 +25,23 @@ public:
     mRate = std::max(1., rate);
     mEffect = effect;
     mColourFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
+    mBandsFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
     mColourOversampler.reset();
+    mBandsOversampler.reset();
     if (effect == SlotEffect::ConsoleColour && mColourFactor == 2)
     {
       mColourOversampler = std::make_unique<ColourOversampler>();
       for (auto& filter : mColourOversampler->fir) filter.Reset();
       for (auto& filter : mColourOversampler->dry) filter.Reset();
     }
+    if (effect == SlotEffect::ConsoleEQ && mBandsFactor == 2)
+    {
+      mBandsOversampler = std::make_unique<std::array<grid_oversampling::IIR<2>, 2>>();
+      for (auto& filter : *mBandsOversampler) filter.Reset();
+    }
     mMixBypass.Reset(mRate);
     mControls.Reset(mRate);
-    mShort.Reset(mRate); mInputControl.Reset(mRate);
+    mShort.Reset(mRate); mInputControl.Reset(mRate); mBassLowControl.Reset(mRate);
     mStrip.reset();
     mButter.reset();
     mColour.reset();
@@ -56,6 +64,8 @@ public:
     mMinimumGain = 1.;
     mControlSetValid = false;
     mLastSetDesk = -1;
+    mLastBassRange = -1;
+    mLastBassLow = -1.;
   }
   void Process(double* left, double* right, int frames, const UtilityControls& c)
   {
@@ -65,12 +75,15 @@ public:
       return;
     }
     mInputControl.Target({c.extra.stripInput}, uStripInput);
+    mBassLowControl.Target({c.consoleBassLowFreq}, uConsoleBassLowFreq);
+    const int bassRange = std::clamp(c.consoleBassRange, 0, 1);
     if (mStrip)
       mControls.Target(mEffect == SlotEffect::ConsoleEQ ? c.consoleEQ : c.strip,
                        mEffect == SlotEffect::ConsoleEQ ? uConsoleTreble : uStripLowCut);
     else
       mShort.Target(c.colour, uColourInput);
-    mMixBypass.Target(c.colour[2] > 0.);
+    if (mColour)
+      mMixBypass.Target(c.colour[2] > 0.);
     const int desk = std::clamp(c.colourDesk, 0, 7);
     if (mDesk < 0)
       mDesk = desk;
@@ -79,6 +92,7 @@ public:
     {
       const auto& v = mStrip ? mControls.Tick() : mUnused;
       const auto& s = mStrip ? mUnusedShort : mShort.Tick();
+      const double bassLow = mEffect == SlotEffect::ConsoleEQ ? mBassLowControl.Tick()[0] : 120.;
       if (mColour)
       {
         // Fade to dry, clear the small FIR/sag histories, then restore the new
@@ -103,8 +117,12 @@ public:
             if (!mControlSetValid || v[5] != mLastStrip[5] || v[6] != mLastStrip[6])
               mStrip->Set({.5, .5, .5, .5, .5, v[5] * .01, v[6] * .01, 0., 0., 1. / 3.});
             if (!mControlSetValid || v[0] != mLastStrip[0] || v[1] != mLastStrip[1] || v[2] != mLastStrip[2]
-                || v[3] != mLastStrip[3] || v[4] != mLastStrip[4])
-              mBands.Set(mRate, v[0], v[1], v[2], v[3], v[4], 32);
+                || v[3] != mLastStrip[3] || v[4] != mLastStrip[4] || bassRange != mLastBassRange || bassLow != mLastBassLow)
+            {
+              mBands.Set(mRate * mBandsFactor, v[0], v[1], v[2], v[3], bassRange == 1 ? bassLow : v[4], 32 * mBandsFactor);
+              mLastBassRange = bassRange;
+              mLastBassLow = bassLow;
+            }
           }
           else if (!mControlSetValid || v[0] != mLastStrip[0] || v[1] != mLastStrip[1] || v[2] != mLastStrip[2]
                    || v[3] != mLastStrip[3] || v[4] != mLastStrip[4])
@@ -137,14 +155,40 @@ public:
         else mStrip->TickMono(wetL);
         if (mEffect == SlotEffect::ConsoleEQ)
         {
-          mBands.Advance();
-          wetL = mBands.Tick(wetL, 0);
-          if (right) wetR = mBands.Tick(wetR, 1);
+          if (mBandsFactor == 2 && mBandsOversampler)
+          {
+            auto upL = (*mBandsOversampler)[0].Upsample(wetL);
+            auto upR = right ? (*mBandsOversampler)[1].Upsample(wetR) : std::array<double, 2>{};
+            for (int phase = 0; phase < 2; ++phase)
+            {
+              mBands.Advance();
+              upL[phase] = mBands.Tick(upL[phase], 0);
+              if (right) upR[phase] = mBands.Tick(upR[phase], 1);
+            }
+            wetL = (*mBandsOversampler)[0].Downsample(upL);
+            if (right) wetR = (*mBandsOversampler)[1].Downsample(upR);
+          }
+          else
+          {
+            mBands.Advance();
+            wetL = mBands.Tick(wetL, 0);
+            if (right) wetR = mBands.Tick(wetR, 1);
+          }
         }
-        if (flat)
+        if (mEffect == SlotEffect::ConsoleEQ)
         {
-          wetL = dryL;
-          if (right) wetR = dryR;
+          if (mBandsFactor == 2 && mBandsOversampler)
+          {
+            mMixBypass.Target(!flat);
+            mMixBypass.Tick();
+            wetL = mMixBypass.Apply(dryL, wetL);
+            if (right) wetR = mMixBypass.Apply(dryR, wetR);
+          }
+          else if (flat)
+          {
+            wetL = dryL;
+            if (right) wetR = dryR;
+          }
         }
         if (mEffect == SlotEffect::OutboardChannel)
         {
@@ -228,8 +272,9 @@ private:
     l = mColourOversampler->fir[0].Downsample(upL);
   }
   std::unique_ptr<ColourOversampler> mColourOversampler;
+  std::unique_ptr<std::array<grid_oversampling::IIR<2>, 2>> mBandsOversampler;
   grid_oversampling::MixBypass mMixBypass;
-  int mColourFactor = 2;
+  int mColourFactor = 2, mBandsFactor = 2;
   void Monitor(double l, double r, double mix)
   {
     const double gain = 1. + mix * (std::min({1., l, r}) - 1.);
@@ -242,13 +287,13 @@ private:
   std::unique_ptr<airwindows_outboard::BussColors4::Core> mColour;
   grid_fx::SmoothControls<7> mControls;
   grid_fx::SmoothControls<3> mShort;
-  grid_fx::SmoothControls<1> mInputControl;
+  grid_fx::SmoothControls<1> mInputControl, mBassLowControl;
   grid_fx::Memo mStripInput;
   grid_fx::Memo mInput, mTrim, mOutput;
   std::array<double, 7> mUnused{}, mLastStrip{};
   std::array<double, 3> mUnusedShort{};
   SlotEffect mEffect = SlotEffect::OutboardChannel;
-  double mRate = 48000., mMinimumGain = 1., mVoice = 1.;
-  int mCounter = 0, mDesk = -1, mLastSetDesk = -1;
+  double mRate = 48000., mMinimumGain = 1., mVoice = 1., mLastBassLow = -1.;
+  int mCounter = 0, mDesk = -1, mLastSetDesk = -1, mLastBassRange = -1;
   bool mControlSetValid = false;
 };

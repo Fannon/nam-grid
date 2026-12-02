@@ -54,7 +54,7 @@ public:
         for (int head = 0; head < 4; ++head)
         {
           const double seconds = (v[0] * .001 + modulation) * (head + 1) * .25;
-          const double tap = mLine[ch].Read(std::max(1., mRate * seconds));
+          const double tap = mLine[ch].ReadSmooth(std::max(1., mRate * seconds));
           const double filtered = grid_reverb::LowPass(tap, mLow[ch][head], mDamping);
           const double drive = 1. + v[3] * .03;
           const double saturated = std::tanh(filtered * drive) / drive;

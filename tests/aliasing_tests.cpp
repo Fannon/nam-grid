@@ -22,8 +22,8 @@ Interpretation Classify(E effect)
   switch (effect)
   {
     case E::CabinetIR: case E::ToneEQ: case E::CutEQ: case E::ParametricEQ:
-    case E::Boost: case E::Utility: case E::Wah: case E::GraphicEQ: return Interpretation::Linear;
-    case E::Distortion: case E::PedalDrive: case E::PedalDistortion: case E::TubeBoost: case E::Tape:
+    case E::Utility: case E::Wah: case E::GraphicEQ: return Interpretation::Linear;
+    case E::Distortion: case E::PedalDrive: case E::PedalDistortion: case E::Boost: case E::TubeBoost: case E::Tape:
     case E::ConsoleColour: case E::ConsoleEQ: case E::OutboardChannel:
     case E::Limiter: return Interpretation::Harmonic;
     case E::DynamicEQ: return Interpretation::Dynamic;
@@ -75,6 +75,7 @@ void Stress(Controls& c, E effect)
   if (effect == E::Distortion) { u.distortion[1] = 36.; u.distortion[2] = 12000.; }
   if (effect == E::PedalDrive) { u.pedal[1] = 36.; u.pedal[2] = 12000.; }
   if (effect == E::PedalDistortion) { u.pedalDistortion[1] = 100.; u.pedalDistortion[6] = 12.; }
+  if (effect == E::Boost) u.boost = 18.;
   if (effect == E::TubeBoost) u.tube[0] = 24.;
   if (effect == E::Tape) u.tape[0] = 12.;
   if (effect == E::ConsoleColour) u.colour[0] = 18.;
@@ -148,6 +149,7 @@ Rendered Render(E effect, const Controls& c, double rate, int bin, double amplit
   {
     const auto configureChannel = [&](NAMStage::ChannelDSP* state) {
       if (!state) return;
+      if (effect == E::Boost) { if (auto* e = state->Get<SlotBoost>()) e->Reset(rate, candidateFactor); }
       if (effect == E::TubeBoost) { if (auto* e = state->Get<SlotTubeBoost>()) e->Reset(rate, candidateFactor); }
       if (effect == E::Tape) { if (auto* e = state->Get<SlotTape>()) e->Reset(rate, candidateFactor); }
       if (effect == E::PedalDrive) { if (auto* e = state->GetHeap<SlotPedalDrive>()) e->Reset(rate, adaa); }
@@ -316,13 +318,14 @@ void StudyDistortion(const std::filesystem::path& report)
 
 void TestFollowupQuality(const std::filesystem::path& capture, int only = -1)
 {
-  for (auto effect : {E::TubeBoost, E::Tape, E::ConsoleColour, E::PedalDrive})
+  for (auto effect : {E::Boost, E::TubeBoost, E::Tape, E::ConsoleColour, E::PedalDrive})
   {
     if (only >= 0 && only != static_cast<int>(effect)) continue;
     for (double rate : {44100., 48000., 88200., 96000.})
       for (double frequency : {6500., 10000.})
       {
         auto c = Defaults(effect); Stress(c, effect);
+        if (effect == E::Boost) c.utility.boostVoicing = 2; // Rangemaster: strongest Boost nonlinearity.
         if (effect == E::PedalDrive) c.utility.pedal[0] = 1.;
         const int bin = static_cast<int>(std::round(frequency * count / rate)) | 1;
         const auto native = Render(effect, c, rate, bin, .8, capture, false, 1, 1, false);
@@ -333,7 +336,7 @@ void TestFollowupQuality(const std::filesystem::path& capture, int only = -1)
           const auto before = spectral_test::Measure(native.audio[channel], bin);
           const auto after = spectral_test::Measure(selected.audio[channel], bin);
           const double reduction = spectral_test::DB(before.residualRMS) - spectral_test::DB(after.residualRMS);
-          const double minimum = effect == E::TubeBoost ? (rate < 88200. ? 18. : 8.)
+          const double minimum = (effect == E::TubeBoost || effect == E::Boost) ? (rate < 88200. ? 18. : 8.)
                                : effect == E::PedalDrive ? 5. : rate < 88200. ? 8. : -.1;
           Require(reduction > minimum, "Drive quality regressed: " + std::string(SlotEffectName(effect))
                   + " " + std::to_string(rate) + ": " + std::to_string(reduction) + " dB");

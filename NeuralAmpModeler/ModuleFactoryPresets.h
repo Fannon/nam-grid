@@ -133,6 +133,11 @@ inline const Preset toneEQ[]{
     {parameter_layout::kSlotEQTreble, 2.}}},
   {"Mid-forward lead", {{parameter_layout::kSlotEQBass, -1.5}, {parameter_layout::kSlotEQMid, 3.}, {U(uEQOutput), -.5}}},
   {"Dark jazz clean", {{parameter_layout::kSlotEQBass, 1.5}, {parameter_layout::kSlotEQTreble, -5.}}},
+  {"Blackface scoop", {{U(uToneVoicing), 1.}, {parameter_layout::kSlotEQBass, 2.}, {parameter_layout::kSlotEQMid, -2.},
+    {parameter_layout::kSlotEQTreble, 2.}}},
+  {"Plexi crunch stack", {{U(uToneVoicing), 2.}, {parameter_layout::kSlotEQBass, -1.}, {parameter_layout::kSlotEQMid, 4.},
+    {parameter_layout::kSlotEQTreble, 2.}}},
+  {"Top Boost chime", {{U(uToneVoicing), 3.}, {parameter_layout::kSlotEQBass, -2.}, {parameter_layout::kSlotEQTreble, 3.}}},
 };
 // Console EQ's broad first-order bands colour like a desk channel: boosts add harmonics on
 // louder notes, so small moves suit it. Output matches bypass loudness after an amp.
@@ -150,6 +155,7 @@ inline const Preset consoleEQ[]{
 };
 inline const Preset cutEQ[]{
   {"Tight high gain", {{parameter_layout::kSlotEQHighPass, 110.}, {parameter_layout::kSlotEQLowPass, 7000.}}},
+  {"Steep metal cuts", {{U(uCutSlope), 3.}, {parameter_layout::kSlotEQHighPass, 100.}, {parameter_layout::kSlotEQLowPass, 6500.}}},
   {"Bass cleanup", {{parameter_layout::kSlotEQHighPass, 35.}, {parameter_layout::kSlotEQLowPass, 12000.}}},
   // A narrow 300 Hz-3 kHz band with a presence peak: the telephone/AM-radio effect.
   {"Telephone band", {{parameter_layout::kSlotEQHighPass, 300.}, {parameter_layout::kSlotEQLowPass, 3000.},
@@ -231,6 +237,8 @@ inline const Preset boost[]{
   {"Tight amp push", {{U(uBoostGain), 6.}, {U(uBoostTilt), 3.}, {parameter_layout::kSlotEQHighPass, 90.}}},
   {"Warm push", {{U(uBoostGain), 6.}, {U(uBoostTilt), -2.}}},
   {"Mid push", {{U(uBoostGain), 4.}, {U(uBoostMidGain), 5.}, {parameter_layout::kSlotEQHighPass, 60.}}},
+  {"JFET preamp sweetening", {{U(uBoostVoicing), 1.}, {U(uBoostGain), 6.}, {U(uBoostTilt), 0.}}},
+  {"Rangemaster treble push", {{U(uBoostVoicing), 2.}, {U(uBoostGain), 9.}, {U(uBoostTilt), 1.}}},
 };
 inline const Preset tube[]{
   {"Warm tube edge", {{U(uTubeDrive), 9.}, {U(uTubeBias), 20.}, {U(uTubeHighCut), 10000.}, {U(uTubeOutput), -5.5}}},

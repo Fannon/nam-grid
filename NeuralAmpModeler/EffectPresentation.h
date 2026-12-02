@@ -30,6 +30,18 @@ inline const char* ChoiceDescription(int p, int mode)
     "Open, touch-sensitive overdrive", "Gated, buzzing fuzz", "Smooth, synth-like folding"};
   static constexpr const char* juno[]{"Slower voice", "Both voices", "Faster voice", "Fast, shallow, centered vintage chorus"};
   static constexpr const char* dynamicShape[]{"Target one resonant band", "Reduce lows below Frequency", "Reduce highs above Frequency"};
+  static constexpr const char* toneVoicing[]{
+    "Independent active bass, mid and treble bands",
+    "Classic American scooped-mid passive tone stack",
+    "British upper-mid punch passive tone stack",
+    "Chimey interactive bass and treble passive tone stack"};
+  static constexpr const char* cutSlope[]{
+    "Gentle 1-pole roll-off", "Classic 2-pole Butterworth",
+    "Steep 3-pole Butterworth", "Sharp 4-pole Butterworth"};
+  static constexpr const char* boostVoicing[]{
+    "Linear level boost with no added saturation",
+    "Warm asymmetric JFET preamp boost with subtle sheen",
+    "Tight bass roll-off, upper-mid lift and germanium grit"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -40,6 +52,9 @@ inline const char* ChoiceDescription(int p, int mode)
     case uGranulatorMode: descriptions = effect_modes::granulatorSummary; break;
     case uJunoMode: descriptions = juno; break;
     case uDynamicEQShape: descriptions = dynamicShape; break;
+    case uToneVoicing: descriptions = toneVoicing; break;
+    case uCutSlope: descriptions = cutSlope; break;
+    case uBoostVoicing: descriptions = boostVoicing; break;
     default: break;
   }
   return mode >= 0 && mode < static_cast<int>(descriptions.size()) ? descriptions[mode] : "";
@@ -66,6 +81,7 @@ inline int DetailPage(SlotEffect e, int p)
     if (p >= uTapPan1 && p <= uTapPan4) return 2;
   }
   if (e == SlotEffect::GranularDelay && p == uEchoInterval) return 1;
+  if (e == SlotEffect::ParametricEQ && p == uEQOutput) return 1;
   return 0;
 }
 // The dynamics and meter displays keep their footer scales (none has time marks), and
@@ -85,11 +101,12 @@ inline bool KeepsFooter(SlotEffect e)
   }
 }
 inline int DetailPages(SlotEffect e)
-{ return e == SlotEffect::PatternDelay ? 3 : e == SlotEffect::GranularDelay ? 2 : 1; }
+{ return e == SlotEffect::PatternDelay ? 3 : e == SlotEffect::GranularDelay || e == SlotEffect::ParametricEQ ? 2 : 1; }
 inline const char* PageLabel(SlotEffect e, int page)
 {
   if (page == 0) return "Main";
   if (e == SlotEffect::GranularDelay) return "Pitch";
+  if (e == SlotEffect::ParametricEQ) return "Output";
   return page == 1 ? "Timing / Level" : "Pan";
 }
 // A control that takes another dial's place while its mode is selected, or -1.
@@ -264,6 +281,9 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::GranularDelay:
       if (p == uEchoInterval) return 0; // Detail page, independent of the main dial grid.
       order = GranularDelayOrder; break;
+    case SlotEffect::ParametricEQ:
+      if (p == uEQOutput) return 0; // Detail page, independent of the main dial grid.
+      break;
     case SlotEffect::ReverseDelay: order = ReverseDelayOrder; break;
     case SlotEffect::RoomReverb: order = RoomReverbOrder; break;
     case SlotEffect::PlateReverb: order = PlateReverbOrder; break;
@@ -360,8 +380,11 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
 {
   switch (p)
   {
-    case uToneMidFrequency: return "Moves the Guitar EQ mid bell; 800 Hz retains the original response.";
+    case uToneMidFrequency: return "Moves the Guitar EQ mid bell, or shifts the passive tone stack's center register around 800 Hz.";
     case uEQOutput: return "Final EQ level for matching bypass loudness after boosts and cuts.";
+    case uToneVoicing: return "Active keeps three independent bands. Blackface, Plexi and Top Boost model passive amp tone stacks with interactive bass, mid and treble curves.";
+    case uCutSlope: return "Select 6, 12, 18 or 24 dB/oct Butterworth roll-off for Low cut and High cut; 12 dB/oct keeps the original response.";
+    case uBoostVoicing: return "Clean is linear level gain. JFET adds subtle warmth and smooth asymmetric saturation. Rangemaster rolls off low end and pushes upper mids with germanium grit.";
     case uBoostMidGain: return "Broad 800 Hz mid boost or cut before the next module; zero leaves the original boost unchanged.";
     case uTubeHighCut: return "Filters the saturated path after clipping; maximum bypasses this added filter.";
     case uGateAttack: return "Gate opening time; zero follows the original Natural or Tight mode timing.";

@@ -142,16 +142,73 @@ private:
 class SlotBoost
 {
 public:
-  void Reset(double rate)
+  static int FactorForRate(double rate) { return rate < 88200. ? 4 : rate < 176400. ? 2 : 1; }
+  static std::complex<double> AntialiasResponse(double hz, double rate)
+  {
+    const int factor = FactorForRate(rate);
+    const auto filter = factor == 4 ? grid_oversampling::FIR<4, 32>::Response(hz, factor * rate)
+                      : factor == 2 ? grid_oversampling::FIR<2, 32>::Response(hz, factor * rate)
+                                    : std::complex<double>(1.);
+    return filter * filter;
+  }
+  static double Shape(double input, double gain, double headroom, double bias)
+  {
+    const double offset = std::tanh(bias);
+    const double u = input * gain / headroom;
+    return headroom * (std::tanh(u + bias) - offset) / (1. - offset * offset);
+  }
+  static double Transfer(double input, int voicing, double gain, double extraBias = 0.)
+  {
+    if (voicing == 1) return Shape(input, gain, 1.6, .22);
+    if (voicing == 2) return Shape(input, gain, .95, std::min(.55, .28 + extraBias));
+    return input * gain;
+  }
+  // Explicit factor is an offline comparison hook for aliasing tests (and factor=1 lets
+  // SlotTubeBoost reuse SlotBoost for linear pre-tone without allocating oversamplers).
+  void Reset(double rate, int factor = 0)
   {
     mRate = std::isfinite(rate) ? std::clamp(rate, 1., 1'000'000.) : 48000.;
+    mFactor = factor == 1 || factor == 2 || factor == 4 ? factor : FactorForRate(mRate);
+    if (mFactor == 2)
+    {
+      mOversample4.reset();
+      if (!mOversample2) mOversample2 = std::make_unique<grid_oversampling::FIR<2, 32>>();
+      mOversample2->Reset();
+    }
+    else if (mFactor == 4)
+    {
+      mOversample2.reset();
+      if (!mOversample4) mOversample4 = std::make_unique<grid_oversampling::FIR<4, 32>>();
+      mOversample4->Reset();
+    }
+    else
+    {
+      mOversample2.reset();
+      mOversample4.reset();
+    }
     mSmooth = std::exp(-1. / (.005 * mRate));
+    mFadeStep = 1. / std::max(1., .01 * mRate);
+    mDCCoefficient = std::exp(-2. * 3.14159265358979323846 * 5. / mRate);
+    mEnvAttack = std::exp(-1. / (.003 * mRate));
+    mEnvRelease = std::exp(-1. / (.06 * mRate));
     mGain = 1.;
     mTilt = 0.;
+    mDC = mEnv = 0.;
     mCount = 0;
+    mVoicing = mPrevVoicing = 0;
+    mFade = 1.;
+    mFirst = true;
     mLow.Reset();
     mHigh.Reset();
     mMid.Reset(); mMidGain = 0.;
+    mJfetLow.Reset(); mJfetHigh.Reset();
+    mRangeHP.Reset(); mRangeBell.Reset(); mRangeLP.Reset();
+    using Params = recursive_linear_filter::BiquadParams;
+    mJfetLow.SetParams(Params(mRate, std::min(180., .4 * mRate), .707, 1.5));
+    mJfetHigh.SetParams(Params(mRate, std::min(3200., .4 * mRate), .707, 1.2));
+    mRangeHP.Configure(mRate, std::min(420., .4 * mRate), true);
+    mRangeBell.SetParams(Params(mRate, std::min(2400., .4 * mRate), .65, 4.));
+    mRangeLP.Configure(mRate, std::min(8500., .45 * mRate), false);
     Update();
     mCoefficientsDirty = false;
     mCut.Reset(mRate);
@@ -165,6 +222,27 @@ public:
     const double gain = std::pow(10., (std::isfinite(c.boost) ? std::clamp(c.boost, 0., 18.) : 0.) * .05);
     const double tilt = std::isfinite(c.tilt) ? std::clamp(c.tilt, -6., 6.) : 0.;
     const double midGain = std::isfinite(c.extra.boostMidGain) ? std::clamp(c.extra.boostMidGain, -12., 12.) : 0.;
+    const int voicing = std::clamp(c.boostVoicing, 0, 2);
+    if (mFirst)
+    {
+      mVoicing = mPrevVoicing = voicing;
+      mFade = 1.;
+      mFirst = false;
+    }
+    else if (voicing != mVoicing)
+    {
+      if (mVoicing == 0 && voicing != 0)
+      {
+        if (mOversample2) mOversample2->Reset();
+        if (mOversample4) mOversample4->Reset();
+        mDC = mEnv = 0.;
+      }
+      if (voicing == 1) { mJfetLow.Reset(); mJfetHigh.Reset(); }
+      else if (voicing == 2) { mRangeHP.Reset(); mRangeBell.Reset(); mRangeLP.Reset(); }
+      mPrevVoicing = mVoicing;
+      mVoicing = voicing;
+      mFade = 0.;
+    }
     for (int i = 0; i < frames; ++i)
     {
       mGain = std::abs(mGain - gain) < 1.e-9 ? gain : gain + mSmooth * (mGain - gain);
@@ -178,9 +256,75 @@ public:
         mCoefficientsDirty = false;
       }
       mCount %= 16;
-      samples[i] = mHigh.Tick(mLow.Tick(samples[i])) * mGain;
-      const double mid = mMid.Tick(samples[i]);
-      if (mMidGain != 0.) samples[i] = mid;
+      const double tilted = mHigh.Tick(mLow.Tick(samples[i]));
+      // Keep mMid in the gain-scaled domain across every voicing and crossfade so
+      // switching Clean <-> JFET/Rangemaster never rescales saved filter history.
+      double out = tilted * mGain;
+      const double mid = mMid.Tick(out);
+      if (mMidGain != 0.) out = mid;
+      if (mVoicing == 0 && mFade >= 1.)
+      {
+        // Exact released Clean Boost path.
+        samples[i] = out;
+        continue;
+      }
+      const double cleanOut = out;
+      const auto voiceEQ = [&](int v, double x) {
+        if (v == 1) return mJfetHigh.Tick(mJfetLow.Tick(x));
+        if (v == 2) return mRangeLP.Tick(mRangeBell.Tick(mRangeHP.Tick(x)));
+        return x;
+      };
+      double pre = 0., headroom = 1.6, bias = .22;
+      if (mFade < 1.) mFade = std::min(1., mFade + mFadeStep);
+      const bool needNonlin = mVoicing != 0 || mPrevVoicing != 0;
+      double nonlinOut = cleanOut;
+      if (needNonlin)
+      {
+        if (mVoicing != 0 && mPrevVoicing != 0 && mFade < 1.)
+        {
+          const double prevPre = voiceEQ(mPrevVoicing, cleanOut);
+          const double nextPre = voiceEQ(mVoicing, cleanOut);
+          pre = prevPre + mFade * (nextPre - prevPre);
+          const double prevH = mPrevVoicing == 1 ? 1.6 : .95, nextH = mVoicing == 1 ? 1.6 : .95;
+          headroom = prevH + mFade * (nextH - prevH);
+          const double peak = std::min(2., std::abs(pre));
+          mEnv = grid_fx::Flush(peak + (peak > mEnv ? mEnvAttack : mEnvRelease) * (mEnv - peak));
+          const double rangeBias = std::min(.55, .28 + .14 * std::min(1., mEnv));
+          const double prevB = mPrevVoicing == 1 ? .22 : rangeBias;
+          const double nextB = mVoicing == 1 ? .22 : rangeBias;
+          bias = prevB + mFade * (nextB - prevB);
+        }
+        else
+        {
+          const int activeV = mVoicing != 0 ? mVoicing : mPrevVoicing;
+          pre = voiceEQ(activeV, cleanOut);
+          headroom = activeV == 1 ? 1.6 : .95;
+          if (activeV == 2)
+          {
+            const double peak = std::min(2., std::abs(pre));
+            mEnv = grid_fx::Flush(peak + (peak > mEnv ? mEnvAttack : mEnvRelease) * (mEnv - peak));
+            bias = std::min(.55, .28 + .14 * std::min(1., mEnv));
+          }
+          else bias = .22;
+        }
+        const double offset = mBiasOffset(bias, [](double v) { return std::tanh(v); });
+        const double invSlope = 1. / (1. - offset * offset);
+        const double invHeadroom = 1. / headroom;
+        const auto shape = [&](double x) { return headroom * (std::tanh(x * invHeadroom + bias) - offset) * invSlope; };
+        const double shaped = mFactor == 2 ? mOversample2->Tick(pre, shape)
+                            : mFactor == 4 ? mOversample4->Tick(pre, shape) : shape(pre);
+        mDC = shaped + mDCCoefficient * (mDC - shaped);
+        if (std::abs(mDC) < 1.e-30) mDC = 0.;
+        nonlinOut = shaped - mDC;
+      }
+      if (mFade >= 1. || (mVoicing != 0 && mPrevVoicing != 0))
+        samples[i] = mVoicing == 0 ? cleanOut : nonlinOut;
+      else
+      {
+        const double fromOut = mPrevVoicing == 0 ? cleanOut : nonlinOut;
+        const double toOut = mVoicing == 0 ? cleanOut : nonlinOut;
+        samples[i] = fromOut + mFade * (toOut - fromOut);
+      }
     }
   }
 
@@ -192,14 +336,19 @@ private:
     mHigh.SetParams(recursive_linear_filter::BiquadParams(mRate, hz, .707, mTilt));
     mMid.SetParams(recursive_linear_filter::BiquadParams(mRate, std::min(800., .4 * mRate), .7, mMidGain));
   }
-  ScalarFilter<recursive_linear_filter::LowShelf> mLow;
-  ScalarFilter<recursive_linear_filter::HighShelf> mHigh;
-  ScalarFilter<recursive_linear_filter::Peaking> mMid;
+  std::unique_ptr<grid_oversampling::FIR<2, 32>> mOversample2;
+  std::unique_ptr<grid_oversampling::FIR<4, 32>> mOversample4;
+  ScalarFilter<recursive_linear_filter::LowShelf> mLow, mJfetLow;
+  ScalarFilter<recursive_linear_filter::HighShelf> mHigh, mJfetHigh;
+  ScalarFilter<recursive_linear_filter::Peaking> mMid, mRangeBell;
+  OnePoleFilter mRangeHP, mRangeLP;
+  grid_fx::Memo mBiasOffset;
   double mMidGain = 0.;
   SlotEQ mCut;
-  double mSmooth = 0., mGain = 1., mTilt = 0., mRate = 48000.;
-  int mCount = 0;
-  bool mCoefficientsDirty = false;
+  double mSmooth = 0., mFadeStep = 0., mDCCoefficient = 0., mEnvAttack = 0., mEnvRelease = 0.;
+  double mGain = 1., mTilt = 0., mDC = 0., mEnv = 0., mFade = 1., mRate = 48000.;
+  int mCount = 0, mFactor = 1, mVoicing = 0, mPrevVoicing = 0;
+  bool mCoefficientsDirty = false, mFirst = true;
 };
 
 // Original tube-inspired waveshaper: biased soft saturation with a DC blocker.
@@ -247,7 +396,7 @@ public:
       mDry2.reset(); mDry4.reset();
     }
     mMixBypass.Reset(mRate);
-    mTone.Reset(rate);
+    mTone.Reset(rate, 1);
     mSmooth = std::exp(-1. / (.005 * std::max(1., rate)));
     mDCCoefficient = std::exp(-2. * 3.14159265358979323846 * 5. / std::max(1., rate));
     mGridAttack = std::exp(-1. / (.003 * mRate));
@@ -262,6 +411,7 @@ public:
     mPostCut.Target({c.extra.tubeHighCut}, uTubeHighCut);
     auto tone = c;
     tone.boost = 0.;
+    tone.boostVoicing = 0;
     tone.extra.boostMidGain = 0.;
     mTone.Process(samples, frames, tone, eq);
     const double drive = std::pow(10., std::clamp(c.tube[0], 0., 24.) * .05);

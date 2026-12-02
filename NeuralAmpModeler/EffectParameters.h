@@ -405,6 +405,9 @@ enum UtilityParam
   uDynamicEQShape = 388,
   uConsoleBassRange = 389,
   uConsoleBassLowFreq = 390,
+  uToneVoicing = 391,
+  uCutSlope = 392,
+  uBoostVoicing = 393,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -427,6 +430,9 @@ inline constexpr const char* kDigitalDelayVoice[]{"Clean", "Rack", "Lo-fi"};
 inline constexpr const char* kGrainDelayMode[]{"Scatter", "Reverse", "Glitch", "Shimmer"};
 inline constexpr const char* kDynamicEQShapes[]{"Bell", "Low shelf", "High shelf"};
 inline constexpr const char* kConsoleBassRanges[]{"Original", "Classic"};
+inline constexpr const char* kToneVoicings[]{"Active", "Blackface", "Plexi", "Top Boost"};
+inline constexpr const char* kCutSlopes[]{"6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"};
+inline constexpr const char* kBoostVoicings[]{"Clean", "JFET", "Rangemaster"};
 inline constexpr std::span<const char* const> EffectChoices(int control)
 {
   switch (control)
@@ -466,6 +472,9 @@ inline constexpr std::span<const char* const> EffectChoices(int control)
     case uNoiseTrackingMode: return kNoiseTrackingModes;
     case uDynamicEQShape: return kDynamicEQShapes;
     case uConsoleBassRange: return kConsoleBassRanges;
+    case uToneVoicing: return kToneVoicings;
+    case uCutSlope: return kCutSlopes;
+    case uBoostVoicing: return kBoostVoicings;
     default: return {};
   }
 }
@@ -529,6 +538,9 @@ inline constexpr AlgorithmIdentity granulator[]{
   {9, "pick-burst"}};
 inline constexpr AlgorithmIdentity dynamicEQShape[]{{0, "bell"}, {1, "low-shelf"}, {2, "high-shelf"}};
 inline constexpr AlgorithmIdentity consoleBassRange[]{{0, "original"}, {1, "classic"}};
+inline constexpr AlgorithmIdentity toneVoicing[]{{0, "active"}, {1, "blackface"}, {2, "plexi"}, {3, "top-boost"}};
+inline constexpr AlgorithmIdentity cutSlope[]{{0, "6db"}, {1, "12db"}, {2, "18db"}, {3, "24db"}};
+inline constexpr AlgorithmIdentity boostVoicing[]{{0, "clean"}, {1, "jfet"}, {2, "rangemaster"}};
 } // namespace algorithm_identities
 inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int control)
 {
@@ -571,6 +583,9 @@ inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int cont
     case uNoiseTrackingMode: return noiseTracking;
     case uDynamicEQShape: return dynamicEQShape;
     case uConsoleBassRange: return consoleBassRange;
+    case uToneVoicing: return toneVoicing;
+    case uCutSlope: return cutSlope;
+    case uBoostVoicing: return boostVoicing;
     default: return {};
   }
 }
@@ -584,7 +599,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 39; // 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 40; // 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -994,7 +1009,10 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Bitcrusher Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 38},
    {"Dynamic EQ Shape", "Shape", 0, 0, 2, 1, "", 0, false, 1., 39},
    {"Console Bass Range", "Bass range", 0, 0, 1, 1, "", 0, false, 1., 39},
-   {"Console Bass Low Freq", "Bass corner", 120, 30, 1600, 1, "Hz", 4, true, 1., 39}}};
+   {"Console Bass Low Freq", "Bass corner", 120, 30, 1600, 1, "Hz", 4, true, 1., 39},
+   {"Tone EQ Voicing", "Voicing", 0, 0, 3, 1, "", 0, false, 1., 40},
+   {"Cut EQ Slope", "Slope", 1, 0, 3, 1, "", 0, false, 1., 40},
+   {"Boost Voicing", "Voicing", 0, 0, 2, 1, "", 0, false, 1., 40}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1134,6 +1152,9 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p == uButterStyle || p == uButterSpeed) return e == SlotEffect::ButterComp;
   if (p == uDynamicEQShape) return e == SlotEffect::DynamicEQ;
   if (p == uConsoleBassRange || p == uConsoleBassLowFreq) return e == SlotEffect::ConsoleEQ;
+  if (p == uToneVoicing) return e == SlotEffect::ToneEQ;
+  if (p == uCutSlope) return e == SlotEffect::CutEQ;
+  if (p == uBoostVoicing) return e == SlotEffect::Boost;
   if (p >= uIRBalance && p <= uIRAlign) return e == SlotEffect::CabinetIR;
   // Noise Gate (AI) shares Smart Gate's final gate.
   if (p == uNoiseGateThreshold || p == uNoiseGateRelease) return e == SlotEffect::NoisePrint || e == SlotEffect::AIGate;
@@ -1149,7 +1170,7 @@ inline bool UsesUtility(SlotEffect e, int p)
     switch (p)
     {
       case uToneMidFrequency: return e == SlotEffect::ToneEQ;
-      case uEQOutput: return e == SlotEffect::ToneEQ || e == SlotEffect::CutEQ || e == SlotEffect::ConsoleEQ;
+      case uEQOutput: return e == SlotEffect::ToneEQ || e == SlotEffect::CutEQ || e == SlotEffect::ParametricEQ || e == SlotEffect::ConsoleEQ;
       case uBoostMidGain: return e == SlotEffect::Boost;
       case uTubeHighCut: return e == SlotEffect::TubeBoost;
       case uGateAttack: return e == SlotEffect::NoiseGate;
@@ -1372,6 +1393,7 @@ struct UtilityControls
   double butterSpeed = 50.;
   int dynamicEQShape = 0, consoleBassRange = 0;
   double consoleBassLowFreq = 120.;
+  int toneVoicing = 0, cutSlope = 1, boostVoicing = 0;
   std::array<double, 3> butter{35., -1., 100.};
   std::array<double, 3> black{-55.,100.,0.};
   int blackMode = 0;

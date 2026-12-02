@@ -2104,7 +2104,7 @@ public:
         mDelayPage = (mDelayPage + 1) % effect_presentation::DetailPages(PLUG()->GetSlotEffect(mSlot));
         Refresh();
       }, "Main");
-    mDelayPageButton->SetTooltip("Switch between the main delay controls and detailed settings.");
+    mDelayPageButton->SetTooltip("Switch between main and detailed module controls.");
     mEditor->AddChildControl(mDelayPageButton);
     mIRBButton = new grid_ui::IRBButton(
       IRECT(grid_layout::parameterLeft, grid_layout::optionsTop, 290, grid_layout::optionsBottom),
@@ -3041,12 +3041,13 @@ private:
       const auto resonance = [&](int channel) {
         return mMeter.filterQ[channel] > 0.f ? double(mMeter.filterQ[channel]) : value(uFilterResonance);
       };
-      const std::array<double, 25> key{static_cast<double>(effect), rate, eqValue(0), eqValue(1), eqValue(2),
+      const std::array<double, 27> key{static_cast<double>(effect), rate, eqValue(0), eqValue(1), eqValue(2),
                                      eqValue(3), eqValue(4), eqValue(5), value(uFrequency), value(uGain), value(uQ), value(uEQMode),
                                      filter ? cutoff(0) : 0., filter ? resonance(0) : 0.,
                                      filter ? cutoff(1) : 0., filter ? resonance(1) : 0., filter ? value(uFilterMode) : 0.,
       value(uParamLowQ), value(uParamHighQ), value(uParamShelfGain), value(uParamLowMode), value(uToneMidFrequency), value(uEQOutput),
-      filter ? value(uFilterOutput) : 0., filter ? value(uFilterMix) : 100.};
+      filter ? value(uFilterOutput) : 0., filter ? value(uFilterMix) : 100.,
+      effect == SlotEffect::ToneEQ ? value(uToneVoicing) : 0., effect == SlotEffect::CutEQ ? value(uCutSlope) : 1.};
       if (key != mEQKey)
       {
         mEQKey = key;
@@ -3059,6 +3060,7 @@ private:
         utility.paramShelfGain = key[19]; utility.paramLowMode = static_cast<int>(key[20]);
         eq.midFrequency = key[21]; utility.extra.eqOutput = key[22];
         utility.extra.filterOutput = key[23]; utility.extra.filterMix = key[24];
+        utility.toneVoicing = static_cast<int>(key[25]); utility.cutSlope = static_cast<int>(key[26]);
         const grid_eq_response::Response response(rate, effect, eq, utility);
         utility.cutoff = key[14]; utility.resonance = key[15];
         const grid_eq_response::Response rightResponse(rate, effect, eq, utility);
@@ -3088,10 +3090,12 @@ private:
       // Allow room for resonant cuts and overlapping shelf/bell boosts. The curve's
       // scale is labelled on the left in its colour, the spectrum's dBFS on the right.
       float range = filter ? 24.f : 12.f;
-      if (effect == SlotEffect::ParametricEQ)
+      if (effect == SlotEffect::ParametricEQ || effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ)
       {
-        for (const auto& point : mEQCurve) range = std::max(range, 6.f * std::ceil(point[1] / 6.f));
-        if (key[20] == 1.) range = std::max(range, static_cast<float>(6. * std::ceil((std::abs(key[9]) + std::abs(key[19])) / 6.)));
+        for (const auto& point : mEQCurve)
+          if (point[1] > -36.f) range = std::max(range, std::min(36.f, 6.f * std::ceil(std::abs(point[1]) / 6.f)));
+        if (effect == SlotEffect::ParametricEQ && key[20] == 1.)
+          range = std::max(range, static_cast<float>(6. * std::ceil((std::abs(key[9]) + std::abs(key[19]) + std::abs(key[22])) / 6.)));
       }
       WDL_String scale; scale.SetFormatted(32, "Curve -%.0f / +%.0f dB", range, range);
       PlotFrequencyAxis(g,plot,upper,scale.Get());
@@ -3719,8 +3723,8 @@ private:
       };
       if (effect == SlotEffect::ParametricEQ)
       {
-        mEQKnobs[3]->Hide(false);
-        mEQKnobs[4]->Hide(false);
+        mEQKnobs[3]->Hide(mDelayPage != 0);
+        mEQKnobs[4]->Hide(mDelayPage != 0);
         setEQBounds(mEQKnobs[3], grid_ui::ControlBounds(4));
         setEQBounds(mEQKnobs[4], grid_ui::ControlBounds(6));
       }
@@ -4045,7 +4049,7 @@ private:
   std::array<float, 96> mResponse{};
   std::array<float, grid_eq_signal::scopeSize> mScopeLeft{}, mScopeRight{};
   std::array<double, 11> mResponseKey{-1.};
-  std::array<double, 25> mEQKey{};
+  std::array<double, 27> mEQKey{};
   std::array<std::array<float, 3>, 386> mEQCurve{};
   std::array<float, signal_monitor::spectrumPoints> mSpectrum{};
   double mSpectrumTime = 0.; // Last window received; stale spectra are hidden.

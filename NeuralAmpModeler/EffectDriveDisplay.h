@@ -15,6 +15,7 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   if (effect != SlotEffect::Distortion && effect != SlotEffect::Boost
       && effect != SlotEffect::TubeBoost && effect != SlotEffect::Tape) return false;
   const bool clean = effect == SlotEffect::Boost, tube = effect == SlotEffect::TubeBoost, tape = effect == SlotEffect::Tape;
+  const int boostVoicing = clean ? std::clamp(static_cast<int>(value(uBoostVoicing)), 0, 2) : 0;
   const int style = static_cast<int>(value(uDistStyle));
   const double drive = std::pow(10., value(uDistDrive) / 20.), bias = value(uDistBias) * .004;
   const IRECT shape(plot.L, plot.T, plot.MW() - 8, plot.B), tonePlot(plot.MW() + 8, plot.T, plot.R, plot.B);
@@ -23,20 +24,23 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const double tapeDrive = std::pow(10., value(uTapeDrive) * .05);
   const double tubeBias = value(uTubeBias) * .0035;
   const auto transfer = [&](double x) {
-    if (clean) return x * boostGain;
+    if (clean) return SlotBoost::Transfer(x, boostVoicing, boostGain);
     if (tube) return SlotTubeBoost::Transfer(x, tubeDrive, tubeBias);
     if (tape) return AirwindowsTape::Spiral(x * tapeDrive);
     return SlotDistortion::Transfer(x, style, drive, bias);
   };
+  const double yScale = clean ? (boostVoicing == 0 ? 8. : 2.5) : 2.;
   const auto xPos = [&](double x) { return shape.MW() + shape.W() * .5f * static_cast<float>(x); };
-  const auto yPos = [&](double y) { return shape.MH() - shape.H() * .5f * static_cast<float>(std::clamp(y / (clean ? 8. : 2.),-1.,1.)); };
-  const char* caption = clean ? "Gain / EQ response" : tube ? "Tube shape / EQ + mix" : tape ? "Spiral stage / tape setup" : "Clip / tone + mix";
+  const auto yPos = [&](double y) { return shape.MH() - shape.H() * .5f * static_cast<float>(std::clamp(y / yScale, -1., 1.)); };
+  const char* caption = clean ? (boostVoicing == 1 ? "JFET preamp / EQ" : boostVoicing == 2 ? "Rangemaster / EQ" : "Gain / EQ response")
+                      : tube ? "Tube shape / EQ + mix" : tape ? "Spiral stage / tape setup" : "Clip / tone + mix";
   PlotTitle(g,plot,color,caption);
   // Tube Boost's Tilt / High pass run before its saturator: they set how hard
   // each frequency hits the curve. Distortion's High cut runs after it.
   const grid_eq_response::Boost preEQ(rate, 0., value(uBoostTilt), lowCut, clean ? value(uBoostMidGain) : 0.);
   const bool voiced = tube && (std::abs(value(uBoostTilt)) > .05 || lowCut > 0.);
-  PlotDetail(g,plot,clean ? "Input +/-1 | gain +/-8 | EQ +/-36 dB" : tape ? "Input +/-1 | stage +/-2 | bump setup"
+  PlotDetail(g,plot,clean ? (boostVoicing == 0 ? "Input +/-1 | gain +/-8 | EQ +/-36 dB" : "Input +/-1 | stage +/-2.5 | small-signal EQ")
+                    : tape ? "Input +/-1 | stage +/-2 | bump setup"
                     : voiced ? "Pre-clip tilt: amber 100 Hz | white 3 kHz" : tube ? "Input +/-1 | stage +/-2 | EQ +/-36 dB"
                     : "Low preserve + shaped highs > mix | EQ +/-36 dB");
   g.DrawLine(border, shape.L, shape.MH(), shape.R, shape.MH());
@@ -104,7 +108,7 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
     UtilityControls controls;
     for (int i = 0; i < 6; ++i) controls.distortion[i] = value(uDistStyle + i);
     controls.distortionLowPreserve = value(uDistLowPreserve);
-    const grid_eq_response::Boost boostEQ(rate, clean ? value(uBoostGain) : 0., value(uBoostTilt), lowCut, clean ? value(uBoostMidGain) : 0.);
+    const grid_eq_response::Boost boostEQ(rate, clean ? value(uBoostGain) : 0., value(uBoostTilt), lowCut, clean ? value(uBoostMidGain) : 0., boostVoicing);
     const double tubeDC = std::exp(-2. * grid_fx::pi * 5. / rate);
     const double tubeMix = value(uTubeMix) * .01, tubeOutput = std::pow(10., value(uTubeOutput) * .05);
     const double upper = std::min(20000., .45 * rate);
@@ -135,7 +139,7 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
       g.PathLineTo(tonePlot.L + tonePlot.W() * i / 80.f, toneY(hz));
     }
     g.PathStroke(IPattern(color), 1.f);
-    PlotFooter(g,plot,tube ? "Shape | small-signal EQ" : clean ? "Gain | full EQ" : "Shape | tone / mix / output","20 Hz - 20k");
+    PlotFooter(g,plot,tube ? "Shape | small-signal EQ" : clean ? (boostVoicing == 0 ? "Gain | full EQ" : "Shape | small-signal EQ") : "Shape | tone / mix / output","20 Hz - 20k");
   }
   return true;
 }

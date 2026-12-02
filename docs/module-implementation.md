@@ -145,6 +145,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   the shaper and restores the clean lows after the DC blocker and High cut. Below 20 Hz
   its amount fades toward Off; Off retains the original processing exactly. The wet
   high band retains the oversampler's phase, while dry and restored lows are unshifted.
+  **Boost** (`SlotUtility.h`) keeps its original strictly linear `Clean` path bit-identically and adds `JFET` (subtle low/high shelf warmth and smooth asymmetric soft saturation) and `Rangemaster` (420 Hz 1-pole high-pass, 2.4 kHz upper-mid peaking lift, 8.5 kHz 1-pole rounding, and dynamic-bias asymmetric germanium clipping) preamp voicings, oversampled with the shared minimum-phase FIR (4× below 88.2 kHz, 2× below 176.4 kHz, 1× above) and a 5 Hz DC blocker with zero reported latency and 10 ms voicing crossfades.
   **Tube Boost** is an original biased soft saturator with Boost's
   Tilt/Low cut voicing, level-following grid-bias shift at positive Bias, and a locally oversampled saturator (4x/2x/1x at the same host-rate bands). It uses the shared minimum-phase FIR with 32 base taps; the host-rate tone and DC filters remain outside it. The FIR loops share input loads across interpolation phases; on x64 each 4x dot product is split over four accumulators held in registers, and the variants agree to roundoff. A collapsed identity FIR
   aligns the partial-Mix dry reference; a 20 ms fade handles the exact-dry bypass at Mix zero.
@@ -600,11 +601,22 @@ lookahead or reported latency.
 
 ## Shared DSP upgrades (Parametric EQ & Cubic Delay Interpolation)
 
+- **Guitar EQ & Cut EQ (`SlotEQ.h`):** Guitar EQ retains its independent three-band
+  `Active` path bit-identically (including for NAM slots) and adds `Blackface`
+  (AB763), `Plexi` (1959), and `Top Boost` (AC30) passive three-pole RC tone stacks
+  (original bilinear discretization of the passive TMB network topology from
+  Yeh & Smith, DAFx-06), loudness-normalized at noon with `Mid freq` scaling the
+  network register around 800 Hz and 10 ms voicing crossfades. Cut EQ adds
+  selectable 6 / 12 / 18 / 24 dB/oct Butterworth high- and low-pass cascades
+  (1-pole, 2-pole, 1+2-pole, and two-biquad 4-pole sections aligned to -3.01 dB
+  at cutoff, defaulting to 12 dB/oct) with 10 ms slope crossfades.
 - **Parametric EQ (`SlotUtility.h`):** The main bell and notch bands use
   per-sample zero-delay trapezoidal SVF equations (`grid_peaking::Coefficients`
   and `MakeNotch` in `dsp/PeakingEQ.h`) driven by per-sample smoothed parameters,
   eliminating 16-sample coefficient stepping at extreme `Q` values up to 20 while
   preserving settled transfer-function parity and exact dry bypass at 0 dB.
+  Smoothed `uEQOutput` trim applies in `NAMStage` and `EQResponse` via the
+  module's `Output` detail page.
 - **Cubic delay interpolation (`SlotTimeEffects.h`, `StereoUtility.h`):** Moving
   and fractional delay taps across modulated delays, choruses, LoFi Tape, Shimmer,
   Frequency Shifter, Dual Delay, Multi-head Tape, and Utility Skew/Fine delay use

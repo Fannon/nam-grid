@@ -151,6 +151,9 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uDynamicEQShape, t.dynamicEQShape);
   u(uConsoleBassRange, t.consoleBassRange);
   u(uConsoleBassLowFreq, t.consoleBassLowFreq);
+  u(uToneVoicing, t.toneVoicing);
+  u(uCutSlope, t.cutSlope);
+  u(uBoostVoicing, t.boostVoicing);
   u(uColourDesk, t.colourDesk);
   family(uBlackThreshold, t.black);
   u(uBlackMode, t.blackMode);
@@ -442,7 +445,9 @@ inline std::vector<Destination> Destinations(SlotEffect effect, bool loaded, boo
     if (Modulatable(standardControls + p) && !effect_presentation::HeaderControl(p) && !effect_presentation::DisplayControl(p)
         && effect_presentation::Visible(effect, p, sync, notch, vibrato, shelf)
         && effect_presentation::ModeVisible(effect, p, mode))
-      result.push_back({standardControls + p, effect_presentation::Position(effect, p), effect_presentation::Label(effect, p)});
+      result.push_back({standardControls + p,
+                        effect_presentation::DetailPage(effect, p) * 8 + effect_presentation::EditorPosition(effect, p),
+                        effect_presentation::Label(effect, p)});
   std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.position < b.position; });
   return result;
 }

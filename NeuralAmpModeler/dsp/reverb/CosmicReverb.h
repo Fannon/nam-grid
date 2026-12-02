@@ -157,6 +157,8 @@ public:
     mLfoB = std::tan(grid_fx::pi*.25/rate); mLfoA = (mLfoB-1.)/(mLfoB+1.); mLfoB /= 1.+mLfoB;
     mPhaseStep = static_cast<uint32_t>(.3*1073741824./rate+.5);
     mHighPass = std::exp(-2.*grid_fx::pi*80./rate);
+    mInputHP = std::exp(-2.*grid_fx::pi*60./rate);
+    mLoopDC = std::exp(-2.*grid_fx::pi*20./rate);
     Clear();
   }
   void Clear()
@@ -164,6 +166,7 @@ public:
     for (auto& line : mLines) line.Clear();
     mFeedback = {}; mAPOutput = {}; mAPInput = {}; mDryPrevious = {};
     mFilterInput = {}; mFilterHigh = {}; mFilterLow = {};
+    mInputHPIn = {}; mInputHPOut = {}; mLoopDCIn = {}; mLoopDCOut = {};
     mLfoPrevious = {}; mLfoValue = {}; mPhase = 0;
     mFinishDelay = {}; mFinishIndex = 0;
     mConfigured = false;
@@ -216,6 +219,22 @@ public:
       }
       if (style == static_cast<int>(Style::Nebula))
         mLineGain[i]=std::pow(mGain,2.*(mBase[i]+1.)/(values[0]*.001*mRate));
+    }
+    if (style == static_cast<int>(Style::AuroraHall))
+    {
+      double meanBase = 0.;
+      for (int i = 0; i < 8; ++i) meanBase += mBase[i] + 1.;
+      meanBase /= 8.;
+      for (int i = 0; i < 8; ++i)
+        mLineGain[i] = std::min(.9995, std::pow(mGain, (mBase[i] + 1.) / std::max(1., meanBase)));
+    }
+    if (IsReflectionSpace(style))
+    {
+      double meanBase = 0.;
+      for (int i = 0; i < 8; ++i) meanBase += mBase[8 + i] + 1.;
+      meanBase /= 8.;
+      for (int i = 0; i < 8; ++i)
+        mLineGain[8 + i] = std::min(.9995, std::pow(mSpaceGain, (mBase[8 + i] + 1.) / std::max(1., meanBase)));
     }
     mLastValues = values;
     mLastStyle = style;
@@ -312,6 +331,7 @@ public:
           const double a=scattered[i], b=scattered[i+bit];
           scattered[i]=mCos*a-mSin*b; scattered[i+bit]=mSin*a+mCos*b;
         }
+      const Stereo excitation{InputHP(mDryPrevious[0], 0), InputHP(mDryPrevious[1], 1)};
       const double diffusion=.65*mDensity;
       for (int i=0; i<8; ++i)
       {
@@ -319,13 +339,13 @@ public:
         // short allpass. At Density 0 it is a plain delay; increasing the
         // coefficient adds reflections without a lossy dry/diffused blend.
         const double sign=(i&2) ? -.5 : .5;
-        const double value=mLines[i].Tick(mGain*scattered[i]+sign*mDryPrevious[i%2],Delay(i));
+        const double value=mLines[i].Tick(mLineGain[i]*scattered[i]+sign*excitation[i%2],Delay(i));
         const double delayed=mLines[8+i].Tick(diffusion*mAPOutput[i][0]+mAPInput[i][0],Delay(8+i));
         const double diffused=delayed-diffusion*value;
         mAPInput[i][0]=value; mAPOutput[i][0]=diffused;
-        // Normalize the DC blocker's Nyquist gain to unity, so damping never
-        // adds loop energy. Cuts uses one independent state per main loop.
-        mFeedback[i]=Cuts(diffused,i)*(.5*(1.+mHighPass));
+        // 20 Hz normalized loop DC blocker + user low-pass damping preserves low-end body
+        // across long tails while remaining strictly passive at all frequencies.
+        mFeedback[i]=LoopDamp(diffused,i);
         out[i%2]+=sign*mFeedback[i];
       }
     }
@@ -413,8 +433,11 @@ private:
     for (int ch=0; ch<2; ++ch)
     {
       // Fixed observation points keep the first wall reflections pitch-stable.
-      // Filtering the source also shapes reflections that never enter the tail.
-      farWall[ch] = mLines[ch].Tick(Damp(input[ch], 8+ch), mBase[ch]);
+      // High-pass the excitation once at 60 Hz and low-pass before the walls so
+      // long tails retain low-end body instead of compounding an 80 Hz loop HPF.
+      const double cleanIn = InputHP(input[ch], ch);
+      const double shapedIn = mFilterLow[8+ch] = grid_fx::Flush((1.-mLowPass)*cleanIn + mLowPass*mFilterLow[8+ch]);
+      farWall[ch] = mLines[ch].Tick(shapedIn, mBase[ch]);
       nearWall[ch] = mLines[ch].ReadTap(.43*mBase[ch]);
       side[ch] = mLines[ch].ReadTap(.73*mBase[ch]);
     }
@@ -436,8 +459,8 @@ private:
     for (int i=0; i<8; ++i)
     {
       const double send = (i&2) ? -.5 : .5;
-      const double loop = mLines[8+i].Tick(send*excitation[i%2] + mSpaceGain*field[i], Delay(8+i));
-      mFeedback[i] = Damp(loop, i);
+      const double loop = mLines[8+i].Tick(send*excitation[i%2] + mLineGain[8+i]*field[i], Delay(8+i));
+      mFeedback[i] = LoopDamp(loop, i);
       out[i%2] += ((i&4) ? -.5 : .5)*mFeedback[i];
     }
     return out;
@@ -460,6 +483,19 @@ private:
   }
   double Damp(double input, int channel)
   { return Cuts(input,channel)*(.5*(1.+mHighPass)); }
+  double InputHP(double x, int ch)
+  {
+    const double high = x - mInputHPIn[ch] + mInputHP * mInputHPOut[ch];
+    mInputHPIn[ch] = x; mInputHPOut[ch] = grid_fx::Flush(high);
+    return high * (.5 * (1. + mInputHP));
+  }
+  double LoopDamp(double x, int i)
+  {
+    const double high = x - mLoopDCIn[i] + mLoopDC * mLoopDCOut[i];
+    mLoopDCIn[i] = x; mLoopDCOut[i] = grid_fx::Flush(high);
+    const double dcBlocked = high * (.5 * (1. + mLoopDC));
+    return mFilterLow[i] = grid_fx::Flush((1. - mLowPass) * dcBlocked + mLowPass * mFilterLow[i]);
+  }
   Quad Scatter(const Quad& x) const
   {
     const double cc=mCos*mCos, ss=mSin*mSin, cs=mCos*mSin;
@@ -496,11 +532,12 @@ private:
   std::array<Quad, 8> mAPOutput{}, mAPInput{};
   std::array<std::array<double, 32>, 2> mFinishDelay{};
   std::array<double,3> mPlateDiffusion{};
-  Stereo mDryPrevious{}, mLfoPrevious{}, mLfoValue{};
+  Stereo mDryPrevious{}, mLfoPrevious{}, mLfoValue{}, mInputHPIn{}, mInputHPOut{};
   std::array<double, 16> mFilterInput{}, mFilterHigh{}, mFilterLow{};
+  std::array<double, 8> mLoopDCIn{}, mLoopDCOut{};
   double mRate=48000., mGlobalGain=0., mGain=0., mInjection=1., mAllpass=0., mFeedthrough=0., mCos=1., mSin=0.;
   double mSpaceDiffusion=0., mSpaceGain=0., mBloomLongOutput=0.;
-  double mLowPass=0., mHighPass=0., mMotion=0., mLfoA=0., mLfoB=0., mDensity=0.;
+  double mLowPass=0., mHighPass=0., mInputHP=0., mLoopDC=0., mMotion=0., mLfoA=0., mLfoB=0., mDensity=0.;
   uint32_t mPhase=0, mPhaseStep=0;
   int mStyle=0, mFinishIndex=0;
   std::array<double, 7> mLastValues{};

@@ -158,6 +158,8 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uWahCC, t.wahCC);
   u(uWahVoicing, t.wahVoicing);
   u(uSwellRetrigger, t.swellRetrigger);
+  u(uTapeHeadroom, t.tapeHeadroom);
+  u(uColourHeadroom, t.colourHeadroom);
   u(uColourDesk, t.colourDesk);
   family(uBlackThreshold, t.black);
   u(uBlackMode, t.blackMode);

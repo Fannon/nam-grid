@@ -14,9 +14,7 @@ before replacing the vendored copies. Use `--plugins` to select cores or
 
 ## Critical decisions
 
-Outboard Channel uses CStrip2's independent left and right detectors, with
-`1 + 35 H^4` input gain and golden-ratio sample averaging. Butter Comp uses
-NAM Grid's own linked detector.
+Outboard Channel uses a stereo-linked CStrip2 peak detector (`max(|L|, |R|)` preserving exact mono parity), with a responsive `1 + 35 H^1.8` input gain curve and golden-ratio sample averaging. Butter Comp uses NAM Grid's own linked detector.
 
 **Native Capacitor percentages are more honest than invented cutoff Hz.** Both
 cuts expose 0–100% rather than assigning an unmeasured single corner to a
@@ -47,21 +45,24 @@ The display measures the quiet-signal response from an impulse through the
 module's own DSP and draws it over the live output spectrum; louder input adds
 band density that this linear curve leaves out.
 
-**Outboard Channel retains the native unity-to-Spiral section.** EQ is flat;
-Capacitor precedes the native compressor. Saturate maps to `J = (1 + s) / 3`,
-so its range drives 1–2× into the original Spiral crossfade. The Density third
-is omitted. Output is a separate conventional gain after Mix. Saturate changes
-drive as well as colour; it is not a constant-loudness blend. At Compress 0,
-Saturate 0, cuts off/open and Output 0 dB, nonzero input is unchanged.
+**Outboard Channel uses 2× oversampled, loudness-compensated Spiral saturation.** EQ is flat;
+Capacitor precedes the stereo-linked compressor, and CStrip2's internal output stage stays at
+unity (`J = 1 / 3`). Below 88.2 kHz, Saturate drives a 2× halfband-oversampled, peak-clamped
+Airwindows Spiral stage (`drive = 1 + 2.5 s`, scaled by `1 / drive` for unity small-signal
+gain and blended with `s`). Output is a separate conventional gain after Mix. At Compress 0,
+Saturate 0, cuts off/open and Output 0 dB, nonzero input passes bit-identically.
 
-**Console Colour trims use actual dB.** BussColors4's upstream numeric trims
+**Console Colour trims use actual dB and offer Studio/Guitar headroom calibration.** BussColors4's upstream numeric trims
 use `/14`, not `/20`; carrying those numbers across as dB would be misleading.
 Its native trims stay at centre while the wrapper Input and Output controls each cover
-±18 real dB. Both affect only the wet path, so settled Mix 0 is bit-transparent at any
-trim. The eight upstream voices and built-in per-voice gains are retained, with
-additional fixed compensation for default-level comparison (see calibration below).
-The adapted core uses a circular convolution history with the original tap
-weights and rate-scales its sag integrator for 96–192 kHz. Below 88.2 kHz, the wrapper runs it at 2x through minimum-phase
+±18 real dB. A header **Headroom** switch offers **Studio** (original 0 dB calibration, loaded by
+older states) and **Guitar** (+12 dB pre-drive / −12 dB post-trim, default for new slots) so
+instrument-level guitar reaches console saturation near bypass loudness. Both trims and headroom
+affect only the wet path, so settled Mix 0 is bit-transparent at any trim. The eight upstream voices
+and built-in per-voice gains are retained, with additional fixed compensation for default-level
+comparison (see calibration below). The adapted core uses a circular convolution history with linear
+fractional tap interpolation at non-44.1 kHz multiples (exact at 44.1/88.2 kHz, smooth across
+48/96/192 kHz) and rate-scales its sag integrator for 96–192 kHz. Below 88.2 kHz, the wrapper runs it at 2x through minimum-phase
 interpolation/decimation; at higher host rates it runs natively. This reduces aliasing
 without reported latency, while changing wet phase and potentially transient voicing.
 The original desk-match trims are retained. The resampler processes corresponding

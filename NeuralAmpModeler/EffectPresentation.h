@@ -49,6 +49,9 @@ inline const char* ChoiceDescription(int p, int mode)
   static constexpr const char* swellRetrigger[]{
     "Re-arm only after pausing below Threshold",
     "Re-swell on fresh legato attacks with 120 Hz detector low cut"};
+  static constexpr const char* headroomMode[]{
+    "Original studio line-level calibration (0 dB)",
+    "Guitar instrument headroom (+12 dB pre-drive, -12 dB post-trim)"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -64,6 +67,8 @@ inline const char* ChoiceDescription(int p, int mode)
     case uBoostVoicing: descriptions = boostVoicing; break;
     case uWahVoicing: descriptions = wahVoicing; break;
     case uSwellRetrigger: descriptions = swellRetrigger; break;
+    case uTapeHeadroom:
+    case uColourHeadroom: descriptions = headroomMode; break;
     default: break;
   }
   return mode >= 0 && mode < static_cast<int>(descriptions.size()) ? descriptions[mode] : "";
@@ -167,6 +172,7 @@ inline HeaderArea HeaderBounds(SlotEffect e, int p)
   // Spring's Tank selector owns the right side; keep Stereo wet accessible
   // on the free left side instead of placing both controls on top of each other.
   if (p == uTempoSync || p == uEQMode || p == uNoiseLearn || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold
+      || p == uColourHeadroom
       || (e == SlotEffect::SpringReverb && p == uReverbStereo))
     return {tempoLeft, tempoLeft + 110.f};
   return {modeLeft, parameterRight};
@@ -236,6 +242,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int FeedbackFXOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoRate, uDelayOutput, uEchoDepth, uEchoResonance, uDelayMix};
   static constexpr int PatternDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoWidth, uDelayOutput, uDelayMix};
   static constexpr int GranularDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uGrainLength, uDelayOutput, uGrainScatter, uGrainDensity, uDelayMix};
+  static constexpr int DualDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDualRatio, uDelayOutput, uDualBalance, uDelayMotion, uDelayMix};
   static constexpr int ReverseDelayOrder[]{uDelayTime, uReverseFeedback, uDelayTone, uDelayOutput, uDelayMix};
   static constexpr int RoomReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbMix};
   static constexpr int PlateReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
@@ -294,6 +301,7 @@ inline int TablePosition(SlotEffect e, int p)
       if (p == uEQOutput) return 0; // Detail page, independent of the main dial grid.
       break;
     case SlotEffect::ReverseDelay: order = ReverseDelayOrder; break;
+    case SlotEffect::DualDelay: order = DualDelayOrder; break;
     case SlotEffect::RoomReverb: order = RoomReverbOrder; break;
     case SlotEffect::PlateReverb: order = PlateReverbOrder; break;
     case SlotEffect::CloudReverb: order = CloudReverbOrder; break;
@@ -509,6 +517,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uBlackMix: return "Blend with the ungated signal. Lower values keep some noise and room tone in pauses.";
     case uBlackOutput: return "Final gain after dry/wet blending. Match bypass loudness before judging the effect.";
     case uColourDesk: return "Eight console voices. Desk changes fade through dry while the convolution and sag histories reset.";
+    case uColourHeadroom: return "Studio preserves original line-level calibration. Guitar adds +12 dB pre-drive into the console colour and -12 dB post-trim so instrument-level guitar reaches the desk's sweet spot.";
     case uColourInput: return "Gain into the console colour, in real dB. More level drives the nonlinear convolution and saturation harder.";
     case uColourOutput: return "Wet-path output trim in real dB. Match desk loudness; Mix zero preserves the exact dry signal.";
     case uColourMix: return "Blend console colour with the original stereo signal. Both trims affect only the processed path.";
@@ -516,7 +525,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uStripHighCut: case uConsoleHighCut: return "Native Capacitor low-pass openness, with sample-rate pole compensation. 100 is open; lower values darken. Percentage is not a cutoff in Hz.";
     case uStripCompress: return "CStrip2 drive into its polarity-sensitive compressor. This percentage controls intensity, not threshold or ratio.";
     case uStripSpeed: return "CStrip2 native recovery speed. Higher values recover faster; this is not attack or release in milliseconds.";
-    case uStripSaturate: return "Native unity-to-Spiral output section: increases drive and blends saturation. Output independently matches final loudness.";
+    case uStripSaturate: return "2x oversampled loudness-compensated Spiral saturation at the output of the strip; 0% bypasses saturation bit-identically.";
     case uStripOutput: case uButterOutput: return "Final gain after dry/wet blending, in dB. Match bypass loudness before judging compression.";
     case uStripMix: case uButterMix: return "Parallel dry/wet blend. Output follows this blend. The gain-reduction meter excludes automatic gain recovery and Output.";
     case uButterStyle: return "Silk gives clean stereo leveling. Cream adds asymmetric warmth as compression deepens. Snap catches picks faster with a lighter touch of warmth.";
@@ -605,9 +614,9 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uGranulatorSpace: return "Plate reverb on the grains, longer and louder as you turn it up. The dry guitar stays dry.";
     case uGranulatorMix: return "Blend between your guitar and the grains. 100% plays only the grains.";
     case uGranulatorFreeze: return "Stop recording and keep making grains from the last four seconds. Release to record again. Freeze is not saved with rigs or scenes.";
-    case uGrainLength: return "Sets the upper length of each fragment. Density can shorten the grains and launch them more often.";
+    case uGrainLength: return "Length of each grain window in milliseconds. Density layers up to six overlapping grains without shortening them.";
     case uGrainScatter: return "Range of random grain start times. In Glitch mode it also increases the chance and length of a latch.";
-    case uGrainDensity: return "Shorten overlapping grains for faster changes and denser textures.";
+    case uGrainDensity: return "Number of overlapping grains, from 2 at 0% up to 6 at 100%, constant-power normalized.";
     case uTapTime1: case uTapTime2: case uTapTime3: case uTapTime4:
       return "Tap time as a percentage of the main Time or Division. Tap 4 sets loop timing in Repeat mode.";
     case uTapLevel1: case uTapLevel2: case uTapLevel3: case uTapLevel4:
@@ -624,7 +633,8 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
                          : e == SlotEffect::DualDelay ? "Time of the left tap. The right tap is this value multiplied by Time ratio."
                                                       : "Time to the first repeat. Changing it while repeats sound bends their pitch, like tape.";
     case uDelayFeedback: return e == SlotEffect::SpaceTapeEcho ? "Amount returned for another repeat. Above about 75% the repeats build into self-oscillation, held in check by the tape."
-                                                               : "Amount returned for another repeat. Higher settings make more repeats and longer tails.";
+                                : e == SlotEffect::BucketBrigade ? "Amount returned for another repeat. Above about 78% the repeats build into warm self-oscillation bounded by the BBD saturation."
+                                                                 : "Amount returned for another repeat. Higher settings make more repeats and longer tails.";
     case uDelayTone: return "High-cut frequency of the repeats. Lower values darken echoes without dulling the dry guitar.";
     case uDelayCharacter: return e == SlotEffect::DigitalDelay ? "Ducks repeats while you play; echoes recover in the gaps."
                                   : e == SlotEffect::AnalogDelay ? "More darkening and soft saturation on each repeat."
@@ -659,6 +669,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uChorusSpread: return "Phase offset between left and right chorus voices; zero is centered, 100 is opposite motion.";
     case uTapeDrive: return "Drive the Airwindows tape saturation harder. Use Output to match loudness.";
     case uTapeBump: return "Low-frequency tape head emphasis; more adds body and bass resonance.";
+    case uTapeHeadroom: return "Studio preserves original line-level calibration. Guitar adds +12 dB pre-drive into the tape stage and -12 dB post-trim so instrument-level guitar reaches musical tape saturation.";
     case uCompAttack: case uPunchAttack: return "How quickly compression catches a note. Slower attack lets more pick transient through.";
     case uUtilityBalance: return "Attenuate one side of existing stereo; this does not pan a mono voice into new stereo.";
     case uUtilityStereo: return "-100 folds to mono, zero preserves stereo, +100 doubles the side signal. Mono input stays mono.";

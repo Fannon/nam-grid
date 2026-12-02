@@ -171,7 +171,7 @@ overallscale = 1.0;
 	//end Capacitor
 
 	//begin ButterComp
-	inputgain = (pow(H,4)*35)+1.0;
+	inputgain = (std::pow(H, 1.8) * 35.0) + 1.0;
 	compoutgain = inputgain;
 	compoutgain -= 1.0;
 	compoutgain /= 1.2;
@@ -304,15 +304,16 @@ monitor0 = monitor1 = 1.;
 		}
 
 
-		//begin compressor
+		//begin compressor (stereo-linked peak detector; preserves exact mono parity with TickMono)
 		if (engageComp)
 		{
 			flip = !flip;
-			//begin L
 			inputSampleL *= inputgain;
+			inputSampleR *= inputgain;
+			const double det = std::fabs(inputSampleL) >= std::fabs(inputSampleR) ? inputSampleL : inputSampleR;
 
-			inputpos = (inputSampleL * fpOld) + (avgLA * fpNew) + 1.0;
-			avgLA = inputSampleL;
+			inputpos = (det * fpOld) + (avgLA * fpNew) + 1.0;
+			avgLA = det;
 
 			if (inputpos < 0.0) inputpos = 0.0;
 			outputpos = inputpos / 2.0;
@@ -324,8 +325,8 @@ monitor0 = monitor1 = 1.;
 			const double invposL = 1.0 / targetposL;
 			calcpos = invposL * invposL;
 
-			inputneg = (-inputSampleL * fpOld) + (nvgLA * fpNew) + 1.0;
-			nvgLA = -inputSampleL;
+			inputneg = (-det * fpOld) + (nvgLA * fpNew) + 1.0;
+			nvgLA = -det;
 
 			if (inputneg < 0.0) inputneg = 0.0;
 			outputneg = inputneg / 2.0;
@@ -339,7 +340,7 @@ monitor0 = monitor1 = 1.;
 			//now we have mirrored targets for comp
 			//outputpos and outputneg go from 0 to 1
 
-			if (inputSampleL > 0)
+			if (det > 0)
 			{ //working on pos
 				if (true == flip)
 				{
@@ -374,81 +375,11 @@ monitor0 = monitor1 = 1.;
 			{totalmultiplier = (controlBposL * outputpos) + (controlBnegL * outputneg);}
 			//this combines the sides according to flip, blending relative to the input value
 
-			monitor0 = totalmultiplier;
+			monitor0 = monitor1 = totalmultiplier;
 			inputSampleL *= totalmultiplier;
 			inputSampleL /= compoutgain;
-			//end L
-
-			//begin R
-			inputSampleR *= inputgain;
-
-			inputpos = (inputSampleR * fpOld) + (avgRA * fpNew) + 1.0;
-			avgRA = inputSampleR;
-
-			if (inputpos < 0.0) inputpos = 0.0;
-			outputpos = inputpos / 2.0;
-			if (outputpos > 1.0) outputpos = 1.0;
-			inputpos *= inputpos;
-			targetposR *= divisor;
-			targetposR += (inputpos * remainder);
-			if (!(targetposR >= 1.e-12)) targetposR = 1.e-12;
-			const double invposR = 1.0 / targetposR;
-			calcpos = invposR * invposR;
-
-			inputneg = (-inputSampleR * fpOld) + (nvgRA * fpNew) + 1.0;
-			nvgRA = -inputSampleR;
-
-			if (inputneg < 0.0) inputneg = 0.0;
-			outputneg = inputneg / 2.0;
-			if (outputneg > 1.0) outputneg = 1.0;
-			inputneg *= inputneg;
-			targetnegR *= divisor;
-			targetnegR += (inputneg * remainder);
-			if (!(targetnegR >= 1.e-12)) targetnegR = 1.e-12;
-			const double invnegR = 1.0 / targetnegR;
-			calcneg = invnegR * invnegR;
-			//now we have mirrored targets for comp
-			//outputpos and outputneg go from 0 to 1
-
-			if (inputSampleR > 0)
-			{ //working on pos
-				if (true == flip)
-				{
-					controlAposR *= divisor;
-					controlAposR += (calcpos*remainder);
-
-				}
-				else
-				{
-					controlBposR *= divisor;
-					controlBposR += (calcpos*remainder);
-				}
-			}
-			else
-			{ //working on neg
-				if (true == flip)
-				{
-					controlAnegR *= divisor;
-					controlAnegR += (calcneg*remainder);
-				}
-				else
-				{
-					controlBnegR *= divisor;
-					controlBnegR += (calcneg*remainder);
-				}
-			}
-			//this causes each of the four to update only when active and in the correct 'flip'
-
-			if (true == flip)
-			{totalmultiplier = (controlAposR * outputpos) + (controlAnegR * outputneg);}
-			else
-			{totalmultiplier = (controlBposR * outputpos) + (controlBnegR * outputneg);}
-			//this combines the sides according to flip, blending relative to the input value
-
-			monitor1 = totalmultiplier;
 			inputSampleR *= totalmultiplier;
 			inputSampleR /= compoutgain;
-			//end R
 		}
 		//end compressor
 

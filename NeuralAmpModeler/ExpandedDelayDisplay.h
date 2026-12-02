@@ -152,7 +152,8 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
       // Repeats over time on Analog Echo's dB scale; the thin line is what survives above 2 kHz.
       const double horizon = effect_preview::TimeHorizon(4. * ms * .001);
       const double gain = std::pow(10., value(uDelayOutput) / 20.) * .01 * value(uDelayMix);
-      const auto train = BBDRepeatTrain(mode, ms, tone, feedback, gain, rate, horizon);
+      const double loopGain = BBDFeedback(value(uDelayFeedback));
+      const auto train = BBDRepeatTrain(mode, ms, tone, loopGain, gain, rate, horizon);
       const auto y = [&](double amplitude) {
         return plot.B - plot.H() * static_cast<float>(std::clamp((Decibels(amplitude) + 60.) / 72., 0., 1.));
       };

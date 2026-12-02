@@ -78,6 +78,8 @@ Dual-IR cabinet blending, new EQ and modulation voicings, expression-pedal contr
 
 ### Editor
 
+- Isolated the macOS Metal renderer’s Objective-C class names per plugin format to avoid collisions when other iPlug2-based plugins share the host process.
+- Fixed a macOS editor resource leak when repeatedly opening and closing the plugin window.
 - Modulation previews now follow Jet Flanger, Shin-ei 68, Tremolo waveform and Bipolar Frequency Shifter modes. Optical Tremolo shows its photocell target explicitly.
 - The editor caches NAM post-EQ, Graphic EQ, and Cabinet/Dual-IR response curves to reduce redraw work. The Module Browser lists the additional controls for Noise Gate, Smooth and Punch Compressors, Guitar EQ, and Cut EQ.
 

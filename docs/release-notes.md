@@ -29,7 +29,9 @@ New factory presets accompany the new voices. Modulation previews follow the sel
 
 These are intentional 0.x sound changes, with existing parameter values and plugin identities preserved. See the changelog for the changes affecting each module. Built-in effects add no reported host latency; NAM resampling can still require compensation.
 
-## Library browser
+## Editor and library browser
+
+The macOS renderer uses plugin-specific class names to avoid collisions with other iPlug2-based plugins in the same host. The editor releases its backing layer and Metal device correctly when closed, avoiding a resource leak across repeated editor opens.
 
 Gain-first and compact NAM export names produce more useful searchable gain, make, model, pedal, and cabinet-status tags. Dual exports identify both models. Amp settings and Culture Vulture bias labels are recognized more accurately, while Mesa Rectifier channel labels stay tied to Rectifier captures.
 

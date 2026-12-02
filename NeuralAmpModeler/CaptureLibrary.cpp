@@ -611,6 +611,102 @@ const std::vector<NormalizedModel>& OriginalModelsTable()
 const std::vector<NormalizedModel>& IrModelsTable()
 { static const auto t = MakeNormalizedModels(filename_hints::irModels); return t; }
 
+struct ExportName
+{
+  Gear gear;
+  std::string gain, vendor, model, setting;
+};
+
+// Keep the description's original punctuation for knob values and mic blends.
+std::string StripModelPrefix(const std::string& description, const std::string& model)
+{
+  static const std::regex word("[A-Za-z0-9]+");
+  auto part = std::sregex_iterator(description.begin(), description.end(), word);
+  size_t end = 0;
+  for (auto expected = std::sregex_iterator(model.begin(), model.end(), word);
+       expected != std::sregex_iterator() && part != std::sregex_iterator()
+         && Lower(part->str()) == Lower(expected->str());
+       ++part, ++expected)
+    end = part->position() + part->length();
+  return description.substr(end);
+}
+
+std::optional<ExportName> ParseGainFirstExport(const std::string& stem)
+{
+  // Slot, gain (or DI), model, optional captured pedals, make, optional description.
+  if (stem.size() < 4 || (stem[1] != ' ' && stem[2] != ' ')) return {};
+  static const std::regex prefixPattern(
+    R"(^(?:[A-Z0-9]|[0-9]{2}) +(CL|Clean|ED|Edge|CR|Crunch|DR|Drive|HG|Hi(?:gh)? ?Gain|DI) +(\S+(?: +\S+)*?) +([A-Z0-9]+)$)",
+    std::regex::icase);
+  const auto separator = stem.find(" - ");
+  const auto prefix = stem.substr(0, separator);
+  std::smatch match;
+  if (!std::regex_match(prefix, match, prefixPattern)) return {};
+
+  static const auto makes = MakeNormalizedAliases(filename_hints::exportMakes);
+  const auto makeCode = FilenameWords(match[3].str());
+  const auto make = std::find_if(makes.begin(), makes.end(), [&](const auto& alias) { return alias.words == makeCode; });
+  if (make == makes.end()) return {};
+
+  static const std::map<std::string, std::string> gains{
+    {"cl", "Clean"}, {"clean", "Clean"}, {"ed", "Edge of breakup"}, {"edge", "Edge of breakup"},
+    {"cr", "Crunch"}, {"crunch", "Crunch"}, {"dr", "Drive"}, {"drive", "Drive"},
+    {"hg", "High Gain"}, {"higain", "High Gain"}, {"highgain", "High Gain"}, {"di", ""}};
+  static const std::map<std::string, std::string> chain{
+    {"kln", "KLN"}, {"klon", "KLN"}, {"tmy", "TMY"}, {"timmy", "TMY"},
+    {"t+k", "TMY KLN"}, {"timmy+klon", "TMY KLN"}, {"kot", "KOT"}, {"ts9", "TS9"},
+    {"ts9+klon", "TS9 and KLN"}, {"808", "OD808"}, {"od808", "OD808"}, {"beano", "Beano"}};
+  auto model = match[2].str();
+  std::string chainSettings;
+  for (auto space = model.rfind(' '); space != std::string::npos; space = model.rfind(' '))
+  {
+    const auto tag = chain.find(Lower(model.substr(space + 1)));
+    if (tag == chain.end()) break;
+    chainSettings = " " + tag->second + chainSettings;
+    model.erase(model.find_last_not_of(' ', space) + 1);
+  }
+
+  const auto vendorWords = FilenameWords(make->label);
+  const auto modelWords = FilenameWords(model);
+  const auto fullModelWords = FilenameWords(std::string(make->label) + " " + model);
+  const bool dual = std::string_view(make->label) == "Dual rig";
+  static const auto exportModels = MakeNormalizedAliases(filename_hints::exportModels);
+  const auto known = std::find_if(exportModels.begin(), exportModels.end(), [&](const auto& alias) {
+    if (alias.words != modelWords && alias.words != fullModelWords) return false;
+    return dual ? std::string_view(alias.label).find(" + ") != std::string_view::npos
+                : FilenameWords(alias.label).starts_with(vendorWords);
+  });
+  if (dual && known == exportModels.end()) return {};
+  const auto gain = gains.at(Token(match[1].str()));
+  const bool preamp = known != exportModels.end() && std::string_view(known->key) == "outboard";
+  ExportName result{gain.empty() ? (preamp ? Gear::Outboard : Gear::AmpHead) : Gear::AmpCab,
+                    gain, dual ? "" : make->label, "", ""};
+  if (known != exportModels.end())
+    result.model = known->label;
+  else
+  {
+    const auto canonical = std::find_if(ModelsTable().begin(), ModelsTable().end(), [&](const auto& alias) {
+      return alias.words == fullModelWords && alias.labelWords.starts_with(vendorWords);
+    });
+    result.model = canonical != ModelsTable().end() ? canonical->label : std::string(make->label) + " " + model;
+  }
+  if (separator != std::string::npos)
+  {
+    const auto description = stem.substr(separator + 3);
+    const auto split = dual ? description.find(" + ") : std::string::npos;
+    if (split != std::string::npos)
+    {
+      const auto modelSplit = result.model.find(" + ");
+      result.setting = StripModelPrefix(description.substr(0, split), result.model.substr(0, modelSplit))
+        + " " + StripModelPrefix(description.substr(split + 3), result.model.substr(modelSplit + 3));
+    }
+    else
+      result.setting = StripModelPrefix(description, result.model);
+  }
+  result.setting += chainSettings;
+  return result;
+}
+
 const std::unordered_map<std::string, std::string>& ExactAliasExpansionMap()
 {
   static const auto map = [] {
@@ -775,6 +871,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   static const std::regex gluedSize(R"(([A-Za-z])([1-8]x(?:8|10|12|15)(?![0-9])))", std::regex::icase);
   if (capture.kind == FileKind::IR) stem = std::regex_replace(stem, gluedSize, "$1 $2");
   const auto words = normalize(stem);
+  const auto exportName = capture.kind == FileKind::NAM ? ParseGainFirstExport(stem) : std::nullopt;
   std::vector<std::string> fields;
   for (size_t start = 0;;)
   {
@@ -784,7 +881,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     start = end + 3;
   }
   const bool structured = fields.size() >= 3;
-  const auto setting = structured ? fields[2] : stem;
+  const auto setting = exportName ? exportName->setting : structured ? fields[2] : stem;
   const auto settingsWords = normalize(setting);
   std::vector<LibraryHint> hints;
   const auto add = [&](const std::string& key, const std::string& value) {
@@ -794,10 +891,27 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   // Device brands precede the first spaced separator; cabinet and creator
   // brands in subsequent segments do not identify the captured device.
   const auto deviceName = stem.substr(0, stem.find(" - "));
-  const auto device = normalize(deviceName);
+  const auto device = normalize(exportName ? exportName->model : deviceName);
   const auto& vendors = VendorsTable();
   const auto& irVendors = IrVendorsTable();
-  for (size_t start = 0;;)
+  if (exportName)
+  {
+    add("model", exportName->model);
+    if (!exportName->vendor.empty())
+      add("vendor", exportName->vendor);
+    else
+    {
+      const auto split = exportName->model.find(" + ");
+      const auto first = normalize(exportName->model.substr(0, split));
+      const auto second = normalize(exportName->model.substr(split + 3));
+      for (const auto& alias : vendors)
+      {
+        const auto vendor = normalize(alias.label);
+        if (first.starts_with(vendor) || second.starts_with(vendor)) add("vendor", alias.label);
+      }
+    }
+  }
+  else for (size_t start = 0;;)
   {
     const auto end = deviceName.find(" + ", start);
     auto part = normalize(deviceName.substr(start, end == std::string::npos ? end : end - start));
@@ -819,7 +933,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     if (end == std::string::npos) break;
     start = end + 3;
   }
-  if (capture.kind == FileKind::NAM)
+  if (capture.kind == FileKind::NAM && !exportName)
   {
     std::vector<std::pair<size_t, size_t>> modelSpans;
     for (const auto& alias : ModelsTable())
@@ -856,7 +970,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
       if (words.find(alias.words) != std::string::npos && (alias.tokenSize > 5 || stem.find(alias.token) != std::string::npos))
         add(alias.key, alias.label);
   }
-  else for (const auto& alias : CreatorsTable())
+  else if (!exportName) for (const auto& alias : CreatorsTable())
   {
     // Short creator codes are suffixes, never arbitrary model/knob tokens.
     if ((alias.tokenSize > 3 && words.find(alias.words) != std::string::npos)
@@ -875,14 +989,25 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   };
   static const auto namSettings = byLength(filename_hints::settings, filename_hints::gearHints);
   static const auto irSettings = byLength(filename_hints::irHints, filename_hints::gearHints);
+  static constexpr filename_hints::Alias exportDescriptions[] = {
+    {"eq", "Balanced", "Balanced EQ"}, {"eq", "Warm", "Warm EQ"}, {"eq", "Scooped", "Scooped EQ"},
+    {"settings", "Bright Off", "Bright switch off"}, {"settings", "Filter Off", "Filter off"},
+    {"channel", "Joined Inputs", "Joined inputs"}, {"mic/cab", "Mesa 4x12", "Mesa 4x12"}
+  };
+  static const auto exportSettings = byLength(exportDescriptions, filename_hints::settings);
+  const bool rectifier = (device.find(" mes ") != std::string::npos || device.find(" mesa ") != std::string::npos)
+    && (device.find(" rectifier ") != std::string::npos || device.find(" recto ") != std::string::npos);
+  const bool kingOfTone = capture.kind == FileKind::NAM && device.find(" king of tone ") != std::string::npos;
   // Longest aliases win where phrases overlap within one category.
   std::map<std::string, std::vector<std::pair<size_t, size_t>>> used;
-  for (const auto& alias : capture.kind == FileKind::IR ? irSettings : namSettings)
+  for (const auto& alias : capture.kind == FileKind::IR ? irSettings : exportName ? exportSettings : namSettings)
   {
     if (alias.isCab) continue; // AddIrStructureHints decides these once it knows the name is a cabinet.
+    const bool rectifierChannel = std::string_view(alias.label).ends_with("(Mesa Rectifier)");
+    if (capture.kind == FileKind::NAM && rectifierChannel && !rectifier) continue;
     // Labels like "Vintage mode (Mesa Rectifier)" describe one source's channel; outside the
     // structured Setting field the same word is ordinary: "Vintage Fender Twin.nam".
-    if (capture.kind == FileKind::NAM && !structured && alias.hasParenOrSource
+    if (capture.kind == FileKind::NAM && !structured && !exportName && !rectifierChannel && alias.hasParenOrSource
         && std::string_view(alias.key) != "speaker" && std::string_view(alias.key) != "mic/cab")
       continue;
     const auto& text = capture.kind == FileKind::IR ? words : settingsWords;
@@ -893,10 +1018,19 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     spans.push_back({pos + 1, pos + alias.words.size() - 1});
     add(alias.key, alias.label);
   }
+  if (kingOfTone && structured)
+  {
+    if (settingsWords.find(" red ") != std::string::npos) add("channel", "Red side");
+    if (settingsWords.find(" yellow ") != std::string::npos) add("channel", "Yellow side");
+  }
   if (capture.kind == FileKind::IR) AddIrStructureHints(stem, words, add, hints);
   // In the canonical grammar Gain/Function is its own field. A model's
   // "Top Boost" or a channel/boost setting must never introduce another gain.
-  if (capture.kind == FileKind::NAM)
+  if (exportName)
+  {
+    if (!exportName->gain.empty()) add("gain", exportName->gain);
+  }
+  else if (capture.kind == FileKind::NAM)
   {
     const auto gainField = structured ? normalize(fields[1]) : std::string{};
     const bool hasTopBoost = !structured
@@ -918,7 +1052,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   // Expand compact model codes only in the slot/make/model/gain export grammar.
   static const std::regex compact(R"(^([A-Za-z]|[0-9]{2}) +([A-Za-z0-9]+) +([A-Za-z0-9]+) +(CL|ED|CR|DR|HG|BS|CO)( +DI)?$)", std::regex::icase);
   std::smatch match;
-  if (capture.kind == FileKind::NAM && std::regex_match(stem, match, compact))
+  if (capture.kind == FileKind::NAM && !exportName && std::regex_match(stem, match, compact))
   {
     const auto compactToken = normalize(match[3].str());
     for (const auto& alias : CompactModelsTable())
@@ -936,10 +1070,11 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
           && alias.words.find(tokenWords) != std::string::npos) return true;
     return false;
   };
-  static const std::regex knob(R"(\b(Gain|Drive|Tone|Bass|Mid|Middle|Treble|Presence|Master|Volume|Level|Blend|Resonance|Input|Output|GR|Ratio|Attack|Release)\s*=?\s*(-?[0-9]+(?:[.,][0-9]+)?)(pct|%|dB|ms|Hz)?(?![A-Za-z0-9]))", std::regex::icase);
+  static const std::regex knob(R"(\b(Gain|Drive|Tone|Bass|Mid|Middle|Treble|Presence|Master|Volume|Level|Blend|Resonance|Input|Output|GR|Ratio|Attack|Release|Bias|Mode)\s*=?\s*(-?[0-9]+(?:[.,][0-9]+)?)(pct|%|dB|ms|Hz)?(?![A-Za-z0-9]))", std::regex::icase);
   for (auto it = std::sregex_iterator(knobText.begin(), knobText.end(), knob); it != std::sregex_iterator(); ++it)
   {
-    if (claimed(it->str(), false)) continue;
+    if (claimed(it->str(), false)
+        || (Lower((*it)[1].str()) == "mode" && claimed(it->str(), true))) continue;
     auto label = Lower((*it)[1].str()); label[0] = static_cast<char>(std::toupper(label[0]));
     if (label == "Gr") label = "Gain reduction";
     auto unit = Lower((*it)[3].str());
@@ -952,7 +1087,9 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   for (auto it = std::sregex_iterator(knobText.begin(), knobText.end(), compactKnob); it != std::sregex_iterator(); ++it)
     if (!claimed(it->str(), true))
       add("settings", knobNames.at(static_cast<char>(std::toupper((*it)[1].str()[0]))) + " " + (*it)[2].str());
-  if (capture.kind == FileKind::NAM)
+  if (exportName)
+    add("format", exportName->gear == Gear::AmpCab ? "Amp + Cab" : "Direct input (no cabinet)");
+  else if (capture.kind == FileKind::NAM)
   {
     const auto format = structured ? normalize(fields[fields.size() - 2]) : words;
     const auto hasFormat = [&](const char* tokenWords) {
@@ -1032,8 +1169,9 @@ static std::vector<LibraryHint> InferLibraryHintsWithCache(const Capture& captur
     if (capture.gear == Gear::Unknown || capture.inferred || category == capture.gear)
     {
       if (category != Gear::Unknown) candidates.push_back({"category", GearName(category)});
-      if (lowerFolder == "acoustic & line") candidates.push_back({"category", "Acoustic & Line"});
     }
+    if (capture.kind == FileKind::NAM && lowerFolder == "acoustic & line")
+      candidates.push_back({"category", "Acoustic & Line"});
     const auto folderToken = Token(folderName);
     // Explicit folder roles also support names absent from the shipped alias
     // dictionary, e.g. Creators/My Studio or Packs/My Collection.
@@ -1137,12 +1275,21 @@ static Capture InspectWithCache(const std::filesystem::path& file, const std::fi
     result.model = reader.values["gear_model"];
     result.gear = Category(reader.values["gear_type"]);
   }
+  const auto stem = PathText(file.stem());
+  if (result.gear == Gear::Unknown)
+  {
+    if (const auto exportName = ParseGainFirstExport(stem))
+    {
+      result.gear = exportName->gear;
+      result.inferred = true;
+    }
+  }
   if (result.gear == Gear::Unknown)
   {
     // Whole-word markers work before the extension and across spaces, hyphens or underscores.
-    const auto words = FilenameWords(PathText(file.stem()));
+    const auto words = FilenameWords(stem);
     const bool noCab = words.find(" no cab ") != std::string::npos;
-    const bool direct = noCab || words.find(" di ") != std::string::npos || words.find(" direct ") != std::string::npos || (Lower(PathText(file.stem())).find(" - head - ") != std::string::npos || (words.size() >= 6 && words.compare(words.size() - 6, 6, " head ") == 0));
+    const bool direct = noCab || words.find(" di ") != std::string::npos || words.find(" direct ") != std::string::npos || (Lower(stem).find(" - head - ") != std::string::npos || words.ends_with(" head "));
     const bool cabinet =
       (!noCab && words.find(" cab ") != std::string::npos) || words.find(" full rig ") != std::string::npos;
     bool ampContext = reader.complete && Token(reader.values["gear_type"]) == "amp";

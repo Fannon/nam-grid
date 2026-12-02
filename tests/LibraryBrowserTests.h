@@ -24,7 +24,8 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   assert(HintText(color, "gain") == "gain: Color" && HintText(color, "model") == "model: BAE 1073MP");
   Capture culture; culture.source = "Library"; culture.path = std::filesystem::path("Library") / "Distortion" / "Culture Vulture HIGH OD.nam";
   culture.hints = InferLibraryHints(culture);
-  assert(HintText(culture, "model").empty() && HintText(culture, "vendor").empty()); // A function word is not MXR's Distortion+.
+  assert(HintText(culture, "model") == "model: Thermionic Culture Culture Vulture");
+  assert(HintText(culture, "vendor") == "vendor: Thermionic Culture"); // The folder does not name MXR's Distortion+.
   Capture freeform; freeform.path = "Vintage Marshall Plexi e906.nam"; freeform.hints = InferFilenameHints(freeform);
   assert(HintText(freeform, "vendor") == "vendor: Marshall" && HintText(freeform, "mic/cab") == "mic/cab: Sennheiser e906");
   assert(HintText(freeform, "model") == "model: Marshall Plexi"); // Unknown units still name their family.
@@ -148,6 +149,35 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   assert(HintText(revised, "format") == "format: Amp + Cab"); // A model name does not override the format field.
   revised.path = "I MES DRF HG.nam"; revised.hints = InferFilenameHints(revised);
   assert(Search("model:\"dual rectifier\" gain:\"high gain\"").Score(revised) >= 0);
+  const auto namHints = [](const char* path) {
+    Capture capture; capture.path = path; capture.hints = InferFilenameHints(capture);
+    return capture;
+  };
+  const auto modernExport = namHints("M CR Imperial TON - Tone King Imperial Mk II Lead BAL.nam");
+  assert(HintText(modernExport, "gain") == "gain: Crunch");
+  assert(Search("model:imperial vendor:\"tone king\" eq:balanced").Score(modernExport) >= 0);
+  assert(HintText(modernExport, "format") == "format: Amp + Cab");
+  const auto dualExport = namHints("6 DR CRS+Era T+K 2X - Two-Rock CRS + Bad Cat Era 30 Warm Lead.nam");
+  assert((DetailValues(dualExport, "model") == std::vector<std::string>{"Two-Rock CRS", "Bad Cat Era 30"}));
+  assert(Search("vendor:\"bad cat\" chain:timmy chain:klon eq:warm").Score(dualExport) >= 0);
+  const auto voxDual = namHints("7 ED AC30+SR DUAL - Vox AC30 Top Boost + Fender Super Reverb.nam");
+  assert(Search("vendor:vox vendor:fender").Score(voxDual) >= 0);
+  const auto superBass = namHints("3 ED Super Bass MAR - Marshall Super Bass 1968 Ch1 Warm.nam");
+  assert(HintText(superBass, "settings").empty() && Search("model:\"super bass 1968\" channel:1").Score(superBass) >= 0);
+  const auto rectifier = namHints("R High Gain Recto 808 MES - Mesa Boogie Dual Rectifier Rev F Red Channel.nam");
+  assert(Search("gain:\"high gain\" channel:red chain:od808").Score(rectifier) >= 0);
+  const auto alternateExport = namHints("21 Clean Grace 100 CST - Carstens Grace 100 Gain 3.nam");
+  assert(Search("gain:clean model:\"grace 100\" vendor:carstens settings:\"gain 3\"").Score(alternateExport) >= 0);
+  assert(HintText(namHints("A CL Test XX - Sample Lead.nam"), "format").empty());
+  const auto unrelated = namHints("BOSS TB-2w Tone Bender - Fuzz - Vintage Grind - IDE.nam");
+  assert(HintText(unrelated, "model") == "model: BOSS TB-2w Tone Bender");
+  assert(HintText(unrelated, "channel").empty());
+  const auto king = namHints("ANA King of Tone - Overdrive - Red OD 2 - JRO.nam");
+  assert(HintText(king, "channel") == "channel: Red side");
+  const auto rack = namHints("Culture Vulture HIGH OD Bias 3 Drive 15 PK1.nam");
+  assert(Search("vendor:thermionic model:vulture settings:\"bias 3\"").Score(rack) >= 0);
+  const auto mercury = namHints("CRR Mercury V - Crunch - Parallel2 BAL - Cab - AA.nam");
+  assert(Search("channel:parallel").Score(mercury) >= 0);
   Capture folderHints; folderHints.path = "Library/Pedals/Ibanez/TS9/Take 01.nam"; folderHints.source = "Library";
   folderHints.hints = InferLibraryHints(folderHints);
   assert(HintText(folderHints, "vendor") == "vendor: Ibanez");
@@ -185,6 +215,20 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   std::ofstream(inferredFile) << "{}";
   const auto inspected = Inspect(inferredFile, root);
   assert(HintText(inspected, "eq") == "eq: Bright EQ");
+  const auto inspectExport = [&](const char* filename, const char* json) {
+    const auto path = root / filename;
+    std::ofstream(path) << json;
+    return Inspect(path, root);
+  };
+  assert(inspectExport("0 DI AD2022 AVL - Avalon AD2022 Ch1 Filter Off.nam", "{}").gear == Gear::Outboard);
+  assert(inspectExport("1 DI JTM45 MAR.nam", "{}").gear == Gear::AmpHead);
+  assert(inspectExport("2 ED JTM45 MAR - Marshall JTM45 Ch1.nam", "{}").gear == Gear::AmpCab);
+  const auto override = inspectExport("3 ED JTM45 MAR.nam", R"({"metadata":{"gear_type":"amp_head"}})");
+  assert(override.gear == Gear::AmpHead && !override.inferred);
+  const auto acousticPedal = std::filesystem::path("Library") / "Acoustic & Line" / "AD2.nam";
+  Capture listedPedal; listedPedal.path = acousticPedal; listedPedal.source = "Library"; listedPedal.gear = Gear::Pedal;
+  listedPedal.hints = InferLibraryHints(listedPedal);
+  assert(HintText(listedPedal, "category") == "category: Acoustic & Line");
   IndexEntries cache;
   cache["test"].capture = inspected;
   const auto cacheFile = root / "hints-index.json";

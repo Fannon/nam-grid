@@ -8,6 +8,7 @@
 
 void TestEffectPresentation()
 {
+  assert(!effect_presentation::Visible(SlotEffect::DigitalBlack, uBlackMode));
   {
     const std::array order{uButterCompress, uButterSpeed, uButterOutput, uButterMix};
     for (int i = 0; i < int(order.size()); ++i)

@@ -7,7 +7,7 @@ Noise gating, learned noise reduction and an automatic gate.
 | [Noise Gate](#noise-gate) | Threshold opens the gate; Release and Reduction shape the gaps. |
 | [Noise Gate (Smart)](#noise-gate-smart) | Learn the noise alone; Sensitivity and Reduction protect sustain. |
 | [Noise Gate (AI)](#noise-gate-ai) | Experimental automatic hum and hiss reduction; no Learn step. Balance cleanup with quiet notes. |
-| [Digital Black Gate](#digital-black-gate) | Simple, fast gate: low notes hold open longer than high ones. Hysteresis mode is steadier. |
+| [Digital Black Gate](#digital-black-gate) | Dark-tail hush: quiet decays lose treble before fading to silence. |
 
 ## Noise Gate
 
@@ -96,21 +96,25 @@ The final gate is the same as Smart Gate's and starts **Off**. It listens to the
 
 ![Digital Black Gate editor](../screenshots/modules/digital-black-gate.png)
 
-A simple, fast, stereo-linked gate with a smooth 2 ms open ramp and darkening closure to silence, with no attack or release knobs to set. **Zero crossing** closes quickly once a note falls below Threshold, and how long it waits first follows the pitch: low notes stay open longer than high ones. **Hysteresis** mode adds -3 dB of downward hysteresis and a smooth 40 ms release for noise that hovers around Threshold.
+A simple **dark-tail hush**: bright picks pass cleanly, then quieter decays gradually lose treble before fading to exact silence. This softens hiss and fizz between notes without a Learn step. Recovery adapts to how long the note has been playing. Detection and tone movement are linked across stereo channels.
+
+This is an intentional tonal compromise: quiet note harmonics darken along with the noise. Choose Noise Gate for amplitude gating with control over Attack and Release, or Smart Gate for learned noise reduction that aims to preserve the tone. Digital Black Gate does not remove hum underneath a playing note. Try it after a noisy drive or amp capture and before delay/reverb so those tails remain untouched.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Threshold** | -74 to -10 dB | -55 dB | Level that opens the gate. |
-| **Hold** | 0–200 ms | 0 ms | Keeps the gate open a little longer after the signal drops below Threshold. Raise it if the gate flutters on noise; 0 ms is the original behaviour. |
-| **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume before judging the effect. |
-| **Mix** | 0–100% | 100% | Blend with the ungated signal. Lower values keep some noise and room tone in pauses. |
+| **Threshold** | -74 to -10 dB | -55 dB | Sets when tails start losing brightness and later close. Higher settings darken and close earlier; set above idle noise. |
+| **Hold** | 0–200 ms | 0 ms | Extra time before closure, added to the automatic 20 ms hold. Tone continues to darken while held. Zero uses automatic timing. |
+| **Output** | -18 to +6 dB | 0 dB | Final level after Mix. Match bypass loudness when comparing. |
+| **Mix** | 0–100% | 100% | Balance with the original signal. Lower settings leave some brightness, noise and room tone in pauses; only 100% Mix reaches complete silence. |
 
-In the header:
+There is one behavior and no mode selector. Existing rigs keep their parameter values but now sound darker on quiet decays, with different opening and closing timing from the previous Zero crossing/Hysteresis gate.
 
-- **Mode** (Zero crossing, Hysteresis; starts at Zero crossing) Zero crossing closes fast and lets low notes ring longer; Hysteresis is steadier and flutters less around Threshold. Switching fades smoothly.
+**Display:** Input against output and the attenuation history, before Output. Attenuation includes the tone filter, so it can move while the gate is open. The readout says closed only when the full-wet gate has reached zero gain.
 
-**Display:** Input against output with the threshold, and the attenuation history. The shade from the top of the history shows the measured drop from input to output, before Output.
+**Presets:** Hiss-softened tails and Gentle partial hush. Thresholds are starting points; tune them for the signal at this point in your rig.
 
 **Tips:**
 
-- If noise near Threshold makes the gate chatter, raise Hold to 30 to 80 ms or set Threshold a few dB higher.
+- Start at Mix 100%, then raise Threshold from minimum until pauses quieten. Back it down if quiet picking loses too much brightness or sustain.
+- Hold preserves a little more of the darkened ring-out. It does not keep the high end bright.
+- A small loss of pick onset is possible while reopening: the effect is causal, with no lookahead or added reported latency.

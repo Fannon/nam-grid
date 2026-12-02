@@ -160,6 +160,7 @@ inline bool ChangesSlotLayout(int p)
 }
 inline bool Visible(SlotEffect e, int p, bool sync = false, bool notch = false, bool vibrato = false, bool shelf = false)
 {
+  if (e == SlotEffect::DigitalBlack && p == uBlackMode) return false; // Saved compatibility field, one audible behavior.
   if (p == uTempoSync) return Tempo(e);
   if (p == uTempoDivision) return Tempo(e) && sync;
   if (p == uDelayPingPong) return PingPong(e);
@@ -470,9 +471,9 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uPDistTreble: return "High shelf around 3 kHz after the distortion. Lower it to tame fizz into an amp capture; raise it for more pick definition.";
     case uPDistLevel: return "Final level after Mix. Match bypass loudness, or raise it to push the next module harder.";
     case uPDistMix: return "Blend the distortion with the dry input. Lower settings restore attack and note definition under heavy gain.";
-    case uBlackHold: return "Keeps the gate open a little longer after the signal drops below Threshold. Raise it if the gate flutters on noise; 0 ms is the original behaviour.";
-    case uBlackMode: return "Zero crossing closes fast, and low notes stay open longer than high ones. Hysteresis is steadier and flutters less around Threshold.";
-    case uBlackThreshold: return "Level that opens the gate. Set it just above the noise with your strings muted.";
+    case uBlackHold: return "Adds extra hold before the automatic fade to silence. Quiet tails continue to darken while held; zero uses automatic timing.";
+    case uBlackMode: return "Legacy saved setting. Digital Black Gate now uses one dark-tail hush behavior for both values.";
+    case uBlackThreshold: return "Sets when quiet tails lose brightness and then fade to silence. Higher values darken and close earlier; set above idle noise.";
     case uBlackMix: return "Blend with the ungated signal. Lower values keep some noise and room tone in pauses.";
     case uBlackOutput: return "Final gain after dry/wet blending. Match bypass loudness before judging the effect.";
     case uColourDesk: return "Eight console voices. Desk changes fade through dry while the convolution and sag histories reset.";
@@ -741,7 +742,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::DynamicEQ: return "Frequency-selective compression: tame boom or bite only when the selected band gets loud.";
     case SlotEffect::TransientShaper: return "Attack shapes the pick, Sustain the decay; works at any input level.";
     case SlotEffect::PedalComp: return "Guitar sustain pedal: Sustain evens out notes, Blend keeps the pick, Pickup suits your guitar.";
-    case SlotEffect::DigitalBlack: return "Simple, fast gate: low notes hold open longer than high ones. Hysteresis mode is steadier.";
+    case SlotEffect::DigitalBlack: return "Dark-tail hush: bright picks pass cleanly, quiet decays lose treble before fading to silence. Simpler than Smart Gate; deliberately darkens quiet harmonics.";
     case SlotEffect::OutboardChannel: return "Capacitor cuts into CStrip2 compression and Spiral colour; Output matches level.";
     case SlotEffect::ConsoleColour: return "Eight nonlinear console voices; Input drives the colour, Output matches loudness.";
     case SlotEffect::ConsoleEQ: return "Nonlinear band density and native cuts; louder notes add harmonics beyond the curve.";

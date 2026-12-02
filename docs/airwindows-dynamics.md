@@ -9,50 +9,22 @@ amount (`1 - (0.9 A)^3`), so at guitar levels most of the knob does nothing and 
 last tenth pumps hard. Butter Comp and Outboard Channel cover that character with
 usable control ranges.
 
-The module originally adapted Airwindows DigitalBlack and CStrip's gate section, and
-those MIT reference headers remain beside `scripts/vendor-airwindows-outboard.py`. The
-shipping processor now uses NAM Grid's original MIT `DigitalBlackGate.h` with a
-stereo-linked detector, rate-independent timing across 44.1–192 kHz, true -3 dB
-downward hysteresis in Hysteresis mode and a 2 ms click-free open ramp.
+The module originally adapted Airwindows DigitalBlack and CStrip's gate section. Those reference headers and their MIT notices remain available for safety tests. The shipping **Digital Black Gate** now uses NAM Grid's original `dsp/DarkGate.h` and a single dark-tail hush behavior.
 
 ## Digital Black Gate
 
-| Control | Range | Default |
-| --- | --- | --- |
-| Threshold | −74…−10 dB | −55 dB |
-| Hold | 0…200 ms | 0 ms |
-| Mix | 0…100% | 100% |
-| Output | −18…+6 dB, after Mix | 0 dB |
-| Mode (header) | Zero crossing / Hysteresis | Zero crossing |
+The existing Threshold, Hold, Mix and Output controls retain their storage keys, IDs, ranges and defaults. The old state-only Mode field and its Zero crossing/Hysteresis identities remain readable and round-trip for project compatibility, but are hidden in the editor and no longer select different DSP. No parameter or schema was added for the rebuild. Existing rigs intentionally sound different.
 
-Threshold maps decibels directly (`10^(dB/20)`) over −74…−10 dB. **Zero crossing**
-measures the stereo-linked half-cycle period so low notes hold longer than high ones
-before closing with the signature `1 − cos` darkening fade into exact digital silence.
-**Hysteresis** uses an 8 ms peak envelope with −3 dB downward hysteresis (`0.708 ×
-Threshold`) and a smooth 40 ms closing ramp so sustained notes near Threshold stay open
-without chattering. Both modes apply a 2 ms de-click open ramp, use a single linked
-detector for stereo balance and mono parity, and crossfade cleanly across 10 ms mode
-changes. **Hold** keeps either gate open for the selected milliseconds after the signal
-drops below Threshold.
+A linked peak detector uses an 8 ms peak hold and 25 ms decay, 6 dB downward hysteresis and an automatic 20 ms hold plus the user's extra Hold. Opening takes 1 ms; a cubic closing envelope reaches exact silence over approximately 40–180 ms, depending on preceding note duration. Timing does not use waveform zero-crossing estimation.
 
-**Display and metering:** Because the darkening closure curve is nonlinear, the meter
-measures actual stereo amplitude attenuation from input and blended output energy
-before Output, using the gate opening as a silent fallback. It floors at 120 dB for
-exact silence and reads **Atten** alongside live IN/OUT peak histories.
+A separate linked 25 ms power envelope controls a blend with a two-pole TPT Butterworth low-pass. It starts darkening around 18 dB above Threshold and approaches full darkening around 6 dB below it. The nominal cutoff moves from 20 kHz toward 900 Hz, capped below host Nyquist. Darkening smooths over 15 ms; brightness restores over 0.3 ms, with a direct peak assist for stronger onsets. Strong settled notes use the exact dry path. Filter histories keep running across transparent endpoints without allocation.
 
-## Verification and cost
+This removes high-frequency tail content, including musical harmonics. It is not learned denoising and does not suppress low-frequency hum under a playing note. The blend changes phase as tails darken; dry/wet comparisons must include that coloration. All filtering is causal, without lookahead or reported compensation delay.
 
-The DSP suite checks all five rates, both gate modes, exact dry, stereo, full
-range automation, block invariance, zero processing allocations, true gate
-silence and gate closure consistency. Host tests cover the mode choices, native
-gestures, state recall and both ends of the parameter bank.
+## Display and metering
 
-Use `nam-outboard-audition` for isolated stereo-wrapper measurements or the
-[FX performance tool](fx-performance.md) for plugin callback measurements.
-The module reports zero compensation latency. Continuous controls smooth over
-20 ms; coefficients update every 32 samples on a persistent clock. Histories
-drain with silence for one second on bypass before suspension.
+The attenuation meter uses linked, 20 ms smoothed input/output power before Output. Instantaneous sample ratios would falsely show closure when the filter changes waveform phase. The meter includes tonal attenuation; exact closed gain uses the shared gate envelope as a fallback. Mix zero remains exactly dry at unity Output, and partial Mix retains the corresponding dry noise floor.
 
-Older named states receive descriptor defaults for missing controls while
-retaining existing values. See [development.md](development.md) for compatibility.
-Guitar listening in a DAW remains the final voicing check.
+## Verification
+
+The stage tests cover spectral darkening while retaining a quiet fundamental, strong-note unity, low notes, extra Hold, exact final silence, stereo proportionality, mono parity, legacy Mode equivalence, automation/block partitioning and audio-path allocation. Plugin contract tests retain the released metadata and saved algorithm identities. Benchmarks and listening observations belong in the PR and task artifacts.

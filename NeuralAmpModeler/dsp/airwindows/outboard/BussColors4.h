@@ -779,11 +779,13 @@ overallscale = 1.0;
 		}
 
 		bridgerectifier = fabs(inputSampleL);
+		if (bridgerectifier > 1.57079633) bridgerectifier = 1.57079633;
 		bridgerectifier = 1.0-cos(bridgerectifier);
 		if (inputSampleL > 0) inputSampleL -= bridgerectifier;
 		else inputSampleL += bridgerectifier;
 
 		bridgerectifier = fabs(inputSampleR);
+		if (bridgerectifier > 1.57079633) bridgerectifier = 1.57079633;
 		bridgerectifier = 1.0-cos(bridgerectifier);
 		if (inputSampleR > 0) inputSampleR -= bridgerectifier;
 		else inputSampleR += bridgerectifier;
@@ -1202,6 +1204,7 @@ overallscale = 1.0;
 		}
 
 		bridgerectifier = fabs(inputSampleL);
+		if (bridgerectifier > 1.57079633) bridgerectifier = 1.57079633;
 		bridgerectifier = 1.0-cos(bridgerectifier);
 		if (inputSampleL > 0) inputSampleL -= bridgerectifier;
 		else inputSampleL += bridgerectifier;

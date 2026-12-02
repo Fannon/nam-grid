@@ -1,5 +1,6 @@
 #pragma once
 #include "SlotTimeEffects.h"
+#include "dsp/Antiderivative.h"
 
 // Original MIT implementations. Mathematical references/provenance are in
 // docs/module-implementation.md; no third-party implementation is copied.
@@ -8,19 +9,27 @@ class SlotWah
 public:
   void Reset(double rate)
   {
-    mRate = rate;
-    mControls.Reset(rate);
-    mS1 = mS2 = 0.;
+    mRate = std::max(1., rate);
+    mControls.Reset(mRate);
+    mInductor.Reset();
+    mS1 = mS2 = mPrevU = mPosition = 0.;
+    mPosCoeff = std::exp(-1. / (.005 * mRate));
+    mPosInit = false;
   }
   void Process(double* samples, int frames, const UtilityControls& controls)
   {
     mControls.Target(controls.wah, uWahPosition);
+    if (!mPosInit) { mPosition = controls.wah[0]; mPosInit = true; }
     for (int i = 0; i < frames; ++i)
     {
       const auto& c = mControls.Tick();
+      // Dedicated 5 ms smoother keeps foot-pedal sweeps responsive while avoiding zipper steps.
+      mPosition = std::abs(controls.wah[0] - mPosition) < 1.e-9
+        ? controls.wah[0]
+        : controls.wah[0] + mPosCoeff * (mPosition - controls.wah[0]);
       // Heel/toe endpoints move together with Range; Position follows a log sweep.
       const double heel = 250. * mRange(c[2] * .01, [](double x) { return std::exp2(x); });
-      const double hz = std::min(.35 * mRate, heel * mSweep(c[0] * .01, [](double x) { return std::pow(6.8, x); }));
+      const double hz = std::min(.35 * mRate, heel * mSweep(mPosition * .01, [](double x) { return std::pow(6.8, x); }));
       const double g = mWarp(grid_fx::pi * hz / mRate, [](double x) { return std::tan(x); }), k = 1. / c[1];
       const double x = samples[i];
       // Trapezoidal integration solves the two integrators' feedback together.
@@ -28,16 +37,23 @@ public:
       const double low = mS2 + g * band;
       mS1 = grid_fx::Flush(2. * band - mS1);
       mS2 = grid_fx::Flush(2. * low - mS2);
+      // Zero-linear-delay ADAA1 inductor warmth compresses resonant peaks without altering small signals.
+      static constexpr double kInductorDrive = 1.5;
+      const double u = band * kInductorDrive;
+      const double satBand = band + (mInductor.Tanh(u) - .5 * (u + mPrevU)) / kInductorDrive;
+      mPrevU = u;
       // A little broadband body avoids the thinness of an isolated band-pass.
-      const double wet = .35 * x + 1.65 * k * band, mix = c[3] * .01;
+      const double wet = .35 * x + 1.65 * k * satBand, mix = c[3] * .01;
       samples[i] = ((1. - mix) * x + mix * wet) * mOutput(c[4] * .05, [](double exponent) { return std::pow(10., exponent); });
     }
   }
 
 private:
   grid_fx::SmoothControls<5> mControls;
+  grid_adaa::Average mInductor;
   grid_fx::Memo mRange, mSweep, mWarp, mOutput;
-  double mRate = 48000., mS1 = 0., mS2 = 0.;
+  double mRate = 48000., mS1 = 0., mS2 = 0., mPrevU = 0., mPosition = 0., mPosCoeff = 0.;
+  bool mPosInit = false;
 };
 
 // Dispersive spring tank after the parametric structure of Valimaki, Parker and Abel,

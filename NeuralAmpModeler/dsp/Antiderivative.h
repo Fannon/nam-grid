@@ -16,6 +16,7 @@ class Average
 {
 public:
   void Reset() { mPrevious = mIntegral = 0.; mValid = false; }
+  void Prime(double x) { mPrevious = x; mValid = false; }
   template <class Shape, class Integral>
   double Tick(double x, Shape&& shape, Integral&& integral)
   {

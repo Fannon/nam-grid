@@ -1,5 +1,6 @@
 #pragma once
 #include "dsp/reverb/ReverbPrimitives.h"
+#include "dsp/Antiderivative.h"
 #include <cstring>
 
 // Multi-head tape echo: four physical read positions, shared tape motion, and
@@ -12,7 +13,7 @@ public:
     mMixLaw.Reset(rate);
     mRate = rate; mControls.Reset(rate); mExtras.Reset(rate); mHeads = {};
     for (auto& line : mLine) line.Reset(static_cast<int>(rate * 8.1));
-    mLow = {}; mDC = {}; mPhase = 0.; mCounter = 0; mFirst = true; mCrossFeedback = 0.; mDrain.Reset(rate);
+    mLow = {}; mDC = {}; mSaturator = {}; mPhase = 0.; mCounter = 0; mFirst = true; mCrossFeedback = 0.; mDrain.Reset(rate);
     mShared = mShareChannels;
   }
   // Tests compare the shared-channel path with the full two-channel path.
@@ -57,7 +58,7 @@ public:
           const double tap = mLine[ch].ReadSmooth(std::max(1., mRate * seconds));
           const double filtered = grid_reverb::LowPass(tap, mLow[ch][head], mDamping);
           const double drive = 1. + v[3] * .03;
-          const double saturated = std::tanh(filtered * drive) / drive;
+          const double saturated = mSaturator[ch][head].Tanh(filtered * drive) / drive;
           wet[ch] += saturated * mHeads[ch][head];
           if (mShared) wet[1] += saturated * mHeads[1][head];
           if (head == 3) feedback[ch] = saturated;
@@ -66,9 +67,9 @@ public:
       if (mShared) feedback[1] = feedback[0];
       for (int ch = 0; ch < 2; ++ch)
       {
-        const double send = dry[ch] - grid_reverb::LowPass(dry[ch], mDC[ch], mDCcoefficient);
-        const double routed = feedback[ch] + mCrossFeedback * (feedback[1-ch]-feedback[ch]);
-        mLine[ch].Push(send + v[1] * .01 * live * routed);
+        const double routed = feedback[ch] + mCrossFeedback * (feedback[1 - ch] - feedback[ch]);
+        const double loopIn = dry[ch] + v[1] * .01 * live * routed;
+        mLine[ch].Push(loopIn - grid_reverb::LowPass(loopIn, mDC[ch], mDCcoefficient));
       }
       const double mix = v[4] * .01;
       const double monoWet = right ? wet[0] : .5 * (wet[0]+wet[1]);
@@ -78,12 +79,13 @@ public:
       if (mPhase >= 2. * grid_fx::pi) mPhase -= 2. * grid_fx::pi;
     }
     // Both lines were written above; keep the right filters ready for differing input.
-    if (mShared) mLow[1] = mLow[0];
+    if (mShared) { mLow[1] = mLow[0]; mSaturator[1] = mSaturator[0]; }
   }
 private:
   grid_fx::MixLaw mMixLaw;
   std::array<grid_fx::DelayLine, 2> mLine;
   std::array<std::array<double, 4>, 2> mLow{};
+  std::array<std::array<grid_adaa::Average, 4>, 2> mSaturator{};
   grid_reverb::Stereo mDC{};
   std::array<std::array<double, 4>, 2> mHeads{};
   grid_fx::SmoothControls<5> mControls;

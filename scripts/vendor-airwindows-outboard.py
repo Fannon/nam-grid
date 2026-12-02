@@ -142,10 +142,15 @@ def generate(name, source, destination):
             flags=re.S,
         )
         body = re.sub(r"\bb([LR])\[c\[(\d+)\]\]", r"b\1[(bIndex + c[\2]) & 255]", body)
+        for ch in "LR":
+            body = body.replace(
+                f"\t\tbridgerectifier = fabs(inputSample{ch});\n\t\tbridgerectifier = 1.0-cos(bridgerectifier);",
+                f"\t\tbridgerectifier = fabs(inputSample{ch});\n\t\tif (bridgerectifier > 1.57079633) bridgerectifier = 1.57079633;\n\t\tbridgerectifier = 1.0-cos(bridgerectifier);",
+            )
         mono_raw = body
         mono_raw = re.sub(r"\t\tbridgerectifier = fabs\(inputSampleR\);\n\t\tslowdynR.*?//end pre saturation stage R\n", "", mono_raw, flags=re.S)
         mono_raw = re.sub(r"\t\tdR\[gcount\+44\].*?//now we have a 'sag' style average to apply to the conv, R\n", "", mono_raw, flags=re.S)
-        mono_raw = re.sub(r"\t\tbridgerectifier = fabs\(inputSampleR\);\n\t\tbridgerectifier = 1\.0-cos\(bridgerectifier\);\n\t\tif \(inputSampleR > 0\) inputSampleR -= bridgerectifier;\n\t\telse inputSampleR \+= bridgerectifier;\n", "", mono_raw)
+        mono_raw = re.sub(r"\t\tbridgerectifier = fabs\(inputSampleR\);\n\t\tif \(bridgerectifier > 1\.57079633\) bridgerectifier = 1\.57079633;\n\t\tbridgerectifier = 1\.0-cos\(bridgerectifier\);\n\t\tif \(inputSampleR > 0\) inputSampleR -= bridgerectifier;\n\t\telse inputSampleR \+= bridgerectifier;\n", "", mono_raw)
         mono_body = _strip_right_channel(mono_raw)
     if name == "ButterComp2":
         # Replace function-static, signed-overflow residue noise with the core's

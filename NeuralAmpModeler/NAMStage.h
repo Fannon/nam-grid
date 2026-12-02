@@ -233,7 +233,7 @@ public:
     SlotMultiHeadDelay multiHead;
     SlotDiffusedDelay diffused;
     std::unique_ptr<SlotExpandedDelay> expandedDelay;
-    SlotCosmicEcho cosmic;
+    std::unique_ptr<SlotCosmicEcho> cosmic;
     std::unique_ptr<SlotGranulator> granulator; // 4 s stereo buffer, only for Granulator slots.
     SlotLoFiTape lofi;
     SlotSpring spring;
@@ -243,7 +243,7 @@ public:
     grid_roadmap::Doubler doubler;
     grid_roadmap::Capture capture;
     grid_roadmap::DualDelay dualDelay;
-    grid_hq::Shimmer shimmer;
+    std::unique_ptr<grid_hq::Shimmer> shimmer;
     grid_hq::JunoChorus juno;
     grid_hq::FrequencyShifter frequencyShifter;
     StereoUtility utilityStereo;
@@ -277,7 +277,11 @@ public:
       if (effect == SlotEffect::Freeze || effect == SlotEffect::Stutter || effect == SlotEffect::ReverseDelay)
         capture.Reset(rate, effect == SlotEffect::Freeze ? 2.1 : 8.1, effect);
       if (effect == SlotEffect::DualDelay) dualDelay.Reset(rate);
-      if (effect == SlotEffect::ShimmerReverb) shimmer.Reset(rate);
+      if (effect == SlotEffect::ShimmerReverb)
+      {
+        if (!shimmer) shimmer = std::make_unique<grid_hq::Shimmer>();
+        shimmer->Reset(rate);
+      }
       if (effect == SlotEffect::JunoChorus) juno.Reset(rate);
       if (effect == SlotEffect::FrequencyShifter) frequencyShifter.Reset(rate);
       if (effect == SlotEffect::LoFiTape) lofi.Reset(rate);
@@ -288,7 +292,11 @@ public:
         if (!expandedDelay) expandedDelay = std::make_unique<SlotExpandedDelay>();
         expandedDelay->Reset(rate, block, effect);
       }
-      if (effect == SlotEffect::CosmicEcho) cosmic.Reset(rate);
+      if (effect == SlotEffect::CosmicEcho)
+      {
+        if (!cosmic) cosmic = std::make_unique<SlotCosmicEcho>();
+        cosmic->Reset(rate);
+      }
       if (effect == SlotEffect::Granulator)
       {
         if (!granulator) granulator = std::make_unique<SlotGranulator>();
@@ -702,7 +710,7 @@ public:
             else if (p->effect == SlotEffect::Octaver) p->octaver.Process(out, r, frames, utility);
             else if (p->effect == SlotEffect::Doubler) p->doubler.Process(out, r, frames, utility);
             else if (p->effect == SlotEffect::DualDelay) p->dualDelay.Process(out, r, frames, utility, draining);
-            else if (p->effect == SlotEffect::ShimmerReverb) p->shimmer.Process(out, r, frames, utility, draining);
+            else if (p->shimmer) p->shimmer->Process(out, r, frames, utility, draining);
             else if (p->effect == SlotEffect::JunoChorus) p->juno.Process(out, r, frames, utility);
             else if (p->effect == SlotEffect::FrequencyShifter)
               p->frequencyShifter.Process(out, r, frames, utility, draining);
@@ -710,7 +718,7 @@ public:
             else if (p->effect == SlotEffect::MultiHeadDelay) p->multiHead.Process(out, r, frames, utility, draining);
             else if (p->effect == SlotEffect::DiffusedDelay) p->diffused.Process(out, r, frames, utility, draining);
             else if (p->expandedDelay) p->expandedDelay->Process(out, r, frames, utility, draining);
-            else if (p->effect == SlotEffect::CosmicEcho) p->cosmic.Process(out, r, frames, utility, draining);
+            else if (p->cosmic) p->cosmic->Process(out, r, frames, utility, draining);
             else if (p->granulator) p->granulator->Process(out, r, frames, utility, draining);
             else if (IsAirDynamics(p->effect))
             {

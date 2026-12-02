@@ -426,11 +426,13 @@ public:
       else // Open, so raising Bloom during a note does not cut the tank input.
         mSwell = {mPeak, mPeak};
       const double wetL = kOutput * mTank[0].Process(inputL, share, v[3], diffusionScale, drain);
-      const double wetR = kOutput * mTank[1].Process(inputR, share, v[3], diffusionScale, drain);
       const double mix = v[0] * .01;
       l[i] = mMixLaw.Apply(dryL + mix * (wetL - dryL), dryL, mix, 1.);
       if (r)
+      {
+        const double wetR = kOutput * mTank[1].Process(inputR, share, v[3], diffusionScale, drain);
         r[i] = mMixLaw.Apply(dryR + mix * (wetR - dryR), dryR, mix, 1.);
+      }
     }
   }
 
@@ -461,9 +463,9 @@ private:
     std::array<double, 4> diffuserDelay{};
     std::array<PitchShifter, 2> shifter;
     std::array<std::array<double, 2>, 4> alias{}, crossPower{};
-    std::array<double, 4> crossGain{1., 1., 1., 1.};
+    std::array<double, 4> crossGain{1., 1., 1., 1.}, crossGainTarget{1., 1., 1., 1.};
     uint32_t counter = 0;
-    double damping = 0., modDepth = 0., live = 1., aliasG = 1., powerSmoothing = 0., mRate = 48000.;
+    double damping = 0., modDepth = 0., live = 1., aliasG = 1., powerSmoothing = 0., crossSmooth = 0., mRate = 48000.;
     // Density: input diffuser coefficient and the butterfly rotation (cos, sin).
     double diffusion = .6, mixC = .7071067811865476, mixS = .7071067811865476;
     bool fullMix = true;
@@ -501,8 +503,10 @@ private:
       dcCut = 1. - std::exp(-2. * grid_fx::pi * 5. / mRate);
       crossPower = {};
       crossGain = {1., 1., 1., 1.};
+      crossGainTarget = {1., 1., 1., 1.};
       counter = 0;
       powerSmoothing = std::exp(-1. / (.05 * mRate));
+      crossSmooth = 1. - std::exp(-1. / (.005 * mRate));
     }
     double Process(double input, double share, double semitones, double diffusionScale, double drain = 1.)
     {
@@ -584,8 +588,9 @@ private:
         if ((counter & 15) == 0)
         {
           const double cap = 1. / std::sqrt((1. - share) * (1. - share) + share * share);
-          crossGain[k] = power[1] > 1.e-30 ? std::min(cap, std::sqrt(power[0] / power[1])) : 1.;
+          crossGainTarget[k] = power[1] > 1.e-30 ? std::min(cap, std::sqrt(power[0] / power[1])) : 1.;
         }
+        crossGain[k] += crossSmooth * (crossGainTarget[k] - crossGain[k]);
         taps[kShifted[k]] = y * crossGain[k];
       }
       if (fullMix)

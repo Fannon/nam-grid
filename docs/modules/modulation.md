@@ -26,7 +26,7 @@ A wide, moving chorus. Texture adds warmth and less regular motion; Spread separ
 | **Rate** | 0.05–10 Hz | 0.8 Hz | Speed of the modulation cycle. |
 | **Depth** | 0–100% | 35% | Width of the pitch, delay or filter sweep. |
 | **Texture** | 0–100% | 0% | Warmer tone and more uneven pitch movement; zero keeps a smooth sine sweep. |
-| **Base delay** | 8–35 ms | 18 ms | Base delay around which chorus moves; shorter settings give tighter thickening. |
+| **Base delay** | 8–35 ms | 11 ms | Base delay around which chorus moves; shorter settings give tighter thickening. |
 | **Spread** | 0–100% | 75% | Phase offset between left and right chorus voices; zero is centered, 100 is opposite motion. |
 | **Mix** | 0–100% | 40% | Balance between dry sound and effect. |
 
@@ -213,7 +213,7 @@ A pulsing, uneven photocell-vibe sweep. Vibrato mode removes the dry sound for p
 | **Depth** | 0–100% | 65% | Width of the pitch, delay or filter sweep. |
 | **Sweep color** | 0–100% | 35% | Expands the uneven four-stage sweep for a deeper, more vocal swirl. |
 | **Spread** | 0–100% | 0% | Offsets the right photocell sweep for stereo movement; zero retains the original sweep. |
-| **Mix** | 0–100% | 50% | Balance between dry sound and effect. |
+| **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
 
 In the header:
 

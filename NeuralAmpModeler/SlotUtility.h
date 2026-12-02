@@ -257,18 +257,18 @@ public:
       }
       mCount %= 16;
       const double tilted = mHigh.Tick(mLow.Tick(samples[i]));
+      // Keep mMid in the gain-scaled domain across every voicing and crossfade so
+      // switching Clean <-> JFET/Rangemaster never rescales saved filter history.
+      double out = tilted * mGain;
+      const double mid = mMid.Tick(out);
+      if (mMidGain != 0.) out = mid;
       if (mVoicing == 0 && mFade >= 1.)
       {
         // Exact released Clean Boost path.
-        double out = tilted * mGain;
-        const double mid = mMid.Tick(out);
-        if (mMidGain != 0.) out = mid;
         samples[i] = out;
         continue;
       }
-      const double mid = mMid.Tick(tilted);
-      const double toned = mMidGain != 0. ? mid : tilted;
-      const double cleanOut = toned * mGain;
+      const double cleanOut = out;
       const auto voiceEQ = [&](int v, double x) {
         if (v == 1) return mJfetHigh.Tick(mJfetLow.Tick(x));
         if (v == 2) return mRangeLP.Tick(mRangeBell.Tick(mRangeHP.Tick(x)));
@@ -282,12 +282,12 @@ public:
       {
         if (mVoicing != 0 && mPrevVoicing != 0 && mFade < 1.)
         {
-          const double prevPre = voiceEQ(mPrevVoicing, toned);
-          const double nextPre = voiceEQ(mVoicing, toned);
+          const double prevPre = voiceEQ(mPrevVoicing, cleanOut);
+          const double nextPre = voiceEQ(mVoicing, cleanOut);
           pre = prevPre + mFade * (nextPre - prevPre);
           const double prevH = mPrevVoicing == 1 ? 1.6 : .95, nextH = mVoicing == 1 ? 1.6 : .95;
           headroom = prevH + mFade * (nextH - prevH);
-          const double peak = std::min(2., std::abs(pre) * mGain);
+          const double peak = std::min(2., std::abs(pre));
           mEnv = grid_fx::Flush(peak + (peak > mEnv ? mEnvAttack : mEnvRelease) * (mEnv - peak));
           const double rangeBias = std::min(.55, .28 + .14 * std::min(1., mEnv));
           const double prevB = mPrevVoicing == 1 ? .22 : rangeBias;
@@ -297,11 +297,11 @@ public:
         else
         {
           const int activeV = mVoicing != 0 ? mVoicing : mPrevVoicing;
-          pre = voiceEQ(activeV, toned);
+          pre = voiceEQ(activeV, cleanOut);
           headroom = activeV == 1 ? 1.6 : .95;
           if (activeV == 2)
           {
-            const double peak = std::min(2., std::abs(pre) * mGain);
+            const double peak = std::min(2., std::abs(pre));
             mEnv = grid_fx::Flush(peak + (peak > mEnv ? mEnvAttack : mEnvRelease) * (mEnv - peak));
             bias = std::min(.55, .28 + .14 * std::min(1., mEnv));
           }
@@ -309,7 +309,7 @@ public:
         }
         const double offset = mBiasOffset(bias, [](double v) { return std::tanh(v); });
         const double invSlope = 1. / (1. - offset * offset);
-        const double invHeadroom = mGain / headroom;
+        const double invHeadroom = 1. / headroom;
         const auto shape = [&](double x) { return headroom * (std::tanh(x * invHeadroom + bias) - offset) * invSlope; };
         const double shaped = mFactor == 2 ? mOversample2->Tick(pre, shape)
                             : mFactor == 4 ? mOversample4->Tick(pre, shape) : shape(pre);

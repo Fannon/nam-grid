@@ -249,4 +249,60 @@ void TestEQResponse()
     }
     assert(std::hypot(re2N, im2N) > 100. * std::max(1.e-6, std::hypot(re2C, im2C)));
   }
+  // Regression (P1): Boost voicing switches with nonzero Gain (+18 dB) and Mid gain (+12 dB)
+  // must keep mMid in a single gain domain without a loud transition burst.
+  for (double rate : {48000., 96000.})
+    for (int target : {1, 2})
+    {
+      SlotBoost proc; proc.Reset(rate);
+      UtilityControls c; c.boost = 18.; c.extra.boostMidGain = 12.; c.boostVoicing = 0;
+      EQControls eq;
+      const int settle = static_cast<int>(rate * .2), span = static_cast<int>(rate * .1);
+      auto run = [&](int voicing, int frames, int& idx) {
+        c.boostVoicing = voicing;
+        double peak = 0., tail = 0.;
+        for (int i = 0; i < frames; ++i, ++idx)
+        {
+          double y = .1 * std::sin(2. * MATH_PI * 800. * idx / rate);
+          proc.Process(&y, 1, c, eq);
+          assert(std::isfinite(y));
+          peak = std::max(peak, std::abs(y));
+          if (i >= frames / 2) tail = std::max(tail, std::abs(y));
+        }
+        return std::pair{peak, tail};
+      };
+      int idx = 0;
+      const auto [_, cleanTail] = run(0, settle, idx);
+      const auto [toPeak, nextTail] = run(target, span, idx);
+      const auto [backPeak, backTail] = run(0, span, idx);
+      const double bound = 1.15 * std::max({cleanTail, nextTail, backTail});
+      assert(toPeak <= bound && backPeak <= bound);
+    }
+  // Regression (P2): Passive tone-stack Mid freq sweeps must preserve state without large bursts.
+  for (double rate : {48000., 192000.})
+    for (int voicing : {1, 2, 3})
+    {
+      SlotEQ eqProc; eqProc.Reset(rate);
+      EQControls eq; eq.midFrequency = 4000.;
+      const int settle = static_cast<int>(rate * .2), span = static_cast<int>(rate * .15);
+      auto run = [&](double midHz, int frames, int& idx) {
+        eq.midFrequency = midHz;
+        double peak = 0., tail = 0.;
+        for (int i = 0; i < frames; ++i, ++idx)
+        {
+          double y = .1 * std::sin(2. * MATH_PI * 220. * idx / rate);
+          eqProc.Process(&y, 1, false, eq, voicing, 1);
+          assert(std::isfinite(y));
+          peak = std::max(peak, std::abs(y));
+          if (i >= frames * 2 / 3) tail = std::max(tail, std::abs(y));
+        }
+        return std::pair{peak, tail};
+      };
+      int idx = 0;
+      const auto [_, highTail] = run(4000., settle, idx);
+      const auto [downPeak, lowTail] = run(100., span, idx);
+      const auto [upPeak, upTail] = run(4000., span, idx);
+      const double bound = 1.25 * std::max({highTail, lowTail, upTail});
+      assert(downPeak <= bound && upPeak <= bound);
+    }
 }

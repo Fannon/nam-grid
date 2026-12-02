@@ -64,7 +64,7 @@ public:
     // Top Boost (AC30 interactive tone stack with variable mid)
     return {1.3e3, 100.e3, 1.e6, 1.e6, 22.e3, 50.e-12, 22.e-9, 22.e-9, 3.36511569};
   }
-  void Reset() { mZ = {}; }
+  void Reset() { mX = {}; mY = {}; }
   void Configure(double rate, int voicing, double bassDB, double midDB, double trebleDB, double midFreq)
   {
     const auto s = SpecFor(voicing);
@@ -98,13 +98,14 @@ public:
   }
   double Tick(double x)
   {
-    const double y = mB[0] * x + mZ[0];
-    if (!std::isfinite(y)) { mZ = {}; return 0.; }
-    mZ[0] = mB[1] * x - mA[0] * y + mZ[1];
-    mZ[1] = mB[2] * x - mA[1] * y + mZ[2];
-    mZ[2] = mB[3] * x - mA[2] * y;
-    for (double& z : mZ) if (std::abs(z) < 1.e-30) z = 0.;
-    return std::abs(y) < 1.e-30 ? 0. : y;
+    // Direct Form I keeps state in coefficient-independent input/output histories so
+    // live Mid freq and Bass/Mid/Treble automation never injects state-mismatch bursts.
+    const double y = mB[0] * x + mB[1] * mX[0] + mB[2] * mX[1] + mB[3] * mX[2]
+                     - mA[0] * mY[0] - mA[1] * mY[1] - mA[2] * mY[2];
+    if (!std::isfinite(y)) { mX = {}; mY = {}; return 0.; }
+    mX[2] = mX[1]; mX[1] = mX[0]; mX[0] = x;
+    mY[2] = mY[1]; mY[1] = mY[0]; mY[0] = std::abs(y) < 1.e-30 ? 0. : y;
+    return mY[0];
   }
   std::complex<double> At(double hz, double rate) const
   {
@@ -116,8 +117,7 @@ public:
 
 private:
   std::array<double, 4> mB{};
-  std::array<double, 3> mA{};
-  std::array<double, 3> mZ{};
+  std::array<double, 3> mA{}, mX{}, mY{};
 };
 
 // Reuse MIT AudioDSPTools' coefficient implementations, with scalar histories instead

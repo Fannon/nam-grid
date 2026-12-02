@@ -232,7 +232,7 @@ In the header:
 
 ![Dual Delay editor](../screenshots/modules/dual-delay.png)
 
-Two delay taps; the right tap's time is Time multiplied by Time ratio. Ping-pong feeds them crosswise.
+Two delay taps; the right tap's time is Time multiplied by Time ratio. Ping-pong feeds them crosswise. A ~70 Hz high-pass filter inside the feedback loop clears bass buildup over long tails without thinning the first repeat.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -242,6 +242,7 @@ Two delay taps; the right tap's time is Time multiplied by Time ratio. Ping-pong
 | **Time ratio** | 0.25–2× | 0.75× | Right delay time divided by left time. 0.75 gives a dotted-eighth partner to a quarter-note left delay. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Tap balance** | 0–100% | 50% | Balance between the two wet taps; center keeps both at full level. Dry stereo stays unchanged. |
+| **Modulation** | 0–100% | 0% | Subtle independent stereo pitch motion on the left and right taps. Zero is stable. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:
@@ -320,12 +321,12 @@ Companded analog repeats whose bandwidth narrows as Time gets longer, like a slo
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Time** | 5–4000 ms | 300 ms | Time to the first repeat. Changing it while repeats sound bends their pitch, like tape. |
-| **Feedback** | 0–82% | 35% | Amount returned for another repeat. Higher settings make more repeats and longer tails. |
+| **Feedback** | 0–82% | 35% | Amount returned for another repeat. Above about 78% the repeats build into warm self-oscillation bounded by the BBD saturation. |
 | **High cut** | 800–12000 Hz | 5500 Hz | Upper limit for the repeats. Longer Times and darker voices can set a lower limit. |
 | **Drive** | 0–100% | 22% | Saturation in the bucket-brigade path; higher settings compress and roughen the repeats. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Rate** | 0.05–20 Hz | 0.8 Hz | Base speed of pitch modulation. Vibrato multiplies it by four. |
-| **Modulation** | 0–100% | 26% | Pitch movement of repeats. Compact keeps it very light. |
+| **Modulation** | 0–100% | 26% | Pitch movement of repeats, with quadrature stereo phase in stereo slots. Compact keeps it very light. |
 | **Mix** | 0–100% | 24% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:
@@ -437,10 +438,10 @@ Overlapping fragments that spread, reverse or stutter around the echo time.
 | **Time** | 5–4000 ms | 420 ms | Nominal time into the history. Grain length, scatter and direction spread the repeats around it. |
 | **Feedback** | 0–82% | 35% | Amount returned for another repeat. Higher settings make more repeats and longer tails. |
 | **High cut** | 800–12000 Hz | 7000 Hz | High-cut frequency of the repeats. Lower values darken echoes without dulling the dry guitar. |
-| **Grain** | 12–1000 ms | 80 ms | Sets the upper length of each fragment. Density can shorten the grains and launch them more often. |
+| **Grain** | 12–1000 ms | 80 ms | Length of each grain window in milliseconds. Density layers up to six overlapping grains without shortening them. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Scatter** | 0–100% | 35% | Range of random grain start times. In Glitch mode it also increases the chance and length of a latch. |
-| **Density** | 0–100% | 50% | Shorten overlapping grains for faster changes and denser textures. |
+| **Density** | 0–100% | 50% | Number of overlapping grains, from 2 at 0% up to 6 at 100%, constant-power normalized. |
 | **Mix** | 0–100% | 29% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:

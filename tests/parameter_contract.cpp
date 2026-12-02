@@ -160,6 +160,9 @@ static_assert(SlotUtilityParam(0, uVolumeInvert) == 6689 && SlotUtilityParam(15,
 static_assert(kEffectParameters[uVolumeInvert].introducedIn == 41 && kEffectParameters[uWahCC].introducedIn == 41
               && kEffectParameters[uWahVoicing].introducedIn == 41 && kEffectParameters[uSwellRetrigger].introducedIn == 41);
 static_assert(!IsAlgorithmMode(uVolumeInvert) && !IsAlgorithmMode(uWahCC) && IsAlgorithmMode(uWahVoicing) && IsAlgorithmMode(uSwellRetrigger));
+static_assert(SlotUtilityParam(0, uTapeHeadroom) == 6753 && SlotUtilityParam(15, uColourHeadroom) == 6784);
+static_assert(kEffectParameters[uTapeHeadroom].introducedIn == 42 && kEffectParameters[uColourHeadroom].introducedIn == 42);
+static_assert(IsAlgorithmMode(uTapeHeadroom) && IsAlgorithmMode(uColourHeadroom));
 
 int main(int argc, char** argv)
 {

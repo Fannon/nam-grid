@@ -437,4 +437,32 @@ void TestCosmicBypassDrain()
     tracking = false;
     assert(allocations == 0 && deletions == 0);
   }
+  // PR D: Aurora Hall (6) and Reflection Spaces (10-12) retain low-end body across long tails
+  // via 60 Hz input HPF + 20 Hz loop DC blocker + per-line FDN gain normalization, while blocking DC.
+  {
+    constexpr double rate = 48000.;
+    using Style = effect_modes::CosmicStyle;
+    for (const auto style : {Style::AuroraHall, Style::VelvetChamber, Style::SolsticeHall, Style::Mooncourt})
+    {
+      grid_cosmic::Core core; core.Reset(rate);
+      core.Configure({180., 65., 88., 85., 10000., 0., 100.}, static_cast<int>(style), false);
+      const int total = static_cast<int>(rate * 2.);
+      double dcSum = 0., bassTail = 0.;
+      for (int i = 0; i < total; ++i)
+      {
+        const double note = i < static_cast<int>(rate * .12) ? .3 * std::sin(2. * grid_fx::pi * 110. * i / rate) + .05 : 0.;
+        const auto wet = core.Tick({note, note});
+        assert(std::isfinite(wet[0]) && std::isfinite(wet[1]) && std::abs(wet[0]) < 8.);
+        if (i >= static_cast<int>(rate * .6))
+        {
+          dcSum += wet[0];
+          bassTail += wet[0] * wet[0];
+        }
+      }
+      const double tailFrames = total - rate * .6;
+      const double meanDC = std::abs(dcSum / tailFrames);
+      const double tailRMS = std::sqrt(bassTail / tailFrames);
+      assert(tailRMS > .008 && meanDC < .0005);
+    }
+  }
 }

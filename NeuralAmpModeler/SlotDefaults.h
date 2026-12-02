@@ -127,7 +127,7 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
     case SlotEffect::TubeBoost:
       set(uTubeOutput, -3.); break;
     case SlotEffect::Tape:
-      set(uTapeBump, 25.); break;
+      set(uTapeBump, 25.); set(uTapeHeadroom, 1.); break;
     case SlotEffect::LoFiTape:
       set(uLoFiWow, 50.); set(uLoFiFlutter, 28.); set(uLoFiNoise, 0.); set(uLoFiWear, 0.); break;
     // The wah peak passes a narrow band; Output brings the parked wah back to bypass level.
@@ -137,13 +137,15 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
       set(uStripCompress, 20.); set(uStripOutput, 0.); break;
     case SlotEffect::ConsoleEQ:
       set(uConsoleBassRange, 1.); break;
+    case SlotEffect::ConsoleColour:
+      set(uColourHeadroom, 1.); break;
     // Neutral EQ/utility, modest octave blend and unlatched Freeze retain the descriptor defaults.
     case SlotEffect::NAM: case SlotEffect::CabinetIR: case SlotEffect::ToneEQ:
     case SlotEffect::ParametricEQ: case SlotEffect::Utility: case SlotEffect::Limiter:
     case SlotEffect::Octaver: case SlotEffect::Freeze: case SlotEffect::Stutter:
     case SlotEffect::AirPlate: case SlotEffect::AirHall:
     case SlotEffect::GalacticSpace:
-    case SlotEffect::ConsoleColour: case SlotEffect::ButterComp:
+    case SlotEffect::ButterComp:
     case SlotEffect::DigitalBlack: case SlotEffect::PedalDrive: case SlotEffect::PedalComp:
     case SlotEffect::PedalDistortion: case SlotEffect::Granulator: case SlotEffect::VolumePedal:
     case SlotEffect::DynamicEQ: case SlotEffect::GraphicEQ: case SlotEffect::Reserved63: break;

@@ -274,7 +274,7 @@ void TestExpandedDelays()
         assert(a == b);
         for (const auto& channel : a) for (const auto sample : channel) assert(std::isfinite(sample) && std::abs(sample) < 1.2);
         if (effect != E::FeedbackFXDelay || mode != 3) assert(Peak(a[0], rate, .025, .6) > .002);
-        if (effect != E::SpaceTapeEcho) assert(Peak(a[0], rate, 1.05, 1.24) < .15); // Space Tape runs away by design.
+        if (effect != E::SpaceTapeEcho && effect != E::BucketBrigade) assert(Peak(a[0], rate, 1.05, 1.24) < .15); // Space Tape & BBD run away by design.
       }
     }
   }
@@ -380,6 +380,71 @@ void TestExpandedDelays()
       assert(Peak(runaway[0], rate, 3.4, 4.) > .05 && Peak(runaway[0], rate, 0., 4.) < .9);
       tape.delay[1] = 60.;
       assert(Peak(Render(E::SpaceTapeEcho, tape, rate, 64, pluck)[0], rate, 3.4, 4.) < .01);
+    }
+    // Bucket Brigade: at 82% Feedback repeats sustain in bounded analog self-oscillation;
+    // at 65% they decay cleanly. Stereo modulation uses quadrature phase while mono matches L.
+    {
+      UtilityControls bbd;
+      bbd.delay = {200., 82., 6000., 22., 100.};
+      bbd.delayMotion = 0.;
+      Option(bbd, uBBDVoice, 1.); // Chorus
+      const int seconds = static_cast<int>(rate * 4.);
+      Audio pluck{std::vector<double>(seconds), std::vector<double>(seconds)};
+      for (int i = 0; i < static_cast<int>(rate * .03); ++i)
+        pluck[0][i] = pluck[1][i] = .3 * std::sin(2. * grid_fx::pi * 440. * i / rate);
+      const auto runaway = Render(E::BucketBrigade, bbd, rate, 64, pluck);
+      assert(Peak(runaway[0], rate, 3.4, 4.) > .05 && Peak(runaway[0], rate, 0., 4.) < 1.);
+      bbd.delay[1] = 65.;
+      assert(Peak(Render(E::BucketBrigade, bbd, rate, 64, pluck)[0], rate, 3.4, 4.) < .02);
+
+      // Stereo quadrature modulation produces distinct L/R channels on identical stereo input,
+      // while mono processing matches the stereo left channel bit-identically.
+      bbd.delay = {60., 0., 8000., 20., 100.};
+      bbd.delayMotion = 60.;
+      Option(bbd, uEchoRate, 1.5);
+      const int frames = static_cast<int>(rate * .4);
+      Audio sig{std::vector<double>(frames), std::vector<double>(frames)};
+      for (int i = 0; i < frames; ++i) sig[0][i] = sig[1][i] = .25 * std::sin(2. * grid_fx::pi * 440. * i / rate);
+      const auto stereoOut = Render(E::BucketBrigade, bbd, rate, 64, sig);
+      double stereoDiff = 0.;
+      for (int i = static_cast<int>(rate * .1); i < frames; ++i)
+        stereoDiff = std::max(stereoDiff, std::abs(stereoOut[0][i] - stereoOut[1][i]));
+      assert(stereoDiff > .02);
+      SlotExpandedDelay monoDelay;
+      monoDelay.Reset(rate, 64, E::BucketBrigade);
+      auto monoOut = sig[0];
+      for (int pos = 0; pos < frames; pos += 64)
+        monoDelay.Process(monoOut.data() + pos, nullptr, std::min(64, frames - pos), bbd, false);
+      assert(monoOut == stereoOut[0]);
+    }
+    // Granular Delay: Density scales overlapping grains from 2 up to 6 at true Grain length,
+    // increasing echo density while remaining bounded and partition-invariant.
+    {
+      UtilityControls gd;
+      gd.delay = {180., 0., 10000., 0., 100.};
+      Option(gd, uGrainDelayMode, 0.);
+      Option(gd, uGrainLength, 120.);
+      Option(gd, uGrainScatter, 45.);
+      Option(gd, uEchoInterval, 0.);
+      const int frames = static_cast<int>(rate * .7);
+      Audio burst{std::vector<double>(frames), std::vector<double>(frames)};
+      for (int i = 0; i < static_cast<int>(rate * .025); ++i)
+        burst[0][i] = burst[1][i] = .3 * std::sin(2. * grid_fx::pi * 330. * i / rate);
+      auto activeShare = [&](double density) {
+        Option(gd, uGrainDensity, density);
+        const auto a = Render(E::GranularDelay, gd, rate, 37, burst);
+        const auto b = Render(E::GranularDelay, gd, rate, 128, burst);
+        assert(a == b);
+        int active = 0;
+        for (int i = static_cast<int>(rate * .12); i < static_cast<int>(rate * .45); ++i)
+        {
+          assert(std::isfinite(a[0][i]) && std::abs(a[0][i]) < 1.);
+          if (std::abs(a[0][i]) > .01) ++active;
+        }
+        return active;
+      };
+      const int sparse = activeShare(0.), dense = activeShare(100.);
+      assert(sparse > 200 && dense > sparse);
     }
     // A stereo quadrature tone encodes read direction. A slowing tape must
     // keep advancing even across a jump to several seconds of delay.

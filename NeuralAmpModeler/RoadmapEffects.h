@@ -577,7 +577,9 @@ public:
   void Reset(double rate)
   {
     mMixLaw.Reset(rate);
-    mRate = rate; mLow = {}; mControls.Reset(rate); mExtras.Reset(rate); mPing.Reset(rate); mOutput.Reset(rate);
+    mRate = rate; mLow = {}; mFBHigh = {}; mPhase = {};
+    mFBHighPole = std::exp(-2. * grid_fx::pi * 70. / std::max(1., rate));
+    mControls.Reset(rate); mExtras.Reset(rate); mPing.Reset(rate); mOutput.Reset(rate); mMotion.Reset(rate);
     mDrain.Reset(rate);
     for (auto& line : mLine) line.Reset(static_cast<int>(16.1 * rate));
   }
@@ -588,20 +590,35 @@ public:
     mControls.Target(values, uDelayTime, c.sync); mExtras.Target(c.dual, uDualRatio);
     mPing.Target({c.pingPong ? 1. : 0.}, uDelayPingPong);
     mOutput.Target({c.delayOutput}, uDelayOutput);
+    mMotion.Target({c.delayMotion}, uDelayMotion);
+    constexpr std::array<double, 2> kModRates{.55, .71};
     for (int i = 0; i < n; ++i)
     {
       mMixLaw.Tick(c.constantDry);
       const auto& v = mControls.Tick(); const auto& extra = mExtras.Tick();
-      const double ping = mPing.Tick()[0], output = mOutput.Tick()[0], live = mDrain.Tick(draining);
+      const double ping = mPing.Tick()[0], output = mOutput.Tick()[0], motion = mMotion.Tick()[0] * .01;
+      const double live = mDrain.Tick(draining);
       const double dry[]{l[i], r ? r[i] : l[i]}; double wet[2]{};
       for (int ch = 0; ch < 2; ++ch)
       {
-        wet[ch] = Low(mLine[ch].ReadSmooth(v[0] * .001 * mRate * (ch ? extra[0] : 1.)), mLow[ch], Pole(mTone, v[2], mRate));
+        double modSamples = 0.;
+        if (motion > 0.)
+        {
+          modSamples = .00075 * mRate * motion * std::sin(2. * grid_fx::pi * mPhase[ch]);
+          mPhase[ch] += kModRates[ch] / mRate;
+          if (mPhase[ch] >= 1.) mPhase[ch] -= 1.;
+        }
+        wet[ch] = Low(mLine[ch].ReadSmooth(v[0] * .001 * mRate * (ch ? extra[0] : 1.) + modSamples), mLow[ch], Pole(mTone, v[2], mRate));
       }
       // Read both taps before either write so cross-feedback is sample accurate.
+      // High-pass (~70 Hz) only the feedback path so first repeats stay full while stacked tails stay clear.
       const double send[]{(1. - ping) * dry[0] + ping * .5 * (dry[0] + dry[1]), (1. - ping) * dry[1]};
       for (int ch = 0; ch < 2; ++ch)
-        mLine[ch].Push(send[ch] + v[1] * .01 * live * ((1. - ping) * wet[ch] + ping * wet[1 - ch]));
+      {
+        const double fb = (1. - ping) * wet[ch] + ping * wet[1 - ch];
+        mFBHigh[ch] = grid_fx::Flush(fb + mFBHighPole * (mFBHigh[ch] - fb));
+        mLine[ch].Push(send[ch] + v[1] * .01 * live * (fb - mFBHigh[ch]));
+      }
       const double balance = extra[1] * .01, mix = v[4] * .01, gain = Gain(mGain, output);
       const double a = wet[0] * std::min(1., 2. * (1. - balance)), b = wet[1] * std::min(1., 2. * balance);
       l[i] = mMixLaw.Apply((dry[0] + mix * ((r ? a : .5 * (a + b)) - dry[0])) * gain, dry[0], mix, gain);
@@ -612,12 +629,12 @@ private:
   grid_fx::MixLaw mMixLaw;
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;
-  grid_fx::SmoothControls<1> mPing, mOutput;
+  grid_fx::SmoothControls<1> mPing, mOutput, mMotion;
   grid_fx::DrainRamp mDrain;
   std::array<grid_fx::DelayLine, 2> mLine;
-  std::array<double, 2> mLow{};
+  std::array<double, 2> mLow{}, mFBHigh{}, mPhase{};
   grid_fx::Memo mTone, mGain;
-  double mRate = 48000.;
+  double mRate = 48000., mFBHighPole = 0.;
 };
 
 class Texture

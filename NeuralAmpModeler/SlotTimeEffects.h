@@ -625,15 +625,20 @@ public:
     else
       mOversampler.reset();
     mMixBypass.Reset(rate);
+    mHeadroomGain = 1.;
+    mHeadroomStep = (kGuitarHeadroom - 1.) / (.005 * rate);
+    mHeadroomInit = false;
   }
   void Process(double* samples, int frames, const UtilityControls& controls)
   {
     mControls.Target(controls.tape, uTapeDrive);
     mMixBypass.Target(controls.tape[2] > 0.);
+    const double targetHeadroom = controls.tapeHeadroom == 1 ? kGuitarHeadroom : 1.;
+    if (!mHeadroomInit) { mHeadroomGain = targetHeadroom; mHeadroomInit = true; }
     for (int offset = 0; offset < frames;)
     {
       const int count = std::min(32 - mCounter, frames - offset);
-      std::array<double, 32> dry{}, mix{}, gain{};
+      std::array<double, 32> dry{}, mix{}, gain{}, headroom{};
       for (int i = 0; i < count; ++i)
       {
         const auto& c = mControls.Tick();
@@ -646,12 +651,17 @@ public:
         }
         dry[i] = samples[offset + i]; mix[i] = c[2] * .01;
         gain[i] = mOutput(c[3] * .05, [](double x) { return std::pow(10., x); });
+        if (mHeadroomGain != targetHeadroom)
+          mHeadroomGain = targetHeadroom > mHeadroomGain ? std::min(targetHeadroom, mHeadroomGain + mHeadroomStep)
+                                                         : std::max(targetHeadroom, mHeadroomGain - mHeadroomStep);
+        headroom[i] = mHeadroomGain;
+        if (headroom[i] != 1.) samples[offset + i] *= headroom[i];
       }
       if (mFactor == 2) ProcessHigh(samples + offset, count);
       else mTape.ProcessMono(samples + offset, count);
       for (int i = 0; i < count; ++i)
       {
-        const double wet = samples[offset + i];
+        const double wet = headroom[i] != 1. ? samples[offset + i] / headroom[i] : samples[offset + i];
         double blended = dry[i] + mix[i] * (wet - dry[i]);
         if (mFactor == 2)
         {
@@ -692,11 +702,13 @@ private:
       samples[i] = mOversampler->fir.Downsample(down);
     }
   }
+  static constexpr double kGuitarHeadroom = 3.9810717055349722; // +12 dB pre-drive / -12 dB post-trim.
   AirwindowsTape mTape{};
   std::unique_ptr<Oversampler> mOversampler;
   grid_oversampling::MixBypass mMixBypass;
   grid_fx::SmoothControls<4> mControls;
   grid_fx::Memo mOutput;
-  double mSetDrive = 0., mSetBump = 0.;
+  double mSetDrive = 0., mSetBump = 0., mHeadroomGain = 1., mHeadroomStep = 0.;
   int mFactor = 2, mCounter = 0;
+  bool mHeadroomInit = false;
 };

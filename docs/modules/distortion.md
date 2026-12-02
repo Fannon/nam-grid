@@ -191,6 +191,10 @@ A port of Airwindows Tape: tape saturation and head bump, with no wow or flutter
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
 
+In the header:
+
+- **Headroom** (Studio, Guitar; starts at Guitar) Studio preserves original line-level calibration (0 dB); Guitar applies +12 dB pre-drive into the tape stage and −12 dB post-trim so instrument-level guitar reaches musical tape saturation near bypass loudness. Older saved rigs load in Studio mode.
+
 **Display:** The saturation curve and the head-bump amount.
 
 **Tips:**
@@ -211,6 +215,7 @@ Eight Airwindows console voices, from subtle density to stronger colour. Each de
 
 In the header:
 
+- **Headroom** (Studio, Guitar; starts at Guitar) Studio preserves original line-level calibration (0 dB); Guitar applies +12 dB pre-drive into the console colour and −12 dB post-trim so instrument-level guitar reaches the desk's sweet spot near bypass loudness. Older saved rigs load in Studio mode.
 - **Desk** (Dark, Rock, Lush, Vibe, Holo, Punch, Steel, Tube; starts at Dark) Eight console voices, from subtle density to strong colour. Switching fades smoothly.
 
 **Display:** Measured input against output, and the output history.

@@ -127,7 +127,7 @@ public:
 			if (iirHeadBumpAR < -1.0) iirHeadBumpAR = -1.0;
 			iirHeadBumpAR = asin(iirHeadBumpAR);
 			
-			inputSampleL = sin(inputSampleL);
+			inputSampleL = sin(std::clamp(inputSampleL, -1.57079633, 1.57079633));
 			tempSample = (inputSampleL * biquadCL[2]) + biquadCL[7];
 			biquadCL[7] = (inputSampleL * biquadCL[3]) - (tempSample * biquadCL[5]) + biquadCL[8];
 			biquadCL[8] = (inputSampleL * biquadCL[4]) - (tempSample * biquadCL[6]);
@@ -136,7 +136,7 @@ public:
 			if (inputSampleL < -1.0) inputSampleL = -1.0;
 			inputSampleL = asin(inputSampleL);
 			
-			inputSampleR = sin(inputSampleR);
+			inputSampleR = sin(std::clamp(inputSampleR, -1.57079633, 1.57079633));
 			tempSample = (inputSampleR * biquadCR[2]) + biquadCR[7];
 			biquadCR[7] = (inputSampleR * biquadCR[3]) - (tempSample * biquadCR[5]) + biquadCR[8];
 			biquadCR[8] = (inputSampleR * biquadCR[4]) - (tempSample * biquadCR[6]);
@@ -175,7 +175,7 @@ public:
 			if (iirHeadBumpBR < -1.0) iirHeadBumpBR = -1.0;
 			iirHeadBumpBR = asin(iirHeadBumpBR);
 			
-			inputSampleL = sin(inputSampleL);
+			inputSampleL = sin(std::clamp(inputSampleL, -1.57079633, 1.57079633));
 			tempSample = (inputSampleL * biquadDL[2]) + biquadDL[7];
 			biquadDL[7] = (inputSampleL * biquadDL[3]) - (tempSample * biquadDL[5]) + biquadDL[8];
 			biquadDL[8] = (inputSampleL * biquadDL[4]) - (tempSample * biquadDL[6]);
@@ -184,7 +184,7 @@ public:
 			if (inputSampleL < -1.0) inputSampleL = -1.0;
 			inputSampleL = asin(inputSampleL);
 			
-			inputSampleR = sin(inputSampleR);
+			inputSampleR = sin(std::clamp(inputSampleR, -1.57079633, 1.57079633));
 			tempSample = (inputSampleR * biquadDR[2]) + biquadDR[7];
 			biquadDR[7] = (inputSampleR * biquadDR[3]) - (tempSample * biquadDR[5]) + biquadDR[8];
 			biquadDR[8] = (inputSampleR * biquadDR[4]) - (tempSample * biquadDR[6]);
@@ -376,7 +376,7 @@ public:
 			if (iirHeadBumpAL < -1.0) iirHeadBumpAL = -1.0;
 			iirHeadBumpAL = asin(iirHeadBumpAL);
 
-			inputSampleL = sin(inputSampleL);
+			inputSampleL = sin(std::clamp(inputSampleL, -1.57079633, 1.57079633));
 			tempSample = (inputSampleL * biquadCL[2]) + biquadCL[7];
 			biquadCL[7] = (inputSampleL * biquadCL[3]) - (tempSample * biquadCL[5]) + biquadCL[8];
 			biquadCL[8] = (inputSampleL * biquadCL[4]) - (tempSample * biquadCL[6]);
@@ -402,7 +402,7 @@ public:
 			if (iirHeadBumpBL < -1.0) iirHeadBumpBL = -1.0;
 			iirHeadBumpBL = asin(iirHeadBumpBL);
 
-			inputSampleL = sin(inputSampleL);
+			inputSampleL = sin(std::clamp(inputSampleL, -1.57079633, 1.57079633));
 			tempSample = (inputSampleL * biquadDL[2]) + biquadDL[7];
 			biquadDL[7] = (inputSampleL * biquadDL[3]) - (tempSample * biquadDL[5]) + biquadDL[8];
 			biquadDL[8] = (inputSampleL * biquadDL[4]) - (tempSample * biquadDL[6]);

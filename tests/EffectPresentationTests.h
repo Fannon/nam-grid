@@ -25,6 +25,11 @@ void TestEffectPresentation()
   assert(effect_presentation::HeaderControl(uVolumeInvert));
   assert(effect_presentation::HeaderControl(uWahVoicing));
   assert(effect_presentation::HeaderControl(uSwellRetrigger));
+  assert(effect_presentation::HeaderControl(uTapeHeadroom));
+  assert(effect_presentation::HeaderControl(uColourHeadroom));
+  assert(SlotDefaultValues(SlotEffect::Tape)[17 + uTapeHeadroom] == 1.);
+  assert(SlotDefaultValues(SlotEffect::ConsoleColour)[17 + uColourHeadroom] == 1.);
+  assert(effect_presentation::Position(SlotEffect::DualDelay, uDelayMotion) == 6);
   assert(effect_presentation::Position(SlotEffect::Wah, uWahCC) == 3);
   assert(effect_presentation::DetailPages(SlotEffect::ParametricEQ) == 2);
   assert(effect_presentation::DetailPage(SlotEffect::ParametricEQ, uEQOutput) == 1);

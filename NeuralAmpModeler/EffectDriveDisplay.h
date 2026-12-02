@@ -22,11 +22,12 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const double tubeDrive = std::pow(10., value(uTubeDrive) * .05);
   const double boostGain = std::pow(10., value(uBoostGain) * .05);
   const double tapeDrive = std::pow(10., value(uTapeDrive) * .05);
+  const double tapeHeadroom = tape && value(uTapeHeadroom) >= .5 ? 3.9810717055349722 : 1.;
   const double tubeBias = value(uTubeBias) * .0035;
   const auto transfer = [&](double x) {
     if (clean) return SlotBoost::Transfer(x, boostVoicing, boostGain);
     if (tube) return SlotTubeBoost::Transfer(x, tubeDrive, tubeBias);
-    if (tape) return AirwindowsTape::Spiral(x * tapeDrive);
+    if (tape) return AirwindowsTape::Spiral(x * tapeDrive * tapeHeadroom) / tapeHeadroom;
     return SlotDistortion::Transfer(x, style, drive, bias);
   };
   const double yScale = clean ? (boostVoicing == 0 ? 8. : 2.5) : 2.;

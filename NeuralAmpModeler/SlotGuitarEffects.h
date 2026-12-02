@@ -51,7 +51,7 @@ class SpringChirp
 {
 public:
   static constexpr int kStages = 100, kSplashStages = 24;
-  static constexpr double kCutoff = 4400.;
+  static constexpr double kCutoff = 4400., kModDepthSeconds = .00015;
   static constexpr std::array<double, 2> kEcho{.0563, .0691}; // seconds per round trip
   void Reset(double rate)
   {
@@ -60,12 +60,13 @@ public:
     mStretch = std::max(1, static_cast<int>(std::floor(mEffectiveStretch - .2)));
     const double delta = mEffectiveStretch - mStretch;
     mFracC = (1. - delta) / (1. + delta);
+    const int modMargin = static_cast<int>(std::ceil(rate * kModDepthSeconds)) + 8;
     for (int s = 0; s < 2; ++s)
     {
       mCascade[s].assign(static_cast<size_t>(kStages * mStretch), 0.);
       mFracState[s].assign(kStages, 0.);
-      mLoop[s].Reset(static_cast<int>(rate * kEcho[s]) + 8);
-      mSplashLoop[s].Reset(static_cast<int>(rate * kEcho[s] * .9) + 8);
+      mLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s])) + modMargin);
+      mSplashLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s] * .9)) + 8);
     }
     // RBJ low-pass at the cutoff (Q 0.707) for the chirp output.
     const double w = 2. * grid_fx::pi * std::min(kCutoff, .45 * rate) / rate, alpha = std::sin(w) / std::sqrt(2.);
@@ -136,7 +137,7 @@ public:
     for (int s = 0; s < 2; ++s)
     {
       mLoop[s].Push(dispersed[s]);
-      const double delay = mRate * kEcho[s] + .00015 * mRate * std::sin(mModPhase[s]);
+      const double delay = mRate * kEcho[s] + kModDepthSeconds * mRate * std::sin(mModPhase[s]);
       mTail[s] = mLoop[s].ReadCubic(delay);
       auto& b = mBiquad[s];
       const double chirp = mB[0] * mTail[s] + b[0];
@@ -162,6 +163,17 @@ public:
     }
     if (++mIndex == mStretch) mIndex = 0;
     return out;
+  }
+
+  bool ReadsFit() const
+  {
+    for (int s = 0; s < 2; ++s)
+    {
+      const double minDelay = mRate * (kEcho[s] - kModDepthSeconds);
+      const double maxDelay = mRate * (kEcho[s] + kModDepthSeconds);
+      if (minDelay < 2. || maxDelay > mLoop[s].MaxDelay() - 1.) return false;
+    }
+    return true;
   }
 
 private:
@@ -295,6 +307,7 @@ public:
         right[i] = mMixLaw.Apply(((1. - mix) * dry[1] + mix * (mid - side)) * output, dry[1], mix, output);
     }
   }
+  bool ReadsFit() const { return mChirp.ReadsFit(); }
 
 private:
   // Matches the Dispersive tank's wet level to Classic's on played material.

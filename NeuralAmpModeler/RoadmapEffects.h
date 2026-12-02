@@ -271,7 +271,7 @@ private:
 class Capture
 {
 public:
-  void Reset(double rate, double maxSeconds = 8.1)
+  void Reset(double rate, double maxSeconds = 8.1, SlotEffect effect = SlotEffect::NAM)
   {
     mMixLaw.Reset(rate);
     mRate = rate; mWrite = mStart = mPosition = mLength = mLoopPeriod = mRefresh = mAvailable = 0; mHeld = false; mCycleStart = true; mOverlapWritten = mOverlapNeeded = 0;
@@ -279,8 +279,14 @@ public:
     mRevReady = false; mRevPhase = 0.; mRevOnset = 0.; mRevHPPole = Pole(70., rate);
     mRevHP = {}; mRevHead = {};
     mLow = {}; mWetGain = 0.; mTransition = 0; mLastWet = mTransitionFrom = {};
-    for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds * 1.25) + 4, 0.);
-    for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds * 1.25) + 4, 0.);
+    mMaxWindow = std::max<size_t>(16, static_cast<size_t>(rate * maxSeconds));
+    const bool needDoubleHistory = effect == SlotEffect::NAM || effect == SlotEffect::ReverseDelay;
+    const size_t historySize = needDoubleHistory ? mMaxWindow * 2 + 8 : static_cast<size_t>(rate * maxSeconds * 1.25) + 4;
+    for (auto& b : mHistory) b.assign(historySize, 0.);
+    if (effect == SlotEffect::ReverseDelay)
+      for (auto& b : mCaptured) std::vector<double>().swap(b);
+    else
+      for (auto& b : mCaptured) b.assign(historySize, 0.);
     mFreezePole = Pole(100., rate);
     mFreezeHP = {}; mFreezeAllpass = {}; mFreezeAllpassIndex = {};
     for (int ch = 0; ch < 2; ++ch)
@@ -313,7 +319,7 @@ public:
       const bool hold = freeze && c.freeze[0] >= .5;
       const double seamless = effect == SlotEffect::Stutter ? std::clamp(s[1] - 99., 0., 1.) : 0.;
       const size_t length = static_cast<size_t>(std::clamp((freeze ? f[1] : reverse ? d[0] : s[0]) * .001 * mRate,
-                                                        16., static_cast<double>((mHistory[0].size() - 4) / 1.25)));
+                                                        16., static_cast<double>(mMaxWindow)));
       const size_t capturedLength = effect == SlotEffect::Stutter ? length + length / 4 : length;
       const double dry[]{l[i], r ? r[i] : l[i]};
       // Append the continuation of a full-duty slice during its first quarter
@@ -553,7 +559,7 @@ private:
   grid_fx::SmoothControls<1> mOutput;
   grid_fx::Memo mTone, mGain;
   std::array<double, 2> mLow{};
-  size_t mOverlapWritten = 0, mOverlapNeeded = 0;
+  size_t mOverlapWritten = 0, mOverlapNeeded = 0, mMaxWindow = 0;
   size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mLoopPeriod = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
   double mFreezePole = 0., mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
   bool mHeld = false, mInSeam = false, mCycleStart = true, mRevReady = false;

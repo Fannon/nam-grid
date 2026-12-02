@@ -349,6 +349,53 @@ void TestRoadmapEffects()
       for (int i = static_cast<int>(1.2 * rate); i < static_cast<int>(1.5 * rate); ++i)
         lateSub = std::max(lateSub, std::abs(sub[i]));
       assert(lateSub < .1 * earlySub);
+
+      // Long synced reverse windows up to 8 s (30 BPM, 1/1) require 2x window history
+      // so moving read cursors never hit overwritten writer samples (e.g. at ~13.06 s).
+      const int total = static_cast<int>(15. * rate);
+      const int startup = static_cast<int>(8.05 * rate);
+      UtilityControls longSync;
+      longSync.delay = {100., 0., 20000., 0., 100.};
+      longSync.extra.reverseFeedback = 0.;
+      longSync.sync = true; longSync.tempo = 30.; longSync.division = 9; // 8.0 s
+
+      grid_roadmap::Capture longRev; longRev.Reset(rate);
+      double prevRev = 0., maxRevJump = 0.;
+      std::array<double, 512> bl{}, br{};
+      for (int pos = 0; pos < total; pos += 512)
+      {
+        const int n = std::min(512, total - pos);
+        for (int i = 0; i < n; ++i)
+          bl[i] = br[i] = .5 * static_cast<double>(pos + i) / total;
+        longRev.Process(bl.data(), br.data(), n, SlotEffect::ReverseDelay, longSync);
+        for (int i = 0; i < n; ++i)
+        {
+          if (pos + i > startup)
+            maxRevJump = std::max(maxRevJump, std::abs(bl[i] - prevRev));
+          prevRev = bl[i];
+        }
+      }
+      assert(maxRevJump < 1.e-4);
+
+      SlotConfig revCfg; revCfg.effect = SlotEffect::ReverseDelay;
+      NAMStage revStage;
+      revStage.Publish(PrepareSlot(revCfg, rate, 512).dsp);
+      revStage.ResetStopped(rate, 512);
+      prevRev = 0.; maxRevJump = 0.;
+      for (int pos = 0; pos < total; pos += 512)
+      {
+        const int n = std::min(512, total - pos);
+        for (int i = 0; i < n; ++i)
+          bl[i] = br[i] = .5 * static_cast<double>(pos + i) / total;
+        revStage.Process(bl.data(), n, true, 0., 0., {}, {}, longSync, br.data());
+        for (int i = 0; i < n; ++i)
+        {
+          if (pos + i > startup)
+            maxRevJump = std::max(maxRevJump, std::abs(bl[i] - prevRev));
+          prevRev = bl[i];
+        }
+      }
+      assert(maxRevJump < 1.e-4);
     }
   }
   UtilityControls c;

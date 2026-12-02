@@ -56,12 +56,16 @@ public:
   void Reset(double rate)
   {
     mRate = rate;
-    mStretch = std::max(1, static_cast<int>(std::lround(rate / (2. * kCutoff))));
+    mEffectiveStretch = std::max(1.2, rate / (2. * kCutoff));
+    mStretch = std::max(1, static_cast<int>(std::floor(mEffectiveStretch - .2)));
+    const double delta = mEffectiveStretch - mStretch;
+    mFracC = (1. - delta) / (1. + delta);
     for (int s = 0; s < 2; ++s)
     {
       mCascade[s].assign(static_cast<size_t>(kStages * mStretch), 0.);
-      mLoop[s].Reset(static_cast<int>(rate * kEcho[s]) + 4);
-      mSplashLoop[s].Reset(static_cast<int>(rate * kEcho[s] * .9) + 4);
+      mFracState[s].assign(kStages, 0.);
+      mLoop[s].Reset(static_cast<int>(rate * kEcho[s]) + 8);
+      mSplashLoop[s].Reset(static_cast<int>(rate * kEcho[s] * .9) + 8);
     }
     // RBJ low-pass at the cutoff (Q 0.707) for the chirp output.
     const double w = 2. * grid_fx::pi * std::min(kCutoff, .45 * rate) / rate, alpha = std::sin(w) / std::sqrt(2.);
@@ -77,9 +81,10 @@ public:
   void Clear()
   {
     for (auto& c : mCascade) std::fill(c.begin(), c.end(), 0.);
+    for (auto& f : mFracState) std::fill(f.begin(), f.end(), 0.);
     for (auto& l : mLoop) l.Clear();
     for (auto& l : mSplashLoop) l.Clear();
-    mSplash = {}; mTail = mSplashTail = mDamp = mSplashDamp = mHigh = {}; mBiquad = {}; mIndex = 0;
+    mSplash = {}; mTail = mSplashTail = mDamp = mSplashDamp = mHigh = mModPhase = {}; mBiquad = {}; mIndex = 0;
   }
   // Decay is seconds to -60 dB; drip 0..1 sets the chirp strength; damping is a one-pole coefficient.
   void Configure(double decay, double drip, double damping)
@@ -90,8 +95,8 @@ public:
     mA1 = .45 * drip; // 0: plain delays; the audible chirp is strongest near 0.45
     mDamping = damping;
     // Loop time: the echo plus the cascade's group delay at 1 kHz, so the 1 kHz band decays as set.
-    const double w = 2. * grid_fx::pi * 1000. / mRate * mStretch;
-    const double perStage = mStretch * (1. - mA1 * mA1) / (1. + mA1 * mA1 + 2. * mA1 * std::cos(w));
+    const double w = 2. * grid_fx::pi * 1000. / mRate * mEffectiveStretch;
+    const double perStage = mEffectiveStretch * (1. - mA1 * mA1) / (1. + mA1 * mA1 + 2. * mA1 * std::cos(w));
     for (int s = 0; s < 2; ++s)
     {
       mGain[s] = std::pow(.001, (kEcho[s] + kStages * perStage / mRate) / decay);
@@ -102,35 +107,52 @@ public:
   std::array<double, 2> Tick(const std::array<double, 2>& input, double live = 1.)
   {
     std::array<double, 2> out{};
-    // Chirp loops: stretched allpasses w[n] = x - a w[n-K], y = a w[n] + w[n-K]. Each
-    // stage waits for the previous one, so both springs' chains run interleaved.
-    double x0 = input[0] + mGain[0] * live * mDamp[0], x1 = input[1] + mGain[1] * live * mDamp[1];
+    // Chirp loops: nested Thiran-interpolated stretched allpasses with mild orthogonal
+    // stereo coupling and low-pass filtering inside the loop to suppress images >4.4 kHz.
+    constexpr double kCos = .9901475429766743, kSin = .14002800840280097;
+    const double fb0 = kCos * mDamp[0] + kSin * mDamp[1];
+    const double fb1 = -kSin * mDamp[0] + kCos * mDamp[1];
+    double x0 = input[0] + mGain[0] * live * fb0, x1 = input[1] + mGain[1] * live * fb1;
     double* w0 = mCascade[0].data() + mIndex * kStages;
     double* w1 = mCascade[1].data() + mIndex * kStages;
+    double* u0 = mFracState[0].data();
+    double* u1 = mFracState[1].data();
     for (int stage = 0; stage < kStages; ++stage)
     {
-      const double old0 = w0[stage], next0 = grid_fx::Flush(x0 - mA1 * old0);
-      const double old1 = w1[stage], next1 = grid_fx::Flush(x1 - mA1 * old1);
-      x0 = mA1 * next0 + old0; w0[stage] = next0;
-      x1 = mA1 * next1 + old1; w1[stage] = next1;
+      const double old0 = w0[stage], d0 = mFracC * old0 + u0[stage];
+      u0[stage] = grid_fx::Flush(old0 - mFracC * d0);
+      const double old1 = w1[stage], d1 = mFracC * old1 + u1[stage];
+      u1[stage] = grid_fx::Flush(old1 - mFracC * d1);
+      const double next0 = grid_fx::Flush(x0 - mA1 * d0);
+      const double next1 = grid_fx::Flush(x1 - mA1 * d1);
+      x0 = mA1 * next0 + d0; w0[stage] = next0;
+      x1 = mA1 * next1 + d1; w1[stage] = next1;
     }
     const std::array<double, 2> dispersed{x0, x1};
+    const double splashFb0 = kCos * mSplashDamp[0] + kSin * mSplashDamp[1];
+    const double splashFb1 = -kSin * mSplashDamp[0] + kCos * mSplashDamp[1];
+    const std::array<double, 2> splashFb{splashFb0, splashFb1};
+    constexpr std::array<double, 2> kModHz{.37, .53};
     for (int s = 0; s < 2; ++s)
     {
       mLoop[s].Push(dispersed[s]);
-      mTail[s] = mLoop[s].Read(mRate * kEcho[s]);
-      mDamp[s] = grid_fx::Flush(mTail[s] + mDamping * (mDamp[s] - mTail[s]));
+      const double delay = mRate * kEcho[s] + .00015 * mRate * std::sin(mModPhase[s]);
+      mTail[s] = mLoop[s].ReadCubic(delay);
       auto& b = mBiquad[s];
       const double chirp = mB[0] * mTail[s] + b[0];
       b[0] = grid_fx::Flush(mB[1] * mTail[s] - mA[0] * chirp + b[1]);
       b[1] = grid_fx::Flush(mB[2] * mTail[s] - mA[1] * chirp);
-      // Splash loop: plain first-order allpasses, high-passed at the cutoff.
-      double h = .5 * input[s] + mSplashGain[s] * live * mSplashDamp[s];
-      for (auto& state : mSplash[s])
+      mDamp[s] = grid_fx::Flush(chirp + mDamping * (mDamp[s] - chirp));
+      mModPhase[s] += 2. * grid_fx::pi * kModHz[s] / mRate;
+      if (mModPhase[s] >= 2. * grid_fx::pi) mModPhase[s] -= 2. * grid_fx::pi;
+      // Splash loop: diffuse prime-spaced first-order allpasses, high-passed at the cutoff.
+      double h = .5 * input[s] + mSplashGain[s] * live * splashFb[s];
+      for (int stage = 0; stage < kSplashStages; ++stage)
       {
-        const double next = grid_fx::Flush(h + .6 * state);
-        h = -.6 * next + state;
-        state = next;
+        const double g = .52 + .16 * (stage / 23.);
+        const double next = grid_fx::Flush(h + g * mSplash[s][stage]);
+        h = -g * next + mSplash[s][stage];
+        mSplash[s][stage] = next;
       }
       mSplashLoop[s].Push(h);
       mSplashTail[s] = mSplashLoop[s].Read(mRate * kEcho[s] * .9);
@@ -143,13 +165,13 @@ public:
   }
 
 private:
-  std::array<std::vector<double>, 2> mCascade;
+  std::array<std::vector<double>, 2> mCascade, mFracState;
   std::array<grid_fx::DelayLine, 2> mLoop, mSplashLoop;
   std::array<std::array<double, kSplashStages>, 2> mSplash{};
   std::array<std::array<double, 2>, 2> mBiquad{};
   std::array<double, 3> mB{};
-  std::array<double, 2> mA{}, mGain{}, mSplashGain{}, mTail{}, mSplashTail{}, mDamp{}, mSplashDamp{}, mHigh{};
-  double mRate = 48000., mA1 = .65, mDamping = 0., mSplashHP = 0.;
+  std::array<double, 2> mA{}, mGain{}, mSplashGain{}, mTail{}, mSplashTail{}, mDamp{}, mSplashDamp{}, mHigh{}, mModPhase{};
+  double mRate = 48000., mEffectiveStretch = 5., mFracC = 0., mA1 = .65, mDamping = 0., mSplashHP = 0.;
   double mLastDecay = -1., mLastDrip = -1., mLastDamping = -1.;
   int mStretch = 5, mIndex = 0;
   bool mConfigured = false;
@@ -169,7 +191,7 @@ public:
     mControls.Reset(rate);
     mTone.Reset(rate);
     mStereo.Reset(rate);
-    mInputLow = {}; mPredelayControl.Reset(rate);
+    mInputLow = {}; mDrivePrev = {}; mPredelayControl.Reset(rate);
     for (auto& line : mPredelay) line.Reset(static_cast<int>(rate * .201));
     mDamp = {};
     mCounter = 0;
@@ -217,10 +239,19 @@ public:
       double send[2]{};
       const double predelay = mPredelayControl.Tick()[0];
       const double drive = mDrive(c[1] * .05, [](double x) { return std::pow(10., x); });
+      const auto logCosh = [](double x) {
+        const double ax = std::abs(x);
+        return ax + std::log1p(std::exp(-2. * ax)) - .6931471805599453;
+      };
       for (int ch = 0; ch < 2; ++ch)
       {
         mInputLow[ch] = grid_fx::Flush(dry[ch] + hp * (mInputLow[ch] - dry[ch]));
-        const double excited = std::tanh(drive * (dry[ch] - mInputLow[ch]));
+        const double driven = drive * (dry[ch] - mInputLow[ch]);
+        const double diff = driven - mDrivePrev[ch];
+        const double excited = std::abs(diff) > 1.e-6
+          ? (logCosh(driven) - logCosh(mDrivePrev[ch])) / diff
+          : std::tanh(.5 * (driven + mDrivePrev[ch]));
+        mDrivePrev[ch] = driven;
         const double delaySamples = predelay * .001 * mRate;
         const double delayed = mPredelay[ch].Read(std::max(1., delaySamples));
         mPredelay[ch].Push(excited);
@@ -286,7 +317,7 @@ private:
   std::array<grid_fx::DelayLine, 3> mTank;
   std::array<std::array<grid_fx::DelayLine, 16>, 3> mDispersion;
   std::array<std::array<double, 16>, 3> mStretch{};
-  std::array<double, 2> mInputLow{};
+  std::array<double, 2> mInputLow{}, mDrivePrev{};
   std::array<double, 3> mDamp{}, mFeedback{};
   grid_fx::Memo mDrive, mOutput;
   double mRate = 48000., mDamping = 0.;

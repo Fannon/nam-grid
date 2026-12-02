@@ -193,5 +193,71 @@ inline void TestTier3DSPPolish()
     assert(vibe[17 + uModMix] == 100.);
   }
 
+  // 8. PR #208 review regressions:
+  //    (a) PitchShift unison <-> shifted transitions stay continuous with 8 kHz content at 16 kHz High Cut;
+  //    (b) Analog/Tape Echo enter ADAA continuously when Character leaves 0;
+  //    (c) PitchShift::Grains::Match stays strictly within playable bounds [2, MaxDelay - 1] under bursts + noise.
+  {
+    SlotPitchShift fx; fx.Reset(48000.);
+    UtilityControls c; c.pitchShift = {0., 0., 16000., 0., 100.};
+    auto tone8k = [](int idx) { return .5 * std::sin(2. * grid_fx::pi * 8000. * idx / 48000. + .3); };
+    int idx = 0;
+    for (; idx < 24000; ++idx) { double x = tone8k(idx); fx.Process(&x, nullptr, 1, c); }
+    c.pitchShift[0] = 12.;
+    double firstLeave = tone8k(idx);
+    fx.Process(&firstLeave, nullptr, 1, c);
+    assert(std::abs(firstLeave - tone8k(idx)) < .002); // Old post-filter step departed dry by ~0.116.
+    ++idx;
+    for (int k = 0; k < 9600; ++k, ++idx) { double x = tone8k(idx); fx.Process(&x, nullptr, 1, c); }
+    c.pitchShift[0] = 0.;
+    const int fadeSamples = static_cast<int>(.02 * 48000.) + 16;
+    const int fadeLen = static_cast<int>(.02 * 48000.);
+    double prevRes = 0., maxEndResJump = 0.;
+    for (int k = 0; k < fadeSamples; ++k, ++idx)
+    {
+      const double dry = tone8k(idx);
+      double y = dry;
+      fx.Process(&y, nullptr, 1, c);
+      const double res = y - dry;
+      if (k >= fadeLen - 4) maxEndResJump = std::max(maxEndResJump, std::abs(res - prevRes));
+      prevRes = res;
+    }
+    assert(maxEndResJump < .004); // Old post-filter cutoff step jumped ~0.100 at final fade sample.
+
+    for (auto effect : {SlotEffect::AnalogDelay, SlotEffect::TapeDelay})
+    {
+      SlotDelay d0, d1;
+      d0.Reset(48000.); d1.Reset(48000.);
+      UtilityControls dc0, dc1;
+      dc0.delay = dc1.delay = {50., 0., 12000., 0., 100.};
+      dc0.delayMotion = dc1.delayMotion = 0.;
+      for (int i = 0; i < 24000; ++i)
+      {
+        double a = .1 * std::sin(2. * grid_fx::pi * 8000. * i / 48000. + .3), b = a;
+        d0.Process(&a, 1, effect, dc0);
+        d1.Process(&b, 1, effect, dc1);
+      }
+      dc1.delay[3] = 1.; // Character 0 -> 1%
+      double a = .1 * std::sin(2. * grid_fx::pi * 8000. * 24000 / 48000. + .3), b = a;
+      d0.Process(&a, 1, effect, dc0);
+      d1.Process(&b, 1, effect, dc1);
+      assert(std::abs(b - a) < 1.e-4); // Without soft entry, 0.5-sample ADAA shift jumped >0.030.
+    }
+
+    pitch_shift::Grains grains; grains.Reset(48000.);
+    uint32_t rng = 0x12345678u;
+    for (int i = 0; i < 96000; ++i)
+    {
+      rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+      const double noise = (static_cast<double>(rng & 0xffffu) / 32768. - 1.) * .04;
+      const double burst = std::exp(-static_cast<double>(i % 8000) / 1600.)
+                         * .25 * std::sin(2. * grid_fx::pi * 61.7354 * i / 48000.);
+      const double x = burst + noise;
+      grains.Tick(x, x, .5, false);
+      const double nextDelay = grains.NextDelay();
+      assert(nextDelay >= 2. && nextDelay <= grains.MaxDelay() - 1.);
+    }
+  }
+
   std::cout << "Tier 3 DSP polish: pitch match/filter, wah, tube grid bias, delay feedback HPF/ADAA, console clamp, shimmer mono & defaults passed\n";
 }

@@ -37,6 +37,8 @@ public:
     mDelay = mNext = .025 * mRate;
     mFade = 1.;
   }
+  double NextDelay() const { return mNext; }
+  double MaxDelay() const { return mLine[0].MaxDelay(); }
   std::array<double, 2> Tick(double l, double r, double ratio, bool stereo)
   {
     mLine[0].Push(l); if (stereo) mLine[1].Push(r);
@@ -85,10 +87,15 @@ private:
     for (int ch = 0; ch < channels; ++ch)
       for (int i = 0; i < taps; ++i)
       { const double x = reference[ch][i] = mLine[ch].Read(mDelay + i * spacing); energy += x * x; }
-    if (energy < 1.e-12) return target;
+    if (energy < 1.e-12) return std::clamp(target, 2., std::max(2., mLine[0].MaxDelay() - 1.));
     const int stride = std::max(1, static_cast<int>(mRate / 6000.));
     const int radius = static_cast<int>((mCompact ? .003 : .016) * mRate);
     const int64_t center = static_cast<int64_t>(std::llround(target));
+    const int64_t minDelay = 2;
+    const int64_t maxDelay = std::max<int64_t>(
+      minDelay, static_cast<int64_t>(mLine[0].MaxDelay()) - 1 - static_cast<int64_t>(taps - 1) * spacing);
+    const int64_t lo = std::max(minDelay, center - radius);
+    const int64_t hi = std::max(lo, std::min(maxDelay, center + radius));
     const auto errorInt = [&](int64_t delay) {
       double sum = 0.;
       for (int ch = 0; ch < channels; ++ch)
@@ -97,29 +104,43 @@ private:
       // Prefer a regular grain length when more than one period matches equally.
       return sum + energy * 1.e-8 * std::abs(static_cast<double>(delay) - target) / mRate;
     };
-    int64_t bestInt = center;
+    int64_t bestInt = std::clamp(center, lo, hi);
     double score = errorInt(bestInt);
-    for (int d = -radius; d <= radius; d += stride)
+    for (int64_t cand = lo; cand <= hi; cand += stride)
     {
-      if (d == 0) continue;
-      const double e = errorInt(center + d);
-      if (e < score) { score = e; bestInt = center + d; }
+      if (cand == bestInt) continue;
+      const double e = errorInt(cand);
+      if (e < score) { score = e; bestInt = cand; }
+    }
+    if (hi > lo && (hi - lo) % stride != 0)
+    {
+      const double e = errorInt(hi);
+      if (e < score) { score = e; bestInt = hi; }
     }
     int step = stride;
     while (step > 1)
     {
       step = (step + 1) / 2;
       const int64_t cur = bestInt;
-      const int64_t left = cur - step, right = cur + step;
-      const double el = errorInt(left), er = errorInt(right);
-      if (el < score) { score = el; bestInt = left; }
-      if (er < score) { score = er; bestInt = right; }
+      if (const int64_t left = cur - step; left >= lo)
+      {
+        const double el = errorInt(left);
+        if (el < score) { score = el; bestInt = left; }
+      }
+      if (const int64_t right = cur + step; right <= hi)
+      {
+        const double er = errorInt(right);
+        if (er < score) { score = er; bestInt = right; }
+      }
     }
-    const double a = errorInt(bestInt - 1), b = score, c = errorInt(bestInt + 1);
     double best = static_cast<double>(bestInt);
-    const double curvature = a - 2. * b + c;
-    if (curvature > 1.e-20) best += std::clamp(.5 * (a - c) / curvature, -1., 1.);
-    return best;
+    if (bestInt > lo && bestInt < hi)
+    {
+      const double a = errorInt(bestInt - 1), b = score, c = errorInt(bestInt + 1);
+      const double curvature = a - 2. * b + c;
+      if (curvature > 1.e-20) best += std::clamp(.5 * (a - c) / curvature, -1., 1.);
+    }
+    return std::clamp(best, static_cast<double>(lo), static_cast<double>(hi));
   }
   std::array<grid_fx::DelayLine, 2> mLine;
   double mRate = 48000., mDelay = 1200., mNext = 1200., mFade = 1., mCenter = 600.;
@@ -174,10 +195,12 @@ public:
       for (int ch = 0; ch < (r ? 2 : 1); ++ch)
       {
         const double dry = ch ? dryR : dryL;
-        double toned = dry + mPitchBlend * (wet[ch] - dry);
+        const double raw = dry + mPitchBlend * (wet[ch] - dry);
+        double toned = raw;
         for (auto& pole : mPost[ch])
         { pole = grid_fx::Flush(toned + mLow * (pole - toned)); toned = pole; }
-        const double voice = mPitchBlend == 0. ? dry + toneBlend * (toned - dry) : toned;
+        const double postWeight = toneBlend + mPitchBlend * (1. - toneBlend);
+        const double voice = raw + postWeight * (toned - raw);
         (ch ? r[i] : l[i]) = mix == 0. || (mPitchBlend == 0. && toneBlend == 0.)
           ? dry * output : (dry + mix * (voice - dry)) * output;
       }

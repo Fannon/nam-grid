@@ -358,7 +358,9 @@ public:
           if (character > 0.)
           {
             const double drive = 1. + 3. * character;
-            wet[ch] = tank.mSaturator.Tanh(wet[ch] * drive) / drive;
+            const double sat = tank.mSaturator.Tanh(wet[ch] * drive) / drive;
+            const double engage = std::min(1., character * 5.);
+            wet[ch] += engage * (sat - wet[ch]);
           }
           else
             tank.mSaturator.Prime(wet[ch]);

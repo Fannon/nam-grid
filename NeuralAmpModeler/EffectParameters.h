@@ -408,6 +408,10 @@ enum UtilityParam
   uToneVoicing = 391,
   uCutSlope = 392,
   uBoostVoicing = 393,
+  uVolumeInvert = 394,
+  uWahCC = 395,
+  uWahVoicing = 396,
+  uSwellRetrigger = 397,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -433,6 +437,8 @@ inline constexpr const char* kConsoleBassRanges[]{"Original", "Classic"};
 inline constexpr const char* kToneVoicings[]{"Active", "Blackface", "Plexi", "Top Boost"};
 inline constexpr const char* kCutSlopes[]{"6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"};
 inline constexpr const char* kBoostVoicings[]{"Clean", "JFET", "Rangemaster"};
+inline constexpr const char* kWahVoicings[]{"Classic", "Crybaby", "Vox"};
+inline constexpr const char* kSwellRetriggerModes[]{"Gate", "Onset"};
 inline constexpr std::span<const char* const> EffectChoices(int control)
 {
   switch (control)
@@ -475,6 +481,8 @@ inline constexpr std::span<const char* const> EffectChoices(int control)
     case uToneVoicing: return kToneVoicings;
     case uCutSlope: return kCutSlopes;
     case uBoostVoicing: return kBoostVoicings;
+    case uWahVoicing: return kWahVoicings;
+    case uSwellRetrigger: return kSwellRetriggerModes;
     default: return {};
   }
 }
@@ -541,6 +549,8 @@ inline constexpr AlgorithmIdentity consoleBassRange[]{{0, "original"}, {1, "clas
 inline constexpr AlgorithmIdentity toneVoicing[]{{0, "active"}, {1, "blackface"}, {2, "plexi"}, {3, "top-boost"}};
 inline constexpr AlgorithmIdentity cutSlope[]{{0, "6db"}, {1, "12db"}, {2, "18db"}, {3, "24db"}};
 inline constexpr AlgorithmIdentity boostVoicing[]{{0, "clean"}, {1, "jfet"}, {2, "rangemaster"}};
+inline constexpr AlgorithmIdentity wahVoicing[]{{0, "classic"}, {1, "crybaby"}, {2, "vox"}};
+inline constexpr AlgorithmIdentity swellRetrigger[]{{0, "gate"}, {1, "onset"}};
 } // namespace algorithm_identities
 inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int control)
 {
@@ -586,6 +596,8 @@ inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int cont
     case uToneVoicing: return toneVoicing;
     case uCutSlope: return cutSlope;
     case uBoostVoicing: return boostVoicing;
+    case uWahVoicing: return wahVoicing;
+    case uSwellRetrigger: return swellRetrigger;
     default: return {};
   }
 }
@@ -599,7 +611,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 40; // 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 41; // 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1012,7 +1024,11 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Console Bass Low Freq", "Bass corner", 120, 30, 1600, 1, "Hz", 4, true, 1., 39},
    {"Tone EQ Voicing", "Voicing", 0, 0, 3, 1, "", 0, false, 1., 40},
    {"Cut EQ Slope", "Slope", 1, 0, 3, 1, "", 0, false, 1., 40},
-   {"Boost Voicing", "Voicing", 0, 0, 2, 1, "", 0, false, 1., 40}}};
+   {"Boost Voicing", "Voicing", 0, 0, 2, 1, "", 0, false, 1., 40},
+   {"Volume Pedal Invert", "Invert", 0, 0, 1, 1, "", 0, false, 1., 41},
+   {"Wah MIDI CC", "MIDI CC", 0, 0, 127, 1, "", 3, false, 1., 41},
+   {"Wah Voicing", "Voicing", 0, 0, 2, 1, "", 0, false, 1., 41},
+   {"Auto Swell Retrigger", "Retrigger", 0, 0, 1, 1, "", 0, false, 1., 41}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1155,6 +1171,9 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p == uToneVoicing) return e == SlotEffect::ToneEQ;
   if (p == uCutSlope) return e == SlotEffect::CutEQ;
   if (p == uBoostVoicing) return e == SlotEffect::Boost;
+  if (p == uVolumeInvert) return e == SlotEffect::VolumePedal;
+  if (p == uWahCC || p == uWahVoicing) return e == SlotEffect::Wah;
+  if (p == uSwellRetrigger) return e == SlotEffect::AutoSwell;
   if (p >= uIRBalance && p <= uIRAlign) return e == SlotEffect::CabinetIR;
   // Noise Gate (AI) shares Smart Gate's final gate.
   if (p == uNoiseGateThreshold || p == uNoiseGateRelease) return e == SlotEffect::NoisePrint || e == SlotEffect::AIGate;
@@ -1333,7 +1352,7 @@ struct UtilityControls
   int paramLowMode = 0;
   // Live pedal position (0..1) from the slot's MIDI CC, or -1 to follow Position.
   // Set per block by the plugin; not a saved control.
-  double midiPedal = -1.;
+  double midiPedal = -1., wahMidiPedal = -1.;
   double cutoff = 2500., resonance = .7, envelope = 0.;
   int filterMode = 0;
   double rise = 250., threshold = -42., release = 120.;
@@ -1394,6 +1413,9 @@ struct UtilityControls
   int dynamicEQShape = 0, consoleBassRange = 0;
   double consoleBassLowFreq = 120.;
   int toneVoicing = 0, cutSlope = 1, boostVoicing = 0;
+  bool volumeInvert = false;
+  double wahCC = 0.;
+  int wahVoicing = 0, swellRetrigger = 0;
   std::array<double, 3> butter{35., -1., 100.};
   std::array<double, 3> black{-55.,100.,0.};
   int blackMode = 0;

@@ -197,4 +197,78 @@ void TestVolumePedal()
   pedal.Process(x.data(), static_cast<int>(x.size()), c);
   assert(std::abs(x[959] - std::exp(-1.)) < .01); // 20 ms = 960 samples.
   assert(std::abs(x.back() - std::exp(-5.)) < .001 && pedal.Position() == 0.);
+  // Invert reverses travel: heel (0) becomes unity toe, toe (1) mutes.
+  assert(SlotVolumePedal::Gain(0., v, true) == 1. && SlotVolumePedal::Gain(1., v, true) == 0.);
+  assert(std::abs(SlotVolumePedal::Gain(.25, linear, true) - .75) < 1.e-12);
+  // Wah Crybaby/Vox voicings: high-pass-biased rolloff (deeper lows cut than highs),
+  // position-dependent Q, and direct MIDI CC sweep override.
+  {
+    UtilityControls classic, crybaby, vox;
+    classic.wah = crybaby.wah = vox.wah = {50., 3., 50., 100., 0.};
+    crybaby.wahVoicing = 1; vox.wahVoicing = 2;
+    const double cbLow = effect_preview::WahMagnitude(100., crybaby, rate);
+    const double cbHigh = effect_preview::WahMagnitude(8000., crybaby, rate);
+    assert(cbHigh > cbLow * 2.); // High-pass-biased skirt passes more highs than lows.
+    assert(SlotWah::EffectiveQ(1, 3., 1.) > SlotWah::EffectiveQ(1, 3., 0.) * 1.5);
+    assert(SlotWah::EffectiveQ(2, 3., .5) > SlotWah::EffectiveQ(2, 3., 0.) * 1.2);
+    // Crybaby and Vox settled audio matches WahMagnitude preview.
+    for (int voicing : {1, 2})
+    {
+      UtilityControls w = voicing == 1 ? crybaby : vox;
+      for (double hz : {150., effect_preview::WahCenter(w, rate), 6000.})
+      {
+        SlotWah proc; proc.Reset(rate);
+        double inP = 0., outP = 0.;
+        for (int n = 0; n < static_cast<int>(rate * .3); ++n)
+        {
+          const double in = 1.e-3 * std::sin(2. * grid_fx::pi * hz * n / rate);
+          double y = in; proc.Process(&y, 1, w);
+          if (n >= static_cast<int>(rate * .15)) { inP += in * in; outP += y * y; }
+        }
+        assert(std::abs(std::sqrt(outP / inP) - effect_preview::WahMagnitude(hz, w, rate)) < 2.e-3);
+      }
+    }
+    // MIDI pedal position overrides Wah Position smoothly.
+    SlotWah midiWah; midiWah.Reset(rate);
+    UtilityControls mw = crybaby; mw.wah[0] = 0.; mw.wahMidiPedal = 1.;
+    std::array<double, 2048> buf{};
+    midiWah.Process(buf.data(), static_cast<int>(buf.size()), mw);
+    assert(midiWah.Position() > .98);
+  }
+  // Auto Swell Onset mode: ~120 Hz detector HPF ignores 50 Hz hum near threshold,
+  // and onset-ratio retrigger cleanly re-swells on a legato chord attack.
+  {
+    SlotAutoSwell humGate, humOnset; humGate.Reset(rate); humOnset.Reset(rate);
+    UtilityControls cGate; cGate.rise = 100.; cGate.threshold = -30.; cGate.release = 100.; cGate.swellRetrigger = 0;
+    UtilityControls cOnset = cGate; cOnset.swellRetrigger = 1;
+    // 50 Hz hum at -27 dBFS (3 dB above -30 dB threshold) triggers Gate mode, but ~120 Hz HPF
+    // attenuates 50 Hz by ~8 dB so Onset mode stays closed!
+    const double humAmp = std::pow(10., -27. / 20.);
+    std::vector<double> gBuf(9600), oBuf(9600);
+    for (size_t i = 0; i < gBuf.size(); ++i) gBuf[i] = oBuf[i] = humAmp * std::sin(2. * grid_fx::pi * 50. * i / rate);
+    humGate.Process(gBuf.data(), static_cast<int>(gBuf.size()), cGate);
+    humOnset.Process(oBuf.data(), static_cast<int>(oBuf.size()), cOnset);
+    double gPeak = 0., oPeak = 0.;
+    for (size_t i = 4800; i < gBuf.size(); ++i) { gPeak = std::max(gPeak, std::abs(gBuf[i])); oPeak = std::max(oPeak, std::abs(oBuf[i])); }
+    assert(gPeak > humAmp * .8 && oPeak < humAmp * .01);
+
+    // Legato chord onset: sustain 440 Hz at 0.08 (well above -42 dB threshold) until fully open,
+    // then jump to 0.5 (new chord attack without pausing). Onset mode dips and re-swells cleanly!
+    SlotAutoSwell legato; legato.Reset(rate);
+    UtilityControls cLeg; cLeg.rise = 200.; cLeg.threshold = -42.; cLeg.release = 150.; cLeg.swellRetrigger = 1;
+    std::vector<double> sustain(static_cast<size_t>(rate * .5));
+    for (size_t i = 0; i < sustain.size(); ++i) sustain[i] = .08 * std::sin(2. * grid_fx::pi * 440. * i / rate);
+    legato.Process(sustain.data(), static_cast<int>(sustain.size()), cLeg);
+    double openGain = 0.;
+    for (size_t i = sustain.size() - 200; i < sustain.size(); ++i) openGain = std::max(openGain, std::abs(sustain[i]) / .08);
+    assert(openGain > .95);
+    std::vector<double> attack(static_cast<size_t>(rate * .35));
+    for (size_t i = 0; i < attack.size(); ++i) attack[i] = .5 * std::sin(2. * grid_fx::pi * 440. * (sustain.size() + i) / rate);
+    legato.Process(attack.data(), static_cast<int>(attack.size()), cLeg);
+    // Right after the 5 ms dip (~15 ms in), gain has dropped well below 0.3; by 300 ms it swells back > 0.9.
+    double dippedPeak = 0., reswollenPeak = 0.;
+    for (size_t i = 400; i < 800; ++i) dippedPeak = std::max(dippedPeak, std::abs(attack[i]) / .5);
+    for (size_t i = attack.size() - 400; i < attack.size(); ++i) reswollenPeak = std::max(reswollenPeak, std::abs(attack[i]) / .5);
+    assert(dippedPeak < .3 && reswollenPeak > .9);
+  }
 }

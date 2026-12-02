@@ -1,6 +1,7 @@
 #pragma once
 #include "EffectPresentation.h"
 #include "SlotDistortion.h"
+#include "SlotGuitarEffects.h"
 #include "dsp/BitQuantizer.h"
 #include "dsp/StateVariableFilter.h"
 #include "TempoSync.h"
@@ -131,16 +132,24 @@ inline std::complex<double> PoleResponse(double hz, double cutoff, double rate)
   return (1.-a)/(1.-a*std::polar(1.,-2.*3.14159265358979323846*hz/rate));
 }
 inline double WahCenter(const UtilityControls& c, double rate)
-{ return std::min(.35*rate,250.*std::exp2(c.wah[2]*.01)*std::pow(6.8,c.wah[0]*.01)); }
+{ return SlotWah::CenterHz(std::clamp(c.wahVoicing, 0, 2), std::clamp(c.wah[0] * .01, 0., 1.), c.wah[2] * .01, rate); }
 inline double WahMagnitude(double hz, const UtilityControls& c, double rate)
 {
-  // Bilinear state-variable bandpass, including broadband body, mix and trim.
-  const double g=std::tan(3.14159265358979323846*WahCenter(c,rate)/rate),k=1./c.wah[1];
-  const auto z=std::polar(1.,-2.*3.14159265358979323846*hz/rate);
-  const auto s=(1.-z)/(1.+z);
-  const auto band=g*s/(s*s+g*k*s+g*g);
-  const double mix=c.wah[3]*.01;
-  return std::abs(1.-mix+mix*(.35+1.65*k*band))*std::pow(10.,c.wah[4]*.05);
+  // Bilinear state-variable wah response (Classic bandpass, Crybaby/Vox high-pass-biased), including mix and trim.
+  const int voicing = std::clamp(c.wahVoicing, 0, 2);
+  const double pos = std::clamp(c.wah[0] * .01, 0., 1.);
+  const double g = std::tan(3.14159265358979323846 * WahCenter(c, rate) / rate);
+  const double k = 1. / SlotWah::EffectiveQ(voicing, c.wah[1], pos);
+  const auto z = std::polar(1., -2. * 3.14159265358979323846 * hz / rate);
+  const auto s = (1. - z) / (1. + z);
+  const auto den = s * s + g * k * s + g * g;
+  const auto band = g * s / den;
+  const auto high = s * s / den;
+  const auto wet = voicing == 1 ? (.18 + .38 * high + 1.45 * k * band)
+                 : voicing == 2 ? (.26 + .42 * high + 1.35 * k * band)
+                                : (.35 + 1.65 * k * band);
+  const double mix = c.wah[3] * .01;
+  return std::abs(1. - mix + mix * wet) * std::pow(10., c.wah[4] * .05);
 }
 inline double ModulationMagnitude(SlotEffect effect, double hz, double phase, const UtilityControls& c, double rate)
 {

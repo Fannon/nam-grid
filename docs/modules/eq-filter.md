@@ -215,11 +215,17 @@ An automatable wah sweep: a resonant band-pass with body. Map Position to an exp
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Position** | 0–100% | 50% | Heel-to-toe sweep. Automate it or map it to an expression controller in the host. |
+| **Position** | 0–100% | 50% | Heel-to-toe sweep. Automate it, modulate it or drive it with MIDI CC. |
 | **Resonance** | 1–6 Q | 3 Q | Higher Q makes a narrower, more pronounced wah peak. |
 | **Register** | 0–100% | 50% | Raises both heel and toe endpoints; it changes the register, not the sweep width. |
+| **MIDI CC** | 0–127 | 0 | Direct MIDI controller (any channel) that sweeps Position; 0 is Off. Shares broadcast CCs with Volume Pedal. |
 | **Output** | -12 to +12 dB | 5.5 dB | Final level. Match bypass volume when comparing tones. |
 | **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
+
+In the header:
+
+- **Auto** (left): Assigns Env 1 to Wah Position at +25% for instant auto-wah.
+- **Voicing** (Classic, Crybaby, Vox; starts at Classic): Classic retains the original broadband bandpass wah. Crybaby uses a high-pass-biased rolloff and rising toe Q for a throaty, vocal sweep. Vox uses an open high-pass-biased skirt and mid-focused Q for warmer vintage sweep character. Switching voicings crossfades smoothly over 10 ms.
 
 **Display:** The wah peak over the live output spectrum.
 

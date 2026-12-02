@@ -2094,7 +2094,7 @@ public:
     mQualityButton->SetTooltip("Click to switch between full A2 and lower-CPU A2 Lite for this capture.");
     mEditor->AddChildControl(mQualityButton);
     // Wah's quick setup: the envelope row that turns a parked wah into an auto-wah.
-    mAutoWah = new grid_ui::Button(IRECT(grid_layout::modeLeft, grid_layout::optionsTop, grid_layout::parameterRight, grid_layout::optionsBottom),
+    mAutoWah = new grid_ui::Button(IRECT(grid_layout::tempoLeft, grid_layout::optionsTop, grid_layout::tempoLeft + 110.f, grid_layout::optionsBottom),
                                    [this](IControl*) { AssignAutoWah(); }, "Auto");
     mAutoWah->SetTooltip("Assign Env 1 to Wah Position at +25%, so playing sweeps the wah. Shape the envelope on the "
                          "Modulation page; turn the assignment off there (or right-click Position) to park it again.");
@@ -2929,16 +2929,17 @@ private:
       const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
       std::array<double, 6> v{};
       for (int i = 0; i < 6; ++i) v[i] = value(uVolumePosition + i);
-      PlotTitle(g, plot, color, "Pedal curve | level vs position");
+      const bool invert = value(uVolumeInvert) >= .5;
+      PlotTitle(g, plot, color, invert ? "Pedal curve (inverted) | level vs position" : "Pedal curve | level vs position");
       const int cc = static_cast<int>(std::lround(v[5]));
       WDL_String text;
-      if (cc > 0) text.SetFormatted(96, "Heel left, toe right | dot: live position, MIDI CC %d or Position", cc);
-      else text.Set("Heel left, toe right | dot: live position");
+      if (cc > 0) text.SetFormatted(96, "%s | dot: live position, MIDI CC %d or Position", invert ? "Toe left, heel right" : "Heel left, toe right", cc);
+      else text.Set(invert ? "Toe left, heel right | dot: live position" : "Heel left, toe right | dot: live position");
       PlotDetail(g, plot, text.Get());
       PlotGrid(g, plot);
       constexpr double low = -60., high = 12.;
       const auto level = [&](double x) {
-        return std::clamp(20. * std::log10(std::max(1.e-6, SlotVolumePedal::Gain(x, v))), low, high);
+        return std::clamp(20. * std::log10(std::max(1.e-6, SlotVolumePedal::Gain(x, v, invert))), low, high);
       };
       const auto y = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
       g.DrawLine(border.WithOpacity(.9f), plot.L, y(0.), plot.R, y(0.));

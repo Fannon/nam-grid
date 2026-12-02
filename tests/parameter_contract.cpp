@@ -156,6 +156,10 @@ static_assert(SlotUtilityParam(0, uToneVoicing) == 6641 && SlotUtilityParam(15, 
 static_assert(kEffectParameters[uToneVoicing].introducedIn == 40 && kEffectParameters[uCutSlope].introducedIn == 40
               && kEffectParameters[uBoostVoicing].introducedIn == 40);
 static_assert(IsAlgorithmMode(uToneVoicing) && IsAlgorithmMode(uCutSlope) && IsAlgorithmMode(uBoostVoicing));
+static_assert(SlotUtilityParam(0, uVolumeInvert) == 6689 && SlotUtilityParam(15, uSwellRetrigger) == 6752);
+static_assert(kEffectParameters[uVolumeInvert].introducedIn == 41 && kEffectParameters[uWahCC].introducedIn == 41
+              && kEffectParameters[uWahVoicing].introducedIn == 41 && kEffectParameters[uSwellRetrigger].introducedIn == 41);
+static_assert(!IsAlgorithmMode(uVolumeInvert) && !IsAlgorithmMode(uWahCC) && IsAlgorithmMode(uWahVoicing) && IsAlgorithmMode(uSwellRetrigger));
 
 int main(int argc, char** argv)
 {

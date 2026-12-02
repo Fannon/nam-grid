@@ -94,6 +94,18 @@ void TestEffectModeClap(const clap_plugin* plugin, json cleared, Save save, Load
       for (int p : {uToneVoicing, uCutSlope, uBoostVoicing})
         assert(restored.at(GridSlotName(slot) + " " + kEffectParameters[p].name) == kEffectParameters[p].initial);
   }
+  {
+    auto legacy = cleared;
+    legacy["schema"] = 40;
+    for (int slot = 0; slot < 16; ++slot)
+      for (int p : {uVolumeInvert, uWahCC, uWahVoicing, uSwellRetrigger})
+        legacy.erase(GridSlotName(slot) + " " + kEffectParameters[p].name);
+    load(legacy);
+    const auto restored = save().config();
+    for (int slot = 0; slot < 16; ++slot)
+      for (int p : {uVolumeInvert, uWahCC, uWahVoicing, uSwellRetrigger})
+        assert(restored.at(GridSlotName(slot) + " " + kEffectParameters[p].name) == kEffectParameters[p].initial);
+  }
   // Six-style state recall uses actual integer values, independent of host
   // normalization. Include both new modes at opposite ends of the slot bank.
   auto configured = cleared;

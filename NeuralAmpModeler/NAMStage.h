@@ -972,6 +972,11 @@ public:
             mMeter.pedalGain = static_cast<float>(vp->CurrentGain());
           }
         }
+        if (mMonitoring && p->effect == SlotEffect::Wah)
+        {
+          if (auto* wah = p->Get<SlotWah>())
+            mMeter.pedalPosition = static_cast<float>(wah->Position());
+        }
         if (utility.trails && IsTrailEffect(p->effect))
         {
           if (enabled)

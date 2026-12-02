@@ -42,6 +42,13 @@ inline const char* ChoiceDescription(int p, int mode)
     "Linear level boost with no added saturation",
     "Warm asymmetric JFET preamp boost with subtle sheen",
     "Tight bass roll-off, upper-mid lift and germanium grit"};
+  static constexpr const char* wahVoicing[]{
+    "Original broadband bandpass wah sweep",
+    "High-pass-biased throaty vocal sweep with rising toe Q",
+    "Warm open high-pass-biased sweep with mid-focused Q"};
+  static constexpr const char* swellRetrigger[]{
+    "Re-arm only after pausing below Threshold",
+    "Re-swell on fresh legato attacks with 120 Hz detector low cut"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -55,6 +62,8 @@ inline const char* ChoiceDescription(int p, int mode)
     case uToneVoicing: descriptions = toneVoicing; break;
     case uCutSlope: descriptions = cutSlope; break;
     case uBoostVoicing: descriptions = boostVoicing; break;
+    case uWahVoicing: descriptions = wahVoicing; break;
+    case uSwellRetrigger: descriptions = swellRetrigger; break;
     default: break;
   }
   return mode >= 0 && mode < static_cast<int>(descriptions.size()) ? descriptions[mode] : "";
@@ -66,7 +75,7 @@ inline bool HeaderControl(int p)
 {
   return p == uTempoSync || p == uDelayPingPong || p == uReverbStereo || p == uNoiseLearn || p == uEchoRateSync
          || p == uGranulatorFreeze || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold
-         || p == uIRPhaseInvert || IsAlgorithmMode(p);
+         || p == uIRPhaseInvert || p == uVolumeInvert || IsAlgorithmMode(p);
 }
 // Saved, automatable controls edited by dragging in the module display rather than with a
 // knob. They take no place in the knob grid and are documented as prose.
@@ -205,7 +214,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int OutboardChannelOrder[]{uStripInput, uStripLowCut, uStripHighCut, uStripCompress, uStripSpeed, uStripSaturate, uStripOutput, uStripMix};
   static constexpr int CrusherOrder[]{uCrushDrive, uCrushBits, uCrushRate, uCrushTone, uCrushOutput, uCrushMix};
   static constexpr int LimiterOrder[]{uLimiterInput, uLimiterCeiling, uLimiterRelease, uLimiterClip};
-  static constexpr int WahOrder[]{uWahPosition, uWahResonance, uWahRange, uWahOutput, uWahMix};
+  static constexpr int WahOrder[]{uWahPosition, uWahResonance, uWahRange, uWahCC, uWahOutput, uWahMix};
   static constexpr int ChorusOrder[]{uModRate, uModDepth, uModCharacter, uChorusDelay, uChorusSpread, uModMix};
   static constexpr int JunoChorusOrder[]{uJunoBrightness, uJunoWidth, uJunoMix};
   static constexpr int FlangerOrder[]{uModRate, uModDepth, uModFeedback, uModCharacter, uFlangerDelay, uModSpread, uModMix};
@@ -696,7 +705,11 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uVolumeHeel: return "Level with the pedal fully back; -60 dB mutes. Raise it for a lead or rhythm level switch.";
     case uVolumeToe: return "Level with the pedal fully forward.";
     case uVolumeSmoothing: return "Glide between positions. Hides the steps of a MIDI pedal; longer values give slower swells.";
-    case uVolumeCC: return "MIDI controller that moves the pedal, on any channel (11 is Expression, 7 Volume, 4 Foot). Off ignores MIDI.";
+    case uVolumeCC: return "MIDI controller that moves the pedal, on any channel (11 is Expression, 7 Volume, 4 Foot). Broadcasts to all matching slots; Off ignores MIDI.";
+    case uVolumeInvert: return "Reverse the pedal travel (heel becomes toe) so one expression pedal can crossfade parallel lanes.";
+    case uWahCC: return "MIDI controller that sweeps Position on any channel (11 is Expression, 4 Foot, 1 Mod). Broadcasts to all matching slots; Off ignores MIDI.";
+    case uWahVoicing: return "Classic keeps the original bandpass wah. Crybaby adds a high-pass-biased throaty rolloff and rising toe Q. Vox opens the skirt with a warm mid-focused Q.";
+    case uSwellRetrigger: return "Gate re-arms only after pausing below Threshold. Onset adds a 120 Hz detector low cut and re-swells cleanly on fresh legato attacks.";
     case uRingLfoRate: return "Speed of the LFO that sweeps the carrier frequency.";
     case uRingOutput: return "Final level. Ring modulation thins the guitar; match bypass volume here.";
     case uRingSweep: return "How far the LFO sweeps the carrier, up to two octaves either side of Frequency. Zero holds the carrier steady.";

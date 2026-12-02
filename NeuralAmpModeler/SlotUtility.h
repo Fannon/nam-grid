@@ -654,18 +654,20 @@ public:
     mRate = std::isfinite(rate) ? std::clamp(rate, 1., 1'000'000.) : 48000.;
     mFirst = true; mSmoothingMs = -1.; mPosition = 1.;
   }
-  static double Gain(double position, const std::array<double, 6>& v)
+  static double Gain(double position, const std::array<double, 6>& v, bool invert = false)
   {
     const double k = std::exp2(1. + 2. * std::clamp(v[1], -100., 100.) * .01);
     const double heel = v[2] <= -60. ? 0. : std::pow(10., std::clamp(v[2], -60., 0.) / 20.);
     const double toe = std::pow(10., std::clamp(v[3], -24., 12.) / 20.);
-    return heel + (toe - heel) * std::pow(std::clamp(position, 0., 1.), k);
+    const double raw = std::clamp(position, 0., 1.);
+    const double pos = invert ? 1. - raw : raw;
+    return heel + (toe - heel) * std::pow(pos, k);
   }
   void Process(double* x, int frames, const UtilityControls& c)
   {
     const auto& v = c.extra.volumePedal;
     mPosition = c.midiPedal >= 0. ? std::min(1., c.midiPedal) : std::clamp(v[0], 0., 100.) * .01;
-    const double target = Gain(mPosition, v);
+    const double target = Gain(mPosition, v, c.volumeInvert);
     if (v[4] != mSmoothingMs)
     {
       mSmoothingMs = v[4];
@@ -693,12 +695,19 @@ public:
   void Reset(double rate)
   {
     mRate = rate;
-    mEnv = mGain = mHold = mOnsetFrom = mPrevShaped = 0.; mOnset = 1.; mExtras.Reset(rate);
+    mEnv = mFastEnv = mSlowEnv = mGain = mHold = mRetriggerGuard = mOnsetFrom = mPrevShaped = 0.;
+    mOnset = 1.; mOnsetRate = 0.; mExtras.Reset(rate);
     mOpen = false;
+    mRetriggerMode = 0;
     mAttack = std::exp(-1. / (.001 * rate));
     mRelease = std::exp(-1. / (.03 * rate));
+    mFastRelease = std::exp(-1. / (.015 * rate));
+    mSlowAttack = std::exp(-1. / (.06 * rate));
+    mSlowRelease = std::exp(-1. / (.25 * rate));
     mSmoothing = std::exp(-1. / (.02 * rate));
     mOnsetStep = 1. / std::max(1., .002 * rate);
+    mDipStep = 1. / std::max(1., .005 * rate);
+    for (auto& hp : mDetHP) { hp.Reset(); hp.Configure(rate, 120., true); }
     mFirst = true;
     mLastThresholdDB = std::numeric_limits<double>::quiet_NaN();
     mLastRiseMs = mLastReleaseMs = -1.;
@@ -715,10 +724,21 @@ public:
     const double thresh = std::clamp(c.threshold, -72., -12.);
     const double rise = std::clamp(c.rise, 10., 2000.);
     const double release = std::clamp(c.release, 20., 800.);
+    const int retrigger = std::clamp(c.swellRetrigger, 0, 1);
     if (thresh != mLastThresholdDB) { mLastThresholdDB = thresh; mTarget[0] = std::pow(10., thresh / 20.); mValueMoving = true; }
     if (rise != mLastRiseMs) { mLastRiseMs = rise; mTarget[1] = 1. / (mRate * .001 * rise); mValueMoving = true; }
     if (release != mLastReleaseMs) { mLastReleaseMs = release; mTarget[2] = std::exp(-1. / (mRate * .001 * release)); mValueMoving = true; }
-    if (mFirst) { mValue = mTarget; mFirst = false; mValueMoving = false; }
+    if (mFirst) { mValue = mTarget; mFirst = false; mValueMoving = false; mRetriggerMode = retrigger; }
+    else if (retrigger != mRetriggerMode)
+    {
+      mRetriggerMode = retrigger;
+      if (retrigger == 1)
+      {
+        mFastEnv = mSlowEnv = mEnv;
+        mRetriggerGuard = .06 * mRate;
+        for (auto& hp : mDetHP) hp.Reset();
+      }
+    }
     for (int i = 0; i < frames; ++i)
     {
       if (mValueMoving)
@@ -733,14 +753,35 @@ public:
         mValueMoving = moving;
       }
       const auto& extra = mExtras.Tick();
-      const double peak = right ? std::max(std::abs(samples[i]), std::abs(right[i])) : std::abs(samples[i]);
+      double peak = 0.;
+      if (mRetriggerMode == 1)
+      {
+        const double dl = std::abs(mDetHP[0].Tick(samples[i]));
+        peak = right ? std::max(dl, std::abs(mDetHP[1].Tick(right[i]))) : dl;
+        mFastEnv = peak + (peak > mFastEnv ? mAttack : mFastRelease) * (mFastEnv - peak);
+        mSlowEnv = peak + (peak > mSlowEnv ? mSlowAttack : mSlowRelease) * (mSlowEnv - peak);
+        if (std::abs(mFastEnv) < 1.e-30) mFastEnv = 0.;
+        if (std::abs(mSlowEnv) < 1.e-30) mSlowEnv = 0.;
+        if (mRetriggerGuard > 0.) mRetriggerGuard = std::max(0., mRetriggerGuard - 1.);
+      }
+      else
+        peak = right ? std::max(std::abs(samples[i]), std::abs(right[i])) : std::abs(samples[i]);
       mEnv = peak + (peak > mEnv ? mAttack : mRelease) * (mEnv - peak);
       if (std::abs(mEnv) < 1.e-30) mEnv = 0.;
       const bool wasOpen = mOpen;
-      if (mEnv >= mValue[0])
+      bool retriggered = false;
+      if (mRetriggerMode == 1 && mOpen && mRetriggerGuard <= 0. && mFastEnv >= mValue[0] && mFastEnv > mSlowEnv * 2.2)
+      {
+        retriggered = true;
+        mGain = 0.;
+        mHold = extra[1] * .001 * mRate;
+        mRetriggerGuard = .06 * mRate;
+      }
+      else if (mEnv >= mValue[0])
       {
         mOpen = true;
         mHold = extra[1] * .001 * mRate;
+        if (!wasOpen) mRetriggerGuard = .06 * mRate;
       }
       else if (mEnv < mValue[0] * .707 && --mHold <= 0.)
       {
@@ -761,14 +802,15 @@ public:
         rawShaped = mLastShaped;
       }
       // Curves < 1 have infinite slope at zero gain; re-arm a 2 ms onset blend from the
-      // current shaped gain on every closed-to-open edge, leaving release tails untouched
-      // and keeping Rise Curve automation continuous across 1.0.
-      if (!wasOpen && mOpen)
+      // current shaped gain on every closed-to-open edge (and a 5 ms dip on legato onset
+      // retrigger), leaving release tails untouched and keeping Rise Curve continuous across 1.0.
+      if ((!wasOpen && mOpen) || retriggered)
       {
         mOnsetFrom = mPrevShaped;
         mOnset = 0.;
+        mOnsetRate = retriggered ? mDipStep : mOnsetStep;
       }
-      if (mOnset < 1.) mOnset = std::min(1., mOnset + mOnsetStep);
+      if (mOnset < 1.) mOnset = std::min(1., mOnset + (mOnsetRate > 0. ? mOnsetRate : mOnsetStep));
       const double shaped = mOnset < 1. ? mOnsetFrom + mOnset * (rawShaped - mOnsetFrom) : rawShaped;
       mPrevShaped = shaped;
       const double applied = extra[2] == 100. ? shaped : 1. + extra[2] * .01 * (shaped - 1.);
@@ -779,11 +821,14 @@ public:
 
 private:
   grid_fx::SmoothControls<3> mExtras;
-  double mRate = 48000., mEnv = 0., mGain = 0., mHold = 0., mOnset = 1., mOnsetStep = 1., mOnsetFrom = 0., mPrevShaped = 0.;
+  std::array<OnePoleFilter, 2> mDetHP{};
+  double mRate = 48000., mEnv = 0., mFastEnv = 0., mSlowEnv = 0., mGain = 0., mHold = 0., mRetriggerGuard = 0.;
+  double mOnset = 1., mOnsetStep = 1., mDipStep = 1., mOnsetRate = 0., mOnsetFrom = 0., mPrevShaped = 0.;
   std::array<double, 3> mValue{}, mTarget{};
-  double mAttack = 0., mRelease = 0., mSmoothing = 0.;
+  double mAttack = 0., mRelease = 0., mFastRelease = 0., mSlowAttack = 0., mSlowRelease = 0., mSmoothing = 0.;
   double mLastThresholdDB = std::numeric_limits<double>::quiet_NaN(), mLastRiseMs = -1., mLastReleaseMs = -1.;
   double mLastGain = -1., mLastCurve = -1., mLastShaped = 0.;
+  int mRetriggerMode = 0;
   bool mFirst = true, mValueMoving = true;
   bool mOpen = false;
 };

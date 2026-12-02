@@ -22,6 +22,10 @@ void TestEffectPresentation()
   assert(effect_presentation::HeaderControl(uToneVoicing));
   assert(effect_presentation::HeaderControl(uCutSlope));
   assert(effect_presentation::HeaderControl(uBoostVoicing));
+  assert(effect_presentation::HeaderControl(uVolumeInvert));
+  assert(effect_presentation::HeaderControl(uWahVoicing));
+  assert(effect_presentation::HeaderControl(uSwellRetrigger));
+  assert(effect_presentation::Position(SlotEffect::Wah, uWahCC) == 3);
   assert(effect_presentation::DetailPages(SlotEffect::ParametricEQ) == 2);
   assert(effect_presentation::DetailPage(SlotEffect::ParametricEQ, uEQOutput) == 1);
   assert(effect_presentation::EditorPosition(SlotEffect::ParametricEQ, uEQOutput) == 0);

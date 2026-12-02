@@ -154,6 +154,10 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uToneVoicing, t.toneVoicing);
   u(uCutSlope, t.cutSlope);
   u(uBoostVoicing, t.boostVoicing);
+  u(uVolumeInvert, t.volumeInvert);
+  u(uWahCC, t.wahCC);
+  u(uWahVoicing, t.wahVoicing);
+  u(uSwellRetrigger, t.swellRetrigger);
   u(uColourDesk, t.colourDesk);
   family(uBlackThreshold, t.black);
   u(uBlackMode, t.blackMode);

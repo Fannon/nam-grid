@@ -47,6 +47,10 @@ A volume swell that removes the pick attack and fades each phrase in. Pause belo
 | **Re-arm hold** | 0–500 ms | 40 ms | Time below the closing threshold before a new swell can re-arm; 40 ms retains the original hold. |
 | **Mix** | 0–100% | 100% | Blend the swollen signal with dry guitar to retain some pick attack. |
 
+In the header:
+
+- **Retrigger** (Gate, Onset; starts at Gate): Gate re-arms only after pausing below Threshold and preserves earlier projects bit-identically. Onset filters the detector with a ~120 Hz high-pass (ignoring 50/60 Hz hum and palm thumps) and detects fresh onset jumps so legato chords dip smoothly over 5 ms and re-swell cleanly.
+
 **Display:** The swell envelope, and the input against the output.
 
 ## Volume Pedal
@@ -64,7 +68,11 @@ A volume pedal you play with Position, host automation or a MIDI expression peda
 | **Smoothing** | 1–500 ms | 20 ms | Glide between positions. It hides the 128 steps of a MIDI pedal; longer values give slower swells. |
 | **MIDI CC** | 0–127 | 11 | Controller that moves the pedal, on any MIDI channel: 11 is Expression, 7 Volume, 4 Foot controller. 0 is Off. |
 
-**MIDI:** In CLAP the pedal reads the CC directly: the latest pedal or Position move wins, and the pedal's position is not written to Position, so the project keeps the Position you set. In VST3 the host turns the CC into Position changes, which it can record as automation; there, each CC drives the first Volume Pedal set to it. Route the MIDI controller to the plugin's track in your host. Without MIDI, map Position to an expression pedal through host automation.
+In the header:
+
+- **Invert** (Off / On; starts Off): Reverses the pedal travel (heel becomes toe) so a single expression pedal can crossfade two parallel Volume Pedal slots on the same MIDI CC.
+
+**MIDI:** MIDI CC messages broadcast to **all** Volume Pedal and Wah slots listening to that CC (both directly in CLAP/standalone and via host CC mapping in VST3): the latest pedal or Position move wins. Route the MIDI controller to the plugin's track in your host, or map Position through host automation.
 
 **Display:** The level along the pedal's travel, with the live position.
 

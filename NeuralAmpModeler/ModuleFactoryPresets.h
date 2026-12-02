@@ -231,6 +231,8 @@ inline const Preset wah[]{
   {"Cocked wah, throaty", {{U(uWahPosition), 30.}, {U(uWahResonance), 2.5}, {U(uWahRange), 40.}, {U(uWahOutput), 3.}}},
   {"Cocked wah, lead bite",
    {{U(uWahPosition), 70.}, {U(uWahResonance), 3.5}, {U(uWahRange), 60.}, {U(uWahMix), 70.}, {U(uWahOutput), 5.}}},
+  {"Crybaby expression", {{U(uWahVoicing), 1.}, {U(uWahCC), 11.}, {U(uWahResonance), 3.2}, {U(uWahOutput), 4.}}},
+  {"Vox vintage sweep", {{U(uWahVoicing), 2.}, {U(uWahCC), 11.}, {U(uWahResonance), 2.8}, {U(uWahOutput), 4.}}},
 };
 
 inline const Preset boost[]{
@@ -639,6 +641,7 @@ inline const Preset lofi[]{
 inline const Preset swell[]{
   {"Slow chord bloom", {{U(uSwellRise), 800.}, {U(uSwellRelease), 300.}, {U(uSwellCurve), 1.5}, {U(uSwellHold), 100.}}},
   {"Long ambient fade", {{U(uSwellRise), 1600.}, {U(uSwellRelease), 600.}, {U(uSwellCurve), 2.}, {U(uSwellHold), 150.}}},
+  {"Legato chord retrigger", {{U(uSwellRetrigger), 1.}, {U(uSwellRise), 450.}, {U(uSwellRelease), 250.}, {U(uSwellCurve), 1.3}}},
 };
 // Volume Pedal: insertion is a muting swell pedal with an audio taper on CC 11.
 inline const Preset volumePedal[]{
@@ -648,6 +651,8 @@ inline const Preset volumePedal[]{
   {"Slow swells", {{U(uVolumeCurve), 40.}, {U(uVolumeSmoothing), 150.}}},
   // Linear amplitude, for controllers whose pedal already has a volume taper.
   {"Linear pedal", {{U(uVolumeCurve), -50.}}},
+  // Reversed travel for single-pedal parallel A/B crossfades.
+  {"Inverted crossfade", {{U(uVolumeInvert), 1.}, {U(uVolumeCurve), -25.}, {U(uVolumeSmoothing), 25.}}},
 };
 // A small shift against a short delay makes notches that keep moving one way (barberpole);
 // a larger shift inside long feedback moves each repeat further from the played pitch.

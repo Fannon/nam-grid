@@ -733,7 +733,7 @@ Galactic3's predelay, drift, low-pass filter and undersampling clock for
 See docs/airwindows-outboard.md, scripts/vendor-airwindows-outboard.py and
 scripts/vendor-airwindows-reverbs.py.
 Additional dynamics adaptations retain DigitalBlack and CStrip's gate headers
-for reference and safety tests while Digital Black Gate uses an original NAM Grid
+for reference and safety tests while Dark Gate uses an original NAM Grid
 dark-tail gate (DarkGate.h), using the TPT SVF equations attributed below. See docs/airwindows-dynamics.md.
 
 MIT License

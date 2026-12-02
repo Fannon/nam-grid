@@ -215,17 +215,23 @@ inline double TailDB(double seconds, double decay)
 { return -60.*std::max(0.,seconds)/std::max(.001,decay); }
 
 // Nominal decay time at one frequency. Room/Hall use the FDN's fixed shelf
-// ratios (below 200 Hz, above Damping); Plate/Cloud apply their one-pole
-// damping once per loop pass, so RT60(f) = 3T / (3T/decay - log10|LP(f)|).
+// ratios (below 200 Hz, above Damping); Plate/Cloud apply their in-loop
+// high-shelf damping once per loop pass, independent of Size.
 inline double ReverbDecay(SlotEffect effect, double hz, double decay, double size, double damping, double rate)
 {
   if (effect == SlotEffect::RoomReverb || effect == SlotEffect::HallReverb)
-    return decay * (hz < 200. ? grid_reverb::DiffusionFDN::kLowDecayRatio
+  {
+    const double lowDecay = effect == SlotEffect::HallReverb
+      ? grid_reverb::DiffusionFDN::kHallLowDecayRatio : grid_reverb::DiffusionFDN::kLowDecayRatio;
+    return decay * (hz < 200. ? lowDecay
                     : hz > damping ? grid_reverb::DiffusionFDN::kHighDecayRatio : 1.);
+  }
   const double pass = effect == SlotEffect::PlateReverb ? grid_reverb::PlateTank::PassSeconds(size)
                                                          : grid_reverb::CloudTank::PassSeconds(size);
-  // Same clamp as grid_reverb::Coefficient.
-  const double loss = -std::log10(std::max(1.e-12, std::abs(PoleResponse(hz, std::clamp(damping, 1., .4 * rate), rate))));
+  const double passGain = std::pow(.001, pass / std::max(.001, decay));
+  const double highRatio = std::clamp(std::pow(passGain, 1. / grid_reverb::DiffusionFDN::kHighDecayRatio - 1.), 0., 1.);
+  const auto shelf = highRatio + (1. - highRatio) * PoleResponse(hz, std::clamp(damping, 1., .4 * rate), rate);
+  const double loss = -std::log10(std::max(1.e-12, std::abs(shelf)));
   return 3. * pass / (3. * pass / std::max(.001, decay) + loss);
 }
 

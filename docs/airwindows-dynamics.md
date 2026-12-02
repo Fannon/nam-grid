@@ -1,17 +1,15 @@
-# Digital Black Gate
-
-Digital Black Gate is an adapted Airwindows dynamics module; the other native mappings
-are in [airwindows-outboard.md](airwindows-outboard.md). It belongs in Gate and has
-three knobs, Enabled, a header Mode selector and its own stereo state.
+# Dark Gate
 
 Pressure6 was evaluated and left out. Its threshold is fixed and set by the Compress
 amount (`1 - (0.9 A)^3`), so at guitar levels most of the knob does nothing and the
 last tenth pumps hard. Butter Comp and Outboard Channel cover that character with
 usable control ranges.
 
-The module originally adapted Airwindows DigitalBlack and CStrip's gate section. Those reference headers and their MIT notices remain available for safety tests. The shipping **Digital Black Gate** now uses NAM Grid's original `dsp/DarkGate.h` and a single dark-tail hush behavior.
+Dark Gate, formerly Digital Black Gate, uses NAM Grid's original [dark-tail processor](../NeuralAmpModeler/dsp/DarkGate.h). Its predecessors adapted Airwindows DigitalBlack and CStrip's gate section. The reference headers and their MIT notices remain available for safety tests.
 
-## Digital Black Gate
+<a id="digital-black-gate"></a>
+
+## Controls and processing
 
 The existing Threshold, Hold, Mix and Output controls retain their storage keys, IDs, ranges and defaults. The old state-only Mode field and its Zero crossing/Hysteresis identities remain readable and round-trip for project compatibility, but are hidden in the editor and no longer select different DSP. No parameter or schema was added for the rebuild. Existing rigs intentionally sound different.
 

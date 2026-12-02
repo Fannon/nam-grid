@@ -8,6 +8,7 @@
 
 void TestEffectPresentation()
 {
+  assert(std::string_view(SlotEffectName(SlotEffect::DigitalBlack)) == "Digital Black Gate");
   assert(!effect_presentation::Visible(SlotEffect::DigitalBlack, uBlackMode));
   {
     const std::array order{uButterCompress, uButterSpeed, uButterOutput, uButterMix};

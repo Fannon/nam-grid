@@ -86,6 +86,7 @@ python scripts/fx-performance.py --module "Cabinet IR" --ir /path/room.wav --ir-
 python scripts/fx-performance.py --seconds 30 --warmup 2 --fail-on-overrun
 
 # Real wall-time callback pacing for a focused case (ordinary OS thread).
+# The filter uses the saved module name for Dark Gate.
 python scripts/fx-performance.py --filter "Digital Black" --rates 48000 --buffers 32 --seconds 30 --paced
 ```
 

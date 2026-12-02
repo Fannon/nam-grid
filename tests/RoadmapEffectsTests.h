@@ -318,6 +318,84 @@ void TestRoadmapEffects()
       for (int i = warm + 1; i < warm + grown; ++i)
         maxJump = std::max(maxJump, std::abs(tl[i] - tl[i - 1]));
       assert(maxJump < .05);
+
+      // Dual 50%-overlapped Hann heads keep steady-state amplitude near constant without dips,
+      // and the 70 Hz feedback HPF keeps sustained low-frequency buildup bounded.
+      rev.Reset(rate);
+      rc.delay = {100., 0., 20000., 0., 100.}; rc.extra.reverseFeedback = 0.;
+      std::vector<double> steady(static_cast<int>(.6 * rate)), steadyR(static_cast<int>(.6 * rate));
+      for (int i = 0; i < static_cast<int>(steady.size()); ++i)
+        steady[i] = steadyR[i] = .25 * std::sin(2. * grid_fx::pi * 330. * i / rate);
+      rev.Process(steady.data(), steadyR.data(), static_cast<int>(steady.size()), SlotEffect::ReverseDelay, rc);
+      double minWinPeak = 1.;
+      const int seg = static_cast<int>(.02 * rate);
+      for (int pos = static_cast<int>(.2 * rate); pos + seg <= static_cast<int>(steady.size()); pos += seg)
+      {
+        double segPeak = 0.;
+        for (int i = pos; i < pos + seg; ++i) segPeak = std::max(segPeak, std::abs(steady[i]));
+        minWinPeak = std::min(minWinPeak, segPeak);
+      }
+      assert(minWinPeak > .12);
+
+      rev.Reset(rate);
+      rc.extra.reverseFeedback = 85.;
+      std::vector<double> sub(static_cast<int>(1.5 * rate)), subR(static_cast<int>(1.5 * rate));
+      for (int i = 0; i < static_cast<int>(.2 * rate); ++i)
+        sub[i] = subR[i] = .25 * std::sin(2. * grid_fx::pi * 35. * i / rate);
+      rev.Process(sub.data(), subR.data(), static_cast<int>(sub.size()), SlotEffect::ReverseDelay, rc);
+      double earlySub = 0., lateSub = 0.;
+      for (int i = static_cast<int>(.2 * rate); i < static_cast<int>(.4 * rate); ++i)
+        earlySub = std::max(earlySub, std::abs(sub[i]));
+      for (int i = static_cast<int>(1.2 * rate); i < static_cast<int>(1.5 * rate); ++i)
+        lateSub = std::max(lateSub, std::abs(sub[i]));
+      assert(lateSub < .1 * earlySub);
+
+      // Long synced reverse windows up to 8 s (30 BPM, 1/1) require 2x window history
+      // so moving read cursors never hit overwritten writer samples (e.g. at ~13.06 s).
+      const int total = static_cast<int>(15. * rate);
+      const int startup = static_cast<int>(8.05 * rate);
+      UtilityControls longSync;
+      longSync.delay = {100., 0., 20000., 0., 100.};
+      longSync.extra.reverseFeedback = 0.;
+      longSync.sync = true; longSync.tempo = 30.; longSync.division = 9; // 8.0 s
+
+      grid_roadmap::Capture longRev; longRev.Reset(rate);
+      double prevRev = 0., maxRevJump = 0.;
+      std::array<double, 512> bl{}, br{};
+      for (int pos = 0; pos < total; pos += 512)
+      {
+        const int n = std::min(512, total - pos);
+        for (int i = 0; i < n; ++i)
+          bl[i] = br[i] = .5 * static_cast<double>(pos + i) / total;
+        longRev.Process(bl.data(), br.data(), n, SlotEffect::ReverseDelay, longSync);
+        for (int i = 0; i < n; ++i)
+        {
+          if (pos + i > startup)
+            maxRevJump = std::max(maxRevJump, std::abs(bl[i] - prevRev));
+          prevRev = bl[i];
+        }
+      }
+      assert(maxRevJump < 1.e-4);
+
+      SlotConfig revCfg; revCfg.effect = SlotEffect::ReverseDelay;
+      NAMStage revStage;
+      revStage.Publish(PrepareSlot(revCfg, rate, 512).dsp);
+      revStage.ResetStopped(rate, 512);
+      prevRev = 0.; maxRevJump = 0.;
+      for (int pos = 0; pos < total; pos += 512)
+      {
+        const int n = std::min(512, total - pos);
+        for (int i = 0; i < n; ++i)
+          bl[i] = br[i] = .5 * static_cast<double>(pos + i) / total;
+        revStage.Process(bl.data(), n, true, 0., 0., {}, {}, longSync, br.data());
+        for (int i = 0; i < n; ++i)
+        {
+          if (pos + i > startup)
+            maxRevJump = std::max(maxRevJump, std::abs(bl[i] - prevRev));
+          prevRev = bl[i];
+        }
+      }
+      assert(maxRevJump < 1.e-4);
     }
   }
   UtilityControls c;

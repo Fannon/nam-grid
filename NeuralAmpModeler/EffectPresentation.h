@@ -472,7 +472,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uPDistLevel: return "Final level after Mix. Match bypass loudness, or raise it to push the next module harder.";
     case uPDistMix: return "Blend the distortion with the dry input. Lower settings restore attack and note definition under heavy gain.";
     case uBlackHold: return "Adds extra hold before the automatic fade to silence. Quiet tails continue to darken while held; zero uses automatic timing.";
-    case uBlackMode: return "Legacy saved setting. Digital Black Gate now uses one dark-tail hush behavior for both values.";
+    case uBlackMode: return "Legacy saved setting. Dark Gate now uses one dark-tail hush behavior for both values.";
     case uBlackThreshold: return "Sets when quiet tails lose brightness and then fade to silence. Higher values darken and close earlier; set above idle noise.";
     case uBlackMix: return "Blend with the ungated signal. Lower values keep some noise and room tone in pauses.";
     case uBlackOutput: return "Final gain after dry/wet blending. Match bypass loudness before judging the effect.";

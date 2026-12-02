@@ -271,14 +271,22 @@ private:
 class Capture
 {
 public:
-  void Reset(double rate, double maxSeconds = 8.1)
+  void Reset(double rate, double maxSeconds = 8.1, SlotEffect effect = SlotEffect::NAM)
   {
     mMixLaw.Reset(rate);
     mRate = rate; mWrite = mStart = mPosition = mLength = mLoopPeriod = mRefresh = mAvailable = 0; mHeld = false; mCycleStart = true; mOverlapWritten = mOverlapNeeded = 0;
     mLastSeamFade = 0; mSeamCorrelation = 0.; mInSeam = false; mSeamScanCooldown = 0;
+    mRevReady = false; mRevPhase = 0.; mRevOnset = 0.; mRevHPPole = Pole(70., rate);
+    mRevHP = {}; mRevHead = {};
     mLow = {}; mWetGain = 0.; mTransition = 0; mLastWet = mTransitionFrom = {};
-    for (auto& b : mHistory) b.assign(static_cast<size_t>(rate * maxSeconds * 1.25) + 4, 0.);
-    for (auto& b : mCaptured) b.assign(static_cast<size_t>(rate * maxSeconds * 1.25) + 4, 0.);
+    mMaxWindow = std::max<size_t>(16, static_cast<size_t>(rate * maxSeconds));
+    const bool needDoubleHistory = effect == SlotEffect::NAM || effect == SlotEffect::ReverseDelay;
+    const size_t historySize = needDoubleHistory ? mMaxWindow * 2 + 8 : static_cast<size_t>(rate * maxSeconds * 1.25) + 4;
+    for (auto& b : mHistory) b.assign(historySize, 0.);
+    if (effect == SlotEffect::ReverseDelay)
+      for (auto& b : mCaptured) std::vector<double>().swap(b);
+    else
+      for (auto& b : mCaptured) b.assign(historySize, 0.);
     mFreezePole = Pole(100., rate);
     mFreezeHP = {}; mFreezeAllpass = {}; mFreezeAllpassIndex = {};
     for (int ch = 0; ch < 2; ++ch)
@@ -311,7 +319,7 @@ public:
       const bool hold = freeze && c.freeze[0] >= .5;
       const double seamless = effect == SlotEffect::Stutter ? std::clamp(s[1] - 99., 0., 1.) : 0.;
       const size_t length = static_cast<size_t>(std::clamp((freeze ? f[1] : reverse ? d[0] : s[0]) * .001 * mRate,
-                                                        16., static_cast<double>((mHistory[0].size() - 4) / 1.25)));
+                                                        16., static_cast<double>(mMaxWindow)));
       const size_t capturedLength = effect == SlotEffect::Stutter ? length + length / 4 : length;
       const double dry[]{l[i], r ? r[i] : l[i]};
       // Append the continuation of a full-duty slice during its first quarter
@@ -325,13 +333,21 @@ public:
       }
       // Keep recording into mHistory continuously (including while Freeze is held, since
       // mCaptured owns the frozen bank) so chord-to-chord re-latching works immediately.
-      for (int ch = 0; ch < 2; ++ch) mHistory[ch][mWrite] = dry[ch] + (reverse ? extra[0] * .01 * mLastWet[ch] * live : 0.);
+      for (int ch = 0; ch < 2; ++ch)
+      {
+        double fb = 0.;
+        if (reverse)
+        {
+          mRevHP[ch] = grid_fx::Flush(mLastWet[ch] + mRevHPPole * (mRevHP[ch] - mLastWet[ch]));
+          fb = extra[0] * .01 * (mLastWet[ch] - mRevHP[ch]) * live;
+        }
+        mHistory[ch][mWrite] = dry[ch] + fb;
+      }
       if (++mWrite == mHistory[0].size()) mWrite = 0; // Avoid per-sample integer division.
       mAvailable = std::min(mHistory[0].size(), mAvailable + 1);
       const bool refreshEnabled = effect != SlotEffect::Stutter || c.extra.stutterHold < .5;
-      const size_t refreshFrames = reverse ? length : std::max(size_t{1}, mLoopPeriod) * 4;
-      const bool refreshDue = !freeze && (mLength == 0 ||
-        (refreshEnabled && ++mRefresh >= refreshFrames && (reverse || mCycleStart)));
+      const size_t refreshFrames = std::max(size_t{1}, mLoopPeriod) * 4;
+      const bool refreshDue = !freeze && !reverse && (mLength == 0 || (refreshEnabled && ++mRefresh >= refreshFrames && mCycleStart));
       if (mAvailable >= length && ((hold && !mHeld) || refreshDue))
       {
         if (effect == SlotEffect::Stutter && mLength)
@@ -415,13 +431,57 @@ public:
       }
       mInSeam = inSeam;
       double wet[2]{};
+      if (reverse)
+      {
+        const size_t size = mHistory[0].size();
+        if (!mRevReady && mAvailable >= length)
+        {
+          mRevReady = true; mRevPhase = .5; mRevOnset = 0.;
+          mRevHead[0] = {mWrite, 0, true};
+          mRevHead[1] = {mWrite, 0, true};
+        }
+        else if (mRevReady)
+        {
+          const double prevPhase = mRevPhase;
+          mRevPhase += 1. / static_cast<double>(length);
+          if (mRevPhase >= 1.) mRevPhase -= 1.;
+          if (mRevPhase < prevPhase) mRevHead[0] = {mWrite, 0, true};
+          if (prevPhase < .5 && mRevPhase >= .5) mRevHead[1] = {mWrite, 0, true};
+          mRevOnset = std::min(1., mRevOnset + 1. / std::max(1., .005 * mRate));
+        }
+        if (mRevReady)
+        {
+          const double u0 = mRevPhase;
+          const double u1 = mRevPhase < .5 ? mRevPhase + .5 : mRevPhase - .5;
+          const double w0 = .5 - .5 * std::cos(2. * grid_fx::pi * u0);
+          const double w1 = .5 - .5 * std::cos(2. * grid_fx::pi * u1);
+          const double lpPole = Pole(mTone, d[2], mRate);
+          for (int ch = 0; ch < 2; ++ch)
+          {
+            double sum = 0.;
+            const double w[2]{w0, w1};
+            for (int h = 0; h < 2; ++h)
+            {
+              const size_t offset = 1 + std::min(size - 2, mRevHead[h].age);
+              const size_t idx = mRevHead[h].anchor >= offset ? mRevHead[h].anchor - offset : size - (offset - mRevHead[h].anchor);
+              sum += w[h] * mHistory[ch][idx];
+            }
+            wet[ch] = mRevOnset * sum;
+            wet[ch] = Low(wet[ch], mLow[ch], lpPole);
+            mLastWet[ch] = wet[ch];
+          }
+          for (int h = 0; h < 2; ++h) ++mRevHead[h].age;
+        }
+      }
+      else
+      {
       for (int ch = 0; ch < 2; ++ch)
       {
         if (mLength)
         {
           wet[ch] = effect == SlotEffect::Stutter ? readFractional(ch, mPosition + overlap) : read(ch, mPosition);
           // Fade to the next loop's beginning before wrapping (ReverseDelay swaps banks via mTransition).
-          if (!reverse && overlap > 0. && mPosition >= mLoopPeriod - overlap)
+          if (overlap > 0. && mPosition >= mLoopPeriod - overlap)
           {
             const double position = mPosition - (mLoopPeriod - overlap);
             const double a = position / overlap;
@@ -431,7 +491,7 @@ public:
             const double incoming = effect == SlotEffect::Stutter ? readFractional(ch, position) : read(ch, size_t(position));
             wet[ch] = wet[ch] * outW + incoming * inW;
           }
-          if (!freeze && !reverse)
+          if (!freeze)
           {
             const double gateEnd = mLoopPeriod * s[1] * .01;
             const double edge = std::max(1., std::min(double(fade), .45 * gateEnd));
@@ -461,7 +521,7 @@ public:
             if (++at == line.size()) at = 0;
           }
         }
-        wet[ch] = Low(wet[ch], mLow[ch], Pole(mTone, freeze ? f[3] : reverse ? d[2] : 18000., mRate));
+        wet[ch] = Low(wet[ch], mLow[ch], Pole(mTone, freeze ? f[3] : 18000., mRate));
         if (mTransition > 0 && effect != SlotEffect::Stutter)
         {
           const double a = 1. - static_cast<double>(mTransition) / std::max(1, static_cast<int>(.005 * mRate));
@@ -470,14 +530,11 @@ public:
         mLastWet[ch] = wet[ch];
       }
       if (mTransition > 0) --mTransition;
-      // Freeze overlaps source-window ends, so its repeat period is length-fade.
-      // Stutter's gate fades through zero; Reverse changes banks with mTransition,
-      // and still starts a transition fade if a growing Time wraps the old bank first.
       if (mLength && ++mPosition >= mLoopPeriod)
       {
         mPosition = freeze ? std::min(fade, mLength - 1) : 0;
         mCycleStart = true;
-        if (reverse) { mTransitionFrom = mLastWet; mTransition = std::max(1, static_cast<int>(.005 * mRate)); }
+      }
       }
       const double mix = (freeze ? f[4] : reverse ? d[4] : s[3]) * .01;
       const double appliedGain = freeze ? mWetGain * mWetGain * (3. - 2. * mWetGain) : mWetGain;
@@ -502,10 +559,14 @@ private:
   grid_fx::SmoothControls<1> mOutput;
   grid_fx::Memo mTone, mGain;
   std::array<double, 2> mLow{};
-  size_t mOverlapWritten = 0, mOverlapNeeded = 0;
+  size_t mOverlapWritten = 0, mOverlapNeeded = 0, mMaxWindow = 0;
   size_t mWrite = 0, mStart = 0, mPosition = 0, mLength = 0, mLoopPeriod = 0, mRefresh = 0, mAvailable = 0, mLastSeamFade = 0;
   double mFreezePole = 0., mRate = 48000., mWetGain = 0., mSeamCorrelation = 0.;
-  bool mHeld = false, mInSeam = false, mCycleStart = true;
+  bool mHeld = false, mInSeam = false, mCycleStart = true, mRevReady = false;
+  double mRevPhase = 0., mRevOnset = 0., mRevHPPole = 0.;
+  std::array<double, 2> mRevHP{};
+  struct ReverseHead { size_t anchor = 0, age = 0; bool active = false; };
+  std::array<ReverseHead, 2> mRevHead{};
   int mTransition = 0, mSeamScanCooldown = 0;
   std::array<double, 2> mLastWet{}, mTransitionFrom{};
 };

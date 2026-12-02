@@ -7,7 +7,7 @@ Noise gating, learned noise reduction and an automatic gate.
 | [Noise Gate](#noise-gate) | Threshold opens the gate; Release and Reduction shape the gaps. |
 | [Noise Gate (Smart)](#noise-gate-smart) | Learn the noise alone; Sensitivity and Reduction protect sustain. |
 | [Noise Gate (AI)](#noise-gate-ai) | Experimental automatic hum and hiss reduction; no Learn step. Balance cleanup with quiet notes. |
-| [Digital Black Gate](#digital-black-gate) | Dark-tail hush: quiet decays lose treble before fading to silence. |
+| [Dark Gate](#dark-gate) | Dark-tail hush: quiet decays lose treble before fading to silence. |
 
 ## Noise Gate
 
@@ -92,13 +92,13 @@ The final gate is the same as Smart Gate's and starts **Off**. It listens to the
 - It was trained on guitar. Other sources can be gated in unexpected ways.
 - [Noise Gate (Smart)](#noise-gate-smart) remains the better choice when the noise is steady and you want the gentlest handling of ring-outs: its learned profile knows your exact noise.
 
-## Digital Black Gate
+<a id="digital-black-gate"></a>
 
-![Digital Black Gate editor](../screenshots/modules/digital-black-gate.png)
+## Dark Gate
 
 A simple **dark-tail hush**: bright picks pass cleanly, then quieter decays gradually lose treble before fading to exact silence. This softens hiss and fizz between notes without a Learn step. Recovery adapts to how long the note has been playing. Detection and tone movement are linked across stereo channels.
 
-This is an intentional tonal compromise: quiet note harmonics darken along with the noise. Choose Noise Gate for amplitude gating with control over Attack and Release, or Smart Gate for learned noise reduction that aims to preserve the tone. Digital Black Gate does not remove hum underneath a playing note. Try it after a noisy drive or amp capture and before delay/reverb so those tails remain untouched.
+This is an intentional tonal compromise: quiet note harmonics darken along with the noise. Choose Noise Gate for amplitude gating with control over Attack and Release, or Smart Gate for learned noise reduction that aims to preserve the tone. Dark Gate does not remove hum underneath a playing note. Try it after a noisy drive or amp capture and before delay/reverb so those tails remain untouched.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

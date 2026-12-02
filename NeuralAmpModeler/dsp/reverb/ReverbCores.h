@@ -14,11 +14,12 @@ class DiffusionFDN
 public:
   // Decay multipliers below 200 Hz and above the Damping frequency. Shared with
   // the editor's per-band decay guide.
-  static constexpr double kLowDecayRatio = .65, kHighDecayRatio = .35;
+  static constexpr double kLowDecayRatio = .65, kHallLowDecayRatio = .90, kHighDecayRatio = .35;
   void Reset(double rate, bool hall)
   {
     mRate = rate; mHall = hall; mLoopSeconds = hall ? .11 : .055;
-    constexpr std::array<double, 5> bankScale{.125, 1., .5, .25, .25};
+    const std::array<double, 5> bankScale = hall ? std::array<double, 5>{.08, .65, .5, .25, .25}
+                                                 : std::array<double, 5>{.125, 1., .5, .25, .25};
     uint32_t seed = 0x6dd09ee5u;
     for (int bank = 0; bank < 5; ++bank)
       for (int ch = 0; ch < 8; ++ch)
@@ -39,10 +40,11 @@ public:
   {
     mSize = size; mMotion = motion * .0007 * mRate;
     mLowCoefficient = Coefficient(200., mRate); mHighCoefficient = Coefficient(tone, mRate);
+    const double lowDecay = mHall ? kHallLowDecayRatio : kLowDecayRatio;
     for (int ch = 0; ch < 8; ++ch)
     {
       mGain[ch] = std::pow(.001, mLoopTime[ch] * size / decay);
-      mLowRatio[ch] = std::pow(mGain[ch], 1. / kLowDecayRatio - 1.);
+      mLowRatio[ch] = std::pow(mGain[ch], 1. / lowDecay - 1.);
       mHighRatio[ch] = std::pow(mGain[ch], 1. / kHighDecayRatio - 1.);
     }
   }
@@ -119,6 +121,8 @@ public:
   void Configure(double size, double decay, double tone, double motion)
   {
     mSize = size; mCoefficient = Coefficient(tone, mRate); mMotion = motion;
+    const double branchGain = std::pow(.001, PassSeconds(size) / std::max(.001, decay));
+    mHighRatio = std::clamp(std::pow(branchGain, 1. / kHighDecayRatio - 1.), 0., 1.);
     // A loop-only gain leaves the long tank allpasses ringing beyond Decay.
     // Distribute the same exponential loss over every stored delay instead:
     // a path lasting t seconds loses 60*t/decay dB, even inside an allpass.
@@ -151,7 +155,8 @@ public:
                      mLongGain[1] * mLong[1].Read(mRate * kLong[1] * mSize)};
     for (int ch = 0; ch < 2; ++ch)
     {
-      double x = input + live * LowPass(old[1-ch], mLow[ch], mCoefficient);
+      const double lp = LowPass(old[1 - ch], mLow[ch], mCoefficient);
+      double x = input + live * (mHighRatio * old[1 - ch] + (1. - mHighRatio) * lp);
       const double wobble = mMotion * .0005 * mRate * std::sin(mPhase + ch * 1.5707963267948966);
       x = mTank[ch*2].Tick(x, mRate * kTank[ch*2] * mSize, wobble, -.7, mTankGain[ch*2]);
       x = mTank[ch*2+1].Tick(x, mRate * kTank[ch*2+1] * mSize, .5, mTankGain[ch*2+1]);
@@ -188,7 +193,7 @@ private:
   inline static constexpr std::array<double, 2> kOtherLong{.21, .71}, kOtherWeight{-.5, -.4};
   inline static constexpr std::array<double, 2> kInner{.37, .62};
   // Scales the denser output back to the wet level of the two-tap version.
-  static constexpr double kOutput = .53;
+  static constexpr double kOutput = .53, kHighDecayRatio = .35;
   std::array<Allpass, 4> mInput, mTank;
   std::array<grid_fx::DelayLine, 2> mLong;
   Stereo mLow{}, mFeedback{};
@@ -196,7 +201,7 @@ private:
   Stereo mLongGain{};
   std::array<std::array<double, 3>, 2> mOwnGain{};
   std::array<std::array<double, 2>, 2> mOtherGain{};
-  double mRate = 48000., mSize = 1., mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1.;
+  double mRate = 48000., mSize = 1., mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1., mHighRatio = 0.;
 };
 
 // Lush stereo allpass-loop reverb. The early/late arrangement is adapted from
@@ -222,6 +227,8 @@ public:
   void Configure(double size, double decay, double tone, double motion)
   {
     mSize = size; mCoefficient = Coefficient(tone, mRate); mMotion = motion;
+    const double loopGain = std::pow(.001, PassSeconds(size) / std::max(.001, decay));
+    mHighRatio = std::clamp(std::pow(loopGain, 1. / kHighDecayRatio - 1.), 0., 1.);
     // A loop-only gain let the late allpasses ring past short Decay settings, while
     // interpolated reads low-passed every pass and cut long tails short. Every delay
     // instead loses 60 dB per Decay for the time a sample spends in it, so the whole
@@ -251,7 +258,8 @@ public:
       const double base = std::round(mRate * LongSeconds(ch, mSize));
       const double offset = mMotion > 0. ? .0012 * mMotion * mRate * std::sin(mPhase + ch * 1.5707963267948966) : 0.;
       const double delayed = mLongGain[ch] * mLong[ch].Read(base, offset); mLong[ch].Push(wet[ch]);
-      mFeedback[ch] = LowPass(delayed, mLow[ch], mCoefficient);
+      const double lp = LowPass(delayed, mLow[ch], mCoefficient);
+      mFeedback[ch] = mHighRatio * delayed + (1. - mHighRatio) * lp;
       // Output scaled so the wash sits with Plate and Hall (+5.6 dB from 0.7.x).
       wet[ch] = kOutput * (.65 * mFeedback[ch] + .15 * early[ch]);
     }
@@ -266,7 +274,8 @@ public:
     return mLong[0].Clipped() || mLong[1].Clipped();
   }
 private:
-  static constexpr double kOutput = 1.9;
+  static constexpr double kOutput = 1.9, kHighDecayRatio = .35;
+  double mHighRatio = 0.;
   std::array<StereoAllpass, 4> mEarly;
   std::array<StereoAllpass, 10> mLate;
   static constexpr double LongSeconds(int ch, double size) { return (.037 + ch * .013) * size; }

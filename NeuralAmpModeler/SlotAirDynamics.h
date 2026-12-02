@@ -5,7 +5,7 @@
 inline bool IsAirDynamics(SlotEffect effect)
 { return effect == SlotEffect::DigitalBlack; }
 
-// Digital Black Gate: one stereo-linked dark-tail hush. The legacy mode field is
+// Dark Gate: one stereo-linked dark-tail hush. The legacy mode field is
 // retained for host/project compatibility; both saved values use the same DSP.
 class SlotAirDynamics
 {

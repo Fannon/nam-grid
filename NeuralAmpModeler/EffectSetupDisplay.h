@@ -397,29 +397,33 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
     caption("Successive frequency shifts");
     const int shiftMode = std::clamp(static_cast<int>(std::lround(value(uShiftMode))), 0, 3);
     const double shiftScale = (shiftMode == 1 || shiftMode == 3) ? .01 : 1.;
+    const bool bipolar = shiftMode == 2 || shiftMode == 3;
     const double shift = value(uShiftFrequency) * shiftScale, side = value(uShiftSide) * .01;
     const double mix = value(uShiftMix) * .01, feedback = value(uShiftFeedback) * .01;
     // Each feedback pass shifts again by Shift, after Delay, through High cut.
     // Columns are passes; dot height is frequency, brightness is level.
     constexpr int passes = 8;
     const double cascadeUpper = std::max(1200., 880. + passes * std::abs(shift));
-    PlotDetail(g,plot,"Columns are successive feedback passes; height is frequency and brightness is level. Colour shifts up, amber shifts down; each pass follows Delay and High cut."); PlotGrid(g,plot);
+    PlotDetail(g,plot,bipolar
+      ? "Opposite stereo shifts: colour left, amber right. Columns are feedback passes; brightness is level."
+      : "Columns are successive feedback passes; height is frequency and brightness is level. Colour shifts up, amber shifts down; each pass follows Delay and High cut."); PlotGrid(g,plot);
     // Trace every pass first, then lay the columns out for the passes that are audible,
     // so low Feedback does not leave most of the chart empty.
-    struct Step { int pass, sign; double from, to, amplitude; };
-    std::array<Step, 4 * 2 * passes> steps{};
+    struct Step { int pass, sign, channel; double from, to, amplitude; };
+    std::array<Step, 4 * 2 * 2 * passes> steps{};
     int count = 0, shown = 1;
     for (int partial = 1; partial <= 4; ++partial)
+      for (int channel = 0; channel < (bipolar ? 2 : 1); ++channel)
       for (int sign : {1, -1})
       {
         const double weight = std::abs(shift) < 1.e-6 ? (sign > 0 ? 1. : 0.) : .5 * (1. + sign * side);
         double hz = 220. * partial, amplitude = mix;
         for (int pass = 1; pass <= passes && weight > 0.; ++pass)
         {
-          const double next = std::abs(hz + sign * shift);
+          const double next = std::abs(hz + sign * (channel ? -shift : shift));
           amplitude *= weight * effect_preview::LowPass(next, value(uShiftTone), rate, 1, .45) * (pass > 1 ? feedback : 1.);
           if (amplitude < .01 || next > cascadeUpper) break;
-          steps[count++] = {pass, sign, hz, next, amplitude};
+          steps[count++] = {pass, sign, channel, hz, next, amplitude};
           shown = std::max(shown, pass);
           hz = next;
         }
@@ -434,10 +438,11 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
     {
       const auto& step = steps[i];
       line(columnX(step.pass - 1), step.from / cascadeUpper, columnX(step.pass), step.to / cascadeUpper,
-           (step.sign > 0 ? color : ampColor).WithOpacity(static_cast<float>(std::min(1., .15 + step.amplitude))), 1.f);
+           (bipolar ? (step.channel == 0 ? color : ampColor) : (step.sign > 0 ? color : ampColor))
+             .WithOpacity(static_cast<float>(std::min(1., .15 + step.amplitude))), 1.f);
     }
     text.SetFormatted(32,"0 - %.1fk Hz",cascadeUpper/1000.);
-    WDL_String legend; legend.SetFormatted(48,"Passes 0-%d | up colour, down amber",shown);
+    WDL_String legend; legend.SetFormatted(64,bipolar ? "Passes 0-%d | left colour, right amber" : "Passes 0-%d | up colour, down amber",shown);
     PlotFooter(g,plot,legend.Get(),text.Get()); return true;
   }
   return false;

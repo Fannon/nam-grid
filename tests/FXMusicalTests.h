@@ -23,10 +23,11 @@ void TestFXVisualizationMath()
         assert(std::abs(std::sqrt(outputPower/inputPower)-effect_preview::WahMagnitude(hz,c,rate))<.002);
       }
     for(auto effect : {SlotEffect::Phaser,SlotEffect::Flanger})
+      for (int mode = 0; mode <= (effect == SlotEffect::Flanger ? 2 : 0); ++mode)
       for(double character : {0.,65.,100.})
         for(double mix : {0.,50.,100.})
         {
-          UtilityControls c; c.modulation={.05,0.,45.,character,mix};
+          UtilityControls c; c.modulation={.05,0.,45.,character,mix}; c.flangerMode = mode;
           SlotModulation mod; mod.Reset(rate);
           double inPower=0.,outPower=0.; constexpr double hz=3000.;
           for(int i=0;i<24000;++i)
@@ -37,6 +38,17 @@ void TestFXVisualizationMath()
           }
           assert(std::abs(std::sqrt(outPower/inPower)-effect_preview::ModulationMagnitude(effect,hz,.25,c,rate))<.003);
         }
+    // Constant-rate triangle/square previews must follow the actual gain, including Mix.
+    for (int mode : {2, 3})
+    {
+      UtilityControls c; c.modulation = {5., 80., 0., 65., 35.}; c.tremoloMode = mode;
+      SlotModulation trem; trem.Reset(rate);
+      for (int i = 0; i < static_cast<int>(rate * .4); ++i)
+      {
+        double output = 1.; trem.Process(&output, 1, SlotEffect::Tremolo, c);
+        assert(std::abs(output - effect_preview::TremoloTargetGain(5. * (i + 1) / rate, c, 5.)) < 1.e-9);
+      }
+    }
     for(double mix : {0.,35.,100.})
       for(double tone : {200.,12000.})
       {

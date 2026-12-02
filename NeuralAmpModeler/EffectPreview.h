@@ -160,15 +160,20 @@ inline double ModulationMagnitude(SlotEffect effect, double hz, double phase, co
   const bool flange=effect==SlotEffect::Flanger;
   if (flange)
   {
+    const int mode = std::clamp(c.flangerMode, 0, 2);
     const double wobble=(1.-.25*character)*std::sin(2.*pi*phase)+.25*character*std::sin(4.*pi*phase+.7);
-    const double samples=std::max(1.,rate*(c.extra.flangerDelay*.001+.0025*depth*wobble));
+    const double high = std::max(.0004, c.extra.flangerDelay * .001);
+    const double seconds = mode == 0 ? high + .0025 * depth * wobble
+      : high * std::exp2(-.5 * depth * std::log2(high / .00015) * (1. - std::sin(2. * pi * phase)));
+    const double samples=std::max(1.,rate*seconds);
     const double whole=std::floor(samples),t=samples-whole;
     const auto interp=samples<2.
       ? std::complex<double>((1.-t))+t*z
       : (-.5*t*(1.-t)*(1.-t))/z+(1.-2.5*t*t+1.5*t*t*t)
         +(t*(.5+2.*t-1.5*t*t))*z+(-.5*t*t*(1.-t))*z*z;
     const auto delay=std::pow(z,whole)*interp;
-    const auto tone=1.-character+character*PoleResponse(hz,12000.-9000.*character,rate);
+    const double toneHz = mode == 0 ? 12000. - 9000. * character : 14000. * std::exp2(-2.65 * character);
+    const auto tone=1.-character+character*PoleResponse(hz,std::min(toneHz, .45 * rate),rate);
     stage=delay*tone;
   }
   else
@@ -177,9 +182,43 @@ inline double ModulationMagnitude(SlotEffect effect, double hz, double phase, co
     const double t=std::tan(pi*cutoff/rate),a=(t-1.)/(t+1.);
     stage=std::pow((a+z)/(1.+a*z),std::array<int,4>{4,6,8,12}[std::clamp(static_cast<int>(c.extra.phaserStages),0,3)]);
   }
-  const double feedback=c.modulation[2]*.01*(flange ? 1.-2.*character : 1.);
+  const double sign = flange ? (c.flangerMode == 1 ? 1. : c.flangerMode == 2 ? -1. : 1. - 2. * character) : 1.;
+  const double feedback=c.modulation[2]*.01*sign;
   const auto wet=stage/(1.-feedback*(flange ? std::complex<double>(1.,0.) : z)*stage);
   return std::abs(1.-mix+mix*wet);
+}
+// Optical shows the photocell target; the audio follows it with asymmetric slew.
+// Triangle and Square are the settled gain waveforms, including dry/wet blend.
+inline double TremoloTargetGain(double phase, const UtilityControls& c, double rate)
+{
+  const double character = c.modulation[3] * .01;
+  const double p = phase - std::floor(phase), sine = std::sin(2. * grid_fx::pi * phase);
+  double dip = 0.;
+  switch (c.tremoloMode)
+  {
+    case 1: dip = std::pow(std::clamp(.5 * (1. + sine), 0., 1.), 1. + 1.2 * character); break;
+    case 2:
+    {
+      const double apex = .5 - .35 * character;
+      dip = p < apex ? p / apex : (1. - p) / (1. - apex);
+      break;
+    }
+    case 3:
+    {
+      const double edge = std::max(std::min(.24, .002 * rate), .16 * (1. - .85 * character));
+      if (p < edge) dip = .5 - .5 * std::cos(grid_fx::pi * p / edge);
+      else if (p < .5) dip = 1.;
+      else if (p < .5 + edge) dip = .5 + .5 * std::cos(grid_fx::pi * (p - .5) / edge);
+      break;
+    }
+    default:
+    {
+      const double shape = 1. + 5. * character;
+      dip = .5 * (1. + std::tanh(shape * sine) / std::tanh(shape));
+      break;
+    }
+  }
+  return 1. - c.modulation[4] * .01 * c.modulation[1] * .01 * dip;
 }
 inline double RingGain(double phase, const UtilityControls& c, double rate)
 {
@@ -253,17 +292,23 @@ inline double SweepCents(double excursionSeconds, double rate, double slopeFacto
   return 1200. * std::log2(1. + std::min(.99, slope));
 }
 
-// Uni-Vibe magnitude at one lamp value: four first-order allpasses; Chorus mode
+// Uni-Vibe magnitude at one lamp value (Classic sweep offset; Shin-ei photocell 0..1):
+// four first-order allpasses; Chorus mode
 // averages them with dry (notches), Vibrato mode is the allpass alone (flat).
 inline double VibeMagnitude(double hz, double lamp, const UtilityControls& c, double rate)
 {
   constexpr double pi = 3.14159265358979323846;
   constexpr double centers[]{180., 430., 1050., 2900.};
+  constexpr double centers68[]{85., 310., 1180., 1680.};
   const auto z = std::polar(1., -2. * pi * hz / rate);
   std::complex<double> wet(1., 0.);
-  for (double center : centers)
+  for (int i = 0; i < 4; ++i)
   {
-    const double f = std::min(.4 * rate, center * std::exp2(lamp * (1.2 + c.modulation[3] * .012)));
+    const double sweep68 = (std::pow(std::clamp(lamp, 0., 1.), 1.35) - .42)
+      * 2.1 * c.modulation[1] * .01 * (1.35 + c.modulation[3] * .014);
+    const double f = c.vibeVoicing == 1
+      ? std::clamp(centers68[i] * std::exp2(sweep68), 30., .4 * rate)
+      : std::min(.4 * rate, centers[i] * std::exp2(lamp * (1.2 + c.modulation[3] * .012)));
     const double t = std::tan(pi * f / rate), a = (t - 1.) / (t + 1.);
     wet *= (a + z) / (1. + a * z);
   }

@@ -538,7 +538,7 @@ inline const Preset flanger[]{
   {"Light comb motion", {{U(uModRate), .4}, {U(uModDepth), 30.}, {U(uModFeedback), 15.}, {U(uFlangerDelay), 5.}, {U(uModMix), 30.}}},
   // Depth at zero parks the comb, like a flanger's filter-matrix setting.
   {"Parked metallic comb", {{U(uModDepth), 0.}, {U(uModFeedback), 60.}, {U(uFlangerDelay), 6.}, {U(uModMix), 50.}}},
-  {"Through-zero jet", {{U(uFlangerMode), 1.}, {U(uModRate), .18}, {U(uModDepth), 90.}, {U(uModFeedback), 68.}, {U(uModCharacter), 20.}, {U(uFlangerDelay), 4.}, {U(uModMix), 50.}}},
+  {"Deep jet sweep", {{U(uFlangerMode), 1.}, {U(uModRate), .18}, {U(uModDepth), 90.}, {U(uModFeedback), 68.}, {U(uModCharacter), 20.}, {U(uFlangerDelay), 4.}, {U(uModMix), 50.}}},
   {"Hollow jet sweep", {{U(uFlangerMode), 2.}, {U(uModRate), .24}, {U(uModDepth), 85.}, {U(uModFeedback), 62.}, {U(uModCharacter), 35.}, {U(uFlangerDelay), 3.5}, {U(uModMix), 50.}}},
 };
 inline const Preset phaser[]{

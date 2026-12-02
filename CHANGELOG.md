@@ -4,6 +4,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Modulation previews now follow Jet Flanger, Shin-ei 68, Tremolo waveform and Bipolar Frequency Shifter modes. Optical Tremolo shows its photocell target explicitly.
+
 ### Sound changes and DSP fixes
 
 - **Flanger, Uni-Vibe, Auto Tremolo, Harmonic Tremolo, Frequency Shifter, Vibrato, Ring Modulator, and Pitch Shift:**

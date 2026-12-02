@@ -239,10 +239,11 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   Compressor uses a 4 ms peak-hold / 25 ms decay detector with transient-adaptive snappy
   release; Noise Gate listens through a 100 Hz–5 kHz bandpass sidechain with a 3 ms peak
   hold, linear-gain attack slew, constant-dB/s release and exact zero mute at 80 dB Reduction.
-- **Digital Black Gate** ([DigitalBlackGate.h](../NeuralAmpModeler/dsp/DigitalBlackGate.h),
-  [SlotAirDynamics.h](../NeuralAmpModeler/SlotAirDynamics.h)) is an original stereo-linked gate
-  with rate-independent zero-crossing hold, true −3 dB downward hysteresis, a 2 ms click-free
-  open ramp and darkening closure to exact silence.
+- **Dark Gate** ([DarkGate.h](../NeuralAmpModeler/dsp/DarkGate.h),
+  [SlotAirDynamics.h](../NeuralAmpModeler/SlotAirDynamics.h)) combines a linked
+  dynamic low-pass with an automatic gate. Quiet decays deliberately lose treble
+  before a cubic fade reaches silence. Strong settled notes are dry; no Learn step,
+  lookahead or reported delay is used. See [dark-tail behavior](airwindows-dynamics.md).
 - **Airwindows** modules (Tape, kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4)
   are native ports of MIT Airwindows source reviewed at
   `b79c7a3f9053f408f38f740bef56ca3291a09ad4`, with licenses beside the code and in shipped

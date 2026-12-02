@@ -172,6 +172,10 @@ inline const Preset graphicEQ[]{
   {"Warm keys", {{U(uGraphicVoicing), 2.}, {U(uGraphicBand2), 1.5}, {U(uGraphicBand5), -1.},
     {U(uGraphicBand6), -2.}, {U(uGraphicBand7), -3.}}},
 };
+inline const Preset darkGate[]{
+  {"Hiss-softened tails", {{U(uBlackThreshold), -50.}, {U(uBlackHold), 20.}, {U(uBlackMix), 100.}, {U(uBlackOutput), 0.}}},
+  {"Gentle partial hush", {{U(uBlackThreshold), -58.}, {U(uBlackHold), 60.}, {U(uBlackMix), 75.}, {U(uBlackOutput), 0.}}},
+};
 inline const Preset parametricEQ[]{
   {"Low-mid mud cut", {{U(uFrequency), 300.}, {U(uGain), -3.}, {U(uQ), .8}, {parameter_layout::kSlotEQHighPass, 60.}}},
   {"Harshness cut", {{U(uFrequency), 3500.}, {U(uGain), -3.}, {U(uQ), 1.5}}},
@@ -789,6 +793,7 @@ inline std::span<const Preset> For(SlotEffect effect)
     case SlotEffect::FeedbackFXDelay: return feedbackFXDelay;
     case SlotEffect::PatternDelay: return patternDelay;
     case SlotEffect::GranularDelay: return granularDelay;
+    case SlotEffect::DigitalBlack: return darkGate;
     case SlotEffect::DigitalDelay: return digitalDelay;
     case SlotEffect::ToneEQ: return toneEQ;
     case SlotEffect::CutEQ: return cutEQ;

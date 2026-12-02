@@ -147,6 +147,7 @@ staging, with normal playing peaking around -9 dBFS.
 | Shimmer Reverb | Slow octave bloom, Octave on the pick, Bright octave stack, Crystal staircase, Low fifth swell, Dark octave-down pad, Gentle octave halo, Rising fifth cloud |
 | Airwindows Plate | Compact guitar plate, Long dark plate, Clear lead plate |
 | Airwindows Guitar Hall | Close guitar hall, Distant dark hall |
+| Dark Gate | Hiss-softened tails, Gentle partial hush; calibrate Threshold for your input |
 | Airwindows Tape | Light tape rounding, Thick parallel tape |
 | Galactic Space | Slow dark space, Wide bright wash, Gentle stereo orbit |
 | Cosmic Echo | Echoes, swells, dense spaces and plate ambience across its styles; see the [factory preset guide](modules/cosmic-echo.md#factory-presets) |
@@ -162,7 +163,7 @@ staging, with normal playing peaking around -9 dBFS.
 
 User presets only:
 
-- **Noise Gate, Noise Gate (Smart), Digital Black Gate:** set the threshold to your noise floor and quiet notes; learn the Smart Gate's profile from your own input.
+- **Noise Gate, Noise Gate (Smart):** set the threshold to your noise floor and quiet notes; learn the Smart Gate's profile from your own input.
 - **Noise Gate (AI):** adapts to the input by itself; Reduction and Sensitivity are a matter of taste.
 - **Utility:** balance, polarity, channel choice and alignment depend on the rig.
 

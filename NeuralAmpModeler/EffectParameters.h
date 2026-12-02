@@ -1340,7 +1340,7 @@ struct UtilityControls
   std::array<double, 7> rotary{.8, 6., 0., 1., 3., 80., 75.};
   std::array<double, 2> limiter{-1., 75.};
   double limiterClip = 0.; // Not contiguous with Ceiling/Release, so a separate field.
-  double blackHold = 0.; // Digital Black Gate Hold in ms; a NAM Grid addition to the native gates.
+  double blackHold = 0.; // Dark Gate extra hold in ms.
   std::array<double, 5> octaver{100., 50., 0., 1000., 0.}, doubler{9., 12., 100., 35., 0.};
   std::array<double, 5> freeze{0., 500., 20., 6000., 35.};
   std::array<double, 4> stutter{125., 75., 5., 50.}, ring{440., 100., 12000., 50.};

@@ -47,10 +47,10 @@ void TestModulePresetCoverage()
     // Deliberate selection policy: gates need input calibration and Utility needs
     // routing/phase context. Others have factory recipes only for established uses
     // suited to the module (docs/presets.md). Delays also cover shared beat-synced roles.
-    // The AI gate adapts by itself: its controls are taste, not recipes.
+    // The AI gate adapts by itself. Dark Gate has tonal starting points; its Threshold still needs calibration.
     const bool calibrated = effect == SlotEffect::NoiseGate || effect == SlotEffect::NoisePrint
                             || effect == SlotEffect::AIGate
-                            || effect == SlotEffect::DigitalBlack || effect == SlotEffect::Utility;
+                            || effect == SlotEffect::Utility;
     const auto presets = For(effect);
     assert(!calibrated || presets.empty());
     // Cosmic Echo covers both echo patterns and a range of room, hall and ambient decays.

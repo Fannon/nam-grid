@@ -171,6 +171,7 @@ inline const char* SlotEffectName(SlotEffect effect)
 inline const char* SlotEffectDisplayName(SlotEffect effect)
 {
   // SlotEffectName also keys released preset directories and compatibility fixtures.
+  if (effect == SlotEffect::DigitalBlack) return "Dark Gate";
   return effect == SlotEffect::ShimmerReverb ? "Shimmer Reverb" : SlotEffectName(effect);
 }
 inline bool IsValidSlotEffect(SlotEffect effect)

@@ -26,8 +26,10 @@ public:
     mEffect = effect;
     mColourFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
     mBandsFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
+    mStripFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
     mColourOversampler.reset();
     mBandsOversampler.reset();
+    mStripOversampler.reset();
     if (effect == SlotEffect::ConsoleColour && mColourFactor == 2)
     {
       mColourOversampler = std::make_unique<ColourOversampler>();
@@ -39,7 +41,16 @@ public:
       mBandsOversampler = std::make_unique<std::array<grid_oversampling::IIR<2>, 2>>();
       for (auto& filter : *mBandsOversampler) filter.Reset();
     }
+    if (effect == SlotEffect::OutboardChannel && mStripFactor == 2)
+    {
+      mStripOversampler = std::make_unique<StripOversampler>();
+      for (auto& filter : mStripOversampler->wet) filter.Reset();
+      for (auto& filter : mStripOversampler->dry) filter.Reset();
+    }
     mMixBypass.Reset(mRate);
+    mColourHeadroomGain = 1.;
+    mColourHeadroomStep = (kGuitarHeadroom - 1.) / (.005 * mRate);
+    mColourHeadroomInit = false;
     mControls.Reset(mRate);
     mShort.Reset(mRate); mInputControl.Reset(mRate); mBassLowControl.Reset(mRate);
     mStrip.reset();
@@ -84,6 +95,8 @@ public:
       mShort.Target(c.colour, uColourInput);
     if (mColour)
       mMixBypass.Target(c.colour[2] > 0.);
+    const double targetColourHeadroom = c.colourHeadroom == 1 ? kGuitarHeadroom : 1.;
+    if (mColour && !mColourHeadroomInit) { mColourHeadroomGain = targetColourHeadroom; mColourHeadroomInit = true; }
     const int desk = std::clamp(c.colourDesk, 0, 7);
     if (mDesk < 0)
       mDesk = desk;
@@ -125,8 +138,8 @@ public:
             }
           }
           else if (!mControlSetValid || v[0] != mLastStrip[0] || v[1] != mLastStrip[1] || v[2] != mLastStrip[2]
-                   || v[3] != mLastStrip[3] || v[4] != mLastStrip[4])
-            mStrip->Set({.5, .5, .5, .5, .5, v[1] * .01, v[0] * .01, v[2] * .01, v[3] * .01, (1. + v[4] * .01) / 3.});
+                   || v[3] != mLastStrip[3])
+            mStrip->Set({.5, .5, .5, .5, .5, v[1] * .01, v[0] * .01, v[2] * .01, v[3] * .01, 1. / 3.});
           mLastStrip = v;
         }
         if (mColour && (!mControlSetValid || mDesk != mLastSetDesk))
@@ -192,9 +205,42 @@ public:
         }
         if (mEffect == SlotEffect::OutboardChannel)
         {
+          // 2x oversampled loudness-compensated Spiral saturation with phase-matched dry reference
+          // so partial Mix blends stay free of comb notches; 0% Saturate or 0% Mix bypasses bit-identically.
+          const double sat = v[4] * .01;
           mix = v[6] * .01;
           output = mOutput(v[5] / 20., [](double x) { return std::pow(10., x); });
           Monitor(mStrip->Gain(0), right ? mStrip->Gain(1) : 1., mix);
+          const double preSatL = wetL, preSatR = wetR;
+          constexpr double kSpiralPeak = 1.0796115888910367;
+          const double drive = 1. + 2.5 * sat;
+          const auto shape = [&](double x) {
+            return sat > 0. ? x + sat * (AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) / drive - x) : x;
+          };
+          if (mStripFactor == 2 && mStripOversampler)
+          {
+            mMixBypass.Target(sat > 0. && v[6] > 0.);
+            mMixBypass.Tick();
+            if (!mMixBypass.IsDry())
+            {
+              const double osWetL = mStripOversampler->wet[0].Tick(preSatL, shape);
+              const double osWetR = right ? mStripOversampler->wet[1].Tick(preSatR, shape) : 0.;
+              const double alignedDryL = mStripOversampler->dry[0].Tick(dryL, [](double x) { return x; });
+              const double alignedDryR = right ? mStripOversampler->dry[1].Tick(dryR, [](double x) { return x; }) : 0.;
+              const double osBlendL = alignedDryL + mix * (osWetL - alignedDryL);
+              const double osBlendR = right ? alignedDryR + mix * (osWetR - alignedDryR) : 0.;
+              const double rawBlendL = mix == 0. ? dryL : dryL + mix * (preSatL - dryL);
+              const double rawBlendR = right ? (mix == 0. ? dryR : dryR + mix * (preSatR - dryR)) : 0.;
+              wetL = mMixBypass.Apply(rawBlendL, osBlendL);
+              if (right) wetR = mMixBypass.Apply(rawBlendR, osBlendR);
+              blended = true;
+            }
+          }
+          else if (sat > 0.)
+          {
+            wetL = shape(wetL);
+            if (right) wetR = shape(wetR);
+          }
         }
       }
       if (mColour)
@@ -205,8 +251,13 @@ public:
         constexpr std::array<double, 8> deskMatchDB{.8841, .6937, -1.3250, 1.0910, .5984, .7611, 2.7876, 1.1550};
         const double trim = mTrim((s[1] + deskMatchDB[mDesk]) / 20., [](double x) { return std::pow(10., x); });
         mix = s[2] * .01 * mVoice;
-        wetL *= input;
-        if (right) wetR *= input;
+        if (mColourHeadroomGain != targetColourHeadroom)
+          mColourHeadroomGain = targetColourHeadroom > mColourHeadroomGain
+                                  ? std::min(targetColourHeadroom, mColourHeadroomGain + mColourHeadroomStep)
+                                  : std::max(targetColourHeadroom, mColourHeadroomGain - mColourHeadroomStep);
+        const double headroom = mColourHeadroomGain;
+        wetL *= headroom != 1. ? input * headroom : input;
+        if (right) wetR *= headroom != 1. ? input * headroom : input;
         if (mColourFactor == 2)
         {
           if (right) ProcessColour(wetL, wetR);
@@ -217,8 +268,8 @@ public:
           if (right) mColour->Tick(wetL, wetR);
           else mColour->TickMono(wetL);
         }
-        wetL *= trim;
-        if (right) wetR *= trim;
+        wetL *= headroom != 1. ? trim / headroom : trim;
+        if (right) wetR *= headroom != 1. ? trim / headroom : trim;
         if (mColourFactor == 2)
         {
           mColourOversampler->dry[0].Push(dryL);
@@ -271,10 +322,17 @@ private:
     for (int phase = 0; phase < Factor; ++phase) mColour->TickMono(upL[phase]);
     l = mColourOversampler->fir[0].Downsample(upL);
   }
+  struct StripOversampler
+  {
+    std::array<grid_oversampling::IIR<2>, 2> wet;
+    std::array<grid_oversampling::IIR<2>, 2> dry;
+  };
+  static constexpr double kGuitarHeadroom = 3.9810717055349722; // +12 dB pre-drive / -12 dB post-trim.
   std::unique_ptr<ColourOversampler> mColourOversampler;
   std::unique_ptr<std::array<grid_oversampling::IIR<2>, 2>> mBandsOversampler;
+  std::unique_ptr<StripOversampler> mStripOversampler;
   grid_oversampling::MixBypass mMixBypass;
-  int mColourFactor = 2, mBandsFactor = 2;
+  int mColourFactor = 2, mBandsFactor = 2, mStripFactor = 2;
   void Monitor(double l, double r, double mix)
   {
     const double gain = 1. + mix * (std::min({1., l, r}) - 1.);
@@ -293,7 +351,7 @@ private:
   std::array<double, 7> mUnused{}, mLastStrip{};
   std::array<double, 3> mUnusedShort{};
   SlotEffect mEffect = SlotEffect::OutboardChannel;
-  double mRate = 48000., mMinimumGain = 1., mVoice = 1., mLastBassLow = -1.;
+  double mRate = 48000., mMinimumGain = 1., mVoice = 1., mLastBassLow = -1., mColourHeadroomGain = 1., mColourHeadroomStep = 0.;
   int mCounter = 0, mDesk = -1, mLastSetDesk = -1, mLastBassRange = -1;
-  bool mControlSetValid = false;
+  bool mControlSetValid = false, mColourHeadroomInit = false;
 };

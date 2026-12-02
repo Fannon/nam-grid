@@ -87,7 +87,7 @@ void TestDualDelayMusicalControls()
     const auto render = [&](bool ping, bool tiny, bool automation, bool dry) {
       grid_roadmap::DualDelay delay; delay.Reset(rate);
       UtilityControls c; c.delay = {20., 50., 12000., 0., dry ? 0. : 100.};
-      c.dual = {.75, 50.}; c.pingPong = ping;
+      c.dual = {.75, 50.}; c.pingPong = ping; c.delayMotion = 0.;
       std::array<std::vector<double>, 2> audio{std::vector<double>(count), std::vector<double>(count)};
       if (automation || dry)
         for (int i = 0; i < count; ++i)
@@ -143,7 +143,43 @@ void TestDualDelayMusicalControls()
       }
     }
   }
-  std::cout << "Dual Delay: independent/cross-feedback timing, stereo dry, automation and no allocations passed\n";
+  // Dual Delay Modulation (uDelayMotion) adds independent L/R stereo movement, and the ~70 Hz
+  // feedback HPF clears sub-bass buildup over repeats without thinning the first repeat.
+  {
+    constexpr double rate = 48000.;
+    constexpr int frames = 48000;
+    grid_roadmap::DualDelay modDelay, staticDelay;
+    modDelay.Reset(rate); staticDelay.Reset(rate);
+    UtilityControls c; c.delay = {50., 0., 12000., 0., 100.}; c.dual = {1., 50.};
+    std::vector<double> lM(frames), rM(frames), lS(frames), rS(frames);
+    for (int i = 0; i < frames; ++i)
+      lM[i] = rM[i] = lS[i] = rS[i] = .25 * std::sin(2. * grid_fx::pi * 440. * i / rate);
+    c.delayMotion = 100.; modDelay.Process(lM.data(), rM.data(), frames, c);
+    c.delayMotion = 0.; staticDelay.Process(lS.data(), rS.data(), frames, c);
+    double lrStatic = 0., lrMod = 0.;
+    for (int i = 6000; i < frames; ++i)
+    {
+      lrStatic = std::max(lrStatic, std::abs(lS[i] - rS[i]));
+      lrMod = std::max(lrMod, std::abs(lM[i] - rM[i]));
+    }
+    assert(lrStatic < 1.e-12 && lrMod > .02);
+
+    auto repeatRatio = [&](double hz) {
+      grid_roadmap::DualDelay hp; hp.Reset(rate);
+      UtilityControls f; f.delay = {80., 75., 12000., 0., 100.}; f.dual = {1., 50.}; f.delayMotion = 0.;
+      const int total = static_cast<int>(rate * .7);
+      std::vector<double> l(total), r(total);
+      for (int i = 0; i < static_cast<int>(rate * .05); ++i)
+        l[i] = r[i] = .25 * std::sin(2. * grid_fx::pi * hz * i / rate);
+      hp.Process(l.data(), r.data(), total, f);
+      double firstE = 0., lateE = 0.;
+      for (int i = static_cast<int>(rate * .08); i < static_cast<int>(rate * .13); ++i) firstE += l[i] * l[i];
+      for (int i = static_cast<int>(rate * .40); i < static_cast<int>(rate * .55); ++i) lateE += l[i] * l[i];
+      return std::sqrt(lateE / std::max(1.e-18, firstE));
+    };
+    assert(repeatRatio(40.) < .5 * repeatRatio(500.));
+  }
+  std::cout << "Dual Delay: independent/cross-feedback timing, modulation, feedback HPF, stereo dry, automation and no allocations passed\n";
 }
 
 void TestDistortionTonePreview()

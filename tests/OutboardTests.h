@@ -340,7 +340,133 @@ void TestOutboard()
     for (double r : {48000., 96000., 192000.})
       assert(std::abs(sagDecayRatio(r) - ref) < .06);
   }
-  std::cout << "Outboard: five rates, stereo, extremes, variable blocks, exact dry, mono-lane, BussColors4 ring, no allocation\n";
+  // PR D: Guitar headroom calibration (+12 dB pre / -12 dB post) on Tape & Console Colour,
+  // Outboard Channel active compression at 20%, stereo-linked detector, and loudness-compensated 2x Spiral.
+  {
+    constexpr double rate = 48000., testHz = 437.5; // Exact 56 cycles in 6144 samples -> zero spectral leakage.
+    constexpr int frames = 8192, skip = 2048;
+    auto harmonicRatio = [&](const std::vector<double>& y, double freq) {
+      double f1c = 0., f1s = 0., f3c = 0., f3s = 0.;
+      for (int i = skip; i < frames; ++i)
+      {
+        const double ph = 2. * grid_fx::pi * freq * i / rate;
+        f1c += y[i] * std::cos(ph); f1s += y[i] * std::sin(ph);
+        f3c += y[i] * std::cos(3. * ph); f3s += y[i] * std::sin(3. * ph);
+      }
+      return std::hypot(f3c, f3s) / std::max(1.e-12, std::hypot(f1c, f1s));
+    };
+    auto rms = [&](const std::vector<double>& y) {
+      double e = 0.;
+      for (int i = skip; i < frames; ++i) e += y[i] * y[i];
+      return std::sqrt(e / (frames - skip));
+    };
+    // Tape: Guitar headroom saturates guitar-level (-18 dBFS) signals more than Studio while keeping unity level.
+    {
+      SlotTape studioTape, guitarTape;
+      studioTape.Reset(rate); guitarTape.Reset(rate);
+      UtilityControls cs, cg;
+      cs.tape = {0., 0., 100., 0.}; cs.tapeHeadroom = 0;
+      cg.tape = {0., 0., 100., 0.}; cg.tapeHeadroom = 1;
+      std::vector<double> ys(frames), yg(frames);
+      for (int i = 0; i < frames; ++i) ys[i] = yg[i] = .2 * std::sin(2. * grid_fx::pi * testHz * i / rate);
+      studioTape.Process(ys.data(), frames, cs);
+      guitarTape.Process(yg.data(), frames, cg);
+      assert(harmonicRatio(yg, testHz) > 4. * harmonicRatio(ys, testHz));
+      const double gainRatio = rms(yg) / std::max(1.e-12, rms(ys));
+      assert(gainRatio > .8 && gainRatio < 1.05);
+    }
+    // Console Colour: Guitar headroom increases harmonic richness on guitar-level signals while staying near unity.
+    {
+      SlotOutboard studioCol, guitarCol;
+      studioCol.Reset(rate, SlotEffect::ConsoleColour);
+      guitarCol.Reset(rate, SlotEffect::ConsoleColour);
+      UtilityControls cs, cg;
+      cs.colourDesk = cg.colourDesk = 2; // Lush
+      cs.colour = cg.colour = {0., 0., 100.};
+      cs.colourHeadroom = 0; cg.colourHeadroom = 1;
+      std::vector<double> ls(frames), rs(frames), lg(frames), rg(frames);
+      for (int i = 0; i < frames; ++i) ls[i] = rs[i] = lg[i] = rg[i] = .125 * std::sin(2. * grid_fx::pi * testHz * i / rate);
+      studioCol.Process(ls.data(), rs.data(), frames, cs);
+      guitarCol.Process(lg.data(), rg.data(), frames, cg);
+      assert(harmonicRatio(lg, testHz) > 2. * harmonicRatio(ls, testHz));
+      const double gainRatio = rms(lg) / std::max(1.e-12, rms(ls));
+      assert(gainRatio > .75 && gainRatio < 1.15);
+    }
+    // Outboard Channel: 20% Compress actively compresses, detector is stereo-linked, and Spiral stays loudness-compensated.
+    {
+      SlotOutboard strip;
+      strip.Reset(rate, SlotEffect::OutboardChannel);
+      UtilityControls uc;
+      uc.strip = {0., 100., 20., 25., 0., 0., 100.};
+      std::vector<double> l(frames), r(frames);
+      for (int i = 0; i < frames; ++i) l[i] = r[i] = .25 * std::sin(2. * grid_fx::pi * 330. * i / rate);
+      strip.Process(l.data(), r.data(), frames, uc);
+      assert(strip.Reduction() > .4);
+
+      // Stereo-linked detector: loud L compresses quiet R equally (no center-image shift).
+      SlotOutboard linked, soloR;
+      linked.Reset(rate, SlotEffect::OutboardChannel);
+      soloR.Reset(rate, SlotEffect::OutboardChannel);
+      uc.strip = {0., 100., 60., 40., 0., 0., 100.};
+      std::vector<double> lLoud(frames), rLinked(frames), lZero(frames, 0.), rSolo(frames);
+      for (int i = 0; i < frames; ++i)
+      {
+        lLoud[i] = .5 * std::sin(2. * grid_fx::pi * 220. * i / rate);
+        rLinked[i] = rSolo[i] = .03 * std::sin(2. * grid_fx::pi * 660. * i / rate);
+      }
+      linked.Process(lLoud.data(), rLinked.data(), frames, uc);
+      soloR.Process(lZero.data(), rSolo.data(), frames, uc);
+      assert(rms(rLinked) < .75 * rms(rSolo));
+
+      // Loudness-compensated 2x Spiral: quiet signal stays within +-0.5 dB from 0% to 100% Saturate; hot signal saturates.
+      SlotOutboard cleanS, satS;
+      cleanS.Reset(rate, SlotEffect::OutboardChannel);
+      satS.Reset(rate, SlotEffect::OutboardChannel);
+      UtilityControls u0, u100;
+      u0.strip = {0., 100., 0., 25., 0., 0., 100.};
+      u100.strip = {0., 100., 0., 25., 100., 0., 100.};
+      std::vector<double> q0(frames), q100(frames), h0(frames), h100(frames);
+      for (int i = 0; i < frames; ++i)
+      {
+        q0[i] = q100[i] = .03 * std::sin(2. * grid_fx::pi * testHz * i / rate);
+        h0[i] = h100[i] = .35 * std::sin(2. * grid_fx::pi * testHz * i / rate);
+      }
+      cleanS.Process(q0.data(), nullptr, frames, u0);
+      satS.Process(q100.data(), nullptr, frames, u100);
+      const double quietRatio = rms(q100) / std::max(1.e-12, rms(q0));
+      assert(quietRatio > .94 && quietRatio < 1.06);
+      cleanS.Reset(rate, SlotEffect::OutboardChannel);
+      satS.Reset(rate, SlotEffect::OutboardChannel);
+      cleanS.Process(h0.data(), nullptr, frames, u0);
+      satS.Process(h100.data(), nullptr, frames, u100);
+      assert(harmonicRatio(h100, testHz) > .02 && harmonicRatio(h0, testHz) < 1.e-5);
+
+      // Regression (PR #215 P2): Outboard Channel small-signal partial Mix (50%) must stay phase-aligned
+      // with the 2x Spiral oversampler across frequencies and across the 88.2 kHz rate boundary.
+      for (double testRate : {48000., 88200., 96000.})
+        for (double hz : {1000., 3000., 6000., 12000.})
+        {
+          SlotOutboard halfMix;
+          halfMix.Reset(testRate, SlotEffect::OutboardChannel);
+          UtilityControls pm;
+          pm.strip = {0., 100., 0., 25., .1, 0., 50.};
+          const int n = static_cast<int>(testRate * .1), settle = n / 2;
+          std::vector<double> pl(n), pr(n);
+          for (int i = 0; i < n; ++i) pl[i] = pr[i] = 1.e-4 * std::sin(2. * grid_fx::pi * hz * i / testRate);
+          halfMix.Process(pl.data(), pr.data(), n, pm);
+          double inE = 0., outE = 0.;
+          for (int i = settle; i < n; ++i)
+          {
+            const double ref = 1.e-4 * std::sin(2. * grid_fx::pi * hz * i / testRate);
+            inE += ref * ref;
+            outE += pl[i] * pl[i];
+          }
+          const double gain = std::sqrt(outE / std::max(1.e-30, inE));
+          assert(gain > .95 && gain < 1.05);
+        }
+    }
+  }
+  std::cout << "Outboard: five rates, stereo, extremes, variable blocks, exact dry, mono-lane, BussColors4 ring, headroom, linked strip, no allocation\n";
 }
 
 void TestAirDynamics()

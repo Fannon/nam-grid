@@ -75,62 +75,103 @@ private:
   bool mStarted = false, mPending = false;
 };
 
-// Two overlapping Hann grains. Positions are latched at launch so automation
-// cannot step a currently audible read head. Both grains advance at the rate of
-// the latest launch, half a cycle apart, so their windows stay complementary when
-// Grain or Density change. Grain starts are deterministic and independent of
-// callback partitioning. Every read is from past samples.
+// Up to six overlapping Hann grains driven by Density (2 at 0% up to 6 at 100%).
+// Positions and window increments are latched at launch so automation cannot step
+// a currently audible read head. At density 0, two complementary grains run half a
+// cycle apart (exact COLA, used by Pitch Delay Reverse). Grain starts are
+// deterministic and independent of callback partitioning.
 class Slices
 {
 public:
+  // Pool headroom lets previously launched long grains finish their Hann fade-out
+  // cleanly when Grain shrinks suddenly, while steady-state overlap stays 2..6.
+  static constexpr int kPoolGrains = 16;
   void Reset(double rate)
   {
     *this = {};
     mRate = rate;
   }
   void Read(const Line& source, double delay,
-             double length, double speed, double scatter, bool reverse,
-             bool glitch, int channel, double& result, double modulation = 0.)
+            double length, double speed, double scatter, bool reverse,
+            bool glitch, int channel, double& result, double modulation = 0., double density = 0.,
+            double* wetBoost = nullptr)
   {
+    const double overlap = 2. + 4. * std::clamp(density, 0., 1.);
     if (channel == 0)
     {
+      const double frames = GrainLauncher::Frames(length, mRate);
+      const double interval = std::max(4., frames / overlap);
       if (!mStarted)
       {
-        Launch(mGrains[0], source.MaxDelay(), delay, length, speed, scatter, reverse, glitch);
+        LaunchSlot(0, source.MaxDelay(), delay, length, speed, scatter, reverse, glitch);
         mGrains[0].phase = .5;
-        Launch(mGrains[1], source.MaxDelay(), delay, length, speed, scatter, reverse, glitch);
+        LaunchSlot(1, source.MaxDelay(), delay, length, speed, scatter, reverse, glitch);
+        mSpawnCountdown = interval;
         mStarted = true;
       }
-      if (mGrains[0].phase >= 1. || mGrains[1].phase >= 1.)
+      else
       {
-        const int expired = mGrains[0].phase >= 1. ? 0 : 1;
-        mGrains[1 - expired].phase = .5;
-        Launch(mGrains[expired], source.MaxDelay(), delay, length, speed, scatter, reverse, glitch);
+        if (mSpawnCountdown > interval) mSpawnCountdown = interval;
+        if (mSpawnCountdown <= 0.)
+        {
+          int slot = 0;
+          double oldest = -1.;
+          for (int g = 0; g < kPoolGrains; ++g)
+          {
+            if (!mActive[g]) { slot = g; break; }
+            if (mGrains[g].phase > oldest) { oldest = mGrains[g].phase; slot = g; }
+          }
+          LaunchSlot(slot, source.MaxDelay(), delay, length, speed, scatter, reverse, glitch);
+          mSpawnCountdown += interval;
+          if (mSpawnCountdown <= 0.) mSpawnCountdown = interval;
+        }
       }
     }
-    const double phase = mGrains[0].phase;
-    const double window = .5 - .5 * std::cos(2. * grid_fx::pi * phase);
-    result = Blend(source.ReadSmooth(mGrains[1].age + modulation + (channel ? mGrains[1].offset : 0.)),
-                   source.ReadSmooth(mGrains[0].age + modulation + (channel ? mGrains[0].offset : 0.)), window);
+    double sum = 0., sumW = 0.;
+    for (int g = 0; g < kPoolGrains; ++g)
+    {
+      if (!mActive[g]) continue;
+      const double w = .5 - .5 * std::cos(2. * grid_fx::pi * mGrains[g].phase);
+      sum += w * source.ReadSmooth(mGrains[g].age + modulation + (channel ? mGrains[g].offset : 0.));
+      sumW += w;
+    }
+    // Keep the returned grain sum strictly passive (<= 1.0 even for coherent periodic input)
+    // so feedback loops always decay below 100% Feedback; apply constant-power makeup only to
+    // the audible wet output tap outside the feedback return.
+    const double cohDenom = std::max(1., sumW);
+    result = sum / cohDenom;
+    if (wetBoost)
+    {
+      const double uncorr = std::clamp(scatter * 4. + (reverse ? 1. : 0.) + std::abs(speed - 1.) * 4., 0., 1.);
+      const double powerDenom = std::sqrt(cohDenom);
+      const double denom = cohDenom + uncorr * (powerDenom - cohDenom);
+      *wetBoost = cohDenom / denom;
+    }
   }
   void Advance()
   {
-    for (auto& grain : mGrains)
+    for (int g = 0; g < kPoolGrains; ++g)
     {
-      grain.age += grain.step;
-      grain.phase += mIncrement;
+      if (!mActive[g]) continue;
+      mGrains[g].age += mGrains[g].step;
+      mGrains[g].phase += mIncrement[g];
+      if (mGrains[g].phase >= 1.) mActive[g] = false;
     }
+    mSpawnCountdown -= 1.;
     mPosition += 1.;
   }
 private:
-  void Launch(GrainLauncher::Grain& grain, double limit, double delay, double length, double speed, double scatter, bool reverse, bool glitch)
+  void LaunchSlot(int slot, double limit, double delay, double length, double speed, double scatter, bool reverse, bool glitch)
   {
-    grain = mLauncher.Launch(mRate, mPosition, limit, delay, length, speed, scatter, reverse, glitch);
-    mIncrement = 1. / GrainLauncher::Frames(length, mRate);
+    mGrains[slot] = mLauncher.Launch(mRate, mPosition, limit, delay, length, speed, scatter, reverse, glitch);
+    mIncrement[slot] = 1. / GrainLauncher::Frames(length, mRate);
+    mActive[slot] = true;
   }
   GrainLauncher mLauncher;
-  std::array<GrainLauncher::Grain, 2> mGrains{};
-  double mRate = 48000., mPosition = 0., mIncrement = 1.;
+  std::array<GrainLauncher::Grain, kPoolGrains> mGrains{};
+  std::array<double, kPoolGrains> mIncrement{};
+  std::array<bool, kPoolGrains> mActive{};
+  double mRate = 48000., mPosition = 0., mSpawnCountdown = 0.;
   bool mStarted = false;
 };
 
@@ -367,7 +408,7 @@ public:
       const int heads = tape ? std::popcount(spaceHeads[mMode]) : 1;
       const double headGain = heads > 0 ? 1. / std::sqrt(static_cast<double>(heads)) : 0.;
       // Normalize the tape return by the sum of the enabled head gains.
-      const double feedback = (tape ? SpaceTapeFeedback(v[1]) : .01 * v[1]) * live * mModeGain * headGain;
+      const double feedback = (tape ? SpaceTapeFeedback(v[1]) : analog ? BBDFeedback(v[1]) : .01 * v[1]) * live * mModeGain * headGain;
       Stereo wet{};
       if (pattern)
       {
@@ -377,6 +418,7 @@ public:
       else
       {
         Stereo direct{}, pitchFeed{}, shifted{};
+        double grainWetBoost = 1.;
         const double wave = analog || pitch || fx ? std::sin(2. * grid_fx::pi * mPhase) : 0.;
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -391,13 +433,13 @@ public:
           }
           else if (granular)
           {
-            const double length = option(uGrainLength) * (1.25 - .75 * option(uGrainDensity) * .01);
-            mSlices.Read(channel.line[0], time, length, mRatio, option(uGrainScatter) * .01, mMode == 1, mMode == 2, ch, direct[ch]);
+            mSlices.Read(channel.line[0], time, option(uGrainLength), mRatio, option(uGrainScatter) * .01, mMode == 1, mMode == 2, ch, direct[ch], 0., option(uGrainDensity) * .01, &grainWetBoost);
           }
           else
           {
             const double stereo = ch ? -1. : 1.;
-            const double movement = analog ? extra[0] * .01 * (mMode == 0 ? .00035 : .0024) * wave
+            const double bbdWave = (analog && ch == 1) ? std::cos(2. * grid_fx::pi * mPhase) : wave;
+            const double movement = analog ? extra[0] * .01 * (mMode == 0 ? .00035 : .0024) * bbdWave
               : pitch ? option(uEchoDetune) * .00013 * wave * stereo : 0.;
             if (pitch && mMode == 1)
               mSlices.Read(channel.line[0], time, std::clamp(ms, 60., 1000.), mRatio, 0., true, false, ch, shifted[ch], mRate * movement);
@@ -463,7 +505,7 @@ public:
           if (fx) echo = FeedbackEffect(echo, channel, ch, wave, option);
           echo = LowPass(echo, channel.tone, mTone);
           const double loop = echo - LowPass(echo, channel.low, mLowCut);
-          wet[ch] = tape ? loop : echo;
+          wet[ch] = tape ? loop : granular ? echo * grainWetBoost : echo;
           double send = dry[ch] + feedback * Limit(loop);
           if (tape || analog) send -= LowPass(send, channel.dc, mDC);
           if (tape)

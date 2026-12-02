@@ -107,12 +107,17 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   stops listening, rings out in silence for 4 s and then parks, so it costs no CPU and
   resumes from a silent tank. Its three tap
   positions and parallel routing follow the [RE-201 manual](https://cdn.roland.com/assets/media/pdf/RE-201_OM.pdf).
-  Bucket Brigade has clock-dependent bandwidth and independent record/playback
+  Bucket Brigade has clock-dependent bandwidth, quadrature stereo modulation,
+  smooth self-oscillation above 65% Feedback (rising to 1.22 at 82% bounded by the
+  BBD saturation stage), and independent record/playback
   envelopes with 2× oversampled saturation, following the compander structure described by
   [Raffel and Smith](https://dafx10.iem.at/papers/RaffelSmith_DAFx10_P42.pdf).
-  Pitch Delay uses the waveform-matched shifter for forward playback. Reversed and
-  granular modes use causal, overlapping Hann windows and a four-pole low-pass
-  before upward playback. Pattern Delay uses normalized summed returns or an
+  Dual Delay adds subtle independent stereo LFO modulation (`uDelayMotion`, 0.55/0.71 Hz,
+  ±0.75 ms at 100%) and a ~70 Hz one-pole feedback high-pass filter.
+  Pitch Delay uses the waveform-matched shifter for forward playback. Reversed mode
+  uses two complementary Hann windows; Granular Delay scales from 2 up to 6 overlapping
+  true-length Hann grains with Density, constant-power normalized, behind a four-pole
+  low-pass before upward playback. Pattern Delay uses normalized summed returns or an
   orthogonal four-line Householder matrix.
   The new long delay buffers store 32-bit samples and interpolate in double
   precision. All histories are prepared before processing. Dry audio is immediate. Material
@@ -423,7 +428,7 @@ sounding tail. Style changes fade and clear the old tail. The display is rendere
 copy of the DSP whenever a setting changes: a measured impulse response, not an RT60 estimate.
 See the [Faust reference](https://faustlibraries.grame.fr/libs/reverbs/#revalhallasupermassive).
 
-Aurora Hall is an original NAM Grid design: Density controls an orthogonal eight-way scattering network and the allpass coefficients inside the loops. Warp spreads clustered main delays; short diffusers retain irregular spacing. Loop filters damp successive repeats. All delays scale with sample rate and process every host sample. No Airwindows source or undersampling is used. The existing sixteen-line bank supplies eight main delays and eight diffusers. See [Aurora Hall settings](modules/cosmic-echo.md#aurora-hall-echoes-and-washes).
+Aurora Hall is an original NAM Grid design: Density controls an orthogonal eight-way scattering network and the allpass coefficients inside the loops. Warp spreads clustered main delays; short diffusers retain irregular spacing. Both Aurora Hall and the three Reflection Spaces (Velvet Chamber, Solstice Hall, Sunken Cathedral) apply per-line FDN gain normalization (`pow(baseGain, delay_i / meanDelay)`), a single 60 Hz input high-pass filter, and a normalized 20 Hz loop DC blocker with low-pass damping so long tails retain low-end body evenly across all lines. All delays scale with sample rate and process every host sample. No Airwindows source or undersampling is used. The existing sixteen-line bank supplies eight main delays and eight diffusers. See [Aurora Hall settings](modules/cosmic-echo.md#aurora-hall-echoes-and-washes).
 
 ## Granulator
 

@@ -43,7 +43,7 @@ Some things are fixed: the modulation runs at 0.3 Hz, the effect is always fully
 
 ## Aurora Hall: echoes and washes
 
-Aurora Hall uses eight main loops, each with a short diffuser, running at the host sample rate. High cut and the fixed 80 Hz low cut sit inside each loop, so repeats lose treble and low-end buildup. There is no undersampling or saturation. The Time and Warp controls move read positions, so automating them can still bend pitch.
+Aurora Hall uses eight main loops, each with a short diffuser and per-line decay normalization, running at the host sample rate. A 60 Hz high-pass filters the excitation once while a 20 Hz DC blocker and High cut sit inside each loop, preserving low-end body across long tails without DC buildup. There is no undersampling or saturation. The Time and Warp controls move read positions, so automating them can still bend pitch.
 
 Try these starting points, then adjust Mix against your dry guitar:
 

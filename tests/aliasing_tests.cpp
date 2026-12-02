@@ -155,7 +155,7 @@ Rendered Render(E effect, const Controls& c, double rate, int bin, double amplit
       if (effect == E::PedalDrive) { if (auto* e = state->GetHeap<SlotPedalDrive>()) e->Reset(rate, adaa); }
     };
     configureChannel(prepared);
-    if (effect == E::ConsoleColour || effect == E::ConsoleEQ)
+    if (effect == E::ConsoleColour || effect == E::ConsoleEQ || effect == E::OutboardChannel)
     { if (auto* e = prepared->GetStereo<SlotOutboard>()) e->Reset(rate, effect, candidateFactor); }
     if (prepared->right) configureChannel(prepared->right->dsp.get());
   }
@@ -318,18 +318,26 @@ void StudyDistortion(const std::filesystem::path& report)
 
 void TestFollowupQuality(const std::filesystem::path& capture, int only = -1)
 {
-  for (auto effect : {E::Boost, E::TubeBoost, E::Tape, E::ConsoleColour, E::PedalDrive})
+  for (auto effect : {E::Boost, E::TubeBoost, E::Tape, E::ConsoleColour, E::OutboardChannel, E::PedalDrive})
   {
     if (only >= 0 && only != static_cast<int>(effect)) continue;
+    const bool hasHeadroom = effect == E::Tape || effect == E::ConsoleColour;
+    for (int headroom : (hasHeadroom ? std::vector<int>{0, 1} : std::vector<int>{0}))
     for (double rate : {44100., 48000., 88200., 96000.})
       for (double frequency : {6500., 10000.})
       {
         auto c = Defaults(effect); Stress(c, effect);
         if (effect == E::Boost) c.utility.boostVoicing = 2; // Rangemaster: strongest Boost nonlinearity.
         if (effect == E::PedalDrive) c.utility.pedal[0] = 1.;
+        if (effect == E::OutboardChannel) c.utility.strip[2] = 0.; // Isolate Spiral saturator from CStrip2 compressor.
+        if (effect == E::Tape) c.utility.tapeHeadroom = headroom;
+        if (effect == E::ConsoleColour) c.utility.colourHeadroom = headroom;
+        // Studio headroom tests a full-scale 0.8 sine; Guitar headroom (+12 dB pre / -12 dB post)
+        // is calibrated for guitar-level inputs (-12 dB lower = 0.2 amplitude).
+        const double amp = (hasHeadroom && headroom == 1) ? .2 : .8;
         const int bin = static_cast<int>(std::round(frequency * count / rate)) | 1;
-        const auto native = Render(effect, c, rate, bin, .8, capture, false, 1, 1, false);
-        const auto selected = Render(effect, c, rate, bin, .8, capture);
+        const auto native = Render(effect, c, rate, bin, amp, capture, false, 1, 1, false);
+        const auto selected = Render(effect, c, rate, bin, amp, capture);
         Require(selected.latency == 0, "Drive treatment added reported latency");
         for (int channel = 0; channel < 2; ++channel)
         {
@@ -337,7 +345,9 @@ void TestFollowupQuality(const std::filesystem::path& capture, int only = -1)
           const auto after = spectral_test::Measure(selected.audio[channel], bin);
           const double reduction = spectral_test::DB(before.residualRMS) - spectral_test::DB(after.residualRMS);
           const double minimum = (effect == E::TubeBoost || effect == E::Boost) ? (rate < 88200. ? 18. : 8.)
-                               : effect == E::PedalDrive ? 5. : rate < 88200. ? 8. : -.1;
+                               : effect == E::PedalDrive ? 5.
+                               : effect == E::OutboardChannel ? (rate < 88200. ? 12. : -.1)
+                               : rate < 88200. ? 8. : -.1;
           Require(reduction > minimum, "Drive quality regressed: " + std::string(SlotEffectName(effect))
                   + " " + std::to_string(rate) + ": " + std::to_string(reduction) + " dB");
         }

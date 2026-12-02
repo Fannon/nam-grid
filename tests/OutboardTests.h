@@ -440,6 +440,30 @@ void TestOutboard()
       cleanS.Process(h0.data(), nullptr, frames, u0);
       satS.Process(h100.data(), nullptr, frames, u100);
       assert(harmonicRatio(h100, testHz) > .02 && harmonicRatio(h0, testHz) < 1.e-5);
+
+      // Regression (PR #215 P2): Outboard Channel small-signal partial Mix (50%) must stay phase-aligned
+      // with the 2x Spiral oversampler across frequencies and across the 88.2 kHz rate boundary.
+      for (double testRate : {48000., 88200., 96000.})
+        for (double hz : {1000., 3000., 6000., 12000.})
+        {
+          SlotOutboard halfMix;
+          halfMix.Reset(testRate, SlotEffect::OutboardChannel);
+          UtilityControls pm;
+          pm.strip = {0., 100., 0., 25., .1, 0., 50.};
+          const int n = static_cast<int>(testRate * .1), settle = n / 2;
+          std::vector<double> pl(n), pr(n);
+          for (int i = 0; i < n; ++i) pl[i] = pr[i] = 1.e-4 * std::sin(2. * grid_fx::pi * hz * i / testRate);
+          halfMix.Process(pl.data(), pr.data(), n, pm);
+          double inE = 0., outE = 0.;
+          for (int i = settle; i < n; ++i)
+          {
+            const double ref = 1.e-4 * std::sin(2. * grid_fx::pi * hz * i / testRate);
+            inE += ref * ref;
+            outE += pl[i] * pl[i];
+          }
+          const double gain = std::sqrt(outE / std::max(1.e-30, inE));
+          assert(gain > .95 && gain < 1.05);
+        }
     }
   }
   std::cout << "Outboard: five rates, stereo, extremes, variable blocks, exact dry, mono-lane, BussColors4 ring, headroom, linked strip, no allocation\n";

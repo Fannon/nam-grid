@@ -133,7 +133,7 @@ export default defineConfig({
           { text: 'DSP aliasing checks', link: '/dsp-aliasing' },
           { text: 'IR convolution experiment', link: '/ir-convolution-comparison' },
           { text: 'Airwindows outboard', link: '/airwindows-outboard' },
-          { text: 'Digital Black Gate', link: '/airwindows-dynamics' },
+          { text: 'Dark Gate', link: '/airwindows-dynamics' },
           { text: 'Screenshots', link: '/screenshots/README' },
         ],
       },

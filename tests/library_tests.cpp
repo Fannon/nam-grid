@@ -201,7 +201,7 @@ int main(int argc, char** argv)
             if (type == static_cast<int>(SlotEffect::NoiseGate))
               assert(std::string(label) == "Gate" && std::string(item->GetText()) == "Noise Gate");
             if (type == static_cast<int>(SlotEffect::DigitalBlack))
-              assert(std::string(label) == "Gate" && std::string(item->GetText()) == "Digital Black Gate");
+              assert(std::string(label) == "Gate" && std::string(item->GetText()) == "Dark Gate");
             ++seen[type];
             assert(item->GetChecked() == (type == static_cast<int>(SlotEffect::SpringReverb)));
           }

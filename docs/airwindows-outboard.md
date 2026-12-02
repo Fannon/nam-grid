@@ -2,7 +2,7 @@
 
 This page documents Outboard Channel, Console Colour, Console EQ and Butter
 Comp: source pins, deliberate adaptations and control mappings. See
-[airwindows-dynamics.md](airwindows-dynamics.md) for Digital Black Gate.
+[airwindows-dynamics.md](airwindows-dynamics.md) for Dark Gate.
 
 The Airwindows cores use the double-precision LinuxVST paths of CStrip2 and BussColors4 at
 [`e68f75154ed0520fc5757fec9e7792dd1747e5ee`](https://github.com/airwindows/airwindows/tree/e68f75154ed0520fc5757fec9e7792dd1747e5ee/plugins/LinuxVST/src).

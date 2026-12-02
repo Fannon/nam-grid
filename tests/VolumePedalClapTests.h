@@ -92,4 +92,67 @@ void TestVolumePedalMidiClap(const clap_plugin* plugin, json cleared, Load load)
   assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
   assert(std::abs(render({&heel.header})) < .01);
   plugin->stop_processing(plugin); plugin->deactivate(plugin);
+  // Multi-slot MIDI CC broadcast + Invert crossfades two parallel Volume Pedals on one CC,
+  // and a Wah on the same CC sweeps directly from MIDI.
+  {
+    auto cross = cleared;
+    cross["Lane Mode"] = grid_performance::Parallel;
+    cross["A/B Blend"] = 50.;
+    cross["SlotEffects"][4] = static_cast<int>(SlotEffect::VolumePedal); // A 1: normal
+    cross["SlotEffects"][8] = static_cast<int>(SlotEffect::VolumePedal); // B 1: inverted
+    cross[std::string("A 1 ") + kEffectParameters[uVolumeSmoothing].name] = 1.;
+    cross[std::string("B 1 ") + kEffectParameters[uVolumeSmoothing].name] = 1.;
+    cross[std::string("A 1 ") + kEffectParameters[uVolumeCurve].name] = -50.; // Linear
+    cross[std::string("B 1 ") + kEffectParameters[uVolumeCurve].name] = -50.; // Linear
+    cross[std::string("B 1 ") + kEffectParameters[uVolumeInvert].name] = 1.;
+    load(cross);
+    assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
+    // Saved positions (without MIDI) remain independent on activation: A at 25%, B (inverted) at 75% (both = 0.25 gain).
+    auto parked = cross;
+    parked[std::string("A 1 ") + kEffectParameters[uVolumePosition].name] = 25.;
+    parked[std::string("B 1 ") + kEffectParameters[uVolumePosition].name] = 75.;
+    plugin->stop_processing(plugin); plugin->deactivate(plugin);
+    load(parked);
+    assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
+    const double parkedGain = render({});
+    assert(std::abs(parkedGain - 20. * std::log10(.25)) < .2); // Both parallel lanes at 0.25 -> -12.04 dB.
+    plugin->stop_processing(plugin); plugin->deactivate(plugin);
+    load(cross);
+    assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
+    auto toe = cc(0xB0, 11, 127);
+    // At heel (0): A muted, B full -> total gain ~ -6 dB (one of two parallel lanes);
+    // at toe (127): A full, B muted -> identical ~ -6 dB; at midpoint (64): both at 0.5 -> ~ -6 dB!
+    const double atHeel = render({&heel.header});
+    const double atMid = render({&half.header});
+    const double atToe = render({&toe.header});
+    assert(std::abs(atHeel - atToe) < .15 && std::abs(atMid - atHeel) < .25);
+    plugin->stop_processing(plugin); plugin->deactivate(plugin);
+
+    // Wah direct MIDI CC sweep shifts resonant peak and changes 2.2 kHz gain strongly.
+    auto wahRig = cleared;
+    wahRig["Lane Mode"] = grid_performance::Sequential;
+    wahRig["SlotEffects"][0] = static_cast<int>(SlotEffect::Wah);
+    wahRig[std::string("Pre 1 ") + kEffectParameters[uWahCC].name] = 11.;
+    wahRig[std::string("Pre 1 ") + kEffectParameters[uWahVoicing].name] = 1.; // Crybaby
+    load(wahRig);
+    assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
+    auto renderHz = [&](double hz, std::vector<const clap_event_header*> first) {
+      double outE = 0.;
+      for (int block = 0; block < 4; ++block)
+      {
+        queued = block == 0 ? first : std::vector<const clap_event_header*>{};
+        for (int i = 0; i < 512; ++i) left[i] = right[i] = .1 * std::sin(2. * 3.14159265358979323846 * hz * (position + i) / 48000.);
+        process.frames_count = 512;
+        assert(plugin->process(plugin, &process) != CLAP_PROCESS_ERROR);
+        if (block == 3) for (int i = 0; i < 512; ++i) outE += outLeft[i] * outLeft[i];
+        position += 512;
+      }
+      queued.clear();
+      return outE;
+    };
+    const double heelHigh = renderHz(2625., {&heel.header});
+    const double toeHigh = renderHz(2625., {&toe.header});
+    assert(toeHigh > heelHigh * 8.);
+    plugin->stop_processing(plugin); plugin->deactivate(plugin);
+  }
 }

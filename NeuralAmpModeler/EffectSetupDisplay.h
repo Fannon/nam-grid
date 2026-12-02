@@ -33,9 +33,13 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
   {
     UtilityControls wah;
     for (int i=0;i<5;++i) wah.wah[i]=value(uWahPosition+i);
+    wah.wahVoicing = std::clamp(static_cast<int>(value(uWahVoicing)), 0, 2);
     const double center=effect_preview::WahCenter(wah,rate),upper=std::min(20000.,.45*rate);
-    text.SetFormatted(80,"Wah | peak %.0f Hz",center); caption(text.Get());
-    PlotDetail(g,plot,"Position / register move peak; Q narrows it");
+    const int cc = static_cast<int>(std::lround(value(uWahCC)));
+    if (cc > 0) text.SetFormatted(80,"Wah | peak %.0f Hz | CC %d",center,cc);
+    else text.SetFormatted(80,"Wah | peak %.0f Hz",center);
+    caption(text.Get());
+    PlotDetail(g,plot,"Position / register move peak; Q narrows it; Voicing sets skirt and taper");
     PlotFrequencyAxis(g,plot,upper,"-24 / +24 dB");
     curve([&](double x) {
       const double hz=20.*std::pow(upper/20.,x);

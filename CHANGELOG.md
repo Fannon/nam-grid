@@ -6,6 +6,10 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ### Sound changes and DSP fixes
 
+- **Volume Pedal, Wah, and Auto Swell:**
+  - **Volume Pedal:** MIDI CC messages now broadcast to all matching slots (CLAP, standalone, and VST3), and a new **Invert** header toggle reverses heel/toe travel so a single expression pedal can crossfade parallel A/B lanes (plus an **Inverted crossfade** preset).
+  - **Wah:** added direct **MIDI CC** input (default Off, sharing broadcast CCs with Volume Pedal) and **Crybaby** and **Vox** header voicings with high-pass-biased rolloff, position-dependent Q, and 10 ms voicing crossfades alongside **Classic** (plus **Crybaby expression** and **Vox vintage sweep** presets).
+  - **Auto Swell:** added **Onset** retrigger mode in the header with a ~120 Hz detector high-pass filter (ignoring 50/60 Hz hum and palm thumps) and onset-ratio re-swelling for legato chords (plus a **Legato chord retrigger** preset); **Gate** mode remains the default and preserves existing rigs bit-identically.
 - **Guitar EQ, Cut EQ, Boost, and Parametric EQ:**
   - **Guitar EQ:** added **Blackface**, **Plexi**, and **Top Boost** passive amp tone-stack voicings alongside **Active** (which preserves existing rigs bit-identically), with interactive Bass/Mid/Treble response, noon loudness normalization, Mid freq register scaling, and matching EQ response display plus three starting presets.
   - **Cut EQ:** added selectable **6 / 12 / 18 / 24 dB/oct** Butterworth roll-off slopes in the header (defaulting to **12 dB/oct** to preserve existing rigs bit-identically) plus a **Steep metal cuts** preset.

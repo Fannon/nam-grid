@@ -617,6 +617,8 @@ lookahead or reported latency.
   preserving settled transfer-function parity and exact dry bypass at 0 dB.
   Smoothed `uEQOutput` trim applies in `NAMStage` and `EQResponse` via the
   module's `Output` detail page.
+- **Volume Pedal, Wah, and Auto Swell (`SlotUtility.h`, `SlotGuitarEffects.h`, `NeuralAmpModeler.cpp`):**
+  MIDI CC messages broadcast to every Volume Pedal and Wah slot configured to the same CC (directly in CLAP/standalone and via primary-slot relay under VST3), while Volume Pedal's `Invert` header switch reverses travel (`1 - position`) for single-pedal parallel A/B crossfades. Wah adds `Crybaby` and `Vox` high-pass-biased voicings (combining the SVF high-pass and ADAA1-saturated band-pass outputs with position-dependent Q and 10 ms voicing crossfades) plus direct `MIDI CC` control. Auto Swell adds `Onset` retrigger mode with a 120 Hz 1-pole Butterworth detector high-pass filter and fast/slow onset-ratio re-arming (5 ms legato dip) while keeping `Gate` mode bit-identical.
 - **Cubic delay interpolation (`SlotTimeEffects.h`, `StereoUtility.h`):** Moving
   and fractional delay taps across modulated delays, choruses, LoFi Tape, Shimmer,
   Frequency Shifter, Dual Delay, Multi-head Tape, and Utility Skew/Fine delay use

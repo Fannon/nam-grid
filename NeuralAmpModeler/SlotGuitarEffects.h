@@ -7,52 +7,124 @@
 class SlotWah
 {
 public:
+  static double CenterHz(int voicing, double posNorm, double rangeNorm, double rate)
+  {
+    const double r = std::exp2(rangeNorm);
+    const double heel = voicing == 1 ? 320. * r : voicing == 2 ? 275. * r : 250. * r;
+    const double ratio = voicing == 1 ? 5.8 : voicing == 2 ? 5.3 : 6.8;
+    return std::min(.35 * rate, heel * std::pow(ratio, posNorm));
+  }
+  static double EffectiveQ(int voicing, double baseQ, double posNorm)
+  {
+    if (voicing == 1) return std::max(.5, baseQ * (.72 + .65 * posNorm));
+    if (voicing == 2) return std::max(.5, baseQ * (.85 + .35 * std::sin(grid_fx::pi * posNorm)));
+    return baseQ;
+  }
   void Reset(double rate)
   {
     mRate = std::max(1., rate);
     mControls.Reset(mRate);
     mInductor.Reset();
+    mPrevInductor.Reset();
     mS1 = mS2 = mPrevU = mPosition = 0.;
+    mPrevS1 = mPrevS2 = mPrevPrevU = 0.;
     mPosCoeff = std::exp(-1. / (.005 * mRate));
+    mFadeStep = 1. / std::max(1., .01 * mRate);
+    mVoicing = mPrevVoicing = 0;
+    mFade = 1.;
     mPosInit = false;
   }
   void Process(double* samples, int frames, const UtilityControls& controls)
   {
     mControls.Target(controls.wah, uWahPosition);
-    if (!mPosInit) { mPosition = controls.wah[0]; mPosInit = true; }
+    const double targetPos = controls.wahMidiPedal >= 0. ? std::min(1., controls.wahMidiPedal) * 100. : controls.wah[0];
+    const int voicing = std::clamp(controls.wahVoicing, 0, 2);
+    if (!mPosInit)
+    {
+      mPosition = targetPos;
+      mVoicing = mPrevVoicing = voicing;
+      mFade = 1.;
+      mPosInit = true;
+    }
+    else if (voicing != mVoicing)
+    {
+      mPrevS1 = mS1; mPrevS2 = mS2; mPrevPrevU = mPrevU; mPrevInductor = mInductor;
+      mPrevVoicing = mVoicing;
+      mVoicing = voicing;
+      mS1 = mS2 = mPrevU = 0.;
+      mInductor.Reset();
+      mFade = 0.;
+    }
     for (int i = 0; i < frames; ++i)
     {
       const auto& c = mControls.Tick();
       // Dedicated 5 ms smoother keeps foot-pedal sweeps responsive while avoiding zipper steps.
-      mPosition = std::abs(controls.wah[0] - mPosition) < 1.e-9
-        ? controls.wah[0]
-        : controls.wah[0] + mPosCoeff * (mPosition - controls.wah[0]);
-      // Heel/toe endpoints move together with Range; Position follows a log sweep.
-      const double heel = 250. * mRange(c[2] * .01, [](double x) { return std::exp2(x); });
-      const double hz = std::min(.35 * mRate, heel * mSweep(mPosition * .01, [](double x) { return std::pow(6.8, x); }));
-      const double g = mWarp(grid_fx::pi * hz / mRate, [](double x) { return std::tan(x); }), k = 1. / c[1];
+      mPosition = std::abs(targetPos - mPosition) < 1.e-9
+        ? targetPos
+        : targetPos + mPosCoeff * (mPosition - targetPos);
       const double x = samples[i];
-      // Trapezoidal integration solves the two integrators' feedback together.
-      const double band = (mS1 + g * (x - mS2)) / (1. + g * (g + k));
-      const double low = mS2 + g * band;
-      mS1 = grid_fx::Flush(2. * band - mS1);
-      mS2 = grid_fx::Flush(2. * low - mS2);
-      // Zero-linear-delay ADAA1 inductor warmth compresses resonant peaks without altering small signals.
-      static constexpr double kInductorDrive = 1.5;
-      const double u = band * kInductorDrive;
-      const double satBand = band + (mInductor.Tanh(u) - .5 * (u + mPrevU)) / kInductorDrive;
-      mPrevU = u;
-      // A little broadband body avoids the thinness of an isolated band-pass.
-      const double wet = .35 * x + 1.65 * k * satBand, mix = c[3] * .01;
-      samples[i] = ((1. - mix) * x + mix * wet) * mOutput(c[4] * .05, [](double exponent) { return std::pow(10., exponent); });
+      const double pos = std::clamp(mPosition * .01, 0., 1.);
+      const double rangeNorm = c[2] * .01;
+      const double mix = c[3] * .01;
+      const double outGain = mOutput(c[4] * .05, [](double exponent) { return std::pow(10., exponent); });
+      double wet = 0.;
+      if (mVoicing == 0 && mFade >= 1.)
+      {
+        // Exact released Classic wah path.
+        const double heel = 250. * mRange(rangeNorm, [](double v) { return std::exp2(v); });
+        const double hz = std::min(.35 * mRate, heel * mSweep(pos, [](double v) { return std::pow(6.8, v); }));
+        const double g = mWarp(grid_fx::pi * hz / mRate, [](double v) { return std::tan(v); }), k = 1. / c[1];
+        const double band = (mS1 + g * (x - mS2)) / (1. + g * (g + k));
+        const double low = mS2 + g * band;
+        mS1 = grid_fx::Flush(2. * band - mS1);
+        mS2 = grid_fx::Flush(2. * low - mS2);
+        static constexpr double kInductorDrive = 1.5;
+        const double u = band * kInductorDrive;
+        const double satBand = band + (mInductor.Tanh(u) - .5 * (u + mPrevU)) / kInductorDrive;
+        mPrevU = u;
+        wet = .35 * x + 1.65 * k * satBand;
+      }
+      else
+      {
+        wet = TickVoicing(mVoicing, x, pos, c[1], rangeNorm, mS1, mS2, mPrevU, mInductor);
+        if (mFade < 1.)
+        {
+          const double prevWet = TickVoicing(mPrevVoicing, x, pos, c[1], rangeNorm, mPrevS1, mPrevS2, mPrevPrevU, mPrevInductor);
+          mFade = std::min(1., mFade + mFadeStep);
+          wet = prevWet + mFade * (wet - prevWet);
+        }
+      }
+      samples[i] = ((1. - mix) * x + mix * wet) * outGain;
     }
   }
+  double Position() const { return std::clamp(mPosition * .01, 0., 1.); }
 
 private:
+  double TickVoicing(int voicing, double x, double pos, double baseQ, double rangeNorm,
+                     double& s1, double& s2, double& prevU, grid_adaa::Average& inductor) const
+  {
+    const double hz = CenterHz(voicing, pos, rangeNorm, mRate);
+    const double g = std::tan(grid_fx::pi * hz / mRate);
+    const double k = 1. / EffectiveQ(voicing, baseQ, pos);
+    const double band = (s1 + g * (x - s2)) / (1. + g * (g + k));
+    const double low = s2 + g * band;
+    const double high = x - k * band - low;
+    s1 = grid_fx::Flush(2. * band - s1);
+    s2 = grid_fx::Flush(2. * low - s2);
+    const double drive = voicing == 1 ? 1.8 : voicing == 2 ? 1.35 : 1.5;
+    const double u = band * drive;
+    const double satBand = band + (inductor.Tanh(u) - .5 * (u + prevU)) / drive;
+    prevU = u;
+    if (voicing == 1) return .18 * x + .38 * high + 1.45 * k * satBand; // Crybaby: high-pass-biased rolloff
+    if (voicing == 2) return .26 * x + .42 * high + 1.35 * k * satBand; // Vox: warmer open high-pass-biased skirt
+    return .35 * x + 1.65 * k * satBand;
+  }
   grid_fx::SmoothControls<5> mControls;
-  grid_adaa::Average mInductor;
+  grid_adaa::Average mInductor, mPrevInductor;
   grid_fx::Memo mRange, mSweep, mWarp, mOutput;
   double mRate = 48000., mS1 = 0., mS2 = 0., mPrevU = 0., mPosition = 0., mPosCoeff = 0.;
+  double mPrevS1 = 0., mPrevS2 = 0., mPrevPrevU = 0., mFade = 1., mFadeStep = 0.;
+  int mVoicing = 0, mPrevVoicing = 0;
   bool mPosInit = false;
 };
 

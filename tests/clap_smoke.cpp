@@ -3621,7 +3621,7 @@ int main(int argc, char** argv)
   keyAtEditor(VK_ESCAPE); // Closes the routing panel.
   // Wah's Auto button creates the envelope row that makes it an auto-wah, and only exists on Wah.
   {
-    const int autoX = (grid_layout::modeLeft + grid_layout::parameterRight) / 2;
+    const int autoX = grid_layout::tempoLeft + 55;
     const auto autoRow = [&] {
       const auto state = save().config();
       for (int row = 1; row <= grid_performance::rows; ++row)

@@ -59,10 +59,13 @@ jobs:
                       "PLUG_VERSION_RC": f"{major},{minor},{patch},0"}
           errors = [f"config.h {k}={found[k]}, expected {v}" for k, v in expected.items() if found[k].upper() != v.upper()]
           for plist in ("nam-grid-CLAP-Info.plist", "nam-grid-VST3-Info.plist"):
-              versions = set(re.findall(r"<key>CFBundle(?:Short)?(?:Version|VersionString)</key><string>([^<]*)</string>",
-                                    show(f"NeuralAmpModeler/resources/{plist}")))
+              text = show(f"NeuralAmpModeler/resources/{plist}")
+              versions = set(re.findall(r"<key>CFBundle(?:Short)?(?:Version|VersionString)</key><string>([^<]*)</string>", text))
               if versions != {version}:
                   errors.append(f"{plist} versions {sorted(versions)}, expected {version}")
+              info_match = re.search(r"<key>CFBundleGetInfoString</key><string>([^<]*)</string>", text)
+              if info_match and f"v{version}" not in info_match.group(1):
+                  errors.append(f"{plist} CFBundleGetInfoString={info_match.group(1)!r}, expected v{version}")
           if errors:
               sys.exit("::error::Tag/version mismatch: " + "; ".join(errors))
           EOF

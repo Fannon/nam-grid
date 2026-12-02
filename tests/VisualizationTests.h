@@ -23,11 +23,12 @@ void TestVisualizationInteractions()
   for (double rate : {44100., 48000., 96000.})
   {
     // Uni-Vibe at a frozen lamp (Depth 0): chorus mode notches, vibrato mode flat.
+    for (int voicing : {0, 1})
     for (double mode : {0., 1.})
       for (double mix : {50., 100.})
         for (double hz : {300., 1500., 6000.})
         {
-          UtilityControls c; c.modulation = {.05, 0., 40., 40., mix}; c.vibeMode = mode;
+          UtilityControls c; c.modulation = {.05, 0., 40., 40., mix}; c.vibeMode = mode; c.vibeVoicing = voicing;
           grid_roadmap::Vibe vibe; vibe.Reset(rate);
           double inPower = 0., outPower = 0.;
           for (int i = 0; i < 24000; ++i)

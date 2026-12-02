@@ -163,6 +163,14 @@ static_assert(!IsAlgorithmMode(uVolumeInvert) && !IsAlgorithmMode(uWahCC) && IsA
 static_assert(SlotUtilityParam(0, uTapeHeadroom) == 6753 && SlotUtilityParam(15, uColourHeadroom) == 6784);
 static_assert(kEffectParameters[uTapeHeadroom].introducedIn == 42 && kEffectParameters[uColourHeadroom].introducedIn == 42);
 static_assert(IsAlgorithmMode(uTapeHeadroom) && IsAlgorithmMode(uColourHeadroom));
+static_assert(SlotUtilityParam(0, uFlangerMode) == 6785 && SlotUtilityParam(15, uPitchMode) == 6896);
+static_assert(kEffectParameters[uFlangerMode].introducedIn == 43 && kEffectParameters[uVibeVoicing].introducedIn == 43
+              && kEffectParameters[uTremoloMode].introducedIn == 43 && kEffectParameters[uHarmonicTremMode].introducedIn == 43
+              && kEffectParameters[uShiftMode].introducedIn == 43 && kEffectParameters[uVibratoRetrigger].introducedIn == 43
+              && kEffectParameters[uPitchMode].introducedIn == 43);
+static_assert(IsAlgorithmMode(uFlangerMode) && IsAlgorithmMode(uVibeVoicing) && IsAlgorithmMode(uTremoloMode)
+              && IsAlgorithmMode(uHarmonicTremMode) && IsAlgorithmMode(uShiftMode)
+              && IsAlgorithmMode(uVibratoRetrigger) && IsAlgorithmMode(uPitchMode));
 
 int main(int argc, char** argv)
 {

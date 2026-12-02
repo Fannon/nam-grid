@@ -75,7 +75,7 @@ A sweeping jet-like flanger. Feedback adds intensity; Feedback sign changes its 
 | **Rate** | 0.05–10 Hz | 0.25 Hz | Speed of the modulation cycle. |
 | **Depth** | 0–100% | 65% | Width of the pitch, delay or filter sweep. |
 | **Feedback** | 0–75% | 45% | Return the swept signal into itself for a more resonant, pronounced effect. |
-| **Feedback sign** | 0–100% | 30% | Moves feedback from positive through zero to negative. Turning it toward negative also darkens the wet path (12k to 3k) and changes the sweep shape. |
+| **Feedback sign** | 0–100% | 30% | In Classic, moves feedback from positive through zero to negative while darkening tone. In Jet + / Jet -, controls wet tone darkening independently of feedback polarity. |
 | **Manual** | 3–15 ms | 3 ms | Base comb delay; with Depth at zero this produces a parked flanger tone. |
 | **Stereo phase** | 0–100% | 0% | Phase offset between left and right modulation; zero retains the original motion. |
 | **Mix** | 0–100% | 50% | Balance between dry sound and effect. |
@@ -83,6 +83,7 @@ A sweeping jet-like flanger. Feedback adds intensity; Feedback sign changes its 
 In the header:
 
 - **Tempo sync** locks Rate to your DAW tempo; **Division** then sets it in note values. See [tempo sync](README.md#tempo-sync).
+- **Mode** selects **Classic** (original linear sweep), **Jet +** (exponential sweep down to 0.15 ms with positive feedback and decoupled tone), or **Jet -** (exponential sweep down to 0.15 ms with hollow negative feedback and decoupled tone); starts at **Classic**.
 
 **Display:** The comb response at several points of the sweep.
 
@@ -119,13 +120,14 @@ Rounded volume pulses. Pulse / feel sharpens them and, without tempo sync, speed
 | --- | --- | --- | --- |
 | **Rate** | 0.05–10 Hz | 4 Hz | Speed of the modulation cycle. |
 | **Depth** | 0–100% | 60% | How far the volume dips on each pulse. |
-| **Pulse / feel** | 0–100% | 0% | Sharpens pulses; stronger playing also speeds them up when tempo sync is off. |
+| **Pulse / feel** | 0–100% | 0% | In Auto, sharpens pulses and speeds them up with dynamics when tempo sync is off. In Optical, Triangle and Square, shapes the pulse curve at a steady rate. |
 | **Stereo phase** | 0–100% | 0% | Phase offset between left and right modulation; zero retains the original motion. |
 | **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
 
 In the header:
 
 - **Tempo sync** locks Rate to your DAW tempo; **Division** then sets it in note values. See [tempo sync](README.md#tempo-sync).
+- **Mode** selects **Auto** (envelope-accelerated pulse), **Optical** (constant-rate asymmetric photocell pulse), **Triangle** (constant-rate triangle with adjustable symmetry), or **Square** (constant-rate soft-edged square chopper); starts at **Auto**.
 
 **Display:** The gain over two seconds, including the dry blend.
 
@@ -147,10 +149,11 @@ Splits the guitar into a bass and a treble band and pulses them in turn: while t
 In the header:
 
 - **Tempo sync** locks Rate to your DAW tempo; **Division** then sets it in note values. See [tempo sync](README.md#tempo-sync).
+- **Voicing** selects **Classic** (complementary bass/treble crossfade) or **Brownface** (2-pole phase-shifting RC filters creating a sweeping crossover notch); starts at **Classic**.
 
 **Display:** The gain of each band over two seconds, including the dry blend: bright for treble, faint for bass.
 
-**Presets:** Brown-panel amp, Slow swirl, Synced throb and Subtle shimmer.
+**Presets:** Brown-panel amp, Slow swirl, Synced throb, Subtle shimmer, Slow stereo pad and Brownface 6G9 swirl.
 
 **Tips:**
 
@@ -173,6 +176,7 @@ Fully wet pitch modulation; Texture adds drift and darkening.
 In the header:
 
 - **Tempo sync** locks Rate to your DAW tempo; **Division** then sets it in note values. See [tempo sync](README.md#tempo-sync).
+- **Retrigger** selects **Gate** (reset Rise only after silence) or **Onset** (120 Hz detector low cut and onset-ratio retriggering on fresh legato attacks); starts at **Gate**.
 
 **Display:** The delay sweep and its pitch excursion in cents.
 
@@ -217,6 +221,7 @@ A pulsing, uneven photocell-vibe sweep. Vibrato mode removes the dry sound for p
 
 In the header:
 
+- **Voicing** selects **Classic** (original optical sweep) or **Shin-ei 68** (asymmetric 1968 pole ratios with incandescent bulb and CdS photocell slew); starts at **Classic**.
 - **Tempo sync** locks Rate to your DAW tempo; **Division** then sets it in note values. See [tempo sync](README.md#tempo-sync).
 - **Vibrato mode** (off / on; starts off) Vibrato uses only the phase-shifted signal; chorus mode retains the selected dry/wet blend.
 
@@ -226,7 +231,7 @@ In the header:
 
 ![Ring Modulator editor](../screenshots/modules/ring-modulator.png)
 
-Multiplies the guitar with a sine carrier for metallic, inharmonic sidebands.
+Multiplies the guitar with a band-limited carrier inside an oversampled stage (4× at 44.1/48 kHz, 2× at 88.2/96 kHz, with a phase-aligned dry reference for partial Mix) for cleaner metallic, inharmonic sidebands.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

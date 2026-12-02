@@ -10,6 +10,7 @@
 #include "HarmonicTremoloTests.h"
 #include "PitchShiftTests.h"
 #include "ChorusVoicesTests.h"
+#include "ModPitchVoicingsTests.h"
 
 std::vector<StageCase> StageCasesModPitch()
 {
@@ -26,5 +27,6 @@ std::vector<StageCase> StageCasesModPitch()
     {"harmonic-tremolo", "mod-pitch", TestHarmonicTremolo},
     {"pitch-shift", "mod-pitch", TestPitchShift},
     {"chorus-voices", "mod-pitch", TestChorusVoices},
+    {"mod-pitch-voicings", "mod-pitch", TestModPitchVoicings},
   };
 }

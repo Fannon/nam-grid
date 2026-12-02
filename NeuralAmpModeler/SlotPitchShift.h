@@ -13,8 +13,14 @@ public:
   void Reset(double rate)
   {
     mCompact = false;
-    mRate = rate; for (auto& line : mLine) line.Reset(static_cast<int>(.08 * rate) + 8);
-    mDelay = .025 * rate; mNext = mDelay; mFade = 1.;
+    mRate = std::max(1., rate); for (auto& line : mLine) line.Reset(static_cast<int>(.12 * mRate) + 8);
+    mDelay = .025 * mRate; mNext = mDelay; mFade = 1.;
+    mFadeSeconds = .004;
+    mFastEnv = mSlowEnv = 0.;
+    mFastAtt = std::exp(-1. / (.001 * mRate));
+    mFastRel = std::exp(-1. / (.008 * mRate));
+    mSlowAtt = std::exp(-1. / (.025 * mRate));
+    mSlowRel = std::exp(-1. / (.06 * mRate));
   }
   // Doubler uses shorter asymmetric centers and cubic moving taps. The
   // default pitch-shift path keeps its released timing and interpolation.
@@ -39,16 +45,53 @@ public:
   }
   double NextDelay() const { return mNext; }
   double MaxDelay() const { return mLine[0].MaxDelay(); }
-  std::array<double, 2> Tick(double l, double r, double ratio, bool stereo)
+  std::array<double, 2> Tick(double l, double r, double ratio, bool stereo, int mode = 0)
   {
     mLine[0].Push(l); if (stereo) mLine[1].Push(r);
-    constexpr double fadeSeconds = .004;
-    const double lower = mCompact ? std::max(.004 * mRate, mCenter - .006 * mRate)
-                                  : 2. + fadeSeconds * mRate * std::max(1., ratio - 1.);
-    if (mFade >= 1. && (mDelay < lower || mDelay > (mCompact ? mCenter + .006 * mRate : .046 * mRate)))
+    const int activeMode = mCompact ? 0 : std::clamp(mode, 0, 2);
+    const bool tight = activeMode == 1, smooth = activeMode == 2;
+    if (tight)
     {
-      mNext = Match(mCompact ? (ratio > 1. ? mCenter + .003 * mRate : lower + .003 * mRate)
-                             : ratio > 1. ? .045 * mRate : .012 * mRate, stereo);
+      const double peak = stereo ? std::max(std::abs(l), std::abs(r)) : std::abs(l);
+      mFastEnv = grid_fx::Flush(peak + (peak > mFastEnv ? mFastAtt : mFastRel) * (mFastEnv - peak));
+      mSlowEnv = grid_fx::Flush(peak + (peak > mSlowEnv ? mSlowAtt : mSlowRel) * (mSlowEnv - peak));
+    }
+    const double fadeSec = smooth ? std::min(.014, .022 / std::max(1., ratio - 1.))
+                         : tight  ? .0035
+                                  : .004;
+    const double lower = mCompact ? std::max(.004 * mRate, mCenter - .006 * mRate)
+                                  : 2. + fadeSec * mRate * std::max(1., ratio - 1.);
+    const double upper = mCompact ? mCenter + .006 * mRate : smooth ? .085 * mRate : tight ? .032 * mRate : .046 * mRate;
+    bool needSplice = false;
+    if (mFade >= 1.)
+    {
+      if (tight)
+      {
+        const bool transient = mFastEnv > .005 && mFastEnv > mSlowEnv * 2.;
+        const double softLower = lower + .005 * mRate;
+        const double hardUpper = .044 * mRate;
+        needSplice = mDelay < lower || mDelay > hardUpper
+                     || (!transient && (mDelay < softLower || mDelay > upper));
+      }
+      else
+        needSplice = mDelay < lower || mDelay > upper;
+    }
+    if (needSplice)
+    {
+      const double target = mCompact ? (ratio > 1. ? mCenter + .003 * mRate : lower + .003 * mRate)
+                          : smooth   ? (ratio > 1. ? .074 * mRate : std::max(lower + .012 * mRate, .020 * mRate))
+                          : tight    ? (ratio > 1. ? .026 * mRate : std::max(lower + .004 * mRate, .009 * mRate))
+                                     : (ratio > 1. ? .045 * mRate : .012 * mRate);
+      const double searchRadius = mCompact ? .003 : smooth ? .024 : tight ? .012 : .016;
+      const double spacingSec = smooth ? .00045 : .00025;
+      const double minGuard = smooth && ratio > 1. ? lower + .025 * mRate
+                            : tight && ratio > 1.  ? lower + .008 * mRate
+                                                   : 2.;
+      const double maxGuard = smooth && ratio < 1. ? upper - .025 * mRate
+                            : tight && ratio < 1.  ? upper - .008 * mRate
+                                                   : 1.e12;
+      mNext = Match(target, stereo, searchRadius, spacingSec, minGuard, maxGuard);
+      mFadeSeconds = fadeSec;
       mFade = 0.;
     }
     const double blend = mFade >= 1. ? 1. : .5 - .5 * std::cos(grid_fx::pi * mFade);
@@ -59,7 +102,7 @@ public:
       out[ch] = mFade >= 1. ? a : a + blend * (mLine[ch].ReadCubic(mNext) - a);
     }
     const double step = 1. - ratio;
-    const double baseFadeStep = 1. / (fadeSeconds * mRate);
+    const double baseFadeStep = 1. / (mFadeSeconds * mRate);
     if (mFade < 1.)
     {
       // On an abrupt upward pitch jump, finish the outgoing fade smoothly before
@@ -77,25 +120,28 @@ public:
     return out;
   }
 private:
-  double Match(double target, bool stereo) const
+  double Match(double target, bool stereo, double searchRadius = .016, double spacingSec = .00025,
+               double minGuard = 2., double maxGuard = 1.e12) const
   {
     constexpr int taps = 32;
     const int channels = stereo ? 2 : 1;
-    const int spacing = std::max(1, static_cast<int>(.00025 * mRate));
+    const int spacing = std::max(1, static_cast<int>(spacingSec * mRate));
     std::array<std::array<double, taps>, 2> reference{};
     double energy = 0.;
     for (int ch = 0; ch < channels; ++ch)
       for (int i = 0; i < taps; ++i)
       { const double x = reference[ch][i] = mLine[ch].Read(mDelay + i * spacing); energy += x * x; }
-    if (energy < 1.e-12) return std::clamp(target, 2., std::max(2., mLine[0].MaxDelay() - 1.));
-    const int stride = std::max(1, static_cast<int>(mRate / 6000.));
-    const int radius = static_cast<int>((mCompact ? .003 : .016) * mRate);
-    const int64_t center = static_cast<int64_t>(std::llround(target));
-    const int64_t minDelay = 2;
     const int64_t maxDelay = std::max<int64_t>(
-      minDelay, static_cast<int64_t>(mLine[0].MaxDelay()) - 1 - static_cast<int64_t>(taps - 1) * spacing);
+      2, static_cast<int64_t>(mLine[0].MaxDelay()) - 1 - static_cast<int64_t>(taps - 1) * spacing);
+    const int64_t minDelay = std::clamp<int64_t>(static_cast<int64_t>(std::llround(minGuard)), 2, maxDelay);
+    const int64_t topDelay = std::clamp<int64_t>(static_cast<int64_t>(std::llround(maxGuard)), minDelay, maxDelay);
+    if (energy < 1.e-12)
+      return std::clamp(target, static_cast<double>(minDelay), static_cast<double>(topDelay));
+    const int stride = std::max(1, static_cast<int>(mRate / 6000.));
+    const int radius = static_cast<int>(searchRadius * mRate);
+    const int64_t center = static_cast<int64_t>(std::llround(target));
     const int64_t lo = std::max(minDelay, center - radius);
-    const int64_t hi = std::max(lo, std::min(maxDelay, center + radius));
+    const int64_t hi = std::max(lo, std::min(topDelay, center + radius));
     const auto errorInt = [&](int64_t delay) {
       double sum = 0.;
       for (int ch = 0; ch < channels; ++ch)
@@ -144,6 +190,8 @@ private:
   }
   std::array<grid_fx::DelayLine, 2> mLine;
   double mRate = 48000., mDelay = 1200., mNext = 1200., mFade = 1., mCenter = 600.;
+  double mFadeSeconds = .004;
+  double mFastEnv = 0., mSlowEnv = 0., mFastAtt = 0., mFastRel = 0., mSlowAtt = 0., mSlowRel = 0.;
   bool mCompact = false;
 };
 } // namespace pitch_shift
@@ -187,7 +235,7 @@ public:
       mCounter %= 16;
       const double dryL = l[i], dryR = r ? r[i] : dryL;
       const double preL = Filter(dryL, 0), preR = r ? Filter(dryR, 1) : preL;
-      auto wet = mGrains.Tick(preL, preR, ratio, r != nullptr);
+      auto wet = mGrains.Tick(preL, preR, ratio, r != nullptr, c.pitchMode);
       // Land on exact dry after the inaudible final part of a Mix fade.
       const double mix = c.pitchShift[4] <= 0. && v[4] < 1.e-10 ? 0. : v[4] * .01;
       const double output = mOutput(v[3] * .05, [](double db) { return std::pow(10., db); });

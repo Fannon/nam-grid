@@ -4,8 +4,19 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Modulation previews now follow Jet Flanger, Shin-ei 68, Tremolo waveform and Bipolar Frequency Shifter modes. Optical Tremolo shows its photocell target explicitly.
+
 ### Sound changes and DSP fixes
 
+- **Flanger, Uni-Vibe, Auto Tremolo, Harmonic Tremolo, Frequency Shifter, Vibrato, Ring Modulator, and Pitch Shift:**
+  - **Flanger:** added **Jet +** and **Jet -** header modes that sweep exponentially down to `0.15 ms` with decoupled positive/negative feedback polarity and independent wet tone darkening, alongside **Classic** (bit-identical default) plus two new presets.
+  - **Uni-Vibe:** added a **Shin-ei 68** header voicing with asymmetric 1968 pole ratios and incandescent bulb / CdS photocell slew alongside **Classic** (bit-identical default) plus a **Shin-ei 68 chorus** preset.
+  - **Auto Tremolo:** added constant-rate **Optical**, **Triangle**, and **Square** (smooth-edged chopper) header modes without **Auto**'s envelope speed-up, plus two new presets.
+  - **Harmonic Tremolo:** added a **Brownface** header voicing using 2-pole phase-shifting RC filters for a sweeping crossover notch alongside **Classic** (bit-identical default) plus a **Brownface 6G9 swirl** preset.
+  - **Frequency Shifter:** added **Fine 20 Hz** (±20 Hz fine range), **Stereo Bipolar** (+Hz left, −Hz right), and **Fine Bipolar** header modes alongside **Wide** (bit-identical default) plus a **Subtle stereo detune** preset.
+  - **Vibrato:** added an **Onset** retrigger header mode with a ~120 Hz detector high-pass filter and smooth Rise reset on fresh legato attacks alongside **Gate** (bit-identical default) plus a **Legato rise shimmer** preset.
+  - **Ring Modulator:** upgraded modulation to causal halfband IIR oversampling (4× at 44.1/48 kHz, 2× at 88.2/96 kHz, with a phase-aligned dry reference for partial Mix and exact dry at Mix 0%) and band-limited PolyBLAMP Triangle / PolyBLEP Square carriers, substantially reducing inharmonic aliasing on existing Ring Modulator rigs at moderate/high carrier frequencies.
+  - **Pitch Shift:** added **Tight** (shorter grain window that defers splices across pick transients) and **Smooth** (longer polyphonic overlap window for cleaner chords) header modes alongside **Classic** (bit-identical default) plus two new presets.
 - **Airwindows Tape, Console Colour, Outboard Channel, Bucket Brigade, Dual Delay, Granular Delay, and Cosmic Echo:**
   - **Airwindows Tape & Console Colour:** added a **Headroom** header toggle (**Studio** / **Guitar**, defaulting to **Guitar** on new slots while older saved rigs load in **Studio** to preserve existing tone); **Guitar** applies +12 dB pre-drive and −12 dB post-trim so instrument-level guitar reaches musical tape and console saturation near bypass loudness. Console Colour also interpolates its convolution taps fractionally at non-44.1 kHz sample rates (48/96/192 kHz) for smoother frequency response across rates.
   - **Outboard Channel:** replaced the dead `0–35%` compression zone with a responsive `H^1.8` drive curve, stereo-linked the compressor detector so asymmetric signals keep a centered stereo image, and upgraded **Saturate** to a 2× oversampled, loudness-compensated Spiral stage (0% bypasses bit-identically). Existing Outboard Channel rigs compress more actively at low Compress settings and stay steadier in loudness as Saturate changes.

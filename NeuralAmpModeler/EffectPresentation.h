@@ -52,6 +52,33 @@ inline const char* ChoiceDescription(int p, int mode)
   static constexpr const char* headroomMode[]{
     "Original studio line-level calibration (0 dB)",
     "Guitar instrument headroom (+12 dB pre-drive, -12 dB post-trim)"};
+  static constexpr const char* flangerMode[]{
+    "Original linear sweep with coupled feedback polarity and tone",
+    "Exponential jet sweep down to 0.15 ms with positive feedback and decoupled tone",
+    "Exponential jet sweep down to 0.15 ms with hollow negative feedback and decoupled tone"};
+  static constexpr const char* vibeVoicing[]{
+    "Original even-spaced four-stage optical phase sweep",
+    "Asymmetric 1968 pole ratios with incandescent bulb and CdS photocell slew"};
+  static constexpr const char* tremoloMode[]{
+    "Original envelope-accelerated pulse with tanh shaping",
+    "Constant-rate asymmetric optical photocell pulse",
+    "Constant-rate triangle wave with adjustable symmetry",
+    "Constant-rate soft-edged square chopper"};
+  static constexpr const char* harmonicTremMode[]{
+    "Original complementary bass/treble crossfade",
+    "2-pole phase-shifting Brownface voicing with sweeping crossover notch"};
+  static constexpr const char* shiftMode[]{
+    "Full +/-2000 Hz shift range on both channels",
+    "Fine +/-20 Hz shift range (1/100 scale) for detune and phasing",
+    "Opposite-sign stereo shift (+Hz left, -Hz right) across +/-2000 Hz",
+    "Fine +/-20 Hz opposite-sign stereo shift (+Hz left, -Hz right)"};
+  static constexpr const char* vibratoRetrigger[]{
+    "Reset Rise only after pausing below the silence threshold",
+    "Re-trigger Rise smoothly on fresh legato note attacks"};
+  static constexpr const char* pitchMode[]{
+    "Original 25 ms matched-grain pitch shift",
+    "Shorter grain window that defers splices across pick transients",
+    "Longer polyphonic overlap with correlation-adaptive crossfades for chords"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -69,6 +96,13 @@ inline const char* ChoiceDescription(int p, int mode)
     case uSwellRetrigger: descriptions = swellRetrigger; break;
     case uTapeHeadroom:
     case uColourHeadroom: descriptions = headroomMode; break;
+    case uFlangerMode: descriptions = flangerMode; break;
+    case uVibeVoicing: descriptions = vibeVoicing; break;
+    case uTremoloMode: descriptions = tremoloMode; break;
+    case uHarmonicTremMode: descriptions = harmonicTremMode; break;
+    case uShiftMode: descriptions = shiftMode; break;
+    case uVibratoRetrigger: descriptions = vibratoRetrigger; break;
+    case uPitchMode: descriptions = pitchMode; break;
     default: break;
   }
   return mode >= 0 && mode < static_cast<int>(descriptions.size()) ? descriptions[mode] : "";
@@ -163,6 +197,7 @@ inline HeaderArea HeaderBounds(SlotEffect e, int p)
   using namespace grid_layout;
   if (p == uEchoRateSync || p == uGranulatorFreeze) return {tempoLeft - 112.f, tempoLeft - 8.f};
   if (p == uDelayTimeChange) return {tempoLeft - 160.f, tempoLeft - 10.f};
+  if (p == uVibeVoicing) return {tempoLeft - 130.f, tempoLeft - 10.f};
   // Digital Delay's Voice shares the right side with a narrower Ping-pong.
   if (e == SlotEffect::DigitalDelay && p == uDelayPingPong) return {static_cast<float>(modeLeft), modeLeft + 76.f};
   if (p == uDigitalDelayVoice) return {modeLeft + 80.f, parameterRight};
@@ -661,8 +696,8 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
       : "Width of the pitch, delay or filter sweep.";
     case uModFeedback: return "Return the swept signal into itself for a more resonant, pronounced effect.";
     case uModCharacter: return e == SlotEffect::Phaser ? "Raises the center of the selected phase sweep."
-      : e == SlotEffect::Flanger ? "Moves feedback from positive through zero to negative. Turning it toward negative also darkens the wet path (12k to 3k) and changes the sweep shape."
-      : e == SlotEffect::Tremolo ? "Sharpens pulses; stronger playing also speeds them up when tempo sync is off."
+      : e == SlotEffect::Flanger ? "In Classic, moves feedback from positive to negative while darkening tone. In Jet + / Jet -, controls wet tone darkening independently of feedback polarity."
+      : e == SlotEffect::Tremolo ? "In Auto, sharpens pulses and speeds them up with dynamics. In Optical, Triangle and Square, shapes the pulse curve at a steady rate."
       : e == SlotEffect::HarmonicTremolo ? "Rounds or squares the swap between bass and treble; zero is a smooth sine."
       : e == SlotEffect::UniVibe ? "Expands the uneven four-stage sweep for a deeper, more vocal swirl."
       : "Warmer tone and more uneven pitch movement; zero keeps a smooth sine sweep.";
@@ -670,6 +705,13 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uTapeDrive: return "Drive the Airwindows tape saturation harder. Use Output to match loudness.";
     case uTapeBump: return "Low-frequency tape head emphasis; more adds body and bass resonance.";
     case uTapeHeadroom: return "Studio preserves original line-level calibration. Guitar adds +12 dB pre-drive into the tape stage and -12 dB post-trim so instrument-level guitar reaches musical tape saturation.";
+    case uFlangerMode: return "Classic keeps the original linear sweep. Jet + and Jet - sweep exponentially down to 0.15 ms with decoupled positive or negative feedback and independent tone.";
+    case uVibeVoicing: return "Classic keeps the original optical sweep. Shin-ei 68 uses asymmetric 1968 pole ratios with incandescent bulb and CdS photocell slew for a chewy throb.";
+    case uTremoloMode: return "Auto speeds up with playing dynamics. Optical, Triangle and Square keep a steady rate with dedicated waveforms.";
+    case uHarmonicTremMode: return "Classic crossfades complementary bass and treble bands. Brownface uses 2-pole phase-shifting RC filters for a sweeping crossover notch.";
+    case uShiftMode: return "Wide shifts +/-2000 Hz. Fine 20 Hz scales Frequency to +/-20 Hz. Stereo Bipolar and Fine Bipolar shift left and right in opposite directions.";
+    case uVibratoRetrigger: return "Gate resets Rise only after silence. Onset uses a 120 Hz detector low cut to re-trigger Rise smoothly on fresh legato attacks.";
+    case uPitchMode: return "Classic balances latency and chords. Tight uses a shorter window that defers splices across pick transients. Smooth uses longer polyphonic overlaps for chords.";
     case uCompAttack: case uPunchAttack: return "How quickly compression catches a note. Slower attack lets more pick transient through.";
     case uUtilityBalance: return "Attenuate one side of existing stereo; this does not pan a mono voice into new stereo.";
     case uUtilityStereo: return "-100 folds to mono, zero preserves stereo, +100 doubles the side signal. Mono input stays mono.";

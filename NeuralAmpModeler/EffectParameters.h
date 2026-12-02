@@ -414,6 +414,13 @@ enum UtilityParam
   uSwellRetrigger = 397,
   uTapeHeadroom = 398,
   uColourHeadroom = 399,
+  uFlangerMode = 400,
+  uVibeVoicing = 401,
+  uTremoloMode = 402,
+  uHarmonicTremMode = 403,
+  uShiftMode = 404,
+  uVibratoRetrigger = 405,
+  uPitchMode = 406,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -442,6 +449,13 @@ inline constexpr const char* kBoostVoicings[]{"Clean", "JFET", "Rangemaster"};
 inline constexpr const char* kWahVoicings[]{"Classic", "Crybaby", "Vox"};
 inline constexpr const char* kSwellRetriggerModes[]{"Gate", "Onset"};
 inline constexpr const char* kHeadroomModes[]{"Studio", "Guitar"};
+inline constexpr const char* kFlangerModes[]{"Classic", "Jet +", "Jet -"};
+inline constexpr const char* kVibeVoicings[]{"Classic", "Shin-ei 68"};
+inline constexpr const char* kTremoloModes[]{"Auto", "Optical", "Triangle", "Square"};
+inline constexpr const char* kHarmonicTremModes[]{"Classic", "Brownface"};
+inline constexpr const char* kShiftModes[]{"Wide", "Fine 20 Hz", "Stereo Bipolar", "Fine Bipolar"};
+inline constexpr const char* kVibratoRetriggerModes[]{"Gate", "Onset"};
+inline constexpr const char* kPitchModes[]{"Classic", "Tight", "Smooth"};
 inline constexpr std::span<const char* const> EffectChoices(int control)
 {
   switch (control)
@@ -488,6 +502,13 @@ inline constexpr std::span<const char* const> EffectChoices(int control)
     case uSwellRetrigger: return kSwellRetriggerModes;
     case uTapeHeadroom:
     case uColourHeadroom: return kHeadroomModes;
+    case uFlangerMode: return kFlangerModes;
+    case uVibeVoicing: return kVibeVoicings;
+    case uTremoloMode: return kTremoloModes;
+    case uHarmonicTremMode: return kHarmonicTremModes;
+    case uShiftMode: return kShiftModes;
+    case uVibratoRetrigger: return kVibratoRetriggerModes;
+    case uPitchMode: return kPitchModes;
     default: return {};
   }
 }
@@ -557,6 +578,13 @@ inline constexpr AlgorithmIdentity boostVoicing[]{{0, "clean"}, {1, "jfet"}, {2,
 inline constexpr AlgorithmIdentity wahVoicing[]{{0, "classic"}, {1, "crybaby"}, {2, "vox"}};
 inline constexpr AlgorithmIdentity swellRetrigger[]{{0, "gate"}, {1, "onset"}};
 inline constexpr AlgorithmIdentity headroomMode[]{{0, "studio"}, {1, "guitar"}};
+inline constexpr AlgorithmIdentity flangerMode[]{{0, "classic"}, {1, "jet-pos"}, {2, "jet-neg"}};
+inline constexpr AlgorithmIdentity vibeVoicing[]{{0, "classic"}, {1, "shinei-68"}};
+inline constexpr AlgorithmIdentity tremoloMode[]{{0, "auto"}, {1, "optical"}, {2, "triangle"}, {3, "square"}};
+inline constexpr AlgorithmIdentity harmonicTremMode[]{{0, "classic"}, {1, "brownface"}};
+inline constexpr AlgorithmIdentity shiftMode[]{{0, "wide"}, {1, "fine"}, {2, "stereo-bipolar"}, {3, "fine-bipolar"}};
+inline constexpr AlgorithmIdentity vibratoRetrigger[]{{0, "gate"}, {1, "onset"}};
+inline constexpr AlgorithmIdentity pitchMode[]{{0, "classic"}, {1, "tight"}, {2, "smooth"}};
 } // namespace algorithm_identities
 inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int control)
 {
@@ -606,6 +634,13 @@ inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int cont
     case uSwellRetrigger: return swellRetrigger;
     case uTapeHeadroom:
     case uColourHeadroom: return headroomMode;
+    case uFlangerMode: return flangerMode;
+    case uVibeVoicing: return vibeVoicing;
+    case uTremoloMode: return tremoloMode;
+    case uHarmonicTremMode: return harmonicTremMode;
+    case uShiftMode: return shiftMode;
+    case uVibratoRetrigger: return vibratoRetrigger;
+    case uPitchMode: return pitchMode;
     default: return {};
   }
 }
@@ -619,7 +654,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 42; // 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 43; // 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1038,7 +1073,14 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Wah Voicing", "Voicing", 0, 0, 2, 1, "", 0, false, 1., 41},
    {"Auto Swell Retrigger", "Retrigger", 0, 0, 1, 1, "", 0, false, 1., 41},
    {"Tape Headroom", "Headroom", 0, 0, 1, 1, "", 0, false, 1., 42},
-   {"Colour Headroom", "Headroom", 0, 0, 1, 1, "", 0, false, 1., 42}}};
+   {"Colour Headroom", "Headroom", 0, 0, 1, 1, "", 0, false, 1., 42},
+   {"Flanger Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 43},
+   {"Uni-Vibe Voicing", "Voicing", 0, 0, 1, 1, "", 0, false, 1., 43},
+   {"Tremolo Mode", "Mode", 0, 0, 3, 1, "", 0, false, 1., 43},
+   {"Harmonic Trem Voicing", "Voicing", 0, 0, 1, 1, "", 0, false, 1., 43},
+   {"Shift Mode", "Mode", 0, 0, 3, 1, "", 0, false, 1., 43},
+   {"Vibrato Retrigger", "Retrigger", 0, 0, 1, 1, "", 0, false, 1., 43},
+   {"Pitch Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 43}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1194,6 +1236,13 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p == uSwellRetrigger) return e == SlotEffect::AutoSwell;
   if (p == uTapeHeadroom) return e == SlotEffect::Tape;
   if (p == uColourHeadroom) return e == SlotEffect::ConsoleColour;
+  if (p == uFlangerMode) return e == SlotEffect::Flanger;
+  if (p == uVibeVoicing) return e == SlotEffect::UniVibe;
+  if (p == uTremoloMode) return e == SlotEffect::Tremolo;
+  if (p == uHarmonicTremMode) return e == SlotEffect::HarmonicTremolo;
+  if (p == uShiftMode) return e == SlotEffect::FrequencyShifter;
+  if (p == uVibratoRetrigger) return e == SlotEffect::Vibrato;
+  if (p == uPitchMode) return e == SlotEffect::PitchShift;
   if (p >= uIRBalance && p <= uIRAlign) return e == SlotEffect::CabinetIR;
   // Noise Gate (AI) shares Smart Gate's final gate.
   if (p == uNoiseGateThreshold || p == uNoiseGateRelease) return e == SlotEffect::NoisePrint || e == SlotEffect::AIGate;
@@ -1437,6 +1486,8 @@ struct UtilityControls
   double wahCC = 0.;
   int wahVoicing = 0, swellRetrigger = 0;
   int tapeHeadroom = 0, colourHeadroom = 0;
+  int flangerMode = 0, vibeVoicing = 0, tremoloMode = 0, harmonicTremMode = 0;
+  int shiftMode = 0, vibratoRetrigger = 0, pitchMode = 0;
   std::array<double, 3> butter{35., -1., 100.};
   std::array<double, 3> black{-55.,100.,0.};
   int blackMode = 0;

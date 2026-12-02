@@ -129,13 +129,16 @@ bool DrawModulationSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, ICo
     UtilityControls controls;
     for (int i = 0; i < 5; ++i) controls.modulation[i] = value(uModRate + i);
     controls.vibeMode = value(uVibeMode);
+    controls.vibeVoicing = static_cast<int>(value(uVibeVoicing));
+    const bool shinEi = controls.vibeVoicing == 1;
+    if (shinEi) PlotDetail(g,plot,vibrato ? "Flat magnitude: bulb / photocell slew moves pitch" : "Frozen photocell low / centre / high; audio has bulb slew");
     const double upper = std::min(20000., .45 * sampleRate);
     PlotFrequencyAxis(g,plot,upper,"-30 / +6 dB");
-    for (double lamp : {-1.28 * depth, 0., 1.28 * depth})
+    for (double lamp : shinEi ? std::array<double, 3>{0., .5, 1.} : std::array<double, 3>{-1.28 * depth, 0., 1.28 * depth})
       curve([&](double t) {
         const double hz = 20. * std::pow(upper / 20., t);
         return 20. * std::log10(std::max(1.e-9, effect_preview::VibeMagnitude(hz, lamp, controls, sampleRate)));
-      }, -30., 6., color.WithOpacity(lamp == 0. ? 1.f : .35f), lamp == 0. ? 1.8f : 1.f);
+      }, -30., 6., color.WithOpacity(lamp == (shinEi ? .5 : 0.) ? 1.f : .35f), lamp == (shinEi ? .5 : 0.) ? 1.8f : 1.f);
   }
   else if (effect == SlotEffect::Phaser || effect == SlotEffect::Flanger)
   {
@@ -145,7 +148,10 @@ bool DrawModulationSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, ICo
     UtilityControls controls;
     for (int i=0;i<5;++i) controls.modulation[i]=value(uModRate+i);
     controls.extra.flangerDelay=value(uFlangerDelay); controls.extra.phaserStages=value(uPhaserStages);
-    if (flange) PlotDetail(g,plot,character > .5 ? "Negative feedback also darkens (12k > 3k)" : "Frozen sweep phases | small-signal response");
+    controls.flangerMode = static_cast<int>(value(uFlangerMode));
+    if (flange) PlotDetail(g,plot,controls.flangerMode > 0
+      ? (controls.flangerMode == 1 ? "Jet + | positive feedback | exponential sweep to 0.15 ms" : "Jet - | negative feedback | exponential sweep to 0.15 ms")
+      : character > .5 ? "Negative feedback also darkens (12k > 3k)" : "Frozen sweep phases | small-signal response");
     else
     {
       const double low = std::min(.35 * sampleRate, 650. * std::exp2(-depth * 2.2 + character));
@@ -178,16 +184,20 @@ bool DrawModulationSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, ICo
   }
   else if (effect == SlotEffect::Tremolo)
   {
-    const bool envelope = value(uTempoSync) < .5 && character > 0.;
-    caption(envelope ? "Gain + envelope modulation" : "Gain modulation");
+    UtilityControls controls;
+    for (int i = 0; i < 5; ++i) controls.modulation[i] = value(uModRate + i);
+    controls.tremoloMode = static_cast<int>(value(uTremoloMode));
+    const bool optical = controls.tremoloMode == 1;
+    const bool envelope = controls.tremoloMode == 0 && value(uTempoSync) < .5 && character > 0.;
+    caption(optical ? "Optical photocell target" : envelope ? "Gain + envelope modulation" : "Gain modulation");
     const auto gain = [&](double t, double speed) {
-      const double shape = 1. + 5. * character;
-      return 1. - .5 * depth * (1. + std::tanh(shape * std::sin(2. * grid_fx::pi * t * 2. * speed)) / std::tanh(shape));
+      return effect_preview::TremoloTargetGain(t * 2. * speed, controls, speed);
     };
-    PlotDetail(g,plot,envelope ? "0 - 100% gain | faint: loud-note rate" : "0 - 100% gain | includes dry/wet mix");
-    if (envelope) curve([&](double t) { return 1.-value(uModMix)*.01+value(uModMix)*.01*gain(t, rate*(1.+character*3.)); },0.,1.1,color.WithOpacity(.25f));
-    curve([&](double t) { return 1. - value(uModMix) * .01 + value(uModMix) * .01 * gain(t, rate); }, 0., 1.1, color);
-    timeLabel(2., "Gain 0 - 100%");
+    PlotDetail(g,plot,optical ? "Target includes dry/wet mix; audio slews up 12 ms / down 32 ms"
+      : envelope ? "0 - 100% gain | faint: loud-note rate" : "0 - 100% gain | includes dry/wet mix");
+    if (envelope) curve([&](double t) { return gain(t, rate*(1.+character*3.)); },0.,1.1,color.WithOpacity(.25f));
+    curve([&](double t) { return gain(t, rate); }, 0., 1.1, color);
+    timeLabel(2., optical ? "Photocell target 0 - 100%" : "Gain 0 - 100%");
   }
   else
   {

@@ -135,7 +135,19 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   implemented.
 - **Juno Chorus** is an original rate-scaled implementation informed by the Juno-60 BBD
   measurements of the MIT Junologue project: fixed 0.513/0.863 Hz triangle LFOs and a
-  1.66–5.35 ms delay. **Frequency Shifter** is a Bode-style single-sideband shifter (±2000 Hz)
+  1.66–5.35 ms delay. **Flanger** adds `Jet +` and `Jet -` header modes that sweep
+  exponentially down to 0.15 ms with decoupled feedback polarity and independent wet tone
+  darkening while keeping `Classic` bit-identical. **Auto Tremolo** adds constant-rate
+  `Optical`, `Triangle` and `Square` (≥2 ms raised-cosine edges) modes alongside `Auto`.
+  **Vibrato** adds an `Onset` retrigger mode with a 120 Hz detector HPF and smooth 15 ms Rise
+  reset on legato attacks alongside `Gate`. **Uni-Vibe** adds a `Shin-ei 68` voicing with
+  asymmetric pole ratios (`85 / 310 / 1180 / 1680 Hz`) and incandescent bulb / CdS LDR slew
+  alongside `Classic`. **Ring Modulator** runs its multiplication inside causal halfband IIR
+  oversampling (4× below 50 kHz, 2× below 100 kHz, 1× above) with PolyBLAMP Triangle and
+  PolyBLEP Square band-limited carriers and a matched IIR dry reference so partial Mix stays
+  phase-aligned and Mix 0 bypasses bit-identically. **Frequency Shifter** is a Bode-style single-sideband shifter (±2000 Hz)
+  with additive `Fine 20 Hz` (1/100 scale), `Stereo Bipolar` (+Hz left, −Hz right via right-channel
+  carrier conjugation), and `Fine Bipolar` modes
   in a 0.05–1000 ms feedback delay with soft-saturated, bounded feedback. Its quadrature
   pair is a zero-latency polyphase IIR allpass network (Olli Niemitalo's coefficients),
   keeping the opposite sideband about 45 dB down from 30 Hz to 20 kHz at 44.1/48 kHz. The
@@ -665,7 +677,11 @@ remainder, so the bands always sum to the input and Depth 0 is the input
 itself. Two gains in opposite phase dip the bands in turn, shaped by the same
 tanh pulse as Auto Tremolo. Early-1960s split-band amp tremolos used separate
 filters near 150 Hz and 650 Hz; one complementary split near their geometric
-middle keeps the alternation without their fixed mid scoop. Crossover updates
+middle keeps the alternation without their fixed mid scoop. An additive
+**Brownface** voicing runs two cascaded 1-pole TPT RC low-pass stages (−90° at
+Crossover) against two cascaded 1-pole TPT RC high-pass stages (+90° at
+Crossover) for a true 180° sweeping phase-cancellation notch while keeping
+Depth 0 transparent. Crossover updates
 on a 16-sample schedule from a smoothed control. No latency is added.
 
 ## Multiband Dynamics
@@ -733,7 +749,7 @@ tap and verify exact audio identity with zero audio allocations.
 
 ## Pitch Shift
 
-`SlotPitchShift.h` implements one fixed-interval stereo voice. It uses fractional moving read heads with a four-millisecond Hann crossfade at history jumps. A bounded search over past stereo waveforms aligns each new grain; no note/key detector or future samples are needed. Both channels share read positions and overlap weights, preserving channel isolation and inverted stereo. Delay storage is allocated in Reset; processing and transition searches allocate nothing.
+`SlotPitchShift.h` implements one fixed-interval stereo voice. `Classic` uses fractional moving read heads with a four-millisecond Hann crossfade at history jumps. `Tight` shortens the grain window (~14–32 ms) and tracks a fast/slow peak envelope to defer splices across pick transients while safety headroom remains. `Smooth` extends the grain window (up to 85 ms, 14 ms Hann crossfade) with wider waveform-matching correlation spacing for cleaner polyphonic chords. A bounded search over past stereo waveforms aligns each new grain; no note/key detector or future samples are needed. Both channels share read positions and overlap weights, preserving channel isolation and inverted stereo. Delay storage is allocated in Reset; processing and transition searches allocate nothing.
 
 Interval and Fine tune glide through the shared control smoother. Mix is linear, Output follows the blend, and removing the interval crossfades back to the direct voice. Mix zero at unity Output is exact dry; neutral unison at maximum High cut is also direct. A fourth-order Butterworth source low-pass reduces bandwidth before upward resampling; two wet output poles soften the shifted voice. All filters are causal and the dry path is unfiltered.
 

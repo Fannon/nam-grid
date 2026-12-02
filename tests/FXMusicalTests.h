@@ -23,10 +23,11 @@ void TestFXVisualizationMath()
         assert(std::abs(std::sqrt(outputPower/inputPower)-effect_preview::WahMagnitude(hz,c,rate))<.002);
       }
     for(auto effect : {SlotEffect::Phaser,SlotEffect::Flanger})
+      for (int mode = 0; mode <= (effect == SlotEffect::Flanger ? 2 : 0); ++mode)
       for(double character : {0.,65.,100.})
         for(double mix : {0.,50.,100.})
         {
-          UtilityControls c; c.modulation={.05,0.,45.,character,mix};
+          UtilityControls c; c.modulation={.05,0.,45.,character,mix}; c.flangerMode = mode;
           SlotModulation mod; mod.Reset(rate);
           double inPower=0.,outPower=0.; constexpr double hz=3000.;
           for(int i=0;i<24000;++i)
@@ -37,15 +38,47 @@ void TestFXVisualizationMath()
           }
           assert(std::abs(std::sqrt(outPower/inPower)-effect_preview::ModulationMagnitude(effect,hz,.25,c,rate))<.003);
         }
+    // Constant-rate triangle/square previews must follow the actual gain, including Mix.
+    for (int mode : {2, 3})
+    {
+      UtilityControls c; c.modulation = {5., 80., 0., 65., 35.}; c.tremoloMode = mode;
+      SlotModulation trem; trem.Reset(rate);
+      for (int i = 0; i < static_cast<int>(rate * .4); ++i)
+      {
+        double output = 1.; trem.Process(&output, 1, SlotEffect::Tremolo, c);
+        assert(std::abs(output - effect_preview::TremoloTargetGain(5. * (i + 1) / rate, c, 5.)) < 1.e-9);
+      }
+    }
     for(double mix : {0.,35.,100.})
       for(double tone : {200.,12000.})
       {
         UtilityControls c; c.ring={440.,80.,tone,mix};
         grid_roadmap::Texture ring; ring.Reset(rate);
-        for(int i=0;i<4000;++i)
+        const int start = static_cast<int>(rate * .05);
+        const int span = std::max(1, static_cast<int>(std::llround(16. * rate / 440.)));
+        double outMean = 0., refMean = 0., outSq = 0., refSq = 0.;
+        double outMin = 1e9, outMax = -1e9, refMin = 1e9, refMax = -1e9;
+        for(int i=0;i<start+span;++i)
         {
           double output=1.; ring.Process(&output,1,SlotEffect::RingMod,c);
-          if(i>2000) assert(std::abs(output-effect_preview::RingGain(440.*(i+1)/rate,c,rate))<1.e-8);
+          if(mix == 0.) { assert(output == 1.); continue; }
+          if(i>=start)
+          {
+            const double ref = effect_preview::RingGain(440.*(i+1)/rate,c,rate);
+            outMean += output; refMean += ref;
+            outSq += output * output; refSq += ref * ref;
+            outMin = std::min(outMin, output); outMax = std::max(outMax, output);
+            refMin = std::min(refMin, ref); refMax = std::max(refMax, ref);
+          }
+        }
+        if(mix > 0.)
+        {
+          outMean /= span; refMean /= span;
+          const double outRms = std::sqrt(std::max(0., outSq / span - outMean * outMean));
+          const double refRms = std::sqrt(std::max(0., refSq / span - refMean * refMean));
+          assert(std::abs(outMean - refMean) < 2.e-3);
+          assert(std::abs(outRms - refRms) < 2.e-3);
+          assert(std::abs(outMin - refMin) < 3.e-3 && std::abs(outMax - refMax) < 3.e-3);
         }
       }
     for(double bits : {2.,8.,16.})

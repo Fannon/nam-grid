@@ -23,9 +23,13 @@ Blend one shifted voice with the original guitar for fixed-interval harmony, or 
 | **Output** | -18 to +6 dB | 0 dB | Final level after the blend. Match bypass volume. |
 | **Mix** | 0–100% | 25% | Dry at zero, shifted only at 100%; lower blends add harmony beneath the original attack. |
 
-Insertion starts with a modest fifth harmony. Presets add **Shifted fifth only**, **Octave above**, **Octave below** and **Subtle detuned blend**. Try after an amp/cab for a distinct harmony voice, or before an amp to drive both voices together. Use separate parallel slots for more than one harmony interval.
+In the header:
 
-The shifted voice uses short moving playback windows, with waveform alignment at their transitions. It adds a variable delay of roughly a few to fifty milliseconds; dry stays immediate and no host compensation delay is reported. Chords, transients and large shifts can smear or warble. This is a creative harmony effect rather than a transparent replacement for retuning a guitar. At Interval/Fine zero and maximum High cut, the voice is direct; lowering High cut still shapes the wet path.
+- **Mode** selects **Classic** (balanced 25 ms matched grains), **Tight** (shorter grain window that defers splices across pick transients for snappier riffs), or **Smooth** (longer polyphonic overlap window for cleaner chords); starts at **Classic**.
+
+Insertion starts with a modest fifth harmony. Presets add **Shifted fifth only**, **Octave above**, **Octave below**, **Subtle detuned blend**, **Tight riff octave down** and **Smooth poly fifth**. Try after an amp/cab for a distinct harmony voice, or before an amp to drive both voices together. Use separate parallel slots for more than one harmony interval.
+
+The shifted voice uses short moving playback windows, with waveform alignment at their transitions. It adds a variable delay of roughly a few to fifty milliseconds in Classic and Tight modes, or up to about 100 ms in Smooth mode; dry stays immediate and no host compensation delay is reported. Chords, transients and large shifts can smear or warble. This is a creative harmony effect rather than a transparent replacement for retuning a guitar. At Interval/Fine zero and maximum High cut, the voice is direct; lowering High cut still shapes the wet path.
 
 **Display:** Live output spectrum and the selected interval. The spectrum is not a note detector.
 
@@ -84,6 +88,10 @@ Move every partial by the same number of hertz for metallic, shifting, and conti
 | **High cut** | 200–12000 Hz | 8000 Hz | High-cut frequency of the processed signal. Lower values tame brightness and harshness. |
 | **Spread** | 0–100% | 0% | Carrier phase difference between channels; widens the shifted texture. |
 | **Mix** | 0–100% | 30% | Balance between dry sound and effect. |
+
+In the header:
+
+- **Mode** selects **Wide** (±2000 Hz on both channels), **Fine 20 Hz** (scales Shift to ±20 Hz for subtle detune and barberpole phasing), **Stereo Bipolar** (+Hz left, −Hz right across ±2000 Hz), or **Fine Bipolar** (+Hz left, −Hz right within ±20 Hz); starts at **Wide**.
 
 **Display:** How each pass through the feedback moves the partials. The columns cover only the passes that remain audible, so low Feedback spreads fewer passes across the chart.
 

@@ -24,6 +24,19 @@ class FilenameVocabularyTests(unittest.TestCase):
         self.assertIn('{"creator", "AMG", "AmalgamAudio"}', text)
         self.assertIn('{"model", "TB30", "VOX AC30 Top Boost Super Twin"}', text)
 
+    def test_gain_first_exports_and_device_specific_abbreviations(self):
+        text = vocabulary.generate({
+            'export': {'make_codes': {'Dual rig': '2X', 'Avalon': 'AVL'},
+                       'make_aliases': {'DUAL': '2X'},
+                       'model_names': {'AD2022': 'Avalon AD2022'},
+                       'model_aliases': {'AD2': 'AD2022'}},
+            'preamp_models': {'Avalon AD2022': {'brand': 'Avalon', 'model': 'AD2022'}},
+            'pedal_models': {'BOSS TB-2w Tone Bender': {'brand': 'BOSS', 'model': 'TB-2w Tone Bender'}},
+        })
+        self.assertIn('{"vendor", "DUAL", "Dual rig"}', text)
+        self.assertIn('{"outboard", "AD2", "Avalon AD2022"}', text)
+        self.assertIn('{"boss tb 2w tone bender", "BOSS TB-2w Tone Bender", "BOSS"}', text)
+
     def test_function_words_are_not_model_names(self):
         text = vocabulary.generate({'gain': {'categories': ['Clean']},
                                     'pedal_models': {'MXR Distortion+': {'brand': 'MXR', 'model': 'Distortion+', 'original_names': ['Distortion', 'Dist Plus']}}})

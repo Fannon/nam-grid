@@ -42,9 +42,12 @@ Scroll over the details pane to read longer descriptions and folder paths.
 Click an underlined attribute value to search **All folders** in the current NAM
 or IR tab. Each vendor and each model in a dual rig has its own link. This replaces
 the search and clears folder and Starred restrictions.
-The shipped vocabulary includes NAM Catalog aliases and its compact slot/make/model/gain
-export grammar; it does not require an external catalog file. Hints describe names,
-not verified equipment or processing, and never change the file or sound.
+The shipped vocabulary includes NAM Catalog aliases and compact device exports such as
+`M CR Imperial TON - Tone King Imperial Mk II Lead BAL.nam`. The gain-first prefix supplies
+gain, model, make and any captured pedal tags. The optional description adds settings.
+`DI` marks a cabinet-free export. When the file supplies a Type in its metadata,
+the browser uses it. Older make-first exports such as `A FEN DLX CL.nam` also
+produce tags. The alias vocabulary ships with the plugin.
 
 Folder inference stays within the configured library root. The nearest matching
 folder wins for each category, and filename hints take precedence over folders.
@@ -71,7 +74,7 @@ Knob settings are never read from IR names.
 NAM names outside the structured grammar get the same care. A brand can sit anywhere, such
 as `Vintage Brand Plexi`. A name that matches no known unit falls back to its model family
 (`Brand JCM800`). Setting labels tied to one source's gear, such as a channel called
-`Vintage`, apply only inside the structured Setting field.
+`Vintage` on a Mesa Rectifier, require the matching device.
 
 Explicit role folders also support names outside the dictionary:
 `Creators/My Studio`, `Vendors/My Brand`, `Brands/My Brand`, `Models/My Amp`,
@@ -86,8 +89,8 @@ identify their device vendor. IR rules live in
 naming registry; its `gear` speakers and mics and `modelFamilies` also apply to NAM names.
 A trailing `#` in a token covers its numbered variants. Add regression examples when
 extending this vocabulary, including a name from outside your own library.
-Hints are rebuilt from current rules when scanning or restoring the index, so
-dictionary changes do not require deleting the cache.
+Hints are rebuilt from current rules when scanning or restoring the index.
+Changes to inferred file types trigger a one-time rebuild of the index.
 
 Update the shipped table from a canonical NAM Catalog registry with
 `python scripts/generate-filename-vocabulary.py /path/to/name-registry.json`.

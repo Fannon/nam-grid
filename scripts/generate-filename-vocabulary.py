@@ -14,7 +14,7 @@ def normalized(value):
 
 def model_label(value):
     # The catalog shortens this VOX channel name to keep filenames portable.
-    return re.sub(r'\bTB\b', 'Top Boost', value)
+    return re.sub(r'(\bVOX AC30 )TB\b', r'\1Top Boost', value)
 
 
 def ir_hints(registry, tables, ir):
@@ -42,7 +42,7 @@ def ir_hints(registry, tables, ir):
 
 def generate(registry, ir=None):
     ir = json.loads(IR_VOCABULARY.read_text(encoding='utf-8')) if ir is None else ir
-    tables = {k: {} for k in ['vendors', 'creators', 'settings', 'gains', 'compactModels']}
+    tables = {k: {} for k in ['vendors', 'creators', 'settings', 'gains', 'compactModels', 'exportMakes', 'exportModels']}
     def add(table, key, token, label):
         if token:
             tables[table][(key, normalized(token))] = (key, token, label)
@@ -55,10 +55,22 @@ def generate(registry, ir=None):
             vendor_codes.setdefault(name, set()).update(a for a in aliases if a)
             for alias in aliases:
                 add('vendors', 'vendor', alias, name)
-    for name, code in registry.get('export', {}).get('make_codes', {}).items():
-        add('vendors', 'vendor', code, name)
+            if section != 'pedal_vendors':
+                make = item.get('code3') or item.get('filename_name')
+                if make and make.isalnum():
+                    add('exportMakes', 'vendor', make, name)
+    export = registry.get('export', {})
+    makes = {code: name for name, code in export.get('make_codes', {}).items()}
+    for code, name in makes.items():
+        if name != 'Dual rig':
+            add('vendors', 'vendor', code, name)
+        add('exportMakes', 'vendor', code, name)
+    for alias, code in export.get('make_aliases', {}).items():
+        if code in makes:
+            add('exportMakes', 'vendor', alias, makes[code])
     for code, name in [('HWTT', 'Hiwatt'), ('CRR', 'Carr'), ('MAGN', 'Magnatone'), ('Mesa', 'Mesa Boogie')]:
         add('vendors', 'vendor', code, name)
+    add('vendors', 'vendor', 'Thermionic Culture', 'Thermionic Culture')
     for name, item in registry.get('nam_vendors', {}).items():
         for alias in [name, item.get('code3'), *item.get('aliases', [])]:
             add('creators', 'platform' if item.get('kind') == 'platform' else 'creator', alias, name)
@@ -83,14 +95,27 @@ def generate(registry, ir=None):
     for token, label in [('Mesa2x12 V30', 'Mesa 2x12 with Vintage 30'), ('Marshall4x12 M25', 'Marshall 4x12 with G12M25'),
                          ('Top Boost', 'Top-boost channel'), ('Texas Flood', 'Creator Texas Flood setting'), ('El Mocambo', 'Creator El Mocambo setting')]:
         add('settings', 'channel' if token == 'Top Boost' else 'settings' if ' ' in token and token in ['Texas Flood', 'El Mocambo'] else 'mic/cab', token, label)
+    for token in ['O808', 'OD808']:
+        add('settings', 'chain', token, 'Maxon OD808 in the captured chain')
+    add('settings', 'settings', 'Beano', 'Beano setting')
     for token, label in registry.get('gain', {}).get('aliases', {}).items():
         add('gains', 'gain', token, 'Edge of breakup' if label == 'Edge' else label)
     for value in registry.get('gain', {}).get('categories', []):
         add('gains', 'gain', value, 'Edge of breakup' if value == 'Edge' else value)
     for value in ['Boost', 'Overdrive', 'Distortion', 'Fuzz', 'Compression', 'Saturation', 'Color']:
         add('gains', 'gain', value, value)
-    for name, token in registry.get('export', {}).get('model_codes', {}).items():
+    for name, token in export.get('model_codes', {}).items():
         add('compactModels', 'model', token, model_label(name))
+    export_models = {token: name for name, token in export.get('model_codes', {}).items()}
+    export_models.update(export.get('model_names', {}))
+    for alias, token in export.get('model_aliases', {}).items():
+        if token in export_models:
+            export_models[alias] = export_models[token]
+    preamps = registry.get('preamp_models', {})
+    for token, name in export_models.items():
+        add('exportModels', 'outboard' if name in preamps else 'model', token, model_label(name))
+    for name in preamps:
+        add('exportModels', 'outboard', name, name)
     models, originals = {}, {}
     def model_alias(target, token, label, vendor, priority):
         token = normalized(token)
@@ -109,7 +134,8 @@ def generate(registry, ir=None):
             model_alias(models, name, name, brand, 0)
             for code in vendor_codes.get(brand, [brand]):
                 model_alias(models, code + ' ' + model, name, brand, 1)
-                model_alias(models, code + ' ' + model_label(model), name, brand, 1)
+                expanded = model_label(brand + ' ' + model)[len(brand) + 1:]
+                model_alias(models, code + ' ' + expanded, name, brand, 1)
             for alias in item.get('aliases', []):
                 model_alias(models, alias, name, brand, 2)
             for alias in item.get('original_names', []):
@@ -122,6 +148,7 @@ def generate(registry, ir=None):
         if name in identities:
             label, vendor = identities[name]
             model_alias(originals, alias, label, vendor, 1)
+    model_alias(models, 'Culture Vulture', 'Thermionic Culture Culture Vulture', 'Thermionic Culture', 0)
     # Function words such as "Distortion" are Gain/Function values and folder names, not model names.
     for _, token, _ in tables['gains'].values():
         originals.pop(normalized(token), None)

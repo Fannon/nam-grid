@@ -93,7 +93,8 @@ public:
   }
   void Read(const Line& source, double delay,
             double length, double speed, double scatter, bool reverse,
-            bool glitch, int channel, double& result, double modulation = 0., double density = 0.)
+            bool glitch, int channel, double& result, double modulation = 0., double density = 0.,
+            double* wetBoost = nullptr)
   {
     const double overlap = 2. + 4. * std::clamp(density, 0., 1.);
     if (channel == 0)
@@ -134,11 +135,18 @@ public:
       sum += w * source.ReadSmooth(mGrains[g].age + modulation + (channel ? mGrains[g].offset : 0.));
       sumW += w;
     }
-    const double uncorr = std::clamp(scatter * 4. + (reverse ? 1. : 0.) + std::abs(speed - 1.) * 4., 0., 1.);
+    // Keep the returned grain sum strictly passive (<= 1.0 even for coherent periodic input)
+    // so feedback loops always decay below 100% Feedback; apply constant-power makeup only to
+    // the audible wet output tap outside the feedback return.
     const double cohDenom = std::max(1., sumW);
-    const double powerDenom = std::sqrt(cohDenom);
-    const double denom = cohDenom + uncorr * (powerDenom - cohDenom);
-    result = sum / denom;
+    result = sum / cohDenom;
+    if (wetBoost)
+    {
+      const double uncorr = std::clamp(scatter * 4. + (reverse ? 1. : 0.) + std::abs(speed - 1.) * 4., 0., 1.);
+      const double powerDenom = std::sqrt(cohDenom);
+      const double denom = cohDenom + uncorr * (powerDenom - cohDenom);
+      *wetBoost = cohDenom / denom;
+    }
   }
   void Advance()
   {
@@ -410,6 +418,7 @@ public:
       else
       {
         Stereo direct{}, pitchFeed{}, shifted{};
+        double grainWetBoost = 1.;
         const double wave = analog || pitch || fx ? std::sin(2. * grid_fx::pi * mPhase) : 0.;
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -424,7 +433,7 @@ public:
           }
           else if (granular)
           {
-            mSlices.Read(channel.line[0], time, option(uGrainLength), mRatio, option(uGrainScatter) * .01, mMode == 1, mMode == 2, ch, direct[ch], 0., option(uGrainDensity) * .01);
+            mSlices.Read(channel.line[0], time, option(uGrainLength), mRatio, option(uGrainScatter) * .01, mMode == 1, mMode == 2, ch, direct[ch], 0., option(uGrainDensity) * .01, &grainWetBoost);
           }
           else
           {
@@ -496,7 +505,7 @@ public:
           if (fx) echo = FeedbackEffect(echo, channel, ch, wave, option);
           echo = LowPass(echo, channel.tone, mTone);
           const double loop = echo - LowPass(echo, channel.low, mLowCut);
-          wet[ch] = tape ? loop : echo;
+          wet[ch] = tape ? loop : granular ? echo * grainWetBoost : echo;
           double send = dry[ch] + feedback * Limit(loop);
           if (tape || analog) send -= LowPass(send, channel.dc, mDC);
           if (tape)

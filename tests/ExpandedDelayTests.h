@@ -446,6 +446,26 @@ void TestExpandedDelays()
       const int sparse = activeShare(0.), dense = activeShare(100.);
       assert(sparse > 200 && dense > sparse);
     }
+    // Regression (PR #215 P1): Correlated periodic input in Granular Delay Reverse at Density=100%,
+    // Scatter=0%, Interval=0 must decay cleanly at Feedback=75% and 60% rather than self-oscillating.
+    {
+      UtilityControls gd;
+      gd.delay = {240., 75., 12000., 0., 100.};
+      Option(gd, uGrainDelayMode, 1.); // Reverse
+      Option(gd, uGrainLength, 120.);
+      Option(gd, uGrainDensity, 100.);
+      Option(gd, uGrainScatter, 0.);
+      Option(gd, uEchoInterval, 0.);
+      const int frames = static_cast<int>(rate * 8.);
+      Audio tone{std::vector<double>(frames), std::vector<double>(frames)};
+      for (int i = 0; i < static_cast<int>(rate * .5); ++i)
+        tone[0][i] = tone[1][i] = .1 * std::sin(2. * grid_fx::pi * 500. * i / rate);
+      const auto out75 = Render(E::GranularDelay, gd, rate, 128, tone);
+      assert(Peak(out75[0], rate, 7., 8.) < .005);
+      gd.delay[1] = 60.;
+      const auto out60 = Render(E::GranularDelay, gd, rate, 128, tone);
+      assert(Peak(out60[0], rate, 7., 8.) < .001);
+    }
     // A stereo quadrature tone encodes read direction. A slowing tape must
     // keep advancing even across a jump to several seconds of delay.
     {

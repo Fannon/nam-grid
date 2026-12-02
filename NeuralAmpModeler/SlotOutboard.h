@@ -43,8 +43,9 @@ public:
     }
     if (effect == SlotEffect::OutboardChannel && mStripFactor == 2)
     {
-      mStripOversampler = std::make_unique<std::array<grid_oversampling::IIR<2>, 2>>();
-      for (auto& filter : *mStripOversampler) filter.Reset();
+      mStripOversampler = std::make_unique<StripOversampler>();
+      for (auto& filter : mStripOversampler->wet) filter.Reset();
+      for (auto& filter : mStripOversampler->dry) filter.Reset();
     }
     mMixBypass.Reset(mRate);
     mColourHeadroomGain = 1.;
@@ -204,44 +205,42 @@ public:
         }
         if (mEffect == SlotEffect::OutboardChannel)
         {
-          // 2x oversampled loudness-compensated Spiral saturation; 0% bypasses bit-identically.
+          // 2x oversampled loudness-compensated Spiral saturation with phase-matched dry reference
+          // so partial Mix blends stay free of comb notches; 0% Saturate or 0% Mix bypasses bit-identically.
           const double sat = v[4] * .01;
-          const double preSatL = wetL, preSatR = wetR;
-          if (mStripFactor == 2 && mStripOversampler)
-          {
-            mMixBypass.Target(sat > 0.);
-            mMixBypass.Tick();
-          }
-          if (sat > 0. || (mStripFactor == 2 && mStripOversampler && !mMixBypass.IsDry()))
-          {
-            constexpr double kSpiralPeak = 1.0796115888910367;
-            const double drive = 1. + 2.5 * sat;
-            const auto shape = [&](double x) {
-              return sat > 0. ? x + sat * (AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) / drive - x) : x;
-            };
-            if (mStripFactor == 2 && mStripOversampler)
-            {
-              auto upL = (*mStripOversampler)[0].Upsample(wetL);
-              auto upR = right ? (*mStripOversampler)[1].Upsample(wetR) : std::array<double, 2>{};
-              for (int phase = 0; phase < 2; ++phase)
-              {
-                upL[phase] = shape(upL[phase]);
-                if (right) upR[phase] = shape(upR[phase]);
-              }
-              wetL = (*mStripOversampler)[0].Downsample(upL);
-              if (right) wetR = (*mStripOversampler)[1].Downsample(upR);
-              wetL = mMixBypass.Apply(preSatL, wetL);
-              if (right) wetR = mMixBypass.Apply(preSatR, wetR);
-            }
-            else
-            {
-              wetL = shape(wetL);
-              if (right) wetR = shape(wetR);
-            }
-          }
           mix = v[6] * .01;
           output = mOutput(v[5] / 20., [](double x) { return std::pow(10., x); });
           Monitor(mStrip->Gain(0), right ? mStrip->Gain(1) : 1., mix);
+          const double preSatL = wetL, preSatR = wetR;
+          constexpr double kSpiralPeak = 1.0796115888910367;
+          const double drive = 1. + 2.5 * sat;
+          const auto shape = [&](double x) {
+            return sat > 0. ? x + sat * (AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) / drive - x) : x;
+          };
+          if (mStripFactor == 2 && mStripOversampler)
+          {
+            mMixBypass.Target(sat > 0. && v[6] > 0.);
+            mMixBypass.Tick();
+            if (!mMixBypass.IsDry())
+            {
+              const double osWetL = mStripOversampler->wet[0].Tick(preSatL, shape);
+              const double osWetR = right ? mStripOversampler->wet[1].Tick(preSatR, shape) : 0.;
+              const double alignedDryL = mStripOversampler->dry[0].Tick(dryL, [](double x) { return x; });
+              const double alignedDryR = right ? mStripOversampler->dry[1].Tick(dryR, [](double x) { return x; }) : 0.;
+              const double osBlendL = alignedDryL + mix * (osWetL - alignedDryL);
+              const double osBlendR = right ? alignedDryR + mix * (osWetR - alignedDryR) : 0.;
+              const double rawBlendL = mix == 0. ? dryL : dryL + mix * (preSatL - dryL);
+              const double rawBlendR = right ? (mix == 0. ? dryR : dryR + mix * (preSatR - dryR)) : 0.;
+              wetL = mMixBypass.Apply(rawBlendL, osBlendL);
+              if (right) wetR = mMixBypass.Apply(rawBlendR, osBlendR);
+              blended = true;
+            }
+          }
+          else if (sat > 0.)
+          {
+            wetL = shape(wetL);
+            if (right) wetR = shape(wetR);
+          }
         }
       }
       if (mColour)
@@ -323,10 +322,15 @@ private:
     for (int phase = 0; phase < Factor; ++phase) mColour->TickMono(upL[phase]);
     l = mColourOversampler->fir[0].Downsample(upL);
   }
+  struct StripOversampler
+  {
+    std::array<grid_oversampling::IIR<2>, 2> wet;
+    std::array<grid_oversampling::IIR<2>, 2> dry;
+  };
   static constexpr double kGuitarHeadroom = 3.9810717055349722; // +12 dB pre-drive / -12 dB post-trim.
   std::unique_ptr<ColourOversampler> mColourOversampler;
   std::unique_ptr<std::array<grid_oversampling::IIR<2>, 2>> mBandsOversampler;
-  std::unique_ptr<std::array<grid_oversampling::IIR<2>, 2>> mStripOversampler;
+  std::unique_ptr<StripOversampler> mStripOversampler;
   grid_oversampling::MixBypass mMixBypass;
   int mColourFactor = 2, mBandsFactor = 2, mStripFactor = 2;
   void Monitor(double l, double r, double mix)

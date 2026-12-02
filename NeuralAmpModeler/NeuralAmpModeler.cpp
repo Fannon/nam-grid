@@ -429,9 +429,21 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
     mPedalKnob.fill(-1.);
     mWahActiveCC.fill(0);
     mWahKnob.fill(-1.);
+    mVst3Relay.Reset();
+    mLastPedalRelayEpoch = mPedalRelayEpoch.load(std::memory_order_acquire);
   }
   if (!holding)
   {
+    const uint32_t relayEpoch = mPedalRelayEpoch.load(std::memory_order_acquire);
+    if (relayEpoch != mLastPedalRelayEpoch)
+    {
+      mLastPedalRelayEpoch = relayEpoch;
+      mPedalActiveCC.fill(0);
+      mPedalKnob.fill(-1.);
+      mWahActiveCC.fill(0);
+      mWahKnob.fill(-1.);
+      mVst3Relay.Reset();
+    }
     mHeldGlobals.Refresh(0, [&](auto& g) {
       g.inputGain = GetParam(PerformanceParam(grid_performance::InputGain))->DBToAmp();
       g.outputGain = GetParam(kOutputLevel)->DBToAmp();
@@ -503,30 +515,34 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
   }
 #ifdef VST3_API
   // VST3 maps each MIDI CC to a single Position parameter via getMidiControllerAssignment.
-  // When that primary slot moves, broadcast its normalized position to any sibling Volume Pedal
-  // or Wah slots listening to the same CC so one expression pedal can crossfade parallel lanes.
+  // Mirror genuine moves on that primary real Volume Pedal or Wah slot to sibling real
+  // Volume Pedal / Wah slots on the same CC without letting hidden slots hijack CCs or
+  // broadcasting restored positions on activation/recall.
   if (!holding)
   {
-    std::array<bool, 128> claimed{};
+    const uint32_t pedalMask = mPedalMask.load(std::memory_order_acquire);
+    std::array<grid_midi::Vst3PedalRelay<FixedNAMGrid::kSlots>::SlotInput, FixedNAMGrid::kSlots> relaySlots{};
+    std::array<double, FixedNAMGrid::kSlots> volMidiOut{}, wahMidiOut{};
     for (size_t slot = 0; slot < controls.size(); ++slot)
     {
-      auto& u = controls[slot].utility;
-      const auto relay = [&](int cc, double pos, int& activeCC, double& target) {
-        if (cc < 1 || cc >= 128) return;
-        if (!claimed[cc])
-        {
-          claimed[cc] = true;
-          const int midiVal = std::clamp(static_cast<int>(std::lround(pos * 1.27)), 0, 127);
-          if (midiVal != mMidiCCValue[cc]) { mMidiCCValue[cc] = midiVal; mMidiCCChanged[cc] = true; }
-        }
-        else if (mMidiCCChanged[cc])
-        {
-          activeCC = cc;
-          target = mMidiCCValue[cc] / 127.;
-        }
+      const auto& u = controls[slot].utility;
+      relaySlots[slot] = {
+        (pedalMask & (1u << slot)) != 0,
+        (pedalMask & (1u << (slot + FixedNAMGrid::kSlots))) != 0,
+        static_cast<int>(std::lround(u.extra.volumePedal[5])),
+        u.extra.volumePedal[0],
+        static_cast<int>(std::lround(u.wahCC)),
+        u.wah[0]
       };
-      relay(static_cast<int>(std::lround(u.extra.volumePedal[5])), u.extra.volumePedal[0], mPedalActiveCC[slot], u.midiPedal);
-      relay(static_cast<int>(std::lround(u.wahCC)), u.wah[0], mWahActiveCC[slot], u.wahMidiPedal);
+      volMidiOut[slot] = u.midiPedal;
+      wahMidiOut[slot] = u.wahMidiPedal;
+    }
+    mVst3Relay.ProcessBlock(relaySlots, mPedalKnob, mPedalActiveCC, volMidiOut,
+                            mWahKnob, mWahActiveCC, wahMidiOut, mMidiCCValue, mMidiCCChanged);
+    for (size_t slot = 0; slot < controls.size(); ++slot)
+    {
+      controls[slot].utility.midiPedal = volMidiOut[slot];
+      controls[slot].utility.wahMidiPedal = wahMidiOut[slot];
     }
   }
 #endif
@@ -745,6 +761,8 @@ void NeuralAmpModeler::OnReset()
   mPedalKnob.fill(-1.);
   mWahActiveCC.fill(0);
   mWahKnob.fill(-1.);
+  mVst3Relay.Reset();
+  mLastPedalRelayEpoch = mPedalRelayEpoch.load(std::memory_order_acquire);
   mMasterGain = GetParam(kOutputLevel)->DBToAmp();
   mGlobalInputGain = GetParam(PerformanceParam(grid_performance::InputGain))->DBToAmp();
   mMasterCoefficient = std::exp(-1. / (.005 * sampleRate));
@@ -1373,6 +1391,7 @@ void NeuralAmpModeler::RecallPerformanceScene(size_t scene)
     SendParameterValueFromDelegate(i, value, true); EndInformHostOfParamChange(i);
   }
   _UpdateControlsFromModel(); _NotifyHostStateChanged();
+  mPedalRelayEpoch.fetch_add(1, std::memory_order_release);
 }
 bool NeuralAmpModeler::HasPerformanceScene(size_t scene) const
 {
@@ -2043,6 +2062,7 @@ void NeuralAmpModeler::_ApplyRig(nlohmann::json rig, const std::string& name, co
   DirtyParametersFromUI();
 #endif
   _UpdateControlsFromModel(); _NotifyHostStateChanged();
+  mPedalRelayEpoch.fetch_add(1, std::memory_order_release);
 }
 
 std::string NeuralAmpModeler::LoadRigPreset(const std::filesystem::path& path)
@@ -2795,15 +2815,18 @@ void NeuralAmpModeler::_CommitSlot(size_t slot, PreparedSlot prepared, bool upda
   mSlotIR1Loaded[slot] = config.effect == SlotEffect::CabinetIR && hasIR1;
   mSlotIR2Loaded[slot] = config.effect == SlotEffect::CabinetIR && hasIR2;
   mSlotEffects[slot] = config.effect;
-  uint32_t freezeMask = 0, stutterMask = 0;
+  uint32_t freezeMask = 0, stutterMask = 0, pedalMask = 0;
   for (size_t i = 0; i < mSlotEffects.size(); ++i)
   {
     if (mSlotEffects[i] == SlotEffect::Stutter) stutterMask |= 1u << i;
     if (mSlotEffects[i] == SlotEffect::Granulator) stutterMask |= 1u << (i + FixedNAMGrid::kSlots);
     if (mSlotEffects[i] == SlotEffect::Freeze) freezeMask |= 1u << i;
     if (mSlotEffects[i] == SlotEffect::ShimmerReverb) freezeMask |= 1u << (i + FixedNAMGrid::kSlots);
+    if (mSlotEffects[i] == SlotEffect::VolumePedal) pedalMask |= 1u << i;
+    if (mSlotEffects[i] == SlotEffect::Wah) pedalMask |= 1u << (i + FixedNAMGrid::kSlots);
   }
   mFreezeMask.store(freezeMask); mStutterMask.store(stutterMask);
+  mPedalMask.store(pedalMask, std::memory_order_release);
   // Preserve main's finite 60 s render policy; active Freeze/Shimmer holds are
   // reported separately as infinite by the processing callback.
   std::array<double, 4> rowTails{};
@@ -3067,6 +3090,7 @@ void NeuralAmpModeler::_UnserializeApplyConfig(nlohmann::json& config)
       }
     }
   }
+  mPedalRelayEpoch.fetch_add(1, std::memory_order_release);
 }
 
 void NeuralAmpModeler::_ClearModel(size_t slot, SlotEffect effect)

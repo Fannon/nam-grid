@@ -107,6 +107,18 @@ void TestVolumePedalMidiClap(const clap_plugin* plugin, json cleared, Load load)
     cross[std::string("B 1 ") + kEffectParameters[uVolumeInvert].name] = 1.;
     load(cross);
     assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
+    // Saved positions (without MIDI) remain independent on activation: A at 25%, B (inverted) at 75% (both = 0.25 gain).
+    auto parked = cross;
+    parked[std::string("A 1 ") + kEffectParameters[uVolumePosition].name] = 25.;
+    parked[std::string("B 1 ") + kEffectParameters[uVolumePosition].name] = 75.;
+    plugin->stop_processing(plugin); plugin->deactivate(plugin);
+    load(parked);
+    assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
+    const double parkedGain = render({});
+    assert(std::abs(parkedGain - 20. * std::log10(.25)) < .2); // Both parallel lanes at 0.25 -> -12.04 dB.
+    plugin->stop_processing(plugin); plugin->deactivate(plugin);
+    load(cross);
+    assert(plugin->activate(plugin, 48000., 1, 512)); assert(plugin->start_processing(plugin));
     auto toe = cc(0xB0, 11, 127);
     // At heel (0): A muted, B full -> total gain ~ -6 dB (one of two parallel lanes);
     // at toe (127): A full, B muted -> identical ~ -6 dB; at midpoint (64): both at 0.5 -> ~ -6 dB!

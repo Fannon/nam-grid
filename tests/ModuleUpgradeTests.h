@@ -1,4 +1,5 @@
 #pragma once
+#include "PedalCCRelay.h"
 #include "SlotOutboard.h"
 #include "RoadmapEffects.h"
 
@@ -270,5 +271,76 @@ void TestVolumePedal()
     for (size_t i = 400; i < 800; ++i) dippedPeak = std::max(dippedPeak, std::abs(attack[i]) / .5);
     for (size_t i = attack.size() - 400; i < attack.size(); ++i) reswollenPeak = std::max(reswollenPeak, std::abs(attack[i]) / .5);
     assert(dippedPeak < .3 && reswollenPeak > .9);
+  }
+  // Regression (PR #214 P1 & P2): VST3 primary-slot CC relay must ignore hidden non-pedal/non-Wah
+  // slots, preserve restored saved Positions without MIDI, and broadcast genuine primary moves.
+  {
+    using Relay = grid_midi::Vst3PedalRelay<16>;
+    Relay relay;
+    std::array<double, 16> volKnob{}, wahKnob{}, volOut{}, wahOut{};
+    std::array<int, 16> volActive{}, wahActive{};
+    std::array<int, 128> directVal{}; directVal.fill(-1);
+    std::array<bool, 128> directChg{};
+
+    auto resetAll = [&]() {
+      relay.Reset();
+      volKnob.fill(-1.); wahKnob.fill(-1.);
+      volActive.fill(0); wahActive.fill(0);
+      volOut.fill(-1.); wahOut.fill(-1.);
+    };
+    auto step = [&](const std::array<Relay::SlotInput, 16>& slots) {
+      for (size_t s = 0; s < 16; ++s)
+      {
+        auto follow = [&](int cc, double pos, double& last, int& active) {
+          if (pos != last || cc != active) { last = pos; active = 0; }
+          if (cc >= 1 && cc < 128 && directChg[cc]) active = cc;
+          return active ? directVal[active] / 127. : -1.;
+        };
+        volOut[s] = follow(slots[s].volumeCC, slots[s].volumePos, volKnob[s], volActive[s]);
+        wahOut[s] = follow(slots[s].wahCC, slots[s].wahPos, wahKnob[s], wahActive[s]);
+      }
+      relay.ProcessBlock(slots, volKnob, volActive, volOut, wahKnob, wahActive, wahOut, directVal, directChg);
+      directChg.fill(false);
+    };
+
+    // P1: Pre 1 (slot 0) is an empty NAM slot with hidden Volume CC 11 / Position 100%.
+    // Real Volume Pedal in A 1 (slot 4) and real Wah in B 1 (slot 8) share CC 11.
+    // Moving A 1 to heel (0%) must NOT be hijacked by Pre 1's hidden 100%, and must broadcast 0.0 to B 1 Wah.
+    resetAll();
+    std::array<Relay::SlotInput, 16> p1{};
+    for (auto& s : p1) { s.volumeCC = 11; s.volumePos = 100.; } // Hidden defaults in every empty slot!
+    p1[4].isVolumePedal = true; p1[4].volumeCC = 11; p1[4].volumePos = 100.;
+    p1[8].isWah = true; p1[8].wahCC = 11; p1[8].wahPos = 50.;
+    step(p1); // Activation baseline: no override.
+    assert(volOut[4] == -1. && wahOut[8] == -1.);
+    p1[4].volumePos = 0.; // Host delivers CC 11 = heel to mapped primary A 1 Position.
+    step(p1);
+    assert(volOut[4] == -1. && wahOut[8] == 0.); // A 1 follows its own 0%, B 1 Wah gets relayed 0.0!
+    step(p1); // Steady block holds relayed heel on B 1 Wah.
+    assert(volOut[4] == -1. && wahOut[8] == 0.);
+
+    // P2: Activation/recall with two real Volume Pedals on CC 11 at different saved positions (25% & 75%)
+    // and NO MIDI events must preserve both saved positions without synthesizing a broadcast.
+    resetAll();
+    std::array<Relay::SlotInput, 16> p2{};
+    p2[0].isVolumePedal = true; p2[0].volumeCC = 11; p2[0].volumePos = 25.;
+    p2[1].isVolumePedal = true; p2[1].volumeCC = 11; p2[1].volumePos = 75.;
+    step(p2);
+    assert(volOut[0] == -1. && volOut[1] == -1.);
+    step(p2);
+    assert(volOut[0] == -1. && volOut[1] == -1.);
+    // Genuine live move on primary slot 0 (25% -> 60%) broadcasts 0.60 to sibling slot 1.
+    p2[0].volumePos = 60.;
+    step(p2);
+    assert(volOut[0] == -1. && std::abs(volOut[1] - .6) < 1.e-12);
+    // Moving sibling slot 1's own Position knob afterwards reverts slot 1 to its own knob ("last move wins").
+    p2[1].volumePos = 40.;
+    step(p2);
+    assert(volOut[0] == -1. && volOut[1] == -1.);
+    // Reassigning primary slot on CC 11 baselines cleanly without jumping existing siblings.
+    p2[0].volumeCC = 0; // Remove old primary -> slot 1 becomes primary (baselined at 40%).
+    p2[2].isVolumePedal = true; p2[2].volumeCC = 11; p2[2].volumePos = 80.;
+    step(p2);
+    assert(volOut[1] == -1. && volOut[2] == -1.);
   }
 }

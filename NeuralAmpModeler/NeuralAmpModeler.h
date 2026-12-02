@@ -19,6 +19,7 @@
 #include "LibraryBrowser.h"
 #include "LevelAnalysis.h"
 #include "GridTuner.h"
+#include "PedalCCRelay.h"
 #include "UserPaths.h"
 #include <algorithm>
 #include <array>
@@ -395,7 +396,11 @@ private:
   bool mRoutingOpen = false;
   // Low 16 bits: Freeze slots; high 16 bits: Shimmer slots. One control/audio snapshot.
   // Stutter slots in bits 0-15, Granulator slots (Freeze) in bits 16-31.
-  std::atomic<uint32_t> mFreezeMask{0}, mStutterMask{0};
+  // Pedal mask: VolumePedal slots in bits 0-15, Wah slots in bits 16-31.
+  std::atomic<uint32_t> mFreezeMask{0}, mStutterMask{0}, mPedalMask{0};
+  std::atomic<uint32_t> mPedalRelayEpoch{0};
+  uint32_t mLastPedalRelayEpoch = 0;
+  grid_midi::Vst3PedalRelay<FixedNAMGrid::kSlots> mVst3Relay;
   std::array<nlohmann::json, 3> mPerformanceScenes{nlohmann::json::object(), nlohmann::json::object(), nlohmann::json::object()};
   std::array<std::string, 4> mMacroNames{"Macro 1", "Macro 2", "Macro 3", "Macro 4"};
   double mTunerGain = 1., mMasterGain = 1., mMasterCoefficient = 0.;

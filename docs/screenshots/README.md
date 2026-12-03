@@ -103,6 +103,10 @@ for newly generated captures. `--help` prints the command syntax.
 Append `--pages` instead to refresh only `settings` and `control` (Modulation),
 using the same demo rig and library as the full gallery.
 
+Append `--views` to refresh the full-editor views, including the main grid image,
+without repeating the module gallery. The preset-browser capture rescans the
+generated presets and selects All folders before rendering its results.
+
 It creates the demo library and renders every view, then each built-in module in
 the empty A4 slot, cropped to the editor panel, as `modules/<module-name>.bmp`. The NAM
 and Cabinet IR panes are cropped from the `nam` and `ir` frames in the same way. The tool uses a private temporary `NAM_GRID_HOME` for settings and demo files,

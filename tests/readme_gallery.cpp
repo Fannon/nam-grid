@@ -72,14 +72,15 @@ static std::string ModuleSlug(const char* name)
 
 static int Run(int argc, char** argv)
 {
-  const char* usage = "Usage: nam-readme-gallery <nam-grid.clap> <repository root> <output directory> [--module <slug> | --pages]\n"
+  const char* usage = "Usage: nam-readme-gallery <nam-grid.clap> <repository root> <output directory> [--module <slug> | --pages | --views]\n"
                       "Focused preset check: --preset-save-smoke; browser text check: --browser-text-smoke; graph preview: --capture-graphs.\n";
   if (argc == 2 && std::string(argv[1]) == "--help") { std::cout << usage; return 0; }
   const bool captureGraphs = argc == 5 && std::string(argv[4]) == "--capture-graphs";
   const bool browserTextSmoke = argc == 5 && std::string(argv[4]) == "--browser-text-smoke";
   const bool presetSmoke = argc == 5 && std::string(argv[4]) == "--preset-save-smoke";
   const bool pagesOnly = argc == 5 && std::string(argv[4]) == "--pages";
-  if (argc != 4 && !captureGraphs && !presetSmoke && !browserTextSmoke && !pagesOnly && !(argc == 6 && std::string(argv[4]) == "--module"))
+  const bool viewsOnly = argc == 5 && std::string(argv[4]) == "--views";
+  if (argc != 4 && !captureGraphs && !presetSmoke && !browserTextSmoke && !pagesOnly && !viewsOnly && !(argc == 6 && std::string(argv[4]) == "--module"))
     throw std::runtime_error(usage);
   const std::string filter = captureGraphs ? "capture-graphs" : browserTextSmoke ? "browser-text" : presetSmoke ? "bitcrusher" : argc == 6 ? ModuleSlug(argv[5]) : "";
   if (argc == 6)
@@ -362,7 +363,11 @@ static int Run(int argc, char** argv)
     click(grid_layout::modeLeft + 82, grid_layout::optionsY); play(1000); shot("eq-shelf");
     click(grid_layout::modeLeft + 82, grid_layout::optionsY);
     { const auto [x, y] = tile(4); click(x, y); } play(800); shot("browser-modules"); click(grid_layout::pageRight - 192, 448); // Cancel
-    click(470, 28); play(1500); shot("browser-presets"); click(grid_layout::pageRight - 133, 688); // Close
+    click(470, 28); play(500);
+    // The startup scan can finish before the demo presets above are written.
+    // Rescan and select All folders so a recalled empty folder cannot hide them.
+    click(80, 144); click(190, 688); play(1500);
+    shot("browser-presets"); click(grid_layout::pageRight - 133, 688); // Close
     click(settingsX, 28); play(800); shot("settings"); click(grid_layout::pageCloseX, 28);
     click((grid_layout::modulationLeft + grid_layout::modulationRight) / 2, grid_layout::headerY); play(2000); shot("control"); click(grid_layout::pageCloseX, 28);
     constexpr int tunerX = (grid_layout::tunerLeft + grid_layout::tunerRight) / 2;
@@ -371,7 +376,7 @@ static int Run(int argc, char** argv)
   }
   // Every built-in module with its defaults in the empty A4 slot, cropped to the editor panel.
   std::filesystem::create_directories(out / "modules");
-  for (const auto& group : nam_library::kModuleGroups)
+  if (!viewsOnly) for (const auto& group : nam_library::kModuleGroups)
     for (const auto effect : group.effects)
     {
       const auto slug = ModuleSlug(SlotEffectName(effect));

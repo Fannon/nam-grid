@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string_view>
 #include <map>
+#include <memory>
 #include <set>
 #include <utility>
 #include <unordered_set>
@@ -28,43 +29,40 @@ bool ReadSharedText(const std::filesystem::path& file, size_t maxBytes, std::str
 #ifdef _WIN32
   // Grant FILE_SHARE_DELETE so atomic MoveFileExW replacements from another thread or
   // plugin instance are never blocked by concurrent reads of cache/settings/favorites.
-  const HANDLE handle = CreateFileW(file.c_str(), GENERIC_READ,
+  const HANDLE opened = CreateFileW(file.c_str(), GENERIC_READ,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (handle == INVALID_HANDLE_VALUE)
+  if (opened == INVALID_HANDLE_VALUE)
     return false;
+  const std::unique_ptr<void, decltype(&CloseHandle)> handle(opened, &CloseHandle);
   LARGE_INTEGER size{};
-  if (!GetFileSizeEx(handle, &size) || size.QuadPart < 0
+  if (!GetFileSizeEx(handle.get(), &size) || size.QuadPart < 0
       || static_cast<unsigned long long>(size.QuadPart) > maxBytes)
-  {
-    CloseHandle(handle);
     return false;
-  }
   text.resize(static_cast<size_t>(size.QuadPart));
   size_t offset = 0;
   while (offset < text.size())
   {
     const DWORD chunk = static_cast<DWORD>(std::min<size_t>(text.size() - offset, 1u << 24));
     DWORD read = 0;
-    if (!ReadFile(handle, text.data() + offset, chunk, &read, nullptr) || read == 0)
+    if (!ReadFile(handle.get(), text.data() + offset, chunk, &read, nullptr) || read == 0)
     {
-      CloseHandle(handle);
       text.clear();
       return false;
     }
     offset += read;
   }
-  CloseHandle(handle);
   return true;
 #else
   std::error_code error;
-  if (!std::filesystem::exists(file, error))
+  if (!std::filesystem::is_regular_file(file, error))
     return false;
-  const auto size = std::filesystem::file_size(file, error);
-  if (error || size > maxBytes)
-    return false;
-  std::ifstream stream(file, std::ios::binary);
+  // An atomic replacement can change the path after open. Get the size from the stream.
+  std::ifstream stream(file, std::ios::binary | std::ios::ate);
   if (!stream)
+    return false;
+  const std::streamoff size = stream.tellg();
+  if (size < 0 || static_cast<std::uintmax_t>(size) > maxBytes || !stream.seekg(0))
     return false;
   text.resize(static_cast<size_t>(size));
   return text.empty() || static_cast<bool>(stream.read(text.data(), static_cast<std::streamsize>(text.size())));

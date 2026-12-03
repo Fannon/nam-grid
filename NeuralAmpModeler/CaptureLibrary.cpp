@@ -22,6 +22,55 @@ namespace nam_library
 {
 namespace
 {
+bool ReadSharedText(const std::filesystem::path& file, size_t maxBytes, std::string& text)
+{
+  text.clear();
+#ifdef _WIN32
+  // Grant FILE_SHARE_DELETE so atomic MoveFileExW replacements from another thread or
+  // plugin instance are never blocked by concurrent reads of cache/settings/favorites.
+  const HANDLE handle = CreateFileW(file.c_str(), GENERIC_READ,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE)
+    return false;
+  LARGE_INTEGER size{};
+  if (!GetFileSizeEx(handle, &size) || size.QuadPart < 0
+      || static_cast<unsigned long long>(size.QuadPart) > maxBytes)
+  {
+    CloseHandle(handle);
+    return false;
+  }
+  text.resize(static_cast<size_t>(size.QuadPart));
+  size_t offset = 0;
+  while (offset < text.size())
+  {
+    const DWORD chunk = static_cast<DWORD>(std::min<size_t>(text.size() - offset, 1u << 24));
+    DWORD read = 0;
+    if (!ReadFile(handle, text.data() + offset, chunk, &read, nullptr) || read == 0)
+    {
+      CloseHandle(handle);
+      text.clear();
+      return false;
+    }
+    offset += read;
+  }
+  CloseHandle(handle);
+  return true;
+#else
+  std::error_code error;
+  if (!std::filesystem::exists(file, error))
+    return false;
+  const auto size = std::filesystem::file_size(file, error);
+  if (error || size > maxBytes)
+    return false;
+  std::ifstream stream(file, std::ios::binary);
+  if (!stream)
+    return false;
+  text.resize(static_cast<size_t>(size));
+  return text.empty() || static_cast<bool>(stream.read(text.data(), static_cast<std::streamsize>(text.size())));
+#endif
+}
+
 std::string Lower(std::string value)
 {
   for (auto& ch : value)
@@ -413,10 +462,10 @@ Settings ReadSettings(const std::filesystem::path& settingsFile)
   Settings result;
   try
   {
-    if (!std::filesystem::exists(settingsFile) || std::filesystem::file_size(settingsFile) > 1024 * 1024)
+    std::string text;
+    if (settingsFile.empty() || !ReadSharedText(settingsFile, 1024 * 1024, text))
       return result;
-    std::ifstream stream(settingsFile, std::ios::binary);
-    const auto config = nlohmann::json::parse(stream);
+    const auto config = nlohmann::json::parse(text);
     result.namFolders = NormalizeFolders(config.value("NamFolders", std::vector<std::string>{}));
     result.irFolders = NormalizeFolders(config.value("IrFolders", std::vector<std::string>{}));
     result.rescanOnStartup = config.value("RescanOnStartup", true);
@@ -1436,11 +1485,9 @@ std::optional<Stars> ReadFavorites(const std::filesystem::path& file)
     std::error_code error;
     if (file.empty() || !std::filesystem::exists(file, error)) return error ? std::nullopt : std::optional(result);
     if (!std::filesystem::is_regular_file(file, error) || error) return std::nullopt;
-    const auto size = std::filesystem::file_size(file, error);
-    if (error || size > kMaxFavoritesBytes) return std::nullopt;
-    std::ifstream input(file, std::ios::binary);
-    if (!input) return std::nullopt;
-    const auto config = nlohmann::json::parse(input, [](int depth, nlohmann::json::parse_event_t, nlohmann::json&) {
+    std::string text;
+    if (!ReadSharedText(file, kMaxFavoritesBytes, text)) return std::nullopt;
+    const auto config = nlohmann::json::parse(text, [](int depth, nlohmann::json::parse_event_t, nlohmann::json&) {
       if (depth > 128) throw std::runtime_error("Favorites nesting exceeds the supported limit.");
       return true;
     });
@@ -1561,11 +1608,10 @@ IndexEntries ReadIndex(const std::filesystem::path& file)
   IndexEntries entries;
   try
   {
-    std::error_code error;
-    if (file.empty() || !std::filesystem::exists(file, error) || std::filesystem::file_size(file, error) > 256u * 1024 * 1024)
+    std::string text;
+    if (file.empty() || !ReadSharedText(file, 256u * 1024 * 1024, text))
       return entries;
-    std::ifstream stream(file, std::ios::binary);
-    const auto index = nlohmann::json::parse(stream);
+    const auto index = nlohmann::json::parse(text);
     if (index.value("Version", 0) != kIndexVersion)
       return entries;
     for (const auto& item : index.at("Files"))

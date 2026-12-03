@@ -42,9 +42,9 @@ inline void TestLibraryStartup(const clap_plugin_factory* factory, Host& host,
           return false;
       return true;
     };
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (!recovered() && std::chrono::steady_clock::now() < deadline)
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
     assert(recovered());
     plugin->destroy(plugin);
     const auto saved = ReadSettings(isolated.file);

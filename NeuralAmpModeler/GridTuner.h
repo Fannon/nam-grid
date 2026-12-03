@@ -143,6 +143,7 @@ public:
   {
     // Also called at audio block boundaries by host automation. No locks or
     // notifications here; the sleeping worker checks the flag every 20 ms.
+    if (mEnabled.load(std::memory_order_relaxed) == enable) return;
     if (mEnabled.exchange(enable) == enable) return;
     mGeneration.fetch_add(1);
     mFrequency.store(0.);

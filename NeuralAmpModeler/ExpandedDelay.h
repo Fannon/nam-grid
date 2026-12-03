@@ -128,25 +128,39 @@ public:
       }
     }
     double sum = 0., sumW = 0.;
-    for (int g = 0; g < kPoolGrains; ++g)
+    if (channel == 0)
     {
-      if (!mActive[g]) continue;
-      const double w = .5 - .5 * std::cos(2. * grid_fx::pi * mGrains[g].phase);
-      sum += w * source.ReadSmooth(mGrains[g].age + modulation + (channel ? mGrains[g].offset : 0.));
-      sumW += w;
+      for (int g = 0; g < kPoolGrains; ++g)
+      {
+        if (!mActive[g]) { mCachedWeight[g] = 0.; continue; }
+        const double w = .5 - .5 * std::cos(2. * grid_fx::pi * mGrains[g].phase);
+        mCachedWeight[g] = w;
+        sum += w * source.ReadSmooth(mGrains[g].age + modulation);
+        sumW += w;
+      }
+      mCachedCohDenom = std::max(1., sumW);
+      if (wetBoost)
+      {
+        const double uncorr = std::clamp(scatter * 4. + (reverse ? 1. : 0.) + std::abs(speed - 1.) * 4., 0., 1.);
+        const double powerDenom = std::sqrt(mCachedCohDenom);
+        const double denom = mCachedCohDenom + uncorr * (powerDenom - mCachedCohDenom);
+        mCachedWetBoost = mCachedCohDenom / denom;
+        *wetBoost = mCachedWetBoost;
+      }
+    }
+    else
+    {
+      for (int g = 0; g < kPoolGrains; ++g)
+      {
+        if (!mActive[g]) continue;
+        sum += mCachedWeight[g] * source.ReadSmooth(mGrains[g].age + modulation + mGrains[g].offset);
+      }
+      if (wetBoost) *wetBoost = mCachedWetBoost;
     }
     // Keep the returned grain sum strictly passive (<= 1.0 even for coherent periodic input)
     // so feedback loops always decay below 100% Feedback; apply constant-power makeup only to
     // the audible wet output tap outside the feedback return.
-    const double cohDenom = std::max(1., sumW);
-    result = sum / cohDenom;
-    if (wetBoost)
-    {
-      const double uncorr = std::clamp(scatter * 4. + (reverse ? 1. : 0.) + std::abs(speed - 1.) * 4., 0., 1.);
-      const double powerDenom = std::sqrt(cohDenom);
-      const double denom = cohDenom + uncorr * (powerDenom - cohDenom);
-      *wetBoost = cohDenom / denom;
-    }
+    result = sum / mCachedCohDenom;
   }
   void Advance()
   {
@@ -169,9 +183,10 @@ private:
   }
   GrainLauncher mLauncher;
   std::array<GrainLauncher::Grain, kPoolGrains> mGrains{};
-  std::array<double, kPoolGrains> mIncrement{};
+  std::array<double, kPoolGrains> mIncrement{}, mCachedWeight{};
   std::array<bool, kPoolGrains> mActive{};
   double mRate = 48000., mPosition = 0., mSpawnCountdown = 0.;
+  double mCachedCohDenom = 1., mCachedWetBoost = 1.;
   bool mStarted = false;
 };
 
@@ -406,7 +421,8 @@ public:
       mCounter = (mCounter + 1) % 16;
       const Stereo dry{left[i], right ? right[i] : left[i]};
       const int heads = tape ? std::popcount(spaceHeads[mMode]) : 1;
-      const double headGain = heads > 0 ? 1. / std::sqrt(static_cast<double>(heads)) : 0.;
+      static constexpr std::array<double, 5> kInvSqrtHeads{0., 1., .7071067811865476, .5773502691896258, .5};
+      const double headGain = heads >= 0 && heads <= 4 ? kInvSqrtHeads[heads] : 1. / std::sqrt(static_cast<double>(heads));
       // Normalize the tape return by the sum of the enabled head gains.
       const double feedback = (tape ? SpaceTapeFeedback(v[1]) : analog ? BBDFeedback(v[1]) : .01 * v[1]) * live * mModeGain * headGain;
       Stereo wet{};
@@ -511,10 +527,11 @@ public:
           if (tape)
           {
             const double drive = 1. + .037 * v[3];
+            const double invDrive = 1. / drive;
             // Clamp at the curve's peak, where its slope is zero: louder playing then
             // saturates smoothly instead of folding back to quieter echoes.
-            send = channel.tape.Tick(send, [drive](double x) {
-              return AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) / drive;
+            send = channel.tape.Tick(send, [drive, invDrive](double x) {
+              return AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) * invDrive;
             });
           }
           if (analog)
@@ -522,7 +539,8 @@ public:
             const double envelope = Envelope(send, channel.compress);
             const double compressed = send / std::sqrt(std::max(.002025, envelope));
             const double drive = .7 + .013 * v[3] + (mMode == 4 ? .8 : 0.);
-            send = channel.bbd.Tick(compressed, [drive](double x) { return std::tanh(drive * x) / drive; });
+            const double invDrive = 1. / drive;
+            send = channel.bbd.Tick(compressed, [drive, invDrive](double x) { return std::tanh(drive * x) * invDrive; });
           }
           if (granular && mMode == kGrainShimmer)
           {

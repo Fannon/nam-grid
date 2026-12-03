@@ -91,6 +91,59 @@ public:
         right[i] = (mid - side) * mValue[1];
     }
   }
+  // Lane-alignment fast path: skips UtilityControls construction, gain/balance/width math,
+  // and mode crossfades while preserving bit-identical fractional delay history and slew.
+  void ProcessDelayOnly(double* left, double* right, int frames, double delayMs)
+  {
+    if (mHistory[0].empty() || mHistory[1].empty() || frames <= 0) return;
+    const auto clampNaN = [](double v, double lo, double hi) { return !(v >= lo) ? lo : (v > hi ? hi : v); };
+    const double delay = clampNaN(delayMs, 0., 20.) * .001 * mRate;
+    if (mFirst)
+    {
+      mDelay = delay;
+      mFirst = false;
+    }
+    const size_t size = mHistory[0].size();
+    const double maxDelay = static_cast<double>(size - 4);
+    if (mDelay == 0. && delay == 0.)
+    {
+      for (int i = 0; i < frames; ++i)
+      {
+        const double l = left[i], r = right ? right[i] : l;
+        mHistory[0][mIndex] = l;
+        mHistory[1][mIndex] = r;
+        if (++mIndex == size) mIndex = 0;
+      }
+      return;
+    }
+    const auto read = [&](int ch, double d) {
+      d = clampNaN(d, 0., maxDelay);
+      if (d == 0.) return mHistory[ch][mIndex];
+      const auto at = [&](size_t off) {
+        return mHistory[ch][mIndex >= off ? mIndex - off : size - (off - mIndex)];
+      };
+      if (d < 1.)
+      {
+        const double y0 = at(0), y1 = at(1), y2 = at(2);
+        return y0 * (.5 * (1. - d) * (2. - d)) + y1 * (d * (2. - d)) + y2 * (-.5 * d * (1. - d));
+      }
+      const size_t whole = static_cast<size_t>(d);
+      const double t = d - static_cast<double>(whole);
+      const double a = at(whole - 1), b = at(whole), c = at(whole + 1), d4 = at(whole + 2);
+      return b + .5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d4 + t * (3. * (b - c) + d4 - a)));
+    };
+    for (int i = 0; i < frames; ++i)
+    {
+      const double l = left[i], r = right ? right[i] : l;
+      mDelay += std::clamp(delay - mDelay, -.25, .25);
+      mHistory[0][mIndex] = l;
+      mHistory[1][mIndex] = r;
+      left[i] = read(0, mDelay);
+      if (right)
+        right[i] = read(1, mDelay);
+      if (++mIndex == size) mIndex = 0;
+    }
+  }
 
 private:
   std::array<double, 3> mValue{1., 1., 1.}, mTarget{1., 1., 1.}, mIncrement{};

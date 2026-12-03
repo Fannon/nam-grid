@@ -45,15 +45,16 @@ public:
       const double clip = mClip.Tick()[0] * .01;
       const double mode = mMode.Tick()[0];
       const double release = mRelease(v[1], [&](double ms) { return std::exp(-1. / (.001 * ms * mRate * mFactor)); });
-      const double slowRelease = std::sqrt(std::sqrt(release));
-      std::array<double, 2> x{l[i] * input / ceiling, r ? r[i] * input / ceiling : 0.};
+      const double slowRelease = mSlowRelease(release, [](double r) { return std::sqrt(std::sqrt(r)); });
+      const double invCeiling = 1. / ceiling, inScale = input * invCeiling;
+      std::array<double, 2> x{l[i] * inScale, r ? r[i] * inScale : 0.};
       double sampleGain = 1.;
       if (mFactor == 4) ProcessOversampled(mOversampling->four, x, r != nullptr, clip, mode, release, slowRelease, sampleGain);
       else ProcessOversampled(mOversampling->two, x, r != nullptr, clip, mode, release, slowRelease, sampleGain);
       // Reconstruction may overshoot a bounded high-rate signal. A shared
       // emergency trim enforces the host-sample ceiling and retains stereo balance.
       const double peak = std::max(std::abs(x[0]), std::abs(x[1]));
-      const double target = 1. / std::max(1., peak);
+      const double target = peak > 1. ? 1. / peak : 1.;
       if (target < mPostGain)
       {
         mPostGain = target;
@@ -128,7 +129,7 @@ private:
       if (preclip > 0.) ShapeLinked(pair, mPreviousClip, .70794578438, preclip, stereo);
       else mPreviousClip = {pair[0], pair[1]};
       const double peak = std::max(std::abs(pair[0]), std::abs(pair[1]));
-      const double target = 1. / std::max(1., peak);
+      const double target = peak > 1. ? 1. / peak : 1.;
       if (target < mHeld) { mHeld = target; mHold = int(.002 * mRate * Factor); }
       else if (mHold > 0) --mHold;
       else mHeld = 1. + release * (mHeld - 1.);
@@ -149,7 +150,7 @@ private:
   std::array<double, 2> mPreviousClip{}, mPreviousSafety{};
   grid_fx::SmoothControls<2> mControls;
   grid_fx::SmoothControls<1> mInput, mClip, mMode;
-  grid_fx::Memo mInputGain, mCeiling, mRelease;
+  grid_fx::Memo mInputGain, mCeiling, mRelease, mSlowRelease;
   double mRate = 48000., mAttack = 0., mSlowAttack = 0., mFast = 1., mSlow = 1., mHeld = 1., mPostGain = 1., mReduction = 0.;
   int mFactor = 4, mHold = 0, mPostHold = 0;
 };

@@ -285,7 +285,7 @@ public:
     const double knee = punch ? 3. : 9.;
     if (mFirst)
     {
-      mRatio = ratio; mHysteresis = controls.gateHysteresis;
+      mRatio = ratio; mHysteresis = std::clamp(controls.gateHysteresis, 0., 12.);
       mThreshold = threshold;
       mAmount = amount;
       mReduction = mFast = mSlow = gate ? amount : 0.;
@@ -334,8 +334,7 @@ public:
         {
           const double power = right ? std::max(detL * detL, detR * detR) : detL * detL;
           mPower = Smooth(mPower, power, mCompRmsRelease);
-          mEnvelope = std::sqrt(mPower);
-          level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+          level = mPower <= 1.e-24 ? -240. : 10. * std::log10(mPower);
         }
       }
       double target;

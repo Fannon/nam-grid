@@ -84,6 +84,26 @@ void TestIRControls()
     assert(magnitude(10000., 0., 2000.) < .05);
     assert(std::abs(magnitude(2000., 0., 2000.) - std::sqrt(.5)) < .002);
   }
+  {
+    // A smoothed cut that finishes between 16-sample update ticks must still update coefficients.
+    SlotIR processor;
+    processor.Reset(100.);
+    UtilityControls c; c.irLowCut = 0.; c.irHighCut = 20000.;
+    double x = 0.;
+    processor.Process(&x, 1, c); // mFirst updates at 1 Hz; mCounter advances to 1.
+    c.irLowCut = 40.;
+    std::array<double, 200> settle{};
+    processor.Process(settle.data(), static_cast<int>(settle.size()), c);
+    double energy = 0.;
+    for (int i = 0; i < 200; ++i)
+    {
+      double s = std::sin(6.283185307179586 * 10. * i / 100.);
+      processor.Process(&s, 1, c);
+      if (i >= 100) energy += s * s;
+    }
+    const double mag = std::sqrt(energy / 100. * 2.);
+    assert(mag < .15); // 40 Hz 12 dB/oct HPF strongly attenuates 10 Hz; a stuck 1 Hz HPF passes ~1.0.
+  }
   // Different channel taps survive repeated preparation in both length modes.
   for (auto mode : {AdaptiveIR::Mode::Cabinet, AdaptiveIR::Mode::Long})
     for (bool mono : {false, true})

@@ -35,13 +35,13 @@ public:
     mInput = {};
     mHigh = {};
     mInputIndex = mHighIndex = 0;
-    mKernel = DesignedKernel();
+    mKernel = DesignedKernel().data();
   }
   static const std::array<double, taps>& DesignedKernel()
   {
     // The first caller is Reset during preparation. Coefficients depend on the
-    // factor, not the host rate; subsequent instances copy the same design.
-    static const auto kernel = [] { FIR filter; filter.Design(); return filter.mKernel; }();
+    // factor, not the host rate; every instance shares this read-only kernel.
+    static const auto kernel = [] { std::array<double, taps> k{}; Design(k); return k; }();
     return kernel;
   }
   static std::complex<double> Response(double hz, double highRate)
@@ -52,7 +52,7 @@ public:
     return response;
   }
   // The designed coefficients, for tests that convolve directly.
-  const std::array<double, taps>& Kernel() const { return mKernel; }
+  const std::array<double, taps>& Kernel() const { return DesignedKernel(); }
   template <class Nonlinear>
   double Tick(double input, Nonlinear&& nonlinear)
   {
@@ -121,12 +121,12 @@ public:
   // Cepstral minimum-phase conversion: same magnitude, causal impulse response, so
   // the interpolation and decimation filters need no lookahead. The polyphase index
   // mapping is unchanged, which is why only latency and phase change.
-  void MinimumPhase()
+  static void MinimumPhase(std::array<double, taps>& kernel)
   {
     constexpr int fftSize = 1 << 15;
     std::vector<std::complex<double>> spectrum(fftSize);
     for (int i = 0; i < taps; ++i)
-      spectrum[i] = mKernel[i];
+      spectrum[i] = kernel[i];
     CepstrumFft(spectrum, false);
     for (auto& value : spectrum)
       value = std::log(std::max(1.e-12, std::abs(value)));
@@ -143,10 +143,10 @@ public:
     double sum = 0.;
     for (int i = 0; i < taps; ++i)
     {
-      mKernel[i] = folded[i].real();
-      sum += mKernel[i];
+      kernel[i] = folded[i].real();
+      sum += kernel[i];
     }
-    for (double& x : mKernel)
+    for (double& x : kernel)
       x /= sum;
   }
   static void CepstrumFft(std::vector<std::complex<double>>& values, bool inverse)
@@ -183,7 +183,7 @@ public:
   }
 
 private:
-  void Design()
+  static void Design(std::array<double, taps>& kernel)
   {
     double sum = 0.;
     for (int i = 0; i < taps; ++i)
@@ -191,12 +191,12 @@ private:
       const double x = i - (taps - 1) * .5;
       const double sinc = x == 0. ? .9 / factor : std::sin(2. * pi * (.45 / factor) * x) / (pi * x);
       const double window = .42 - .5 * std::cos(2. * pi * i / (taps - 1)) + .08 * std::cos(4. * pi * i / (taps - 1));
-      mKernel[i] = sinc * window;
-      sum += mKernel[i];
+      kernel[i] = sinc * window;
+      sum += kernel[i];
     }
-    for (double& x : mKernel)
+    for (double& x : kernel)
       x /= sum;
-    MinimumPhase();
+    MinimumPhase(kernel);
   }
   // Pair independent phases in SIMD registers and split long sums across four
   // accumulators to hide add latency (2x/4x on arm64, 4x on x64). NEON uses
@@ -210,10 +210,10 @@ private:
       auto a = vdupq_n_f64(0.), b = a, c = a, d = a;
       for (int sample = 0; sample < BaseTaps; sample += 4)
       {
-        a = vfmaq_f64(a, vld1q_f64(mKernel.data() + 2 * (sample + 0)), vdupq_n_f64(mInput[mInputIndex + sample + 0]));
-        b = vfmaq_f64(b, vld1q_f64(mKernel.data() + 2 * (sample + 1)), vdupq_n_f64(mInput[mInputIndex + sample + 1]));
-        c = vfmaq_f64(c, vld1q_f64(mKernel.data() + 2 * (sample + 2)), vdupq_n_f64(mInput[mInputIndex + sample + 2]));
-        d = vfmaq_f64(d, vld1q_f64(mKernel.data() + 2 * (sample + 3)), vdupq_n_f64(mInput[mInputIndex + sample + 3]));
+        a = vfmaq_f64(a, vld1q_f64(mKernel + 2 * (sample + 0)), vdupq_n_f64(mInput[mInputIndex + sample + 0]));
+        b = vfmaq_f64(b, vld1q_f64(mKernel + 2 * (sample + 1)), vdupq_n_f64(mInput[mInputIndex + sample + 1]));
+        c = vfmaq_f64(c, vld1q_f64(mKernel + 2 * (sample + 2)), vdupq_n_f64(mInput[mInputIndex + sample + 2]));
+        d = vfmaq_f64(d, vld1q_f64(mKernel + 2 * (sample + 3)), vdupq_n_f64(mInput[mInputIndex + sample + 3]));
       }
       vst1q_f64(up, vaddq_f64(vaddq_f64(a, b), vaddq_f64(c, d)));
       return;
@@ -222,7 +222,7 @@ private:
     {
       auto sum = vdupq_n_f64(0.);
       for (int sample = 0; sample < BaseTaps; ++sample)
-        sum = vfmaq_f64(sum, vld1q_f64(mKernel.data() + 2 * sample), vdupq_n_f64(mInput[mInputIndex + sample]));
+        sum = vfmaq_f64(sum, vld1q_f64(mKernel + 2 * sample), vdupq_n_f64(mInput[mInputIndex + sample]));
       vst1q_f64(up, sum);
       return;
     }
@@ -230,7 +230,7 @@ private:
     {
       // Four accumulators per phase pair hide the multiply-add dependency.
       const double* in = &mInput[mInputIndex];
-      const double* kernel = mKernel.data();
+      const double* kernel = mKernel;
       float64x2_t a0 = vdupq_n_f64(0.), a1 = a0, b0 = a0, b1 = a0, c0 = a0, c1 = a0, d0 = a0, d1 = a0;
       for (int sample = 0; sample < BaseTaps; sample += 4, in += 4, kernel += 16)
       {
@@ -252,7 +252,7 @@ private:
     {
       float64x2_t low = vdupq_n_f64(0.), high = vdupq_n_f64(0.);
       const double* in = &mInput[mInputIndex];
-      const double* kernel = mKernel.data();
+      const double* kernel = mKernel;
       for (int group = 0; group < (taps - 1) / (factor * 2); ++group)
       {
         const float64x2_t first = vdupq_n_f64(in[0]), second = vdupq_n_f64(in[1]);
@@ -277,7 +277,7 @@ private:
       // which bounds the filter by add latency instead of throughput; the split
       // changes the result by roundoff only.
       const double* in = &mInput[mInputIndex];
-      const double* kernel = mKernel.data();
+      const double* kernel = mKernel;
       __m128d a0 = _mm_setzero_pd(), a1 = a0, b0 = a0, b1 = a0, c0 = a0, c1 = a0, d0 = a0, d1 = a0;
       for (int sample = 0; sample < BaseTaps; sample += 4, in += 4, kernel += 16)
       {
@@ -303,7 +303,7 @@ private:
       const auto input = _mm_set1_pd(mInput[mInputIndex + sample]);
       for (int pair = 0; pair < factor / 2; ++pair)
         sums[pair] = _mm_add_pd(sums[pair], _mm_mul_pd(
-          _mm_loadu_pd(mKernel.data() + factor * sample + 2 * pair), input));
+          _mm_loadu_pd(mKernel + factor * sample + 2 * pair), input));
     }
     for (int pair = 0; pair < factor / 2; ++pair) _mm_storeu_pd(up + 2 * pair, sums[pair]);
     return;
@@ -321,10 +321,10 @@ private:
       auto a = vdupq_n_f64(0.), b = a, c = a, d = a;
       for (int sample = 0; sample < BaseTaps; sample += 4)
       {
-        a = vfmaq_f64(a, vld1q_f64(mKernel.data() + 2 * (sample + 0)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 0)));
-        b = vfmaq_f64(b, vld1q_f64(mKernel.data() + 2 * (sample + 1)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 1)));
-        c = vfmaq_f64(c, vld1q_f64(mKernel.data() + 2 * (sample + 2)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 2)));
-        d = vfmaq_f64(d, vld1q_f64(mKernel.data() + 2 * (sample + 3)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 3)));
+        a = vfmaq_f64(a, vld1q_f64(mKernel + 2 * (sample + 0)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 0)));
+        b = vfmaq_f64(b, vld1q_f64(mKernel + 2 * (sample + 1)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 1)));
+        c = vfmaq_f64(c, vld1q_f64(mKernel + 2 * (sample + 2)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 2)));
+        d = vfmaq_f64(d, vld1q_f64(mKernel + 2 * (sample + 3)), vld1q_f64(mHigh.data() + mHighIndex + 2 * (sample + 3)));
       }
       vst1q_f64(down, vaddq_f64(vaddq_f64(a, b), vaddq_f64(c, d)));
       return;
@@ -333,14 +333,14 @@ private:
     {
       auto sum = vdupq_n_f64(0.);
       for (int tap = 0; tap < taps - 1; tap += 2)
-        sum = vfmaq_f64(sum, vld1q_f64(mKernel.data() + tap), vld1q_f64(mHigh.data() + mHighIndex + tap));
+        sum = vfmaq_f64(sum, vld1q_f64(mKernel + tap), vld1q_f64(mHigh.data() + mHighIndex + tap));
       vst1q_f64(down, sum);
       return;
     }
     if constexpr (factor == 4 && BaseTaps % 4 == 0)
     {
       const double* ring = &mHigh[mHighIndex];
-      const double* kernel = mKernel.data();
+      const double* kernel = mKernel;
       float64x2_t a0 = vdupq_n_f64(0.), a1 = a0, b0 = a0, b1 = a0, c0 = a0, c1 = a0, d0 = a0, d1 = a0;
       for (int tap = 0; tap < taps - 1; tap += 16, ring += 16, kernel += 16)
       {
@@ -361,7 +361,7 @@ private:
     {
       float64x2_t low = vdupq_n_f64(0.), high = vdupq_n_f64(0.);
       const double* ring = &mHigh[mHighIndex];
-      const double* kernel = mKernel.data();
+      const double* kernel = mKernel;
       for (int group = 0; group < (taps - 1) / (factor * 2); ++group)
       {
         low = vfmaq_f64(low, vld1q_f64(kernel), vld1q_f64(ring));
@@ -381,7 +381,7 @@ private:
     {
       // Four accumulators per register, as in Interpolate.
       const double* ring = &mHigh[mHighIndex];
-      const double* kernel = mKernel.data();
+      const double* kernel = mKernel;
       __m128d a0 = _mm_setzero_pd(), a1 = a0, b0 = a0, b1 = a0, c0 = a0, c1 = a0, d0 = a0, d1 = a0;
       for (int tap = 0; tap < taps - 1; tap += 16, ring += 16, kernel += 16)
       {
@@ -403,7 +403,7 @@ private:
     for (int tap = 0; tap < taps - 1; tap += factor)
       for (int pair = 0; pair < factor / 2; ++pair)
         sums[pair] = _mm_add_pd(sums[pair], _mm_mul_pd(
-          _mm_loadu_pd(mKernel.data() + tap + 2 * pair),
+          _mm_loadu_pd(mKernel + tap + 2 * pair),
           _mm_loadu_pd(mHigh.data() + mHighIndex + tap + 2 * pair)));
     for (int pair = 0; pair < factor / 2; ++pair) _mm_storeu_pd(down + 2 * pair, sums[pair]);
     return;
@@ -414,7 +414,7 @@ private:
 
   }
 
-  std::array<double, taps> mKernel{};
+  const double* mKernel = DesignedKernel().data();
   std::array<double, 256> mInput{};
   std::array<double, 2 * highRing> mHigh{};
   int mInputIndex = 0, mHighIndex = 0;

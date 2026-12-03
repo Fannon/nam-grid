@@ -74,15 +74,23 @@ private:
       mGain = mPhase * mPhase * mPhase;
       if (mGain == 0.) mAge = 0.;
     }
-    const double relativeDB = 10. * std::log10(std::max(1.e-24, 2. * mPower) / (mThreshold * mThreshold));
-    double shade = std::clamp((18. - relativeDB) / 24., 0., 1.);
-    if (peak > 8. * mThreshold) shade = 0.; // Restore pick brightness before the RMS catches up.
+    double shade = 0.;
+    if (peak <= 8. * mThreshold)
+    {
+      const double threshSq = mThreshold * mThreshold;
+      const double power2 = std::max(1.e-24, 2. * mPower);
+      if (power2 <= threshSq * .2511886431509580)
+        shade = 1.;
+      else if (power2 < threshSq * 63.09573444801933)
+        shade = std::clamp((18. - 10. * std::log10(power2 / threshSq)) / 24., 0., 1.);
+    }
     mShade = shade + (shade < mShade ? mClearPole : mShadePole) * (mShade - shade);
     if (std::abs(mShade - shade) < 1.e-8) mShade = shade;
     if (mShade != mLastShade)
     {
       mLastShade = mShade;
-      const double cutoff = std::min(.40 * mRate, 20000. * std::pow(900. / 20000., mShade));
+      static constexpr double kLogCutoffRatio = -3.101092789211817; // ln(900 / 20000)
+      const double cutoff = std::min(.40 * mRate, 20000. * std::exp(mShade * kLogCutoffRatio));
       mG = std::tan(3.14159265358979323846 * cutoff / mRate);
     }
     const double lowL = mFilter[0].Tick(left, mG, 1.4142135623730951).low;

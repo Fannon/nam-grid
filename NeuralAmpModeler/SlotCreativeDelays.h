@@ -14,6 +14,9 @@ public:
     mRate = rate; mControls.Reset(rate); mExtras.Reset(rate); mHeads = {};
     for (auto& line : mLine) line.Reset(static_cast<int>(rate * 8.1));
     mLow = {}; mDC = {}; mSaturator = {}; mPhase = 0.; mCounter = 0; mFirst = true; mCrossFeedback = 0.; mDrain.Reset(rate);
+    mDCcoefficient = grid_reverb::Coefficient(60., mRate);
+    mSmooth = std::exp(-1. / (.02 * mRate));
+    mLastTone = -1.;
     mShared = mShareChannels;
   }
   // Tests compare the shared-channel path with the full two-channel path.
@@ -35,10 +38,10 @@ public:
       mMixLaw.Tick(c.constantDry);
       const auto& v = mControls.Tick(); const auto& extra = mExtras.Tick();
       const double live = mDrain.Tick(draining);
-      if (mCounter == 0)
+      if (mCounter == 0 && v[2] != mLastTone)
       {
-        mDamping = grid_reverb::Coefficient(v[2], mRate); mDCcoefficient = grid_reverb::Coefficient(60., mRate);
-        mSmooth = std::exp(-1. / (.02 * mRate));
+        mLastTone = v[2];
+        mDamping = grid_reverb::Coefficient(v[2], mRate);
       }
       mCounter = (mCounter + 1) % 32;
       mOutput = mOutputGain(extra[1] / 20., [](double x) { return std::pow(10., x); });
@@ -49,7 +52,7 @@ public:
       mCrossFeedback = cross + mSmooth * (mCrossFeedback-cross);
       const grid_reverb::Stereo dry{left[i], right ? right[i] : left[i]};
       grid_reverb::Stereo wet{}, feedback{};
-      const double modulation = extra[0] * .01 * .001 * (std::sin(mPhase) + .15 * std::sin(7. * mPhase));
+      const double modulation = extra[0] == 0. ? 0. : extra[0] * .01 * .001 * (std::sin(mPhase) + .15 * std::sin(7. * mPhase));
       for (int ch = 0; ch < (mShared ? 1 : 2); ++ch)
       {
         for (int head = 0; head < 4; ++head)
@@ -91,7 +94,7 @@ private:
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;
   grid_fx::DrainRamp mDrain;
-  double mRate = 48000., mPhase = 0., mDamping = 0., mDCcoefficient = 0., mOutput = 1., mSmooth = 0., mCrossFeedback = 0.;
+  double mRate = 48000., mPhase = 0., mDamping = 0., mDCcoefficient = 0., mOutput = 1., mSmooth = 0., mCrossFeedback = 0., mLastTone = -1.;
   grid_fx::Memo mOutputGain;
   int mCounter = 0; bool mFirst = true, mShared = true, mShareChannels = true;
 };
@@ -115,7 +118,7 @@ public:
       mDiffuserSamples[i] = mDiffusers[i].Samples(1.);
     }
     mLow = {}; mFeedbackDC = {}; mDCCoefficient = grid_reverb::Coefficient(60., rate);
-    mPhase = 0.; mCounter = 0; mDrain.Reset(rate);
+    mPhase = 0.; mCounter = 0; mLastTone = -1.; mLastDiffusion = -1.; mDryWeight = 1.; mWetWeight = 0.; mDrain.Reset(rate);
   }
   void Process(double* left, double* right, int frames, const UtilityControls& c, bool draining = false)
   {
@@ -128,20 +131,26 @@ public:
       mMixLaw.Tick(c.constantDry);
       const auto& v = mControls.Tick(); const auto& extra = mExtras.Tick();
       const double diffusion = mDiffusion.Tick()[0] * .01, live = mDrain.Tick(draining);
-      if (mCounter == 0) mCoefficient = grid_reverb::Coefficient(v[2], mRate);
+      if (mCounter == 0 && v[2] != mLastTone) { mLastTone = v[2]; mCoefficient = grid_reverb::Coefficient(v[2], mRate); }
       mCounter = (mCounter + 1) % 32;
       mOutput = mOutputGain(extra[1] / 20., [](double x) { return std::pow(10., x); });
       const grid_reverb::Stereo dry{left[i], right ? right[i] : left[i]};
       grid_reverb::Stereo repeat{};
+      const double motionScale = extra[0] * .01 * .0007 * mRate;
       for (int ch = 0; ch < 2; ++ch)
       {
-        const double movement = extra[0] * .01 * .0007 * std::sin(mPhase + ch * 1.5707963267948966);
-        repeat[ch] = grid_reverb::LowPass(mLine[ch].Read(v[0] * .001 * mRate, movement * mRate), mLow[ch], mCoefficient);
+        const double movementSamples = motionScale == 0. ? 0. : motionScale * std::sin(mPhase + ch * 1.5707963267948966);
+        repeat[ch] = grid_reverb::LowPass(mLine[ch].Read(v[0] * .001 * mRate, movementSamples), mLow[ch], mCoefficient);
       }
       auto blurred = repeat;
       for (int j = 0; j < 12; ++j) blurred = mDiffusers[j].Tick(blurred, mDiffuserSamples[j], {1., 1.}, .65);
-      const double dryWeight = diffusion == 0. ? 1. : diffusion == 1. ? 0. : std::cos(diffusion * .5 * grid_fx::pi);
-      const double wetWeight = diffusion == 0. ? 0. : diffusion == 1. ? 1. : std::sin(diffusion * .5 * grid_fx::pi);
+      if (diffusion != mLastDiffusion)
+      {
+        mLastDiffusion = diffusion;
+        mDryWeight = diffusion == 0. ? 1. : diffusion == 1. ? 0. : std::cos(diffusion * .5 * grid_fx::pi);
+        mWetWeight = diffusion == 0. ? 0. : diffusion == 1. ? 1. : std::sin(diffusion * .5 * grid_fx::pi);
+      }
+      const double dryWeight = mDryWeight, wetWeight = mWetWeight;
       for (int ch = 0; ch < 2; ++ch)
       {
         const double wet = dryWeight * repeat[ch] + wetWeight * blurred[ch];
@@ -168,6 +177,7 @@ private:
   grid_reverb::Stereo mLow{}, mFeedbackDC{};
   grid_fx::DrainRamp mDrain;
   double mRate = 48000., mCoefficient = 0., mDCCoefficient = 0., mOutput = 1., mPhase = 0.;
+  double mLastTone = -1., mLastDiffusion = -1., mDryWeight = 1., mWetWeight = 0.;
   grid_fx::Memo mOutputGain;
   int mCounter = 0;
 };

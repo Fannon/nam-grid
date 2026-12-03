@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Reduced audio-thread CPU and memory overhead across active modulation, empty/parallel routing, and several built-in effects (Wah Crybaby/Vox, Stereo Doubler, Dark Gate, Granular Delay, Filter, Flanger, Diffused Delay, Smooth Compressor, Spring/Room/Hall reverbs, Tube Boost, and Peak Limiter) without changing sound. Cached NAM post-EQ, Graphic EQ, and Cabinet/Dual-IR response curves during playback, fixed Cabinet IR cut updates that finish between coefficient steps, and updated the Module Browser details view to list all controls for Gate, Smooth/Punch Comp, Guitar EQ, and Cut EQ.
 - Modulation previews now follow Jet Flanger, Shin-ei 68, Tremolo waveform and Bipolar Frequency Shifter modes. Optical Tremolo shows its photocell target explicitly.
 
 ### Sound changes and DSP fixes

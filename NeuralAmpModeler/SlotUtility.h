@@ -501,7 +501,8 @@ public:
     mLadder = std::make_unique<std::array<LadderPath, 2>>();
     for (auto& path : *mLadder) { path.four.Reset(); path.two.Reset(); }
     mLadderActive = mFormantActive = false;
-    mLadderCut = mFormantCut = -1.;
+    // The sample rate can change while the cutoff in Hz stays the same.
+    mAppliedCut = mLadderCut = mFormantCut = -1.;
     mLadderFactor = LadderFactorForRate(mRate);
     Update();
   }
@@ -604,7 +605,7 @@ private:
     mAppliedCut = cut; mAppliedQ = mQ;
     mInvQ = 1. / mAppliedQ;
     mBandGain = std::max(1., mInvQ);
-    if (cutChanged || mG == 0.)
+    if (cutChanged)
       mG = std::tan(grid_fx::pi * mAppliedCut / mRate);
     if (needLadder)
     {

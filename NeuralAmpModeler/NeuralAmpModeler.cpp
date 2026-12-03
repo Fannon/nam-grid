@@ -812,6 +812,7 @@ void NeuralAmpModeler::OnReset()
           leftA.mRawAudio, rightA, leftA.mRawAudioSampleRate,
           leftB.mRawAudio, rightB, leftB.mRawAudioSampleRate,
           sampleRate, longIR, AdaptiveIR::maximumSeconds);
+        ++mSlotIRPreviewRevisions[i];
         SendControlMsgFromDelegate(kCtrlTagGridSlotBase + static_cast<int>(i), kMsgTagLoadedModel);
       }
     }
@@ -1227,10 +1228,16 @@ noise_print::Profile NeuralAmpModeler::GetNoiseProfile(size_t slot) const
   return mGrids[mEditGrid].stages[slot].GetNoiseProfile(mNoiseEpochs[slot], mNoiseProfiles[slot]);
 }
 
-grid_response_fft::IRPreview NeuralAmpModeler::GetSlotIRPreview(size_t slot) const
+grid_response_fft::IRPreview NeuralAmpModeler::GetSlotIRPreview(size_t slot, uint64_t* revision) const
 {
   const auto guard = _LockControls();
-  if (slot >= FixedNAMGrid::kSlots || mSlotEffects[slot] != SlotEffect::CabinetIR)
+  if (slot >= FixedNAMGrid::kSlots)
+  {
+    if (revision) *revision = 0;
+    return {};
+  }
+  if (revision) *revision = mSlotIRPreviewRevisions[slot];
+  if (mSlotEffects[slot] != SlotEffect::CabinetIR)
     return {};
   return mSlotIRPreview[slot];
 }
@@ -2843,6 +2850,7 @@ void NeuralAmpModeler::_CommitSlot(size_t slot, PreparedSlot prepared, bool upda
 
   mSlotInfo[slot] = info;
   mSlotIRPreview[slot] = config.effect == SlotEffect::CabinetIR ? prepared.irPreview : grid_response_fft::IRPreview{};
+  ++mSlotIRPreviewRevisions[slot];
   mSlotGear[slot] = config.effect == SlotEffect::CabinetIR ? nam_library::Gear::Cabinet : nam_library::Gear::Unknown;
   if (config.effect == SlotEffect::NAM && !config.path.empty())
   {

@@ -3188,14 +3188,10 @@ private:
       const double alignMs = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRAlign))->Value();
       const double lowCut = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRLowCut))->Value();
       const double highCut = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRHighCut))->Value();
-      const std::array<double, 13> irDisplayKey{
-        mIRResponseValid ? 1. : 0., dual ? 1. : 0., longIR ? 1. : 0., mIRPreview.hostRate, mIRPreview.seconds,
-        balance, invertB ? 1. : 0., alignMs, lowCut, highCut,
-        static_cast<double>(mIRPreview.response[0]) + static_cast<double>(mIRPreview.response[191]) + static_cast<double>(mIRPreview.response[383]),
-        static_cast<double>(mIRPreview.responseB[0]) + static_cast<double>(mIRPreview.responseB[191]) + static_cast<double>(mIRPreview.responseB[383]),
-        mIRPreview.upper};
-      if (irDisplayKey != mIRDisplayKey)
+      const std::array<double, 5> irDisplayKey{balance, invertB ? 1. : 0., alignMs, lowCut, highCut};
+      if (mIRPreviewRevision != mIRDisplayRevision || irDisplayKey != mIRDisplayKey)
       {
+        mIRDisplayRevision = mIRPreviewRevision;
         mIRDisplayKey = irDisplayKey;
         mIRDisplayCurves = mIRResponseValid
           ? grid_response_fft::EvaluateIRDisplay(mIRPreview, balance, invertB, alignMs, lowCut, highCut)
@@ -3629,7 +3625,8 @@ private:
   }
   void UpdateIRResponse()
   {
-    mIRPreview = PLUG()->GetSlotIRPreview(mSlot);
+    // IRs with identical magnitudes can have different phase and cancel differently.
+    mIRPreview = PLUG()->GetSlotIRPreview(mSlot, &mIRPreviewRevision);
     mIRResponse = mIRPreview.response;
     mIRUpper = mIRPreview.upper;
     mIRSeconds = mIRPreview.seconds;
@@ -4095,7 +4092,8 @@ private:
   std::array<float, 385> mNamEQCurve{};
   std::array<double, graphic_eq::kBands + 4> mGraphicKey{-1.};
   std::array<float, 385> mGraphicCurve{};
-  std::array<double, 13> mIRDisplayKey{-1.};
+  uint64_t mIRPreviewRevision = 0, mIRDisplayRevision = 0;
+  std::array<double, 5> mIRDisplayKey{};
   grid_response_fft::IRDisplayCurves mIRDisplayCurves{};
   std::array<float, signal_monitor::spectrumPoints> mSpectrum{};
   double mSpectrumTime = 0.; // Last window received; stale spectra are hidden.

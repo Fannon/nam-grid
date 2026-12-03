@@ -218,7 +218,7 @@ public:
   bool IsSlotIR1Loaded(size_t slot) const;
   bool IsSlotIR2Loaded(size_t slot) const;
   NAMModelInfo GetSlotModelInfo(size_t slot) const;
-  grid_response_fft::IRPreview GetSlotIRPreview(size_t slot) const;
+  grid_response_fft::IRPreview GetSlotIRPreview(size_t slot, uint64_t* revision = nullptr) const;
   SlotEffect GetSlotEffect(size_t slot) const;
   nam_library::Gear GetSlotGear(size_t slot) const;
   bool CanToggleSlotQuality(size_t slot) const;
@@ -413,6 +413,7 @@ private:
   std::array<bool, FixedNAMGrid::kSlots> mSlotIR2Loaded{};
   std::array<NAMModelInfo, FixedNAMGrid::kSlots> mSlotInfo;
   std::array<grid_response_fft::IRPreview, FixedNAMGrid::kSlots> mSlotIRPreview{};
+  std::array<uint64_t, FixedNAMGrid::kSlots> mSlotIRPreviewRevisions{};
   std::array<SlotEffect, FixedNAMGrid::kSlots> mSlotEffects{};
   std::array<noise_print::Profile, FixedNAMGrid::kSlots> mNoiseProfiles{};
   std::array<uint64_t, FixedNAMGrid::kSlots> mNoiseEpochs{};

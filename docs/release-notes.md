@@ -6,7 +6,7 @@ Existing projects, presets, and host automation keep loading. Several effects de
 
 ## Dual-IR cabinets
 
-Cabinet IR slots can load **IR A** and **IR B** together. **Balance**, **Invert B**, and **Align** (−5 to +5 ms) let you blend microphones and manage phase cancellation. The display overlays both responses and the combined result. IR B supports stereo WAVs, Cabinet and Long IR lengths, live audition, and moved-file relinking. Single-IR rigs keep their existing audio and avoid the second IR's processing cost.
+Cabinet IR slots can load **IR A** and **IR B** together. **Balance**, **Invert B**, and **Align** (−5 to +5 ms) let you blend microphones and manage phase cancellation. The display overlays both responses and the combined result. IR B supports stereo WAVs, Cabinet and Long IR lengths, live audition, and moved-file relinking. Single-IR rigs only process the loaded IR. Cabinet IR low- and high-cut filters now reach the requested settings after automation.
 
 ## New voices and pedal control
 
@@ -29,9 +29,15 @@ New factory presets accompany the new voices. Modulation previews follow the sel
 
 These are intentional 0.x sound changes, with existing parameter values and plugin identities preserved. See the changelog for the changes affecting each module. Built-in effects add no reported host latency; NAM resampling can still require compensation.
 
+## Audio performance
+
+Empty grids, parallel routing, active modulation, and several effects use less audio-thread CPU and memory. The optimizations preserve settled audio. Filter also keeps the correct cutoff after a host sample-rate change.
+
 ## Editor and library browser
 
 The macOS renderer uses plugin-specific class names to avoid collisions with other iPlug2-based plugins in the same host. The editor releases its backing layer and Metal device correctly when closed, avoiding a resource leak across repeated editor opens.
+
+The editor caches NAM post-EQ, Graphic EQ, and Cabinet IR response curves to reduce redraw work. The Module Browser lists more controls for Noise Gate, Smooth and Punch Compressors, Guitar EQ, and Cut EQ.
 
 Gain-first and compact NAM export names produce more useful searchable gain, make, model, pedal, and cabinet-status tags. Dual exports identify both models. Amp settings and Culture Vulture bias labels are recognized more accurately, while Mesa Rectifier channel labels stay tied to Rectifier captures.
 

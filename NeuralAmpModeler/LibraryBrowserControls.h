@@ -126,6 +126,7 @@ public:
   }
   bool IsDirty() override
   {
+    if (IsHidden()) return false;
     auto* entry = GetUI()->GetTextEntryControl();
     // DismissEdit (Escape) has no completion callback. Close the browser on that
     // transition too, so a search does not require a second Escape to cancel.
@@ -1009,15 +1010,15 @@ private:
 
   static std::string ModuleParameters(SlotEffect effect)
   {
+    std::string result;
     switch (effect)
     {
-      case SlotEffect::NoiseGate: return "Threshold, Release, Reduction";
-      case SlotEffect::SmoothComp: case SlotEffect::PunchComp: return "Threshold, Release, Makeup";
-      case SlotEffect::ToneEQ: return "Bass, Mid, Treble";
-      case SlotEffect::CutEQ: return "Low cut, High cut, Presence";
+      case SlotEffect::NoiseGate: result = "Threshold, Release, Reduction"; break;
+      case SlotEffect::SmoothComp: case SlotEffect::PunchComp: result = "Threshold, Release, Makeup"; break;
+      case SlotEffect::ToneEQ: result = "Bass, Mid, Treble"; break;
+      case SlotEffect::CutEQ: result = "Low cut, High cut, Presence"; break;
       default: break;
     }
-    std::string result;
     for (int p = 0; p < kUtilityControls; ++p)
       if (effect_presentation::Visible(effect, p))
       {

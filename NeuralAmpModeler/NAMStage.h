@@ -49,7 +49,6 @@ struct SlotMeterData
   // Mono-sum energy and frame count since the last take, for the editor's RMS level strip.
   double inputEnergy = 0., outputEnergy = 0.;
   int frames = 0;
-  LoFiTapeHistory lofi;
   std::array<float, 2> filterCutoff{}, filterQ{};
   float pedalPosition = -1.f, pedalGain = 0.f; // Volume Pedal: live position (0..1) and gain.
   // Multiband Dynamics: each band's largest dynamic gain (dB) and detected level (dBFS).
@@ -198,7 +197,7 @@ public:
     SlotEffect effect = SlotEffect::NAM;
     std::unique_ptr<AdaptiveIR> ir;
     std::unique_ptr<AdaptiveIR> irB;
-    SlotIR irWet;
+    std::unique_ptr<SlotIR> irWet;
     std::unique_ptr<DualIRCombiner> irCombiner;
     std::unique_ptr<ChannelDSP> dsp;
     std::vector<double> input, wet, wetB, dry, delay, dynamicsMonitor;
@@ -230,7 +229,12 @@ public:
       delayIndex = 0;
       drainLimit = 0;
       if (ir || irB)
-        irWet.Reset(rate);
+      {
+        if (!irWet) irWet = std::make_unique<SlotIR>();
+        irWet->Reset(rate);
+      }
+      else
+        irWet.reset();
       if (ir)
         drainLimit = static_cast<int64_t>(ir->Length()) + static_cast<int64_t>(rate * 1.5);
       if (irB)
@@ -268,12 +272,12 @@ public:
       SlotGraphicEQ,
       SlotPitchShift,
       SlotMultiHeadDelay,
-      SlotDiffusedDelay,
+      std::unique_ptr<SlotDiffusedDelay>,
       std::unique_ptr<SlotExpandedDelay>,
       std::unique_ptr<SlotCosmicEcho>,
       std::unique_ptr<SlotGranulator>, // 4 s stereo buffer, only for Granulator slots.
-      SlotLoFiTape,
-      SlotSpring,
+      std::unique_ptr<SlotLoFiTape>,
+      std::unique_ptr<SlotSpring>,
       grid_roadmap::Limiter,
       grid_roadmap::Rotary,
       grid_roadmap::Octaver,
@@ -296,7 +300,7 @@ public:
     std::unique_ptr<AdaptiveIR::IRData> rightIRData; // Stereo source survives host resets.
     std::unique_ptr<AdaptiveIR> irB;
     std::unique_ptr<AdaptiveIR::IRData> rightIRBData; // Stereo IR B source survives host resets.
-    SlotIR irWet;
+    std::unique_ptr<SlotIR> irWet;
     std::unique_ptr<DualIRCombiner> irCombiner; // Allocated only when both IRs are loaded.
     std::vector<double> input, wet, wetB, dry, delay, dynamicsMonitor;
     size_t delayIndex = 0;
@@ -368,11 +372,11 @@ public:
       else if (effect == SlotEffect::FrequencyShifter)
         EnsureStereo<grid_hq::FrequencyShifter>().Reset(rate);
       else if (effect == SlotEffect::LoFiTape)
-        EnsureStereo<SlotLoFiTape>().Reset(rate);
+        EnsureStereoHeap<SlotLoFiTape>().Reset(rate);
       else if (effect == SlotEffect::MultiHeadDelay)
         EnsureStereo<SlotMultiHeadDelay>().Reset(rate);
       else if (effect == SlotEffect::DiffusedDelay)
-        EnsureStereo<SlotDiffusedDelay>().Reset(rate);
+        EnsureStereoHeap<SlotDiffusedDelay>().Reset(rate);
       else if (IsExpandedDelay(effect))
         EnsureStereoHeap<SlotExpandedDelay>().Reset(rate, block, effect);
       else if (effect == SlotEffect::CosmicEcho)
@@ -400,7 +404,7 @@ public:
       else if (IsReverb(effect) && effect != SlotEffect::SpringReverb)
         EnsureStereoHeap<SlotReverb>().Reset(rate, effect);
       else if (effect == SlotEffect::SpringReverb)
-        EnsureStereo<SlotSpring>().Reset(rate);
+        EnsureStereoHeap<SlotSpring>().Reset(rate);
       else if (effect == SlotEffect::NAM)
       {
         if (auto* eq = Get<SlotEQ>()) eq->Process(nullptr, 0, false, {});
@@ -461,7 +465,12 @@ public:
                                            // never replays audio from the moment it was bypassed.
                                                                   : .1));
       if (ir || irB)
-        irWet.Reset(rate);
+      {
+        if (!irWet) irWet = std::make_unique<SlotIR>();
+        irWet->Reset(rate);
+      }
+      else
+        irWet.reset();
       if (ir)
       {
         if (ir->NeedsReset(rate, block))
@@ -592,17 +601,28 @@ public:
   // Audio thread only. Editor telemetry must not change processor histories.
   void EnableMetering(bool enabled)
   {
+    if (!enabled && mMeteringEnabled) mMeter = {};
     mMeteringEnabled = enabled;
-    if (!enabled) mMeter = {};
   }
   SlotMeterData TakeMeter()
   {
-    auto result = mMonitoring ? mMeter : SlotMeterData{};
-    if (auto* p = mExchange.Active(); mMonitoring && p && p->effect == SlotEffect::LoFiTape)
-      if (auto* lofi = p->GetStereo<SlotLoFiTape>())
-        result.lofi = lofi->History();
+    if (!mMonitoring) return {};
+    const auto result = mMeter;
     mMeter = {};
     return result;
+  } // audio only
+  bool TakeLoFiHistory(LoFiTapeHistory& history) const
+  {
+    const auto* p = mExchange.Active();
+    if (!p || p->effect != SlotEffect::LoFiTape) return false;
+    if (mMonitoring)
+      if (const auto* lofi = p->GetStereoHeap<SlotLoFiTape>())
+      {
+        history = lofi->History();
+        return true;
+      }
+    history = {};
+    return true;
   } // audio only
   // Latest full output window for the editor's spectrum. Audio only; only the
   // selected slot's stage has the capture attached.
@@ -654,8 +674,9 @@ public:
     }
     auto* p = mExchange.Active();
     const bool loaded = p && p->IsLoaded();
+    const bool wasMonitoring = mMonitoring;
     mMonitoring = mMeteringEnabled && enabled && loaded;
-    if (!mMonitoring) mMeter = {};
+    if (!mMonitoring && wasMonitoring) mMeter = {};
     float inputPeak = 0.f;
     if (mMonitoring)
     {
@@ -819,9 +840,9 @@ public:
             else if (p->effect == SlotEffect::JunoChorus) { if (auto* e = p->GetStereo<grid_hq::JunoChorus>()) e->Process(out, r, frames, utility); }
             else if (p->effect == SlotEffect::FrequencyShifter)
             { if (auto* e = p->GetStereo<grid_hq::FrequencyShifter>()) e->Process(out, r, frames, utility, draining); }
-            else if (p->effect == SlotEffect::LoFiTape) { if (auto* e = p->GetStereo<SlotLoFiTape>()) e->Process(out, r, frames, utility, draining); }
+            else if (p->effect == SlotEffect::LoFiTape) { if (auto* e = p->GetStereoHeap<SlotLoFiTape>()) e->Process(out, r, frames, utility, draining); }
             else if (p->effect == SlotEffect::MultiHeadDelay) { if (auto* e = p->GetStereo<SlotMultiHeadDelay>()) e->Process(out, r, frames, utility, draining); }
-            else if (p->effect == SlotEffect::DiffusedDelay) { if (auto* e = p->GetStereo<SlotDiffusedDelay>()) e->Process(out, r, frames, utility, draining); }
+            else if (p->effect == SlotEffect::DiffusedDelay) { if (auto* e = p->GetStereoHeap<SlotDiffusedDelay>()) e->Process(out, r, frames, utility, draining); }
             else if (auto* expanded = p->GetStereoHeap<SlotExpandedDelay>()) expanded->Process(out, r, frames, utility, draining);
             else if (auto* cosmic = p->GetStereoHeap<SlotCosmicEcho>()) cosmic->Process(out, r, frames, utility, draining);
             else if (auto* gran = p->GetStereoHeap<SlotGranulator>()) gran->Process(out, r, frames, utility, draining);
@@ -895,47 +916,42 @@ public:
             std::copy_n(in, frames, out);
             if (rightSamples)
               std::copy_n(p->right->input.data(), frames, p->right->wet.data());
-            if (auto* sp = p->GetStereo<SlotSpring>())
+            if (auto* sp = p->GetStereoHeap<SlotSpring>())
               sp->Process(out, rightSamples ? p->right->wet.data() : nullptr, frames, utility, draining);
           }
-          else if (rightSamples && (IsDelay(p->effect) || IsReverb(p->effect)))
+          else if (rightSamples && IsDelay(p->effect))
           {
             auto* rightOut = p->right->wet.data();
-            if (IsDelay(p->effect))
+            std::copy_n(in, frames, out);
+            std::copy_n(p->right->input.data(), frames, rightOut);
+            if (auto* echo = p->Get<SlotDelay>())
             {
-              std::copy_n(in, frames, out);
-              std::copy_n(p->right->input.data(), frames, rightOut);
-              if (auto* echo = p->Get<SlotDelay>())
-              {
-                auto* rightEcho = p->right && p->right->dsp ? p->right->dsp->Get<SlotDelay>() : nullptr;
-                echo->Process(out, frames, p->effect, utility, rightEcho, rightOut, draining);
-              }
+              auto* rightEcho = p->right && p->right->dsp ? p->right->dsp->Get<SlotDelay>() : nullptr;
+              echo->Process(out, frames, p->effect, utility, rightEcho, rightOut, draining);
             }
           }
           else if (p->effect == SlotEffect::CabinetIR)
           {
-            ProcessCabinetIR(p->input, p->wet, p->wetB, p->ir.get(), p->irB.get(), p->irCombiner.get(), p->irWet,
+            ProcessCabinetIR(p->input, p->wet, p->wetB, p->ir.get(), p->irB.get(), p->irCombiner.get(), p->irWet.get(),
                              frames, utility);
             if (rightSamples)
               ProcessCabinetIR(p->right->input, p->right->wet, p->right->wetB, p->right->ir.get(), p->right->irB.get(),
-                               p->right->irCombiner.get(), p->right->irWet, frames, utility);
+                               p->right->irCombiner.get(), p->right->irWet.get(), frames, utility);
             else if (p->rightIRData || p->rightIRBData)
             {
               // The same mono excitation through both channels equals their averaged response.
               std::copy_n(p->input.data(), frames, p->right->input.data());
               ProcessCabinetIR(p->right->input, p->right->wet, p->right->wetB, p->right->ir.get(), p->right->irB.get(),
-                               p->right->irCombiner.get(), p->right->irWet, frames, utility);
+                               p->right->irCombiner.get(), p->right->irWet.get(), frames, utility);
               for (int i = 0; i < frames; ++i)
                 out[i] = .5 * (out[i] + p->right->wet[i]);
             }
           }
           else
           {
-            ProcessBuiltin(p, p->input, p->wet, p->dynamicsMonitor, p->ir.get(), p->irWet, p->effect, false,
-                           frames, dynamics, eq, utility, draining);
+            ProcessBuiltin(p, p->input, p->wet, p->effect, false, frames, eq, utility, draining);
             if (rightSamples)
-              ProcessBuiltin(p->right->dsp.get(), p->right->input, p->right->wet, p->right->dynamicsMonitor,
-                             p->right->ir.get(), p->right->irWet, p->effect, true, frames, dynamics, eq, utility, draining);
+              ProcessBuiltin(p->right->dsp.get(), p->right->input, p->right->wet, p->effect, true, frames, eq, utility, draining);
           }
           if (p->effect == SlotEffect::Utility)
             if (auto* u = p->GetStereo<StereoUtility>())
@@ -1063,7 +1079,7 @@ public:
 private:
   static void ProcessCabinetIR(const std::vector<double>& inputVec, std::vector<double>& wetVec,
                                std::vector<double>& wetBVec, AdaptiveIR* irA, AdaptiveIR* irB,
-                               DualIRCombiner* combiner, SlotIR& irWet, int frames,
+                               DualIRCombiner* combiner, SlotIR* irWet, int frames,
                                const UtilityControls& utility)
   {
     double* in = const_cast<double*>(inputVec.data());
@@ -1073,14 +1089,14 @@ private:
     {
       auto* convolved = irA->Process(&in, 1, frames);
       std::copy_n(convolved[0], frames, out);
-      irWet.Process(out, frames, utility);
+      if (irWet) irWet->Process(out, frames, utility);
       return;
     }
     if (!irA && irB)
     {
       auto* convolved = irB->Process(&in, 1, frames);
       std::copy_n(convolved[0], frames, out);
-      irWet.Process(out, frames, utility);
+      if (irWet) irWet->Process(out, frames, utility);
       return;
     }
     if (irA && irB)
@@ -1091,70 +1107,45 @@ private:
       std::copy_n(convolvedB[0], frames, wetBVec.data());
       if (combiner)
         combiner->Process(out, wetBVec.data(), frames, utility);
-      irWet.Process(out, frames, utility);
+      if (irWet) irWet->Process(out, frames, utility);
     }
   }
   void ProcessBuiltin(ChannelDSP* dsp, const std::vector<double>& inputVec, std::vector<double>& wetVec,
-                      std::vector<double>& dynamicsMonitor, AdaptiveIR* ir, SlotIR& irWet,
                       SlotEffect effect, bool rightChannel, int frames,
-                      const DynamicsControls& dynamics, const EQControls& eq,
-                      const UtilityControls& utility, bool draining)
+                      const EQControls& eq, const UtilityControls& utility, bool draining)
   {
     double* in = const_cast<double*>(inputVec.data());
     double* out = wetVec.data();
-    if (ir)
-    {
-      auto* convolved = ir->Process(&in, 1, frames);
-      std::copy_n(convolved[0], frames, out);
-      irWet.Process(out, frames, utility);
-    }
-    else
-    {
-      std::copy_n(in, frames, out);
-      if (dsp)
-      {
-        if (effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ)
-        { if (auto* e = dsp->Get<SlotEQ>()) e->Process(out, frames, effect == SlotEffect::CutEQ, eq, utility.toneVoicing, utility.cutSlope); }
-        else if (effect == SlotEffect::ParametricEQ)
-        { if (auto* e = dsp->Get<SlotParametricEQ>()) e->Process(out, frames, utility, eq); }
-        else if (effect == SlotEffect::Boost)
-        { if (auto* e = dsp->Get<SlotBoost>()) e->Process(out, frames, utility, eq); }
-        else if (effect == SlotEffect::TubeBoost)
-        { if (auto* e = dsp->Get<SlotTubeBoost>()) e->Process(out, in, frames, utility, eq); }
-        else if (effect == SlotEffect::Distortion)
-        { if (auto* e = dsp->Get<SlotDistortion>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::PedalDrive)
-        { if (auto* e = dsp->GetHeap<SlotPedalDrive>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::PedalDistortion)
-        { if (auto* e = dsp->GetHeap<SlotPedalDistortion>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::SynthFilter)
-        { if (auto* e = dsp->Get<SlotEnvelopeFilter>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::AutoSwell)
-        { if (auto* e = dsp->Get<SlotAutoSwell>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::VolumePedal)
-        { if (auto* e = dsp->Get<SlotVolumePedal>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::UniVibe)
-        { if (auto* e = dsp->Get<grid_roadmap::Vibe>()) e->Process(out, frames, utility, rightChannel); }
-        else if (effect == SlotEffect::Bitcrusher || effect == SlotEffect::RingMod)
-        { if (auto* e = dsp->Get<grid_roadmap::Texture>()) e->Process(out, frames, effect, utility); }
-        else if (IsDelay(effect))
-        { if (auto* e = dsp->Get<SlotDelay>()) e->Process(out, frames, effect, utility, nullptr, nullptr, draining); }
-        else if (IsModulation(effect))
-        { if (auto* e = dsp->Get<SlotModulation>()) e->Process(out, frames, effect, utility, rightChannel); }
-        else if (effect == SlotEffect::Wah)
-        { if (auto* e = dsp->Get<SlotWah>()) e->Process(out, frames, utility); }
-        else if (effect == SlotEffect::Tape)
-        { if (auto* e = dsp->Get<SlotTape>()) e->Process(out, frames, utility); }
-        else if (effect != SlotEffect::Utility)
-        {
-          if (auto* dyn = dsp->Get<SlotDynamics>())
-          {
-            dyn->Process(out, frames, effect, dynamics, dynamicsMonitor.empty() ? nullptr : dynamicsMonitor.data());
-            if (mMonitoring) mMeter.reduction = std::max(mMeter.reduction, static_cast<float>(dyn->PeakReduction() * mMix));
-          }
-        }
-      }
-    }
+    std::copy_n(in, frames, out);
+    if (!dsp) return;
+    if (effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ)
+    { if (auto* e = dsp->Get<SlotEQ>()) e->Process(out, frames, effect == SlotEffect::CutEQ, eq, utility.toneVoicing, utility.cutSlope); }
+    else if (effect == SlotEffect::ParametricEQ)
+    { if (auto* e = dsp->Get<SlotParametricEQ>()) e->Process(out, frames, utility, eq); }
+    else if (effect == SlotEffect::Boost)
+    { if (auto* e = dsp->Get<SlotBoost>()) e->Process(out, frames, utility, eq); }
+    else if (effect == SlotEffect::TubeBoost)
+    { if (auto* e = dsp->Get<SlotTubeBoost>()) e->Process(out, in, frames, utility, eq); }
+    else if (effect == SlotEffect::Distortion)
+    { if (auto* e = dsp->Get<SlotDistortion>()) e->Process(out, frames, utility); }
+    else if (effect == SlotEffect::PedalDrive)
+    { if (auto* e = dsp->GetHeap<SlotPedalDrive>()) e->Process(out, frames, utility); }
+    else if (effect == SlotEffect::PedalDistortion)
+    { if (auto* e = dsp->GetHeap<SlotPedalDistortion>()) e->Process(out, frames, utility); }
+    else if (effect == SlotEffect::VolumePedal)
+    { if (auto* e = dsp->Get<SlotVolumePedal>()) e->Process(out, frames, utility); }
+    else if (effect == SlotEffect::UniVibe)
+    { if (auto* e = dsp->Get<grid_roadmap::Vibe>()) e->Process(out, frames, utility, rightChannel); }
+    else if (effect == SlotEffect::Bitcrusher || effect == SlotEffect::RingMod)
+    { if (auto* e = dsp->Get<grid_roadmap::Texture>()) e->Process(out, frames, effect, utility); }
+    else if (IsDelay(effect))
+    { if (auto* e = dsp->Get<SlotDelay>()) e->Process(out, frames, effect, utility, nullptr, nullptr, draining); }
+    else if (IsModulation(effect))
+    { if (auto* e = dsp->Get<SlotModulation>()) e->Process(out, frames, effect, utility, rightChannel); }
+    else if (effect == SlotEffect::Wah)
+    { if (auto* e = dsp->Get<SlotWah>()) e->Process(out, frames, utility); }
+    else if (effect == SlotEffect::Tape)
+    { if (auto* e = dsp->Get<SlotTape>()) e->Process(out, frames, utility); }
   }
   static double Approach(double current, double target, double step)
   { return current < target ? std::min(target, current + step) : std::max(target, current - step); }

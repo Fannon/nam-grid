@@ -11,6 +11,7 @@ public:
     mMixLaw.Reset(rate);
     mDrain.Reset(rate);
     mRate = std::max(1., rate); mEffect = effect; mCounter = 0;
+    mLastHighPass = mLastSize = mLastDecay = mLastTone = mLastMotion = -1.;
     mControls.Reset(mRate); mExtras.Reset(mRate); mStereo.Reset(mRate);
     mInputLow = {}; mMusical.Reset(mRate); mDucker.Reset(mRate);
     for (auto& line : mPredelay) line.Reset(mRate, .201);
@@ -33,11 +34,19 @@ public:
       const auto& musical = mMusical.Tick();
       if (mCounter == 0)
       {
-        mLowCoefficient = grid_reverb::Coefficient(extra[1], mRate);
+        if (extra[1] != mLastHighPass)
+        {
+          mLastHighPass = extra[1];
+          mLowCoefficient = grid_reverb::Coefficient(extra[1], mRate);
+        }
         const double size = v[1] * .01, motion = extra[0] * .01;
-        if (mEffect == SlotEffect::PlateReverb) mPlate.Configure(size, v[0], v[2], motion);
-        else if (mEffect == SlotEffect::CloudReverb) mCloud.Configure(size, v[0], v[2], motion);
-        else mFDN.Configure(size, v[0], v[2], motion);
+        if (size != mLastSize || v[0] != mLastDecay || v[2] != mLastTone || motion != mLastMotion)
+        {
+          mLastSize = size; mLastDecay = v[0]; mLastTone = v[2]; mLastMotion = motion;
+          if (mEffect == SlotEffect::PlateReverb) mPlate.Configure(size, v[0], v[2], motion);
+          else if (mEffect == SlotEffect::CloudReverb) mCloud.Configure(size, v[0], v[2], motion);
+          else mFDN.Configure(size, v[0], v[2], motion);
+        }
       }
       mCounter = (mCounter + 1) % 32;
       const grid_reverb::Stereo dry{left[i], right ? right[i] : left[i]};
@@ -81,5 +90,6 @@ private:
   grid_fx::WetDucker mDucker;
   SlotEffect mEffect = SlotEffect::RoomReverb;
   double mRate = 48000., mLowCoefficient = 0.;
+  double mLastHighPass = -1., mLastSize = -1., mLastDecay = -1., mLastTone = -1., mLastMotion = -1.;
   int mCounter = 0;
 };

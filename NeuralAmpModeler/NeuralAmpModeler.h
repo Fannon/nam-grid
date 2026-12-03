@@ -199,7 +199,6 @@ public:
   bool GetPresetCrossfade() const;
   void SetPresetCrossfade(bool enabled);
   void SetRescanOnStartup(bool enabled);
-  std::string GetLibraryMatchStatus() const;
   bool IsLibraryScanning() const;
   std::string GetCaptureStatus() const;
   std::shared_ptr<const nam_library::Snapshot> GetCaptureLibrary() const;
@@ -219,7 +218,7 @@ public:
   bool IsSlotIR1Loaded(size_t slot) const;
   bool IsSlotIR2Loaded(size_t slot) const;
   NAMModelInfo GetSlotModelInfo(size_t slot) const;
-  grid_response_fft::IRPreview GetSlotIRPreview(size_t slot) const;
+  grid_response_fft::IRPreview GetSlotIRPreview(size_t slot, uint64_t* revision = nullptr) const;
   SlotEffect GetSlotEffect(size_t slot) const;
   nam_library::Gear GetSlotGear(size_t slot) const;
   bool CanToggleSlotQuality(size_t slot) const;
@@ -401,6 +400,7 @@ private:
   std::atomic<uint32_t> mPedalRelayEpoch{0};
   uint32_t mLastPedalRelayEpoch = 0;
   grid_midi::Vst3PedalRelay<FixedNAMGrid::kSlots> mVst3Relay;
+  bool mHadPedalSlots = false;
   std::array<nlohmann::json, 3> mPerformanceScenes{nlohmann::json::object(), nlohmann::json::object(), nlohmann::json::object()};
   std::array<std::string, 4> mMacroNames{"Macro 1", "Macro 2", "Macro 3", "Macro 4"};
   double mTunerGain = 1., mMasterGain = 1., mMasterCoefficient = 0.;
@@ -413,6 +413,7 @@ private:
   std::array<bool, FixedNAMGrid::kSlots> mSlotIR2Loaded{};
   std::array<NAMModelInfo, FixedNAMGrid::kSlots> mSlotInfo;
   std::array<grid_response_fft::IRPreview, FixedNAMGrid::kSlots> mSlotIRPreview{};
+  std::array<uint64_t, FixedNAMGrid::kSlots> mSlotIRPreviewRevisions{};
   std::array<SlotEffect, FixedNAMGrid::kSlots> mSlotEffects{};
   std::array<noise_print::Profile, FixedNAMGrid::kSlots> mNoiseProfiles{};
   std::array<uint64_t, FixedNAMGrid::kSlots> mNoiseEpochs{};
@@ -466,6 +467,8 @@ private:
   // differs from the meter packet, which is how slot controls tell them apart.
   iplug::ISender<1, 4, grid_eq_signal::Window> mSlotSignalSender;
   iplug::ISenderData<1, grid_eq_signal::Window> mSignalPacket{iplug::kNoTag, 1, 0}; // Audio thread only.
+  iplug::ISender<1, 16, LoFiTapeHistory> mLoFiHistorySender;
+  iplug::ISenderData<1, LoFiTapeHistory> mLoFiPacket{iplug::kNoTag, 1, 0}; // Audio thread only.
   std::atomic<int> mMonitorPoint{-3};
   unsigned mMonitorGeneration = 0; // UI-owned packet generation, published with the point.
   std::atomic<unsigned> mMonitorRequest{0};
@@ -479,6 +482,8 @@ private:
   ImpulseProbe mImpulseProbe;
   int mCaptureSlot = -2, mCaptureGrid = -1;
   static_assert(sizeof(iplug::ISenderData<1, grid_eq_signal::Window>) != sizeof(iplug::ISenderData<1, SlotMeterData>));
+  static_assert(sizeof(iplug::ISenderData<1, LoFiTapeHistory>) != sizeof(iplug::ISenderData<1, SlotMeterData>));
+  static_assert(sizeof(iplug::ISenderData<1, LoFiTapeHistory>) != sizeof(iplug::ISenderData<1, grid_eq_signal::Window>));
   std::atomic<int> mSpectrumSlot{0}; // Selected slot while visualizations are shown, else -1.
   std::shared_ptr<void> mUILifetime;
   std::atomic<bool> mEditorOpen{false};

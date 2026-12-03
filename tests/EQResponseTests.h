@@ -3,6 +3,19 @@
 
 void TestEQResponse()
 {
+  // Reusing a filter at a new rate must match fresh preparation even when the cutoff is unchanged.
+  {
+    SlotEnvelopeFilter reused, fresh;
+    UtilityControls controls;
+    controls.cutoff = 2500.; controls.resonance = .7; controls.envelope = 0.;
+    reused.Reset(48000.);
+    reused.Reset(96000.);
+    fresh.Reset(96000.);
+    double reusedSample = 1., freshSample = 1.;
+    reused.Process(&reusedSample, 1, controls);
+    fresh.Process(&freshSample, 1, controls);
+    assert(reusedSample == freshSample);
+  }
   // Compare the visualized magnitude with actual settled audio processing.
   for (double rate : {44100., 48000., 96000., 192000.})
     for (auto effect : {SlotEffect::ToneEQ, SlotEffect::CutEQ, SlotEffect::ParametricEQ, SlotEffect::SynthFilter})

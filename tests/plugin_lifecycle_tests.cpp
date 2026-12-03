@@ -893,16 +893,20 @@ int main(int argc, char** argv)
     // Load at 48 kHz, check preview, then live-switch host rate 48 -> 96 -> 48 kHz.
     assert(clapPlugin->activate(clapPlugin, 48000., 1, 64));
     assert(plug->LoadSlotIR(0, nam_library::PathText(irPath).c_str()).empty());
-    const auto live48 = plug->GetSlotIRPreview(0);
+    uint64_t revision48 = 0;
+    const auto live48 = plug->GetSlotIRPreview(0, &revision48);
     assert(live48.valid && !live48.longIR && std::abs(live48.seconds - expected48.seconds) < 1.e-6);
+    assert(revision48 != 0);
 
     iplug::IByteChunk savedState;
     assert(plug->SerializeState(savedState));
 
     clapPlugin->deactivate(clapPlugin);
     assert(clapPlugin->activate(clapPlugin, 96000., 1, 64));
-    const auto live96 = plug->GetSlotIRPreview(0);
+    uint64_t revision96 = 0;
+    const auto live96 = plug->GetSlotIRPreview(0, &revision96);
     assert(live96.valid && !live96.longIR && std::abs(live96.seconds - expected96.seconds) < 1.e-6);
+    assert(revision96 != revision48);
     double maxDiff48vs96 = 0., maxErr96 = 0.;
     for (size_t i = 0; i < live96.response.size(); ++i)
     {
@@ -958,7 +962,22 @@ int main(int argc, char** argv)
     assert(plug->IsSlotIR1Loaded(0) && plug->IsSlotIR2Loaded(0));
     assert(plug->GetSlotPath(0) == nam_library::PathText(irA));
     assert(plug->GetSlotIR2Path(0) == nam_library::PathText(irB));
-    assert(plug->GetSlotIRPreview(0).valid && plug->GetSlotIRPreview(0).dual);
+    uint64_t originalRevision = 0;
+    const auto originalPreview = plug->GetSlotIRPreview(0, &originalRevision);
+    assert(originalPreview.valid && originalPreview.dual);
+
+    // Swapping IR B can change cancellation while every magnitude bin stays the same.
+    const auto invertedPath = irB.parent_path() / "preview-inverted.wav";
+    auto invertedTaps = tapsB;
+    for (auto& sample : invertedTaps) sample = -sample;
+    writeFloatIR(invertedPath, invertedTaps);
+    assert(plug->LoadSlotIR2(0, nam_library::PathText(invertedPath).c_str()).empty());
+    uint64_t invertedRevision = 0;
+    const auto invertedPreview = plug->GetSlotIRPreview(0, &invertedRevision);
+    assert(invertedRevision != originalRevision && invertedPreview.responseB == originalPreview.responseB);
+    assert(grid_response_fft::EvaluateIRDisplay(invertedPreview, 50., false, 0., 0., 20000.).finalDB !=
+           grid_response_fft::EvaluateIRDisplay(originalPreview, 50., false, 0., 0., 20000.).finalDB);
+    assert(plug->LoadSlotIR2(0, nam_library::PathText(irB).c_str()).empty());
 
     plug->SetParameterFromUI(SlotUtilityParam(0, uIRBalance), 35.);
     plug->SetParameterFromUI(SlotUtilityParam(0, uIRPhaseInvert), 1.);

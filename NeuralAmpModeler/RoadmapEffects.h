@@ -275,11 +275,15 @@ public:
       if (mHumanPhase >= 1000.) mHumanPhase -= 1000.;
       for (int ch = 0; ch < 2; ++ch)
       {
-        const double t = mHumanPhase;
-        const double drift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .173 : .137))
-                             + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .317 : .283) + .7);
-        const double pitchDrift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .157 : .113) + 1.3)
-                                  + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .331 : .271) + .4);
+        double drift = 0., pitchDrift = 0.;
+        if (extra[0] > 0.)
+        {
+          const double t = mHumanPhase;
+          drift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .173 : .137))
+                  + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .317 : .283) + .7);
+          pitchDrift = .65 * std::sin(2. * grid_fx::pi * t * (ch ? .157 : .113) + 1.3)
+                       + .35 * std::sin(2. * grid_fx::pi * t * (ch ? .331 : .271) + .4);
+        }
         const double cents = (ch ? -v[0] : v[0]) + std::min(extra[0] * .04, .75 * v[0]) * pitchDrift;
         const double ratio = mRatio[ch](cents / 1200., [](double x) { return std::exp2(x); });
         // Delay separates the two grain centers. Human timing drift remains

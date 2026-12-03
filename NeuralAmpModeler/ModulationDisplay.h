@@ -201,9 +201,9 @@ bool DrawModulationSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, ICo
   }
   else
   {
-    const bool flange = effect == SlotEffect::Flanger, vibrato = effect == SlotEffect::Vibrato;
-    const double center = flange ? value(uFlangerDelay) : vibrato ? 8. : value(uChorusDelay);
-    const double excursion = flange ? 2.5 : 6.;
+    const bool vibrato = effect == SlotEffect::Vibrato;
+    const double center = vibrato ? 8. : value(uChorusDelay);
+    const double excursion = 6.;
     // Rate x Depth sets the detune: pitch ratio = 1 - d(delay)/dt.
     const double cents = effect_preview::SweepCents(excursion * .001 * depth, rate, 1. + .25 * character);
     text.SetFormatted(80, "Delay modulation | pitch +/-%.1f ct", cents); caption(text.Get());
@@ -219,7 +219,7 @@ bool DrawModulationSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, ICo
         const double wobble = (1. - .25 * character) * std::sin(2. * grid_fx::pi * phase)
                                 + .25 * character * std::sin(4. * grid_fx::pi * phase + .7);
         return center + excursion * depth * wobble;
-      }, 0., flange ? 18. : vibrato ? 16. : 42.,
+      }, 0., vibrato ? 16. : 42.,
       right ? ampColor : color);
     }
     timeLabel(2., vibrato ? "Delay 0 - 16 ms" : "Delay 0 - 26 ms");

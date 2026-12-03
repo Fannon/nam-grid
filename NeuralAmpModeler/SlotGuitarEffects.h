@@ -31,6 +31,7 @@ public:
     mPosCoeff = std::exp(-1. / (.005 * mRate));
     mFadeStep = 1. / std::max(1., .01 * mRate);
     mVoicing = mPrevVoicing = 0;
+    mVoiceMemo = {}; mPrevVoiceMemo = {};
     mFade = 1.;
     mPosInit = false;
   }
@@ -86,10 +87,10 @@ public:
       }
       else
       {
-        wet = TickVoicing(mVoicing, x, pos, c[1], rangeNorm, mS1, mS2, mPrevU, mInductor);
+        wet = TickVoicing(mVoicing, x, pos, c[1], rangeNorm, mS1, mS2, mPrevU, mInductor, mVoiceMemo);
         if (mFade < 1.)
         {
-          const double prevWet = TickVoicing(mPrevVoicing, x, pos, c[1], rangeNorm, mPrevS1, mPrevS2, mPrevPrevU, mPrevInductor);
+          const double prevWet = TickVoicing(mPrevVoicing, x, pos, c[1], rangeNorm, mPrevS1, mPrevS2, mPrevPrevU, mPrevInductor, mPrevVoiceMemo);
           mFade = std::min(1., mFade + mFadeStep);
           wet = prevWet + mFade * (wet - prevWet);
         }
@@ -100,12 +101,22 @@ public:
   double Position() const { return std::clamp(mPosition * .01, 0., 1.); }
 
 private:
-  double TickVoicing(int voicing, double x, double pos, double baseQ, double rangeNorm,
-                     double& s1, double& s2, double& prevU, grid_adaa::Average& inductor) const
+  struct VoiceMemo
   {
-    const double hz = CenterHz(voicing, pos, rangeNorm, mRate);
-    const double g = std::tan(grid_fx::pi * hz / mRate);
-    const double k = 1. / EffectiveQ(voicing, baseQ, pos);
+    int voicing = -1;
+    double pos = -1., baseQ = -1., rangeNorm = -1., g = 0., k = 1.;
+  };
+  double TickVoicing(int voicing, double x, double pos, double baseQ, double rangeNorm,
+                     double& s1, double& s2, double& prevU, grid_adaa::Average& inductor, VoiceMemo& memo) const
+  {
+    if (memo.voicing != voicing || memo.pos != pos || memo.baseQ != baseQ || memo.rangeNorm != rangeNorm)
+    {
+      memo.voicing = voicing; memo.pos = pos; memo.baseQ = baseQ; memo.rangeNorm = rangeNorm;
+      const double hz = CenterHz(voicing, pos, rangeNorm, mRate);
+      memo.g = std::tan(grid_fx::pi * hz / mRate);
+      memo.k = 1. / EffectiveQ(voicing, baseQ, pos);
+    }
+    const double g = memo.g, k = memo.k;
     const double band = (s1 + g * (x - s2)) / (1. + g * (g + k));
     const double low = s2 + g * band;
     const double high = x - k * band - low;
@@ -122,6 +133,7 @@ private:
   grid_fx::SmoothControls<5> mControls;
   grid_adaa::Average mInductor, mPrevInductor;
   grid_fx::Memo mRange, mSweep, mWarp, mOutput;
+  VoiceMemo mVoiceMemo, mPrevVoiceMemo;
   double mRate = 48000., mS1 = 0., mS2 = 0., mPrevU = 0., mPosition = 0., mPosCoeff = 0.;
   double mPrevS1 = 0., mPrevS2 = 0., mPrevPrevU = 0., mFade = 1., mFadeStep = 0.;
   int mVoicing = 0, mPrevVoicing = 0;
@@ -294,6 +306,9 @@ public:
     mInputLow = {}; mDrivePrev = {}; mPredelayControl.Reset(rate);
     for (auto& line : mPredelay) line.Reset(static_cast<int>(rate * .201));
     mDamp = {};
+    mDriveLogCosh = {};
+    mHpCoeff = std::exp(-2. * grid_fx::pi * 130. / mRate);
+    mLastTone = mLastDecay = mLastDrip = -1.;
     mCounter = 0;
     mChirp.Reset(rate); mTankWeight = 0.; mFirstTank = true;
     for (int tank = 0; tank < 3; ++tank)
@@ -314,7 +329,7 @@ public:
     mStereo.Target({controls.stereoReverb ? 1. : 0.}, uReverbStereo);
     constexpr std::array<double, 3> length{.0473, .0617, .0791};
     constexpr std::array<double, 3> pan{.85, .5, .15};
-    const double hp = std::exp(-2. * grid_fx::pi * 130. / mRate);
+    const double hp = mHpCoeff;
     // Tank: Classic or Dispersive. A switch crossfades over 20 ms; the incoming engine
     // starts silent, and only the selected engine runs once the fade completes.
     const double tank = controls.extra.springTank >= .5 ? 1. : 0.;
@@ -329,10 +344,14 @@ public:
       const double tone = mTone.Tick()[0], width = right ? mStereo.Tick()[0] : 0.;
       if (mCounter++ % 32 == 0)
       {
-        mDamping = std::exp(-2. * grid_fx::pi * std::min(tone, .4 * mRate) / mRate);
-        for (int tank = 0; tank < 3; ++tank)
-          mFeedback[tank] = std::pow(.001, (length[tank] + .009) / c[0]);
-        mChirp.Configure(c[0], c[2] * .01, mDamping);
+        if (tone != mLastTone || c[0] != mLastDecay || c[2] != mLastDrip)
+        {
+          mLastTone = tone; mLastDecay = c[0]; mLastDrip = c[2];
+          mDamping = std::exp(-2. * grid_fx::pi * std::min(tone, .4 * mRate) / mRate);
+          for (int t = 0; t < 3; ++t)
+            mFeedback[t] = std::pow(.001, (length[t] + .009) / c[0]);
+          mChirp.Configure(c[0], c[2] * .01, mDamping);
+        }
       }
       mCounter %= 32;
       const double dry[2]{left[i], right ? right[i] : left[i]};
@@ -347,11 +366,13 @@ public:
       {
         mInputLow[ch] = grid_fx::Flush(dry[ch] + hp * (mInputLow[ch] - dry[ch]));
         const double driven = drive * (dry[ch] - mInputLow[ch]);
+        const double curLogCosh = logCosh(driven);
         const double diff = driven - mDrivePrev[ch];
         const double excited = std::abs(diff) > 1.e-6
-          ? (logCosh(driven) - logCosh(mDrivePrev[ch])) / diff
+          ? (curLogCosh - mDriveLogCosh[ch]) / diff
           : std::tanh(.5 * (driven + mDrivePrev[ch]));
         mDrivePrev[ch] = driven;
+        mDriveLogCosh[ch] = curLogCosh;
         const double delaySamples = predelay * .001 * mRate;
         const double delayed = mPredelay[ch].Read(std::max(1., delaySamples));
         mPredelay[ch].Push(excited);
@@ -418,9 +439,10 @@ private:
   std::array<grid_fx::DelayLine, 3> mTank;
   std::array<std::array<grid_fx::DelayLine, 16>, 3> mDispersion;
   std::array<std::array<double, 16>, 3> mStretch{};
-  std::array<double, 2> mInputLow{}, mDrivePrev{};
+  std::array<double, 2> mInputLow{}, mDrivePrev{}, mDriveLogCosh{};
   std::array<double, 3> mDamp{}, mFeedback{};
   grid_fx::Memo mDrive, mOutput;
-  double mRate = 48000., mDamping = 0.;
+  double mRate = 48000., mDamping = 0., mHpCoeff = 0.;
+  double mLastTone = -1., mLastDecay = -1., mLastDrip = -1.;
   int mCounter = 0;
 };

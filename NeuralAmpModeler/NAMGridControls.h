@@ -1728,7 +1728,11 @@ public:
   {
     SetTextEntryLength(128);
   }
-  ~NAMGridSlotControl() override { mLifetime.reset(); }
+  ~NAMGridSlotControl() override
+  {
+    if (sDrop.ui && sDrop.ui == GetUI()) sDrop = {};
+    mLifetime.reset();
+  }
 
   void Draw(IGraphics& g) override
   {
@@ -2218,6 +2222,15 @@ public:
       if (mEditor && PLUG()->GetSelectedSlot() == mSlot) mEditor->SetDirty(false);
       return;
     }
+    if (message == 0 && data && size == sizeof(iplug::ISenderData<1, LoFiTapeHistory>))
+    {
+      if (PLUG()->GetSlotEffect(mSlot) == SlotEffect::LoFiTape)
+      {
+        mLoFiHistory = static_cast<const iplug::ISenderData<1, LoFiTapeHistory>*>(data)->vals[0];
+        if (mEditor && PLUG()->GetSelectedSlot() == mSlot) mEditor->SetDirty(false);
+      }
+      return;
+    }
     if (message == 0 && data && size == sizeof(iplug::ISenderData<1, SlotMeterData>))
     {
       const auto& meter = static_cast<const iplug::ISenderData<1, SlotMeterData>*>(data)->vals[0];
@@ -2227,11 +2240,6 @@ public:
       mMeter.input = std::max(mMeter.input, meter.input);
       mMeter.output = std::max(mMeter.output, meter.output);
       mMeter.reduction = std::max(mMeter.reduction, meter.reduction);
-      if (PLUG()->GetSlotEffect(mSlot) == SlotEffect::LoFiTape)
-      {
-        mMeter.lofi = meter.lofi;
-        if (mEditor && PLUG()->GetSelectedSlot() == mSlot) mEditor->SetDirty(false);
-      }
       mMeter.filterCutoff = meter.filterCutoff; mMeter.filterQ = meter.filterQ;
       mMeter.bandGain = meter.bandGain; mMeter.bandLevel = meter.bandLevel;
       const auto monitoredEffect = PLUG()->GetSlotEffect(mSlot);
@@ -2371,7 +2379,7 @@ private:
     const bool enabled = GetDelegate()->GetParam(SlotActiveParam(mSlot))->Bool();
     const double mix = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLoFiMix))->Value() * .01;
     const float opacity = enabled ? static_cast<float>(.3 + .7 * mix) : .25f;
-    const auto& history = mMeter.lofi;
+    const auto& history = mLoFiHistory;
     const char* status = !enabled ? "BYPASSED" : mix == 0. ? "DRY" : history.sequence == 0 ? "AWAITING AUDIO" : "PITCH MOTION";
     const IRECT plot(grid_layout::visualizationLeft + 12,grid_layout::plotTop,bounds.R - 12,grid_layout::chartBottom);
     PlotTitle(g,plot,Tone(SlotEffect::LoFiTape,{}).first,status);
@@ -2646,16 +2654,25 @@ private:
       const auto eqValue = [&](int p) { return GetDelegate()->GetParam(SlotEQParam(mSlot, p))->Value(); };
       const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
       const double upper = std::min(20000., .49 * rate);
-      EQControls eq; eq.bass = eqValue(0); eq.mid = eqValue(1); eq.treble = eqValue(2);
-      eq.highPass = eqValue(3); eq.lowPass = eqValue(4); eq.presence = 0.;
-      const grid_eq_response::Response tone(rate, SlotEffect::ToneEQ, eq, {});
-      const grid_eq_response::Response cuts(rate, SlotEffect::CutEQ, eq, {});
+      const std::array<double, 6> namEqKey{rate, eqValue(0), eqValue(1), eqValue(2), eqValue(3), eqValue(4)};
+      if (namEqKey != mNamEQKey)
+      {
+        mNamEQKey = namEqKey;
+        EQControls eq; eq.bass = namEqKey[1]; eq.mid = namEqKey[2]; eq.treble = namEqKey[3];
+        eq.highPass = namEqKey[4]; eq.lowPass = namEqKey[5]; eq.presence = 0.;
+        const grid_eq_response::Response tone(rate, SlotEffect::ToneEQ, eq, {});
+        const grid_eq_response::Response cuts(rate, SlotEffect::CutEQ, eq, {});
+        for (size_t i = 0; i < mNamEQCurve.size(); ++i)
+        {
+          const double hz = 20. * std::pow(upper / 20., static_cast<double>(i) / 384.);
+          mNamEQCurve[i] = static_cast<float>(20. * std::log10(std::max(1.e-9, tone.Magnitude(hz) * cuts.Magnitude(hz))));
+        }
+      }
       PlotFrequency(g, eqPlot, 20., upper);
       PlotGrid(g, eqPlot);
       DrawSignalSpectrum(g, eqPlot);
       PlotCurve(g, eqPlot, [&](double x) {
-        const double hz = 20. * std::pow(upper / 20., x);
-        return 20. * std::log10(std::max(1.e-9, tone.Magnitude(hz) * cuts.Magnitude(hz)));
+        return static_cast<double>(mNamEQCurve[static_cast<size_t>(std::lround(x * 384.))]);
       }, -12., 12., color);
       PlotFooter(g,plot,"Faint = older | diagonal = unity","Post EQ +/-12");
     }
@@ -2700,13 +2717,24 @@ private:
       for (int p = uGraphicBand1; p <= uGraphicLevel; ++p) gains[p - uGraphicBand1] = value(p);
       const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
       const double upper = std::min(20000., .49 * rate);
+      std::array<double, graphic_eq::kBands + 4> graphicKey{rate, static_cast<double>(voicing)};
+      for (size_t i = 0; i < gains.size(); ++i) graphicKey[2 + i] = gains[i];
+      if (graphicKey != mGraphicKey)
+      {
+        mGraphicKey = graphicKey;
+        for (size_t i = 0; i < mGraphicCurve.size(); ++i)
+        {
+          const double hz = 20. * std::pow(upper / 20., static_cast<double>(i) / 384.);
+          mGraphicCurve[i] = static_cast<float>(20. * std::log10(std::max(1.e-9, graphic_eq::Magnitude(hz, voicing, gains, rate))));
+        }
+      }
       WDL_String caption; caption.SetFormatted(64, "Graphic EQ | %s voicing", kGraphicVoicings[voicing]);
       PlotTitle(g, plot, color, caption.Get());
       PlotDetail(g, plot, "Curve, band centres and live output spectrum");
       PlotFrequencyAxis(g, plot, upper, "Curve -18 / +18 dB");
       DrawSignalSpectrum(g, plot);
       PlotCurve(g, plot, [&](double x) {
-        return 20. * std::log10(std::max(1.e-9, graphic_eq::Magnitude(20. * std::pow(upper / 20., x), voicing, gains, rate)));
+        return static_cast<double>(mGraphicCurve[static_cast<size_t>(std::lround(x * 384.))]);
       }, -18., 18., color);
       for (int b = 0; b < graphic_eq::kBands; ++b)
       {
@@ -3160,9 +3188,16 @@ private:
       const double alignMs = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRAlign))->Value();
       const double lowCut = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRLowCut))->Value();
       const double highCut = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRHighCut))->Value();
-      const auto curves = mIRResponseValid
-        ? grid_response_fft::EvaluateIRDisplay(mIRPreview, balance, invertB, alignMs, lowCut, highCut)
-        : grid_response_fft::IRDisplayCurves{};
+      const std::array<double, 5> irDisplayKey{balance, invertB ? 1. : 0., alignMs, lowCut, highCut};
+      if (mIRPreviewRevision != mIRDisplayRevision || irDisplayKey != mIRDisplayKey)
+      {
+        mIRDisplayRevision = mIRPreviewRevision;
+        mIRDisplayKey = irDisplayKey;
+        mIRDisplayCurves = mIRResponseValid
+          ? grid_response_fft::EvaluateIRDisplay(mIRPreview, balance, invertB, alignMs, lowCut, highCut)
+          : grid_response_fft::IRDisplayCurves{};
+      }
+      const auto& curves = mIRDisplayCurves;
       if (mIRResponseValid) mIRResponse = curves.finalDB;
       PlotTitle(g, plot, color, dual ? (longIR ? "Dual IR | tail envelope" : "Dual IR | frequency response")
                                      : (longIR ? "IR | tail envelope" : "IR | frequency response"));
@@ -3590,7 +3625,8 @@ private:
   }
   void UpdateIRResponse()
   {
-    mIRPreview = PLUG()->GetSlotIRPreview(mSlot);
+    // IRs with identical magnitudes can have different phase and cancel differently.
+    mIRPreview = PLUG()->GetSlotIRPreview(mSlot, &mIRPreviewRevision);
     mIRResponse = mIRPreview.response;
     mIRUpper = mIRPreview.upper;
     mIRSeconds = mIRPreview.seconds;
@@ -3619,7 +3655,7 @@ private:
     {
       mDelayPage = 0;
       mPlotEffect = effect; mPlotPath = path; mPlotPathB = pathB; mInputHistory = {}; mOutputHistory = {}; mCleanHistory = {}; mReductionHistory = {};
-      mMeter.lofi = {}; mSpectrumTime = 0.; mLevels.Clear();
+      mLoFiHistory = {}; mSpectrumTime = 0.; mLevels.Clear();
       mReductionWrite = 0; mReductionNow = 0.f;
     }
     const bool nam = effect == SlotEffect::NAM;
@@ -4052,6 +4088,13 @@ private:
   std::array<double, 11> mResponseKey{-1.};
   std::array<double, 27> mEQKey{};
   std::array<std::array<float, 3>, 386> mEQCurve{};
+  std::array<double, 6> mNamEQKey{-1.};
+  std::array<float, 385> mNamEQCurve{};
+  std::array<double, graphic_eq::kBands + 4> mGraphicKey{-1.};
+  std::array<float, 385> mGraphicCurve{};
+  uint64_t mIRPreviewRevision = 0, mIRDisplayRevision = 0;
+  std::array<double, 5> mIRDisplayKey{};
+  grid_response_fft::IRDisplayCurves mIRDisplayCurves{};
   std::array<float, signal_monitor::spectrumPoints> mSpectrum{};
   double mSpectrumTime = 0.; // Last window received; stale spectra are hidden.
   grid_response_fft::IRPreview mIRPreview{};
@@ -4084,6 +4127,7 @@ private:
   bool mLastSync = false, mLastEnabled = true, mLastLoaded = false, mLastNoiseLearn = false;
   uint32_t mModulationSources = 0;
   SlotMeterData mMeter;
+  LoFiTapeHistory mLoFiHistory;
   LevelComparison mLevels;
   grid_ui::ModuleLevels mModuleLevels;
   double mTick = Now(), mInputClip = 0., mOutputClip = 0.;

@@ -537,7 +537,9 @@ public:
       if (mPhase >= 1.)
         mPhase -= 1.;
       const double phase = mPhase + .005 * mSpread.Tick()[0];
-      const double lfo = std::sin(2. * grid_fx::pi * phase);
+      const bool needLfo = effect != SlotEffect::Phaser
+        && (effect != SlotEffect::Tremolo || mTremWeights[0] > 0. || mTremWeights[1] > 0.);
+      const double lfo = needLfo ? std::sin(2. * grid_fx::pi * phase) : 0.;
       double wet = x;
       if (effect == SlotEffect::Tremolo)
       {
@@ -665,7 +667,7 @@ public:
         wet = 0.;
         for (int j = 0; j < 4; ++j)
         {
-          mStageWeights[j] += std::clamp((j == stages ? 1. : 0.) - mStageWeights[j], -1. / (.005 * mRate), 1. / (.005 * mRate));
+          mStageWeights[j] += std::clamp((j == stages ? 1. : 0.) - mStageWeights[j], -modeStep, modeStep);
           wet += mStageWeights[j] * taps[j];
         }
         mFeedback = std::tanh(wet);
@@ -681,14 +683,14 @@ public:
         }
         const double centre = flange ? extension[1] * .001 : vibrato ? .008 : extension[0] * .001;
         const double excursion = flange ? .0025 : vibrato ? .006 : .006;
-        const double wobble = (1. - .25 * character) * lfo + .25 * character * std::sin(4. * grid_fx::pi * phase + .7);
+        const double wobble = character == 0. ? lfo : (1. - .25 * character) * lfo + .25 * character * std::sin(4. * grid_fx::pi * phase + .7);
         double delaySec = centre + excursion * depth * wobble;
         if (flange && mFlangeJet > 0.)
         {
           // Exponential sweep anchored down to 0.15 ms for jet flanging.
           const double high = std::max(.0004, extension[1] * .001);
           constexpr double low = .00015;
-          const double span = std::log2(high / low);
+          const double span = mJetSpan(high / low, [](double ratio) { return std::log2(ratio); });
           const double jetDelay = high * std::exp2(-.5 * depth * span * (1. - lfo));
           delaySec += mFlangeJet * (jetDelay - delaySec);
         }
@@ -696,21 +698,22 @@ public:
         // Chorus 3 voices: two more taps a third of a cycle apart, at their own depth and
         // delay. Their delays differ by milliseconds, so the voices add by power: 1/sqrt(3)
         // keeps the wet level of one voice. Switching modes fades over 5 ms.
-        mVoices += std::clamp(voices - mVoices, -1. / (.005 * mRate), 1. / (.005 * mRate));
+        mVoices += std::clamp(voices - mVoices, -modeStep, modeStep);
         if (mVoices > 0.)
         {
           double sum = wet;
           for (const auto& voice : kChorusVoices)
           {
             const double p = phase + voice.phase;
-            const double motion = (1. - .25 * character) * std::sin(2. * grid_fx::pi * p) + .25 * character * std::sin(4. * grid_fx::pi * p + .7);
+            const double s1 = std::sin(2. * grid_fx::pi * p);
+            const double motion = character == 0. ? s1 : (1. - .25 * character) * s1 + .25 * character * std::sin(4. * grid_fx::pi * p + .7);
             sum += mLine.ReadSmooth(mRate * (centre + voice.delay + excursion * depth * voice.depth * motion));
           }
           wet += mVoices * (sum * .5773502691896258 - wet);
         }
         const double classicHz = 12000. - 9000. * character;
         const double toneHz = flange && mFlangeJet > 0.
-          ? classicHz + mFlangeJet * (14000. * std::exp2(-2.65 * character) - classicHz)
+          ? classicHz + mFlangeJet * (mJetToneHz(character, [](double ch) { return 14000. * std::exp2(-2.65 * ch); }) - classicHz)
           : classicHz;
         const double tone = mToneCoefficient(-2. * grid_fx::pi * std::min(toneHz, .45 * mRate) / mRate,
                                              [](double x) { return std::exp(x); });
@@ -747,7 +750,7 @@ private:
   std::array<double, 4> mStageWeights{0., 1., 0., 0.};
   bool mFirstStages = true;
   std::array<double, 12> mAllpass{};
-  grid_fx::Memo mShape, mToneCoefficient;
+  grid_fx::Memo mShape, mToneCoefficient, mJetSpan, mJetToneHz;
   double mRate = 48000., mPhase = 0., mFeedback = 0., mEnv = 0., mTone = 0., mCoefficient = 0., mCoefficientStep = 0., mVoices = 0.;
   double mFlangeJet = 0., mFlangeSign = 1.;
   std::array<double, 4> mTremWeights{1., 0., 0., 0.};

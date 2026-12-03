@@ -20,7 +20,7 @@ public:
     mHP.Reset(); mLP.Reset();
     mLow = 0.; mHigh = 20000.; mTime = 0.;
     mHPMix = mLPMix = 0.;
-    mCounter = 0; mFirst = true;
+    mCounter = 0; mDirty = false; mFirst = true;
     Update();
   }
   void Process(double* samples, int frames, const UtilityControls& c)
@@ -32,14 +32,15 @@ public:
     {
       mLow = low; mHigh = high; mTime = time;
       mHPMix = low > 0. ? 1. : 0.; mLPMix = high < 20000. ? 1. : 0.;
-      Update(); mFirst = false;
+      Update(); mDirty = false; mFirst = false;
     }
     for (int i = 0; i < frames; ++i)
     {
-      const bool changed = mLow != low || mHigh != high;
+      const double prevLow = mLow, prevHigh = mHigh;
       mLow = Smooth(mLow, low); mHigh = Smooth(mHigh, high);
       mTime = Smooth(mTime, time);
-      if (mCounter == 0 && changed) Update();
+      mDirty |= mLow != prevLow || mHigh != prevHigh;
+      if (mCounter == 0 && mDirty) { Update(); mDirty = false; }
       mCounter = (mCounter + 1) % 16;
       mHPMix = Smooth(mHPMix, low > 0. ? 1. : 0.);
       mLPMix = Smooth(mLPMix, high < 20000. ? 1. : 0.);
@@ -72,6 +73,7 @@ private:
   double mRate = 48000., mSmoothing = 0., mLow = 0., mHigh = 20000., mTime = 0.;
   double mHPMix = 0., mLPMix = 0.;
   int mCounter = 0;
+  bool mDirty = false;
   bool mFirst = true;
 };
 

@@ -106,17 +106,12 @@ public:
       FadeTopology(samples, right, frames, routing.sequential);
       return;
     }
-    std::copy_n(samples, frames, mLane[0].data());
-    std::copy_n(samples, frames, mLane[1].data());
-    if (right)
-      for (auto& lane : mRightLane)
-        std::copy_n(right, frames, lane.data());
     if (mRouteFirst)
     {
       mSplitMix = routing.crossover ? 1. : 0.; mSplitFrequency = routing.frequency;
       mSplitSteep = routing.linkwitzRiley ? 1. : 0.;
-      mGainA = std::pow(10., routing.gainA * .05) * (!routing.muteA && (!routing.soloB || routing.soloA) ? 1. : 0.);
-      mGainB = std::pow(10., routing.gainB * .05) * (!routing.muteB && (!routing.soloA || routing.soloB) ? 1. : 0.);
+      mGainA = GainForDb(routing.gainA, mGainADb, mGainALin) * (!routing.muteA && (!routing.soloB || routing.soloA) ? 1. : 0.);
+      mGainB = GainForDb(routing.gainB, mGainBDb, mGainBLin) * (!routing.muteB && (!routing.soloA || routing.soloB) ? 1. : 0.);
       mBalance = {std::clamp(routing.balanceA * .01, -1., 1.), std::clamp(routing.balanceB * .01, -1., 1.)};
       mRouteFirst = false;
     }
@@ -173,17 +168,15 @@ public:
         mRightLane[1][i] = mSplitSteep > 0. ? r + mSplitMix * (rightHigh - r) : r - mSplitMix * rightLow;
       }
       // Equal unprocessed lanes reconstruct unity throughout a crossover fade.
-      mSplitGain[i] = 2. / (2. - mSplitMix);
+      mSplitGain[i] = mSplitMix == 0. ? 1. : 2. / (2. - mSplitMix);
     }
     // Once inaudible, discard both channels' histories before suspending the LR4 sections.
     // Routing is fixed for this block, so clearing once here avoids work in the sample loop.
     if (wasSteep && mSplitSteep == 0.) mLrFilter = {};
     ProcessRow(mLane[0].data(), frames, controls, 4, right ? mRightLane[0].data() : nullptr);
     ProcessRow(mLane[1].data(), frames, controls, 8, right ? mRightLane[1].data() : nullptr);
-    UtilityControls fineA, fineB;
-    fineA.fineDelay = std::max(0., routing.timing); fineB.fineDelay = std::max(0., -routing.timing);
-    mFineDelay[0].Process(mLane[0].data(), right ? mRightLane[0].data() : nullptr, frames, fineA);
-    mFineDelay[1].Process(mLane[1].data(), right ? mRightLane[1].data() : nullptr, frames, fineB);
+    mFineDelay[0].ProcessDelayOnly(mLane[0].data(), right ? mRightLane[0].data() : nullptr, frames, std::max(0., routing.timing));
+    mFineDelay[1].ProcessDelayOnly(mLane[1].data(), right ? mRightLane[1].data() : nullptr, frames, std::max(0., -routing.timing));
     const auto latency = LaneLatencies();
     mDelay[0].SetDelay(std::max(0, latency[1] - latency[0]));
     mDelay[1].SetDelay(std::max(0, latency[0] - latency[1]));
@@ -195,8 +188,8 @@ public:
       mBlend = blendB;
       mFirstBlend = false;
     }
-    const double targetA = std::pow(10., routing.gainA * .05) * (!routing.muteA && (!routing.soloB || routing.soloA) ? 1. : 0.);
-    const double targetB = std::pow(10., routing.gainB * .05) * (!routing.muteB && (!routing.soloA || routing.soloB) ? 1. : 0.);
+    const double targetA = GainForDb(routing.gainA, mGainADb, mGainALin) * (!routing.muteA && (!routing.soloB || routing.soloA) ? 1. : 0.);
+    const double targetB = GainForDb(routing.gainB, mGainBDb, mGainBLin) * (!routing.muteB && (!routing.soloA || routing.soloB) ? 1. : 0.);
     const std::array<double, 2> balance{std::clamp(routing.balanceA * .01, -1., 1.), std::clamp(routing.balanceB * .01, -1., 1.)};
     for (int i = 0; i < frames; ++i)
     {
@@ -397,7 +390,13 @@ private:
   std::array<StereoUtility, 2> mFineDelay;
   std::vector<double> mSplitGain;
   std::array<double, 2> mSplitLow{};
+  static double GainForDb(double dB, double& cachedDb, double& cachedLin)
+  {
+    if (dB != cachedDb) { cachedDb = dB; cachedLin = std::pow(10., dB * .05); }
+    return cachedLin;
+  }
   double mSplitMix = 0., mSplitFrequency = 250., mGainA = 1., mGainB = 1., mRate = 48000.;
+  double mGainADb = 0., mGainALin = 1., mGainBDb = 0., mGainBLin = 1.;
   double mSplitSmoothing = 0.;
   double mSplitCoefficientFrequency = -1., mSplitCoefficient = 0.;
   bool mRouteFirst = true;

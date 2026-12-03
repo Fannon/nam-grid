@@ -350,6 +350,10 @@ public:
     mUntilHold = mQuantumFrames;
     mRandom = mHeldRandom = 0.; mSeed = 0x2545F491u ^ (mInstance ? 0x9E3779B9u : 0u);
     mFast = mSlow = 0.; mArmed = true; mHoldoff = 0; mFinished = true; mSongCycle = std::numeric_limits<double>::quiet_NaN();
+    mFastAttack = std::exp(-1. / (.0005 * mRate));
+    mFastRelease = std::exp(-1. / (.03 * mRate));
+    mSlowCoeff = std::exp(-1. / (.04 * mRate));
+    mAttackMs = mReleaseMs = mFloorDb = mShapeThreshDb = mShapeSensDb = mShapeCurve = std::numeric_limits<double>::quiet_NaN();
     mMonitorRunning.store(false, std::memory_order_relaxed);
   }
   int Quantum() const { return mUntilHold; }
@@ -376,15 +380,23 @@ public:
     if (!std::isfinite(tempo) || tempo <= 0.) tempo = 120.;
     const double lfo = v[SourceParam(LFOSync, mInstance)] >= .5 ? 1. / grid_tempo::Seconds(tempo, static_cast<int>(v[SourceParam(LFODivision, mInstance)])) : v[SourceParam(LFORate, mInstance)];
     const double steps = v[SourceParam(StepSync, mInstance)] >= .5 ? 1. / grid_tempo::Seconds(tempo, static_cast<int>(v[SourceParam(StepDivision, mInstance)])) : v[SourceParam(StepRate, mInstance)];
-    const double attack = std::exp(-1. / (.001 * v[SourceParam(EnvAttack, mInstance)] * mRate));
-    const double release = std::exp(-1. / (.001 * v[SourceParam(EnvRelease, mInstance)] * mRate));
+    const double attackMs = v[SourceParam(EnvAttack, mInstance)];
+    if (attackMs != mAttackMs) { mAttackMs = attackMs; mAttackCoeff = std::exp(-1. / (.001 * attackMs * mRate)); }
+    const double releaseMs = v[SourceParam(EnvRelease, mInstance)];
+    if (releaseMs != mReleaseMs) { mReleaseMs = releaseMs; mReleaseCoeff = std::exp(-1. / (.001 * releaseMs * mRate)); }
+    const double attack = mAttackCoeff, release = mReleaseCoeff;
     const int lfoRetrigger = static_cast<int>(v[SourceParam(LFORetrigger, mInstance)]), stepRetrigger = static_cast<int>(v[SourceParam(StepRetrigger, mInstance)]);
     const bool oneShot = v[SourceParam(LFOOneShot, mInstance)] >= .5, onsets = lfoRetrigger == RetriggerOnset || stepRetrigger == RetriggerOnset;
     // Onsets: a fast follower jumping 6 dB above a slow one, above the threshold
     // (or -50 dBFS while it is off), at most every 50 ms.
-    const double fastAttack = std::exp(-1. / (.0005 * mRate)), fastRelease = std::exp(-1. / (.03 * mRate));
-    const double slow = std::exp(-1. / (.04 * mRate));
-    const double floor = v[SourceParam(EnvThreshold, mInstance)] <= kThresholdOff ? .00316 : std::pow(10., v[SourceParam(EnvThreshold, mInstance)] * .05);
+    const double fastAttack = mFastAttack, fastRelease = mFastRelease, slow = mSlowCoeff;
+    const double threshDb = v[SourceParam(EnvThreshold, mInstance)];
+    if (threshDb != mFloorDb) { mFloorDb = threshDb; mFloor = threshDb <= kThresholdOff ? .00316 : std::pow(10., threshDb * .05); }
+    const double floor = mFloor;
+    const double sensDb = v[SourceParam(EnvSensitivity, mInstance)], curveVal = v[SourceParam(EnvCurve, mInstance)];
+    if (threshDb != mShapeThreshDb) { mShapeThreshDb = threshDb; mShapeThresh = threshDb <= kThresholdOff ? 0. : std::pow(10., threshDb * .05); }
+    if (sensDb != mShapeSensDb) { mShapeSensDb = sensDb; mShapeSens = std::pow(10., sensDb * .05); }
+    if (curveVal != mShapeCurve) { mShapeCurve = curveVal; mShapeExp = curveVal == 0. ? 1. : std::exp2(-curveVal * .02); }
     // Song position: while the host plays, the phase follows its beat position, so cycles
     // line up with beat 0 (and the bars) on every playback, through tempo changes and loops.
     // Stopped, the source runs free from where it was.
@@ -445,7 +457,7 @@ public:
       {
         const double phase = mPhase + lfo / mRate;
         if (phase >= 1.) NextRandom();
-        mPhase = std::fmod(phase, 1.);
+        mPhase = phase >= 1. ? phase - std::floor(phase) : phase;
       }
       if (stepSong)
       {
@@ -466,7 +478,9 @@ public:
       if (--mUntilHold == 0)
       {
         mUntilHold = mQuantumFrames;
-        mHeldPhase = mPhase; mHeldInput = mEnvelope; mHeldEnvelope = ShapeEnvelope(mEnvelope, v, mInstance);
+        mHeldPhase = mPhase; mHeldInput = mEnvelope;
+        const double shaped = std::clamp((mEnvelope - mShapeThresh) * mShapeSens, 0., 1.);
+        mHeldEnvelope = mShapeCurve == 0. ? shaped : std::pow(shaped, mShapeExp);
         mHeldStep = std::clamp(mStep, 0, 7); mHeldRandom = mRandom;
       }
     }
@@ -529,6 +543,13 @@ private:
   double mRandom = 0., mHeldRandom = 0., mSongCycle = std::numeric_limits<double>::quiet_NaN();
   uint32_t mSeed = 0x2545F491u;
   double mFast = 0., mSlow = 0.;
+  double mFastAttack = 0., mFastRelease = 0., mSlowCoeff = 0.;
+  double mAttackMs = std::numeric_limits<double>::quiet_NaN(), mAttackCoeff = 0.;
+  double mReleaseMs = std::numeric_limits<double>::quiet_NaN(), mReleaseCoeff = 0.;
+  double mFloorDb = std::numeric_limits<double>::quiet_NaN(), mFloor = .00316;
+  double mShapeThreshDb = std::numeric_limits<double>::quiet_NaN(), mShapeThresh = 0.;
+  double mShapeSensDb = std::numeric_limits<double>::quiet_NaN(), mShapeSens = 1.;
+  double mShapeCurve = std::numeric_limits<double>::quiet_NaN(), mShapeExp = 1.;
   bool mArmed = true, mFinished = true;
   int mHoldoff = 0;
   int mQuantumFrames = 16, mUntilHold = 16;

@@ -216,13 +216,17 @@ public:
   }
   void Process(double* samples, int frames, const UtilityControls& c, const EQControls& eq)
   {
+    ProcessScalars(samples, frames, c.boost, c.tilt, c.extra.boostMidGain, c.boostVoicing, eq.highPass);
+  }
+  void ProcessScalars(double* samples, int frames, double boostDb, double tiltDb, double midGainDb, int boostVoicing, double highPassHz)
+  {
     EQControls cuts;
-    cuts.highPass = eq.highPass;
+    cuts.highPass = highPassHz;
     mCut.Process(samples, frames, true, cuts);
-    const double gain = std::pow(10., (std::isfinite(c.boost) ? std::clamp(c.boost, 0., 18.) : 0.) * .05);
-    const double tilt = std::isfinite(c.tilt) ? std::clamp(c.tilt, -6., 6.) : 0.;
-    const double midGain = std::isfinite(c.extra.boostMidGain) ? std::clamp(c.extra.boostMidGain, -12., 12.) : 0.;
-    const int voicing = std::clamp(c.boostVoicing, 0, 2);
+    const double gain = std::pow(10., (std::isfinite(boostDb) ? std::clamp(boostDb, 0., 18.) : 0.) * .05);
+    const double tilt = std::isfinite(tiltDb) ? std::clamp(tiltDb, -6., 6.) : 0.;
+    const double midGain = std::isfinite(midGainDb) ? std::clamp(midGainDb, -12., 12.) : 0.;
+    const int voicing = std::clamp(boostVoicing, 0, 2);
     if (mFirst)
     {
       mVoicing = mPrevVoicing = voicing;
@@ -409,11 +413,7 @@ public:
   void Process(double* samples, const double* dry, int frames, const UtilityControls& c, const EQControls& eq)
   {
     mPostCut.Target({c.extra.tubeHighCut}, uTubeHighCut);
-    auto tone = c;
-    tone.boost = 0.;
-    tone.boostVoicing = 0;
-    tone.extra.boostMidGain = 0.;
-    mTone.Process(samples, frames, tone, eq);
+    mTone.ProcessScalars(samples, frames, 0., c.tilt, 0., 0, eq.highPass);
     const double drive = std::pow(10., std::clamp(c.tube[0], 0., 24.) * .05);
     const double bias = .35 * std::clamp(c.tube[1] * .01, 0., 1.);
     const double mix = std::clamp(c.tube[2] * .01, 0., 1.);
@@ -429,7 +429,8 @@ public:
       mGridEnv = grid_fx::Flush(peak + (peak > mGridEnv ? mGridAttack : mGridRelease) * (mGridEnv - peak));
       const double effBias = mBias > 0. ? std::min(1.35, mBias * (1. + .35 * std::max(0., mGridEnv - .35))) : 0.;
       const double offset = mBiasOffset(effBias, [](double v) { return std::tanh(v); });
-      const auto shape = [&](double x) { return (std::tanh(x * mDrive + effBias) - offset) / (1. - offset * offset); };
+      const double invSlope = 1. / (1. - offset * offset);
+      const auto shape = [&](double x) { return (std::tanh(x * mDrive + effBias) - offset) * invSlope; };
       double shaped = mFactor == 2 ? mOversample2->Tick(samples[i], shape)
                     : mFactor == 4 ? mOversample4->Tick(samples[i], shape) : shape(samples[i]);
       const double cutoff = mPostCut.Tick()[0];
@@ -500,6 +501,8 @@ public:
     mLadder = std::make_unique<std::array<LadderPath, 2>>();
     for (auto& path : *mLadder) { path.four.Reset(); path.two.Reset(); }
     mLadderActive = mFormantActive = false;
+    // The sample rate can change while the cutoff in Hz stays the same.
+    mAppliedCut = mLadderCut = mFormantCut = -1.;
     mLadderFactor = LadderFactorForRate(mRate);
     Update();
   }
@@ -547,7 +550,6 @@ public:
       mCut = std::abs(mCut - hz) < 1.e-7 ? hz : hz + mSmooth * (mCut - hz);
       const double targetQ = std::clamp(c.resonance, .5, 4.);
       mQ = std::abs(mQ - targetQ) < 1.e-7 ? targetQ : targetQ + mSmooth * (mQ - targetQ);
-      if (std::min(.4 * mRate, mCut) != mAppliedCut || mQ != mAppliedQ) Update();
       for (int j = 0; j < 6; ++j)
       {
         const double target = j == mode ? 1. : 0.;
@@ -561,15 +563,18 @@ public:
           path.four.Reset(); path.two.Reset();
         }
       if (formantActive && !mFormantActive) mFormant = {};
+      const bool modeEnabled = (ladderActive && !mLadderActive) || (formantActive && !mFormantActive);
       mLadderActive = ladderActive; mFormantActive = formantActive;
+      if (std::min(.4 * mRate, mCut) != mAppliedCut || mQ != mAppliedQ || modeEnabled)
+        Update(ladderActive, formantActive);
       mOutput = std::abs(mOutput - output) < 1.e-9 ? output : output + mSmooth * (mOutput - output);
       mMix = std::abs(mMix - mix) < 1.e-9 ? mix : mix + mSmooth * (mMix - mix);
       for (int ch = 0; ch < (right ? 2 : 1); ++ch)
       {
         const double input = ch ? dryRight : dry;
-        const auto filtered = mFilter[ch].Tick(input, mG, 1. / mAppliedQ);
+        const auto filtered = mFilter[ch].Tick(input, mG, mInvQ);
         double wet = mWeights[0] * filtered.low + mWeights[1] * filtered.high
-                     + mWeights[2] * filtered.band * std::max(1., 1. / mAppliedQ)
+                     + mWeights[2] * filtered.band * mBandGain
                      + mWeights[4] * (filtered.low + filtered.high);
         if (ladderActive)
         {
@@ -580,8 +585,8 @@ public:
         }
         if (formantActive)
         {
-          const double a = mFormant[ch][0].Tick(input, mFormantG[0], 1. / mAppliedQ).band;
-          const double b = mFormant[ch][1].Tick(input, mFormantG[1], 1. / mAppliedQ).band;
+          const double a = mFormant[ch][0].Tick(input, mFormantG[0], mInvQ).band;
+          const double b = mFormant[ch][1].Tick(input, mFormantG[1], mInvQ).band;
           wet += mWeights[5] * .5 * (a + b);
         }
         const double processed = (mMix == 1. ? wet : input + mMix * (wet - input)) * mOutput;
@@ -593,42 +598,69 @@ public:
   double AppliedResonance() const { return mAppliedQ; }
 
 private:
-  void Update()
+  void Update(bool needLadder = true, bool needFormant = true)
   {
-    mAppliedCut = std::min(.4 * mRate, mCut); mAppliedQ = mQ;
-    mG = std::tan(grid_fx::pi * mAppliedCut / mRate);
-    mLadderG = std::tan(grid_fx::pi * mAppliedCut / (mLadderFactor * mRate));
-    for (int i = 0; i < 2; ++i)
-      mFormantG[i] = std::tan(grid_fx::pi * std::min(.4 * mRate, mAppliedCut * (i ? 1.5 : .6)) / mRate);
+    const double cut = std::min(.4 * mRate, mCut);
+    const bool cutChanged = cut != mAppliedCut;
+    mAppliedCut = cut; mAppliedQ = mQ;
+    mInvQ = 1. / mAppliedQ;
+    mBandGain = std::max(1., mInvQ);
+    if (cutChanged)
+      mG = std::tan(grid_fx::pi * mAppliedCut / mRate);
+    if (needLadder)
+    {
+      if (mLadderCut != mAppliedCut)
+      {
+        mLadderCut = mAppliedCut;
+        mLadderG = std::tan(grid_fx::pi * mAppliedCut / (mLadderFactor * mRate));
+        mLadderG1 = mLadderG / (1. + mLadderG);
+        mLadderOneMinusG = 1. - mLadderG1;
+        mLadderG2 = mLadderG1 * mLadderG1;
+        mLadderG3 = mLadderG2 * mLadderG1;
+        mLadderG4 = mLadderG2 * mLadderG2;
+      }
+      mLadderFeedback = 3.8 * (mAppliedQ - .5) / 3.5;
+      mLadderFbG4 = mLadderFeedback * mLadderG4;
+      mLadderOutGain = 1. + mLadderFeedback;
+    }
+    if (needFormant && mFormantCut != mAppliedCut)
+    {
+      mFormantCut = mAppliedCut;
+      for (int i = 0; i < 2; ++i)
+        mFormantG[i] = std::tan(grid_fx::pi * std::min(.4 * mRate, mAppliedCut * (i ? 1.5 : .6)) / mRate);
+    }
   }
   // Four trapezoidal one-poles with an implicit nonlinear feedback boundary.
   // Newton solves that scalar boundary before any state is advanced.
   double Ladder(double x, int ch)
   {
     auto& z = (*mLadder)[ch].state;
-    const double g = mLadderG / (1. + mLadderG), feedback = 3.8 * (mAppliedQ - .5) / 3.5;
-    const double g4 = g * g * g * g;
-    const double history = (1. - g) * (z[3] + g * z[2] + g * g * z[1] + g * g * g * z[0]);
+    const double g = mLadderG1, oneMinusG = mLadderOneMinusG, feedback = mLadderFeedback;
+    const double g4 = mLadderG4, fbG4 = mLadderFbG4;
+    const double history = oneMinusG * (z[3] + g * z[2] + mLadderG2 * z[1] + mLadderG3 * z[0]);
     double out = history;
     for (int iteration = 0; iteration < 4; ++iteration)
     {
       const double driven = std::tanh(x - feedback * out);
-      out -= (out - g4 * driven - history) / (1. + feedback * g4 * (1. - driven * driven));
+      out -= (out - g4 * driven - history) / (1. + fbG4 * (1. - driven * driven));
     }
     double stage = std::tanh(x - feedback * out);
     for (double& state : z)
     {
-      const double next = g * stage + (1. - g) * state;
+      const double next = g * stage + oneMinusG * state;
       state = grid_fx::Flush(2. * next - state);
       stage = next;
     }
-    return stage * (1. + feedback);
+    return stage * mLadderOutGain;
   }
   std::array<grid_filter::StateVariable, 2> mFilter;
   std::array<std::array<grid_filter::StateVariable, 2>, 2> mFormant;
   std::unique_ptr<std::array<LadderPath, 2>> mLadder;
   std::array<double, 2> mFormantG{};
-  double mG = 0., mLadderG = 0.;
+  double mG = 0., mLadderG = 0., mInvQ = 1. / .7, mBandGain = 1. / .7;
+  double mLadderCut = -1., mFormantCut = -1.;
+  double mLadderG1 = 0., mLadderOneMinusG = 1., mLadderG2 = 0., mLadderG3 = 0., mLadderG4 = 0.;
+  double mLadderFeedback = 0., mLadderFbG4 = 0., mLadderOutGain = 1.;
   int mLadderFactor = 4;
   bool mLadderActive = false, mFormantActive = false;
   std::array<double, 6> mWeights{1., 0., 0., 0., 0., 0.};

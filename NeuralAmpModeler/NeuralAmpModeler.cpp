@@ -521,28 +521,32 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
   if (!holding)
   {
     const uint32_t pedalMask = mPedalMask.load(std::memory_order_acquire);
-    std::array<grid_midi::Vst3PedalRelay<FixedNAMGrid::kSlots>::SlotInput, FixedNAMGrid::kSlots> relaySlots{};
-    std::array<double, FixedNAMGrid::kSlots> volMidiOut{}, wahMidiOut{};
-    for (size_t slot = 0; slot < controls.size(); ++slot)
+    if (pedalMask != 0 || mHadPedalSlots)
     {
-      const auto& u = controls[slot].utility;
-      relaySlots[slot] = {
-        (pedalMask & (1u << slot)) != 0,
-        (pedalMask & (1u << (slot + FixedNAMGrid::kSlots))) != 0,
-        static_cast<int>(std::lround(u.extra.volumePedal[5])),
-        u.extra.volumePedal[0],
-        static_cast<int>(std::lround(u.wahCC)),
-        u.wah[0]
-      };
-      volMidiOut[slot] = u.midiPedal;
-      wahMidiOut[slot] = u.wahMidiPedal;
-    }
-    mVst3Relay.ProcessBlock(relaySlots, mPedalKnob, mPedalActiveCC, volMidiOut,
-                            mWahKnob, mWahActiveCC, wahMidiOut, mMidiCCValue, mMidiCCChanged);
-    for (size_t slot = 0; slot < controls.size(); ++slot)
-    {
-      controls[slot].utility.midiPedal = volMidiOut[slot];
-      controls[slot].utility.wahMidiPedal = wahMidiOut[slot];
+      mHadPedalSlots = pedalMask != 0;
+      std::array<grid_midi::Vst3PedalRelay<FixedNAMGrid::kSlots>::SlotInput, FixedNAMGrid::kSlots> relaySlots{};
+      std::array<double, FixedNAMGrid::kSlots> volMidiOut{}, wahMidiOut{};
+      for (size_t slot = 0; slot < controls.size(); ++slot)
+      {
+        const auto& u = controls[slot].utility;
+        relaySlots[slot] = {
+          (pedalMask & (1u << slot)) != 0,
+          (pedalMask & (1u << (slot + FixedNAMGrid::kSlots))) != 0,
+          static_cast<int>(std::lround(u.extra.volumePedal[5])),
+          u.extra.volumePedal[0],
+          static_cast<int>(std::lround(u.wahCC)),
+          u.wah[0]
+        };
+        volMidiOut[slot] = u.midiPedal;
+        wahMidiOut[slot] = u.wahMidiPedal;
+      }
+      mVst3Relay.ProcessBlock(relaySlots, mPedalKnob, mPedalActiveCC, volMidiOut,
+                              mWahKnob, mWahActiveCC, wahMidiOut, mMidiCCValue, mMidiCCChanged);
+      for (size_t slot = 0; slot < controls.size(); ++slot)
+      {
+        controls[slot].utility.midiPedal = volMidiOut[slot];
+        controls[slot].utility.wahMidiPedal = wahMidiOut[slot];
+      }
     }
   }
 #endif
@@ -706,7 +710,14 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
     mLaneMeterSender.PushData({kCtrlTagRoutingView, {grid.TakeLanePeaks()}});
     mMeterFrames %= meterInterval;
     for (size_t slot = 0; slot < FixedNAMGrid::kSlots; ++slot)
+    {
       mSlotMeterSender.PushData({kCtrlTagGridSlotBase + static_cast<int>(slot), {grid.stages[slot].TakeMeter()}});
+      if (grid.stages[slot].TakeLoFiHistory(mLoFiPacket.vals[0]))
+      {
+        mLoFiPacket.ctrlTag = kCtrlTagGridSlotBase + static_cast<int>(slot);
+        mLoFiHistorySender.PushData(mLoFiPacket);
+      }
+    }
     if (const int slot = mSpectrumSlot.load(std::memory_order_relaxed); slot >= 0 && slot < static_cast<int>(FixedNAMGrid::kSlots))
     {
       // The packet is a member: a 20 KB window does not belong on a host's audio-thread stack.
@@ -801,6 +812,7 @@ void NeuralAmpModeler::OnReset()
           leftA.mRawAudio, rightA, leftA.mRawAudioSampleRate,
           leftB.mRawAudio, rightB, leftB.mRawAudioSampleRate,
           sampleRate, longIR, AdaptiveIR::maximumSeconds);
+        ++mSlotIRPreviewRevisions[i];
         SendControlMsgFromDelegate(kCtrlTagGridSlotBase + static_cast<int>(i), kMsgTagLoadedModel);
       }
     }
@@ -1216,10 +1228,16 @@ noise_print::Profile NeuralAmpModeler::GetNoiseProfile(size_t slot) const
   return mGrids[mEditGrid].stages[slot].GetNoiseProfile(mNoiseEpochs[slot], mNoiseProfiles[slot]);
 }
 
-grid_response_fft::IRPreview NeuralAmpModeler::GetSlotIRPreview(size_t slot) const
+grid_response_fft::IRPreview NeuralAmpModeler::GetSlotIRPreview(size_t slot, uint64_t* revision) const
 {
   const auto guard = _LockControls();
-  if (slot >= FixedNAMGrid::kSlots || mSlotEffects[slot] != SlotEffect::CabinetIR)
+  if (slot >= FixedNAMGrid::kSlots)
+  {
+    if (revision) *revision = 0;
+    return {};
+  }
+  if (revision) *revision = mSlotIRPreviewRevisions[slot];
+  if (mSlotEffects[slot] != SlotEffect::CabinetIR)
     return {};
   return mSlotIRPreview[slot];
 }
@@ -1384,8 +1402,9 @@ void NeuralAmpModeler::RecallPerformanceScene(size_t scene)
   mActiveScene = static_cast<int>(scene);
   for (int i = 0; i < kNumParams; ++i)
   {
+    if (!IsPerformanceSceneParam(i)) continue;
     const auto it = values.find(GetParam(i)->GetName());
-    if (!IsPerformanceSceneParam(i) || it == values.end() || GetParam(i)->Value() == it->get<double>()) continue;
+    if (it == values.end() || GetParam(i)->Value() == it->get<double>()) continue;
     const double value = GetParam(i)->ToNormalized(it->get<double>());
     BeginInformHostOfParamChange(i); SetParameterValue(i, value);
     SendParameterValueFromDelegate(i, value, true); EndInformHostOfParamChange(i);
@@ -1688,20 +1707,6 @@ std::string NeuralAmpModeler::GetCaptureStatus() const
          + std::to_string(mLibrary->unreadable) + " unreadable";
 }
 
-std::string NeuralAmpModeler::GetLibraryMatchStatus() const
-{
-  const auto guard = _LockControls();
-  if (mLibraryScanning)
-    return "Scanning library...";
-  if (mNamFolders.empty() && mIrFolders.empty())
-    return "Add library folders";
-  if (!mLibraryIndexed)
-    return "Rescan library";
-  const auto matches = std::count_if(mLibrary->captures.begin(), mLibrary->captures.end(),
-                                     [&](const auto& capture) { return mCaptureFilter.Matches(capture); });
-  return std::to_string(matches) + " / " + std::to_string(mLibrary->captures.size()) + " files";
-}
-
 void NeuralAmpModeler::_UpdateLibraryControls()
 {
   if (auto* ui = GetUI())
@@ -1809,6 +1814,7 @@ void NeuralAmpModeler::OnIdle()
   mInputSender.TransmitData(*this);
   mOutputSender.TransmitData(*this);
   mSlotMeterSender.TransmitData(*this);
+  mLoFiHistorySender.TransmitData(*this);
   mLaneMeterSender.TransmitData(*this);
   mSlotSignalSender.TransmitData(*this);
   mMonitorSender.TransmitData(*this);
@@ -2844,6 +2850,7 @@ void NeuralAmpModeler::_CommitSlot(size_t slot, PreparedSlot prepared, bool upda
 
   mSlotInfo[slot] = info;
   mSlotIRPreview[slot] = config.effect == SlotEffect::CabinetIR ? prepared.irPreview : grid_response_fft::IRPreview{};
+  ++mSlotIRPreviewRevisions[slot];
   mSlotGear[slot] = config.effect == SlotEffect::CabinetIR ? nam_library::Gear::Cabinet : nam_library::Gear::Unknown;
   if (config.effect == SlotEffect::NAM && !config.path.empty())
   {

@@ -214,8 +214,9 @@ public:
           const double preSatL = wetL, preSatR = wetR;
           constexpr double kSpiralPeak = 1.0796115888910367;
           const double drive = 1. + 2.5 * sat;
+          const double invDrive = 1. / drive;
           const auto shape = [&](double x) {
-            return sat > 0. ? x + sat * (AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) / drive - x) : x;
+            return sat > 0. ? x + sat * (AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) * invDrive - x) : x;
           };
           if (mStripFactor == 2 && mStripOversampler)
           {

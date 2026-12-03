@@ -10,10 +10,9 @@ inline bool IsAirDynamics(SlotEffect effect)
 class SlotAirDynamics
 {
 public:
-  void Reset(double rate, SlotEffect effect)
+  void Reset(double rate, SlotEffect)
   {
     mRate = std::max(1., rate);
-    mEffect = effect;
     mControls.Reset(mRate);
     mGate.Reset(mRate);
     mCounter = 0;
@@ -26,7 +25,7 @@ public:
   void Process(double* left, double* right, int frames, const UtilityControls& c)
   {
     mControls.Target(c.black, uBlackThreshold);
-    mMinimum = 1.;
+    double minSq = 1.;
     for (int i = 0; i < frames; ++i)
     {
       const auto& v = mControls.Tick();
@@ -63,15 +62,27 @@ public:
       const double outPower = blendedL * blendedL + (right ? blendedR * blendedR : 0.);
       mMeterIn = grid_fx::Flush(inPower + mMeterPole * (mMeterIn - inPower));
       mMeterOut = grid_fx::Flush(outPower + mMeterPole * (mMeterOut - outPower));
-      const double gain = mix == 0. ? 1. : mGate.Opening() == 0. ? 1. - mix
-        : mMeterIn <= 1.e-20 ? 1. + mix * (mGate.Opening() - 1.)
-        : std::sqrt(std::max(0., mMeterOut / mMeterIn));
-      mMinimum = std::min(mMinimum, std::clamp(gain, 0., 1.));
+      if (mix != 0.)
+      {
+        if (mGate.Opening() == 0.)
+        {
+          const double g = std::clamp(1. - mix, 0., 1.);
+          minSq = std::min(minSq, g * g);
+        }
+        else if (mMeterIn <= 1.e-20)
+        {
+          const double g = std::clamp(1. + mix * (mGate.Opening() - 1.), 0., 1.);
+          minSq = std::min(minSq, g * g);
+        }
+        else if (mMeterOut < mMeterIn * minSq)
+          minSq = std::max(0., mMeterOut / mMeterIn);
+      }
       const double output = mOutput(v[2] / 20., [](double x) { return std::pow(10., x); });
       left[i] = blendedL * output;
       if (right)
         right[i] = blendedR * output;
     }
+    mMinimum = std::sqrt(minSq);
   }
   double Reduction() const { return -20. * std::log10(std::max(1.e-6, mMinimum)); }
 
@@ -79,7 +90,6 @@ private:
   DarkGate mGate;
   grid_fx::SmoothControls<3> mControls;
   grid_fx::Memo mOutput;
-  SlotEffect mEffect = SlotEffect::DigitalBlack;
   double mRate = 48000., mMinimum = 1., mMeterIn = 0., mMeterOut = 0., mMeterPole = 0.;
   double mLastThresholdDB = std::numeric_limits<double>::quiet_NaN(), mLastHoldMs = -1.;
   int mCounter = 0;

@@ -164,8 +164,9 @@ void TestLoFiTape()
         stage.Process(l.data(), 512, block == 0, 0., 0., {}, {}, settings, stereo ? r.data() : nullptr);
         Eigen::internal::set_is_malloc_allowed(true); tracking = false;
         assert(allocations == 0 && deletions == 0);
-        const auto meter = stage.TakeMeter();
-        if (block > 1) assert(meter.lofi.sequence == 0); // Bypass clears transport telemetry.
+        LoFiTapeHistory lofi;
+        assert(stage.TakeLoFiHistory(lofi));
+        if (block > 1) assert(lofi.sequence == 0); // Bypass clears transport telemetry.
         if (block > 3) for (double value : l) assert(value == 0.);
       }
       settings.lofi[3] = 0.; l.fill(0.); r.fill(0.);

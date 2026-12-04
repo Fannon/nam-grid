@@ -13,9 +13,9 @@ public:
   // the editor so gain, bias and style changes draw the same transfer function.
   static double Transfer(double input, int style, double drive, double bias)
   { return Shape(input * drive + bias, style) - Shape(bias, style); }
-  // Automatic quality keeps a similar internal rate as the host rate rises.
+  // Keep the fold modes at a higher internal rate in high-rate sessions.
   static int FactorForRate(double rate)
-  { return rate < 88200. ? 4 : rate < 176400. ? 2 : 1; }
+  { return rate < 176400. ? 4 : 2; }
   static std::complex<double> LinearResponse(double hz, double rate)
   {
     const int factor = FactorForRate(rate);

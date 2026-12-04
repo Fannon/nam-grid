@@ -157,7 +157,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 - **Distortion** offers original waveshapers with ±100% Bias, a 5 Hz DC blocker and 20 ms
   style crossfades. It combines first-order antiderivative antialiasing with
   [halfband IIR oversampling](../NeuralAmpModeler/dsp/HalfbandOversampling.h)
-  (4x below 88.2 kHz, 2x below 176.4 kHz, otherwise 1x), without
+  (4x below 176.4 kHz and 2x at higher host rates), without
   lookahead or reported delay. Low preserve uses a complementary one-pole split before
   the shaper and restores the clean lows after the DC blocker and High cut. Below 20 Hz
   its amount fades toward Off; Off retains the original processing exactly. The wet

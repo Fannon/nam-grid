@@ -8,6 +8,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Rescanning the library can reload missing captures and IRs that return at their saved paths.
 - The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
+- Distortion oversamples more at 88.2 kHz and above. Bright, heavily driven fold settings produce less digital grit at those rates, with a higher processing cost and a different phase response.
 - The capture browser opens large cached libraries faster when startup rescanning is off.
 - The browser sidebar plots measured frequency response and gain for profiled NAM captures. Identical library copies can share a profile and PNG artwork, including copies with different names.
 - The capture profile shows distortion at three pick strengths. Hover the capture name for ratings of gain, pick response, compression, tone and midrange.

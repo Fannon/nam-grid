@@ -21,7 +21,7 @@ class FocusedRunnerTests(unittest.TestCase):
             build, test = run.call_args_list
             self.assertIn('nam-library-tests', build.args[0])
             self.assertNotIn('nam-stage-tests', build.args[0])
-            self.assertIn('^(capture\\-library|library\\-startup)$', test.args[0])
+            self.assertIn('^(capture\\-library|library\\-startup|ir\\-profile)$', test.args[0])
             self.assertEqual(test.kwargs['env']['NAM_GRID_HEADLESS_SMOKE'], '1')
             self.assertIn('--no-tests=error', test.args[0])
             self.assertIn('--parallel', test.args[0])

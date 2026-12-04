@@ -53,9 +53,15 @@ The details sidebar shows a NAM file's embedded make, model and **Modeled by** w
 available. You can search an embedded credit using `creator:`. The sidebar falls
 back to inferred tags when the file has no useful value.
 
-Put a PNG next to a capture or impulse response with the same base name, such as
-`Clean Plexi.nam` and `Clean Plexi.png`, to show artwork for that file in the
-sidebar. Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
+Put artwork and profile files in the same folder as the NAM or WAV. Use these
+names, keeping the WAV extension in the IR profile filename.
+
+| Library file | Optional artwork | Optional profile |
+| --- | --- | --- |
+| `Clean Plexi.nam` | `Clean Plexi.png` | `Clean Plexi.profile.json` |
+| `Studio Cab.wav` | `Studio Cab.png` | `Studio Cab.wav.profile.json` |
+
+Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
 
 Run the [offline capture profiler](capture-profiling.md) with `--sidecar` to add
 a frequency response and a 1 kHz gain sweep below the main capture details. Keep
@@ -63,6 +69,11 @@ the resulting `Clean Plexi.profile.json` beside `Clean Plexi.nam`. Select the
 capture again or reopen the library browser after generating a profile.
 The purple bars show distortion at three input levels. Hover the capture name
 to see exact distortion readings and the available character ratings.
+
+A profiled WAV displays its frequency response and energy decay in the sidebar.
+Run the same profiler script with the WAV and `--sidecar` to create a file such
+as `Cabinet.wav.profile.json`. Hover the IR name for its sample rate, duration,
+peak arrival and the time by which 95% of the energy has arrived.
 
 A renamed or relocated copy can display the profile or artwork beside another
 indexed file of the same type with identical contents. The browser checks the

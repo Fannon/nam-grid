@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fannon.github.io/nam-grid/schemas/ir-profile.schema.json",
+  "title": "NAM Grid WAV impulse response profile",
+  "description": "A version 1 WAV profile. Use the complete WAV filename followed by .profile.json, for example Cabinet.wav.profile.json.",
+  "type": "object",
+  "required": ["schema", "kind", "sample_rate_hz", "channels", "source_duration_seconds", "duration_seconds", "peak_seconds", "energy_95_seconds", "frequency_response", "energy_decay"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": 1 },
+    "kind": { "const": "ir" },
+    "capture_sha1": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "SHA-1 of the source WAV bytes." },
+    "file_name": { "type": "string" },
+    "sample_rate_hz": { "type": "integer", "minimum": 8000, "maximum": 384000 },
+    "channels": { "type": "integer", "enum": [1, 2] },
+    "source_duration_seconds": { "type": "number", "exclusiveMinimum": 0 },
+    "duration_seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 30, "description": "Length of the analyzed portion, at most the source duration." },
+    "peak_seconds": { "$ref": "#/$defs/elapsed", "description": "Time of the largest sample magnitude across all channels." },
+    "energy_95_seconds": { "$ref": "#/$defs/elapsed", "description": "First elapsed time by which 95% of the analyzed energy has arrived." },
+    "frequency_response": {
+      "description": "Increasing one-twelfth-octave band centers up to 20 kHz or Nyquist. 0 dB is the strongest band across both channels.",
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["frequency_hz", "relative_db"],
+        "properties": {
+          "frequency_hz": { "type": "number", "minimum": 30, "maximum": 20000 },
+          "relative_db": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/relativeDb" } }
+        }
+      }
+    },
+    "energy_decay": {
+      "description": "Remaining energy summed over channels, in increasing time, from 0 dB at time zero to the floor at duration_seconds.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 65,
+      "items": {
+        "type": "object",
+        "required": ["time_seconds", "remaining_db"],
+        "properties": {
+          "time_seconds": { "$ref": "#/$defs/elapsed" },
+          "remaining_db": { "$ref": "#/$defs/relativeDb" }
+        }
+      }
+    }
+  },
+  "if": { "properties": { "channels": { "const": 1 } }, "required": ["channels"] },
+  "then": { "properties": { "frequency_response": { "items": { "properties": { "relative_db": { "maxItems": 1 } } } } } },
+  "else": { "properties": { "frequency_response": { "items": { "properties": { "relative_db": { "minItems": 2 } } } } } },
+  "$defs": {
+    "elapsed": { "type": "number", "minimum": 0, "maximum": 30 },
+    "relativeDb": { "type": "number", "minimum": -120, "maximum": 0 }
+  }
+}

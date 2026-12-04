@@ -195,20 +195,41 @@ struct MetadataReader : nlohmann::json_sax<nlohmann::json>
 };
 } // namespace
 
+namespace
+{
+using json = nlohmann::json;
+
+const json& ProfileMember(const json& object, const char* key)
+{
+  static const json missing;
+  const auto item = object.find(key);
+  return item != object.end() ? *item : missing;
+}
+
+json ReadProfileDocument(const Capture& capture, const std::filesystem::path& path)
+{
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error))) return {};
+  std::string text;
+  if (!ReadSharedText(path, 256 * 1024, text)) return {};
+  auto data = json::parse(text, [](int depth, json::parse_event_t, json&) {
+    if (depth > 16) throw std::runtime_error("Profile is nested too deeply");
+    return true;
+  });
+  const auto& schema = ProfileMember(data, "schema");
+  if (!schema.is_number_integer() || schema != 1) return {};
+  if (const auto hash = data.find("capture_sha1"); hash != data.end())
+    if (capture.hash.size() != 40 || !hash->is_string() || *hash != capture.hash) return {};
+  return data;
+}
+} // namespace
+
 std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
 {
   if (capture.kind != FileKind::NAM || capture.path.empty()) return std::nullopt;
   auto path = capture.path;
   path.replace_extension(".profile.json");
-  std::error_code error;
-  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error))) return std::nullopt;
-
-  using json = nlohmann::json;
-  const auto member = [](const json& object, const char* key) -> const json& {
-    static const json missing;
-    const auto item = object.find(key);
-    return item != object.end() ? *item : missing;
-  };
+  const auto member = ProfileMember;
   const auto gain = [](const json& value) -> std::optional<double> {
     if (!value.is_number()) return std::nullopt;
     const double db = value.get<double>();
@@ -217,18 +238,9 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
   const auto validHz = [](double hz) { return hz >= 1. && hz <= 20000.; };
   try
   {
-    std::string text;
-    if (!ReadSharedText(path, 256 * 1024, text)) return std::nullopt;
-    const auto data = json::parse(text, [](int depth, json::parse_event_t, json&) {
-      if (depth > 16) throw std::runtime_error("Capture profile is nested too deeply");
-      return true;
-    });
-    const auto& schema = member(data, "schema");
-    if (!schema.is_number_integer() || schema != 1) return std::nullopt;
-    if (const auto hash = data.find("capture_sha1"); hash != data.end())
-    {
-      if (capture.hash.size() != 40 || !hash->is_string() || *hash != capture.hash) return std::nullopt;
-    }
+    const auto data = ReadProfileDocument(capture, path);
+    const auto& kind = member(data, "kind");
+    if (!kind.is_null() && kind != "nam") return std::nullopt;
     const auto& channels = member(data, "output_channels");
     const auto& measurements = member(data, "frequency_response");
     const auto& summary = member(data, "summary");
@@ -314,6 +326,73 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const 
   if (auto profile = ReadCaptureProfile(capture)) return profile;
   for (const auto* copy : ContentCopies(library, capture))
     if (auto profile = ReadCaptureProfile(*copy)) return profile;
+  return std::nullopt;
+}
+
+std::optional<IRProfile> ReadIRProfile(const Capture& capture)
+{
+  if (capture.kind != FileKind::IR || capture.path.empty()) return std::nullopt;
+  auto path = capture.path;
+  path += ".profile.json";
+  try
+  {
+    const auto data = ReadProfileDocument(capture, path);
+    if (ProfileMember(data, "kind") != "ir") return std::nullopt;
+    const auto channels = data.at("channels");
+    if (!channels.is_number_integer() || (channels != 1 && channels != 2)) return std::nullopt;
+    IRProfile profile;
+    profile.stereo = channels == 2;
+    const auto number = [&](const char* key) { return data.at(key).get<double>(); };
+    profile.rate = number("sample_rate_hz");
+    profile.duration = number("duration_seconds");
+    profile.sourceDuration = number("source_duration_seconds");
+    profile.peakTime = number("peak_seconds");
+    profile.energy95Time = number("energy_95_seconds");
+    if (!(profile.rate >= 8000. && profile.rate <= 384000. && profile.duration > 0. && profile.duration <= 30.
+          && profile.sourceDuration >= profile.duration && std::isfinite(profile.sourceDuration)
+          && profile.peakTime >= 0. && profile.peakTime <= profile.duration
+          && profile.energy95Time >= 0. && profile.energy95Time <= profile.duration)) return std::nullopt;
+
+    const auto& response = data.at("frequency_response");
+    const auto& decay = data.at("energy_decay");
+    if (!response.is_array() || response.size() > 128 || !decay.is_array() || decay.size() < 2 || decay.size() > 65)
+      return std::nullopt;
+    const auto upperHz = std::min(20000., profile.rate / 2.);
+    const auto count = channels.get<size_t>();
+    for (const auto& point : response)
+    {
+      const auto hz = point.at("frequency_hz").get<double>();
+      const auto& outputs = point.at("relative_db");
+      if (!(hz >= 30. && hz <= upperHz) || !outputs.is_array() || outputs.size() != count
+          || (!profile.response[0].empty() && hz <= profile.response[0].back().input)) return std::nullopt;
+      for (size_t i = 0; i < count; ++i)
+      {
+        const auto db = outputs[i].get<double>();
+        if (!(db >= -120. && db <= 0.)) return std::nullopt;
+        profile.response[i].push_back({hz, db});
+      }
+    }
+    for (const auto& point : decay)
+    {
+      const auto time = point.at("time_seconds").get<double>();
+      const auto db = point.at("remaining_db").get<double>();
+      if (!(time >= 0. && time <= profile.duration && db >= -120. && db <= 0.)
+          || (!profile.decay.empty() && (time <= profile.decay.back().input || db > *profile.decay.back().gainDb))) return std::nullopt;
+      profile.decay.push_back({time, db});
+    }
+    if (profile.decay.front().input != 0. || profile.decay.front().gainDb != 0.
+        || profile.decay.back().input != profile.duration) return std::nullopt;
+    return profile;
+  }
+  catch (const std::exception&) { return std::nullopt; }
+}
+
+std::optional<IRProfile> ReadIRProfile(const Snapshot& library, const Capture& capture)
+{
+  if (capture.kind != FileKind::IR) return std::nullopt;
+  if (auto profile = ReadIRProfile(capture)) return profile;
+  for (const auto* copy : ContentCopies(library, capture))
+    if (auto profile = ReadIRProfile(*copy)) return profile;
   return std::nullopt;
 }
 

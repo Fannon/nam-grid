@@ -351,6 +351,64 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     assert(!ReadCaptureProfile(capture));
   }
   {
+    Capture ir;
+    ir.kind = FileKind::IR;
+    ir.path = root / "Profiled Cab.wav";
+    std::ofstream(ir.path) << "IR contents for the fingerprint";
+    ir.hash = ContentHash(ir.path);
+    auto sidecar = ir.path;
+    sidecar += ".profile.json";
+    std::filesystem::remove(sidecar);
+    assert(!ReadIRProfile(ir));
+    auto profile = nlohmann::json::parse(R"({"schema":1,"kind":"ir","channels":2,"sample_rate_hz":48000,
+      "source_duration_seconds":0.25,"duration_seconds":0.25,"peak_seconds":0.005,"energy_95_seconds":0.04,
+      "frequency_response":[{"frequency_hz":30,"relative_db":[-28,-32]},{"frequency_hz":1000,"relative_db":[0,-6]}],
+      "energy_decay":[{"time_seconds":0,"remaining_db":0},{"time_seconds":0.04,"remaining_db":-13},
+                      {"time_seconds":0.25,"remaining_db":-120}]
+    })");
+    profile["capture_sha1"] = ir.hash;
+    const auto write = [&] { std::ofstream(sidecar) << profile; };
+    write();
+    const auto loaded = ReadIRProfile(ir);
+    assert(loaded && loaded->stereo && loaded->rate == 48000.);
+    assert(loaded->response[1][1].gainDb == -6. && loaded->decay.size() == 3 && loaded->energy95Time == .04);
+    assert(!ReadCaptureProfile(ir));
+
+    auto copy = ir;
+    copy.path = root / "Renamed IR.wav";
+    auto copySidecar = copy.path;
+    copySidecar += ".profile.json";
+    std::filesystem::remove(copySidecar);
+    std::filesystem::copy_file(ir.path, copy.path, std::filesystem::copy_options::overwrite_existing);
+    copy.hash = ContentHash(copy.path);
+    Snapshot copies;
+    copies.captures = {copy, ir};
+    assert(!ReadIRProfile(copy) && ReadIRProfile(copies, copy));
+    copies.captures[1].kind = FileKind::NAM;
+    assert(!ReadIRProfile(copies, copy));
+    copies.captures[1].kind = FileKind::IR;
+    profile["peak_seconds"] = .015;
+    std::ofstream(copySidecar) << profile;
+    const auto own = ReadIRProfile(copies, copy);
+    assert(own && own->peakTime == .015);
+
+    profile["capture_sha1"] = std::string(40, '1');
+    write();
+    assert(!ReadIRProfile(ir));
+    profile["capture_sha1"] = ir.hash;
+    profile["frequency_response"][1]["relative_db"] = {0};
+    write();
+    assert(!ReadIRProfile(ir));
+    profile["frequency_response"][1]["relative_db"] = {0, -6};
+    profile["energy_decay"][2]["remaining_db"] = -1;
+    write();
+    assert(!ReadIRProfile(ir));
+    std::filesystem::remove(copySidecar);
+    std::filesystem::remove(copy.path);
+    std::filesystem::remove(sidecar);
+    std::filesystem::remove(ir.path);
+  }
+  {
     // A sidecar with the level sweep is also rated in words for the sidebar summary.
     auto capture = inspected;
     capture.hash = ContentHash(capture.path);

@@ -105,6 +105,18 @@ target_include_directories(nam-capture-profile PRIVATE ../eigen ../NeuralAmpMode
   ../NeuralAmpModelerCore/Dependencies/nlohmann)
 target_compile_features(nam-capture-profile PRIVATE cxx_std_20)
 target_compile_definitions(nam-capture-profile PRIVATE NOMINMAX NAM_ENABLE_A2_FAST)
+add_executable(nam-ir-profile EXCLUDE_FROM_ALL ../scripts/ir-profile.cpp ../AudioDSPTools/dsp/wav.cpp
+  third_party/fftconvolver/AudioFFT.cpp)
+target_include_directories(nam-ir-profile PRIVATE . ../AudioDSPTools/dsp ../NeuralAmpModelerCore/Dependencies/nlohmann)
+target_compile_features(nam-ir-profile PRIVATE cxx_std_20)
+target_compile_definitions(nam-ir-profile PRIVATE NOMINMAX)
+if(APPLE)
+  target_link_libraries(nam-ir-profile PRIVATE "-framework Accelerate")
+endif()
+add_dependencies(nam-library-tests nam-ir-profile)
+add_test(NAME ir-profile COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/ir_profile_tests.py"
+  "$<TARGET_FILE:nam-ir-profile>")
+set_tests_properties(ir-profile PROPERTIES TIMEOUT 30 LABELS "library")
 file(GLOB NAM_RESOURCES CONFIGURE_DEPENDS "resources/fonts/*.ttf")
 list(APPEND NAM_RESOURCES "${PROJECT_SOURCE_DIR}/ThirdPartyNotices.txt")
 configure_file("${PROJECT_SOURCE_DIR}/ThirdPartyNotices.txt" "${CMAKE_BINARY_DIR}/out/ThirdPartyNotices.txt" COPYONLY)

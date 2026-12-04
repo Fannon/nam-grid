@@ -1,4 +1,4 @@
-# Profile a NAM capture offline
+# Profile a NAM capture or IR offline
 
 The capture profiler runs a local `.nam` through NAM Core at its training sample
 rate and writes a report you can open in any browser. The tool builds separately
@@ -48,3 +48,35 @@ Each measurement starts with a fresh model, uses the full-quality submodel
 when applicable, and measures after a quarter second of steady tone. Each
 output of a mono-input capture is reported separately. Older captures without
 a training sample rate are measured at 48 kHz and marked as such.
+
+## Profile a WAV impulse response
+
+Build the separate WAV profiler and use the same Python wrapper with a mono or
+stereo IR. It analyzes the source WAV at its recorded sample rate.
+
+```bash
+cmake --build build/macos/release --config Release --target nam-ir-profile
+python3 scripts/profile-capture.py "My Cabinet.wav" --output tmp/ir-profile --sidecar
+```
+
+The frequency plot averages power in one-twelfth-octave bands from 30 Hz to
+20 kHz or Nyquist. Its strongest band is 0 dB. Stereo channels share that
+reference, so a quieter channel stays visible as quieter. The decay plot
+shows the energy remaining over time, summed across channels. The report
+also gives the peak arrival and the time by which 95% of the energy has arrived.
+Analysis uses up to the first 30 seconds of an 8–384 kHz WAV up to 128 MiB.
+The plots describe the WAV before slot EQ, resampling, or convolution settings.
+
+The IR sidecar keeps the WAV extension, for example `My Cabinet.wav.profile.json`.
+This gives a WAV and a NAM capture with the same base name distinct sidecars.
+NAM Grid reads the prepared sidecar on selection, including from an identical
+indexed copy when the selected IR has no profile of its own.
+
+## JSON Schemas
+
+The profiles use Draft 2020-12 schemas. Older NAM sidecars can omit `kind` and
+the schema URL. The IR format declares `kind` as `ir`. The browser also checks
+the fingerprint when present and verifies ordering and channel counts.
+
+- [NAM capture profile schema](https://fannon.github.io/nam-grid/schemas/nam-profile.schema.json)
+- [WAV impulse response profile schema](https://fannon.github.io/nam-grid/schemas/ir-profile.schema.json)

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fannon.github.io/nam-grid/schemas/nam-profile.schema.json",
+  "title": "NAM Grid NAM capture profile",
+  "description": "A version 1 profile for a .nam capture. Also describes the full offline report and sidecars written before the kind and schema URL were added.",
+  "type": "object",
+  "required": ["schema", "output_channels", "summary", "frequency_response"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": 1 },
+    "kind": { "const": "nam" },
+    "capture_sha1": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "output_channels": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "summary": {
+      "description": "One summary per output channel, in channel order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "low_level_band_hz": {
+            "description": "Lower and upper endpoints around 1 kHz within 6 dB of the reference.",
+            "type": ["array", "null"],
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "$ref": "#/$defs/frequency" }
+          },
+          "gain_at_minus_30_db": { "$ref": "#/$defs/gain" },
+          "gain_at_minus_6_db": { "$ref": "#/$defs/gain" }
+        }
+      }
+    },
+    "frequency_response": {
+      "description": "Points in increasing frequency for each input level, with the same channel order as summary.",
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["frequency_hz", "input_peak_dbfs", "channels"],
+        "properties": {
+          "frequency_hz": { "$ref": "#/$defs/frequency" },
+          "input_peak_dbfs": { "enum": [-30, -12] },
+          "channels": { "$ref": "#/$defs/measurements" }
+        }
+      }
+    },
+    "gain_sweep": {
+      "description": "Optional 1 kHz sweep in increasing input level. Earlier sidecars can supply RMS gain in summary.",
+      "type": ["array", "null"],
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["input_peak_dbfs", "channels"],
+        "properties": {
+          "input_peak_dbfs": { "type": "number", "minimum": -42, "maximum": 0 },
+          "channels": { "$ref": "#/$defs/measurements" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "frequency": { "type": "number", "minimum": 1, "maximum": 20000 },
+    "gain": { "type": ["number", "null"], "minimum": -400, "maximum": 400 },
+    "measurements": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "gain_db": { "$ref": "#/$defs/gain" },
+          "fundamental_gain_db": { "$ref": "#/$defs/gain" },
+          "thd_percent": { "type": ["number", "null"], "minimum": 0 }
+        }
+      }
+    }
+  }
+}

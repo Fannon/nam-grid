@@ -351,6 +351,7 @@ preferably in CI.
 | `ir-convolution` | Adaptive direct/FFT cabinet convolution against the direct processor, variable blocks, resampling and allocation checks |
 | `capture-library` | Library scanning, metadata, search, menus and atomic preference writes |
 | `library-startup` | Background library startup, index recovery and library availability after plugin initialization |
+| `ir-profile` | Offline WAV profiling, stereo magnitudes, energy timing and sidecar filenames |
 | `wav-decoder` | WAV decoding and malformed-file rejection |
 | `default-content` | Factory rig installation and preservation of existing library files |
 | `resampling` | Resampler warm-up with exact WDL allocations |

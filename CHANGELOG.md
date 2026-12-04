@@ -10,6 +10,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
 - The capture browser opens large cached libraries faster when startup rescanning is off.
 - The browser sidebar plots measured frequency response and gain for profiled NAM captures. Identical library copies can share a profile and PNG artwork, including copies with different names.
+- The capture profile shows distortion at three pick strengths. Hover the capture name for ratings of gain, pick response, compression, tone and midrange.
 
 ## [0.9.0] - 2026-12-03
 

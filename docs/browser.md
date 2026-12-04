@@ -61,6 +61,8 @@ Run the [offline capture profiler](capture-profiling.md) with `--sidecar` to add
 a frequency response and a 1 kHz gain sweep below the main capture details. Keep
 the resulting `Clean Plexi.profile.json` beside `Clean Plexi.nam`. Select the
 capture again or reopen the library browser after generating a profile.
+The purple bars show distortion at three input levels. Hover the capture name
+to see exact distortion readings and the available character ratings.
 
 A renamed or relocated copy can display the profile or artwork beside another
 indexed file of the same type with identical contents. The browser checks the

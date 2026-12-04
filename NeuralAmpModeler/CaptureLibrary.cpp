@@ -278,8 +278,19 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
         const auto db = gain(measured);
         if (input < -42. || input > 0. || (!profile.gainSweep.empty() && profile.gainSweep.back().input >= input)
             || (!measured.is_null() && !db)) return std::nullopt;
+        const auto fundamental = gain(member(outputs.front(), "fundamental_gain_db"));
+        const auto& distortion = member(outputs.front(), "thd_percent");
+        std::optional<double> thd;
+        if (!distortion.is_null())
+        {
+          if (!distortion.is_number()) return std::nullopt;
+          const auto percent = distortion.get<double>();
+          if (!std::isfinite(percent) || percent < 0.) return std::nullopt;
+          thd = percent;
+        }
         hasGain |= db.has_value();
         profile.gainSweep.push_back({input, db});
+        if (fundamental || thd) profile.characterSweep.push_back({input, fundamental, thd});
       }
     }
     if (!hasGain)
@@ -291,7 +302,7 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
         if (const auto db = gain(member(channel, key))) profile.gainSweep.push_back({level, db});
       hasGain = !profile.gainSweep.empty();
     }
-    if (hasResponse || hasGain) return profile;
+    if (hasResponse || hasGain || !profile.characterSweep.empty()) return profile;
   }
   catch (const std::exception&) {}
   return std::nullopt;
@@ -303,6 +314,81 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const 
   if (auto profile = ReadCaptureProfile(capture)) return profile;
   for (const auto* copy : ContentCopies(library, capture))
     if (auto profile = ReadCaptureProfile(*copy)) return profile;
+  return std::nullopt;
+}
+
+namespace
+{
+// Measure only the named probes, so one available step cannot represent two pick strengths.
+std::optional<double> DistortionAt(const CaptureProfile& profile, double level)
+{
+  const auto point = std::find_if(profile.characterSweep.begin(), profile.characterSweep.end(),
+                                  [level](const auto& step) { return step.inputDbfs == level; });
+  return point == profile.characterSweep.end() ? std::nullopt : point->thdPercent;
+}
+
+std::optional<double> BandGain(const std::vector<CaptureProfilePoint>& curve, double low, double high)
+{
+  double sum = 0.;
+  size_t count = 0;
+  for (const auto& point : curve)
+    if (point.gainDb && point.input >= low && point.input < high)
+    {
+      sum += *point.gainDb;
+      ++count;
+    }
+  return count < 2 ? std::nullopt : std::optional<double>(sum / static_cast<double>(count));
+}
+} // namespace
+
+std::optional<CaptureCharacter> DeriveCharacter(const CaptureProfile& profile)
+{
+  if (profile.characterSweep.empty()) return std::nullopt;
+  CaptureCharacter character;
+  for (size_t i = 0; i < character.thdPercent.size(); ++i)
+    character.thdPercent[i] = DistortionAt(profile, CaptureCharacter::kPickLevels[i]);
+
+  constexpr double cleanThreshold = 5., crunchThreshold = 18.;
+  const auto& [soft, medium, hard] = character.thdPercent;
+  if (medium)
+  {
+    // Distortion at a typical picking level, on the same scale as the browser's gain tags.
+    const double thd = *medium;
+    character.gain = thd < cleanThreshold ? "Clean" : thd < crunchThreshold ? "Edge of breakup" : thd < 50. ? "Crunch" : "High Gain";
+  }
+  if (soft && hard)
+  {
+    const auto audibleRatio = std::pow(10., .4);
+    if (*soft < cleanThreshold && *hard < cleanThreshold) character.pickResponse = "Stays clean";
+    else if (*hard >= 10. * *soft) character.pickResponse = "Cleans up a lot";
+    else if (*hard >= audibleRatio * *soft) character.pickResponse = "Cleans up some";
+    else if (*soft >= audibleRatio * *hard) character.pickResponse = "Less distortion on hard picks";
+    else if (std::min(*soft, *hard) >= crunchThreshold) character.pickResponse = "Stays saturated";
+    else character.pickResponse = "Little change";
+  }
+
+  // The reader keeps the sweep in increasing input order. Compression uses fundamental gain.
+  const auto hasGain = [](const auto& point) { return point.fundamentalGainDb.has_value(); };
+  const auto quietest = std::find_if(profile.characterSweep.begin(), profile.characterSweep.end(), hasGain);
+  if (quietest != profile.characterSweep.end())
+  {
+    const auto loudest = std::find_if(profile.characterSweep.rbegin(), profile.characterSweep.rend(), hasGain);
+    if (&*quietest != &*loudest)
+    {
+      const auto drop = *quietest->fundamentalGainDb - *loudest->fundamentalGainDb;
+      character.compression = drop < 22. ? "Open" : drop < 35. ? "Compressed" : "Squashed";
+    }
+  }
+
+  const auto& curve = profile.response[0];
+  const auto bass = BandGain(curve, 60., 250.), mid = BandGain(curve, 400., 1500.), treble = BandGain(curve, 2500., 8000.);
+  if (bass && mid && treble)
+  {
+    const auto tilt = *treble - *mid, scoop = *mid - .5 * (*bass + *treble);
+    character.tone = tilt > 3. ? "Bright" : tilt < -3. ? "Dark" : "Balanced";
+    character.midrange = scoop < -4. ? "Scooped" : scoop > 4. ? "Mid-forward" : "Balanced";
+  }
+  if (soft || medium || hard || !character.compression.empty() || !character.tone.empty()) return character;
   return std::nullopt;
 }
 

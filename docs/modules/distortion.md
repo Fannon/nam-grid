@@ -182,7 +182,7 @@ Tube-inspired soft saturation with adjustable asymmetry, plus Tilt and Low cut f
 
 ![Airwindows Tape editor](../screenshots/modules/airwindows-tape.png)
 
-A port of Airwindows Tape: tape saturation and head bump, with no wow or flutter (that lives in Tape Echo and LoFi Tape Machine). The core runs at 2x below 88.2 kHz and natively at higher host rates. Minimum-phase filters reduce aliasing without reported latency; wet-path phase and transient response can change. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% returns exact dry audio. Running the core at 2x moves the upstream head bump up: with Bump at 50% expect about +0.5 to +0.8 dB from 20-160 Hz at typical levels, and larger changes in the sub-bass at low levels.
+A port of Airwindows Tape: tape saturation and head bump, with no wow or flutter (that lives in Tape Echo and LoFi Tape Machine). The core runs at 2x below 176.4 kHz and natively at higher host rates. Minimum-phase filters reduce aliasing without reported latency; wet-path phase and transient response can change. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% returns exact dry audio. Running the core at 2x moves the upstream head bump up: with Bump at 50% expect about +0.5 to +0.8 dB from 20-160 Hz at typical levels, and larger changes in the sub-bass at low levels.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -205,7 +205,7 @@ In the header:
 
 ![Console Colour editor](../screenshots/modules/console-colour.png)
 
-Eight Airwindows console voices, from subtle density to stronger colour. Each desk has its own level match, and changes fade smoothly. Local 2x minimum-phase oversampling below 88.2 kHz reduces aliasing; higher host rates process natively. It adds no reported latency, but wet-path phase and transients can differ from older beta versions. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% remains exact dry. At 88.2 kHz and above the core runs natively, so no filter-induced group delay remains.
+Eight Airwindows console voices, from subtle density to stronger colour. Each desk has its own level match, and changes fade smoothly. Local 2x minimum-phase oversampling below 176.4 kHz reduces aliasing. Higher host rates process natively. It adds no reported latency, but wet-path phase and transients can differ from older beta versions. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% remains exact dry.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

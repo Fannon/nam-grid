@@ -239,7 +239,7 @@ void TestOversampledWetDryBlend()
 {
   // The filters are transparent in this band, so a 50% blend must track the fully
   // wet response; a dry/wet comb shows up as a 20 dB or deeper dip at 6.5 kHz.
-  for (double rate : {44100., 48000.})
+  for (double rate : {44100., 48000., 88200., 96000.})
   {
     const auto tapeGain = [&](double mix, double frequency) {
       SlotTape tape; tape.Reset(rate);
@@ -329,10 +329,7 @@ void TestOversampledMixAutomation()
         }
         // Exact dry both immediately after Reset and after an automated return.
         for (int i = 0; i < segment; ++i) assert(output[i] == input[i]);
-        // Native Tape/Colour retain their existing exponential Mix smoothing;
-        // only the oversampled paths have the finite-time phase bypass.
-        if (effect == 0 || rate < 88200.)
-          for (int i = total - 128; i < total; ++i) assert(output[i] == input[i]);
+        for (int i = total - 128; i < total; ++i) assert(output[i] == input[i]);
         // A 1% target change must not instantly switch the entire dry phase.
         assert(std::abs(output[segment] - input[segment]) < .0005);
         return output;

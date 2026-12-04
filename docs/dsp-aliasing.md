@@ -160,7 +160,7 @@ and [JUCE oversampling documentation](https://docs.juce.com/master/classjuce_1_1
 
 Tube Boost uses local 4x/2x/1x minimum-phase oversampling at the same host-rate
 bands as Distortion, with its pre-EQ and post/DC filtering at host rate. Tape and
-Console Colour use a lower-cost 2x treatment below 88.2 kHz and native cores at
+Console Colour use a 2x treatment below 176.4 kHz and native cores at
 higher host rates. Their 32-base-tap FIR designs do not change the established
 64-base-tap Distortion/Pedal filters. Stereo core resampling keeps corresponding
 high-rate channel samples together. Tape uses the original left-channel math
@@ -189,7 +189,7 @@ reset at zero is immediately dry. As with bypassing another phase-shifting effec
 the brief fade can colour the transition; it avoids an abrupt phase switch and
 does not add a compensation delay or reported latency. Settled partial Mix avoids
 the deep cancellation of combining the filtered wet with unshifted dry. Native
-Tape/Console Colour at 88.2 kHz and above retain their existing Mix smoothing.
+Tape and Console Colour at 176.4 kHz and above use their native Mix smoothing.
 
 The 32-base-tap pair is flat to about 18 kHz and attenuates about 2.3 dB at
 20 kHz for a 48 kHz host; the tube response preview includes the shared resampler

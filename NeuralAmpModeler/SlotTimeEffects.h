@@ -763,7 +763,7 @@ private:
 class SlotTape
 {
 public:
-  static int FactorForRate(double rate) { return rate < 88200. ? 2 : 1; }
+  static int FactorForRate(double rate) { return rate < 176400. ? 2 : 1; }
   // The explicit factor is an offline comparison hook for the aliasing tests,
   // not a saved control; production always uses FactorForRate.
   void Reset(double rate, int factor = 0)

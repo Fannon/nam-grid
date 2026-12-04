@@ -17,16 +17,16 @@ inline bool IsOutboardCompressor(SlotEffect effect)
 class SlotOutboard
 {
 public:
-  static int ColourFactorForRate(double rate) { return rate < 88200. ? 2 : 1; }
+  static int ColourFactorForRate(double rate) { return rate < 176400. ? 2 : 1; }
   // The explicit factor is an offline comparison hook for the aliasing tests,
-  // not a saved control; production always uses ColourFactorForRate.
+  // not a saved control. Console Colour has its own production rate policy.
   void Reset(double rate, SlotEffect effect, int factor = 0)
   {
     mRate = std::max(1., rate);
     mEffect = effect;
     mColourFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
-    mBandsFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
-    mStripFactor = factor == 1 || factor == 2 ? factor : ColourFactorForRate(rate);
+    mBandsFactor = factor == 1 || factor == 2 ? factor : (rate < 88200. ? 2 : 1);
+    mStripFactor = mBandsFactor;
     mColourOversampler.reset();
     mBandsOversampler.reset();
     mStripOversampler.reset();

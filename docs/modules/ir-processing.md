@@ -19,6 +19,12 @@ are not supported. Both lengths accept 16/24/32-bit PCM and 32-bit float WAV fil
   that boundary. The display shows the retained response's peak envelope and
   duration; it does not estimate an RT60 decay time.
 
+When you load a new file, the slot chooses **Long IR** if either loaded response
+has a sample beyond the Cabinet limit more than −60 dB relative to its channel's
+peak. This ignores silence and very quiet padding. The choice applies to both
+responses, and the slot badge shows **Cab** or **Long IR**. You can override the
+choice with **Length**. Saved projects and presets retain their selected length.
+
 Both lengths resample WAV files to the project rate and preserve quiet tails
 within their limit. Very short responses use direct convolution. Longer ones use
 FFT convolution; Long IR uses larger partitions for the late tail to keep the
@@ -38,9 +44,12 @@ or embedded in the rig.
 
 A Cabinet IR slot can optionally load a second impulse response (**IR B**)
 alongside **IR A**. IR B supports the same mono/stereo WAV formats, **Cabinet**
-or **Long IR** length mode, library browsing with live audition, folder stepping
-and moved-file hash relinking as IR A. Both files are saved with the project and
-in `.ngrid` rig presets.
+or **Long IR** length mode, library browsing with live audition and moved-file
+hash relinking as IR A. Both files are saved with the project and in `.ngrid` rig
+presets. The **A** and **B** buttons choose which file the header shows and
+browses. A filled dot marks a loaded response, a gray ring marks an empty side,
+and an amber ring marks a missing file. Click the file name or browse icon to
+choose a file for the selected side. Right-click either side for file actions.
 
 - **Single-IR fast path:** when IR B is empty, no second convolver or alignment
   delay is allocated or run, and IR A plays at 100% unmodified regardless of the
@@ -69,8 +78,9 @@ affects new excitation while Output can change an existing tail. Pre-delay
 automation can bend the wet pitch.
 
 For cabinets, keep 100% Mix and start at the original -18 dB Output. For a reverb
-insert, choose Long IR, lower Mix and add some Pre-delay to separate the tail from
-the attack. On a reverb send, keep 100% Mix. Cut low end to avoid rumble, or lower
+insert, lower Mix and add some Pre-delay to separate the tail from the attack.
+The WAV is loaded without loudness normalization, so match the wet level with Output. On a
+reverb send, keep 100% Mix. Cut low end to avoid rumble, or lower
 High cut to darken a bright tail. Blend unusual responses with dry audio and
 adjust Pre-delay to explore parallel cancellation and resonant sound shaping.
 

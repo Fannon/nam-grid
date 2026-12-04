@@ -596,7 +596,8 @@ private:
     {
       auto slot = GridSlotName(mSlot);
       slot.erase(std::remove(slot.begin(), slot.end(), ' '), slot.end()); // Matches the tile ID.
-      mTitle->SetStr(((mSecondaryIR ? "IR B for " : "Browse for ") + slot).c_str());
+      const char* prefix = mSecondaryIR ? "IR B for " : mContextKind == nam_library::FileKind::IR ? "IR A for " : "Browse for ";
+      mTitle->SetStr((prefix + slot).c_str());
     }
     int allowed = 0;
     for (int i = 0; i < 4; ++i) allowed += !mSecondaryIR && nam_library::Allows(mContext, kTabs[i]);

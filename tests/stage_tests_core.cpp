@@ -357,6 +357,36 @@ void TestPR4HotPathAndPrewarm()
   std::cout << "PR4 hot path, NAM startup parity, AdaptiveIR reuse, and GridDCBlocker bit identity passed\n";
 }
 
+void TestIRLengthDetection()
+{
+  const auto dir = std::filesystem::current_path() / "ir-length-fixtures";
+  std::filesystem::create_directories(dir);
+  const auto padded = dir / "padded.wav";
+  const auto room = dir / "stereo-room.wav";
+  const auto frames = AdaptiveIR::cabinetSamples + 2048;
+  std::vector<uint32_t> taps(frames * 2);
+  taps[0] = taps[1] = 16384;
+  taps.back() = 1; // Below the threshold. Neither zero padding nor low residual noise selects Long IR.
+  wav_fixture::Write(padded, 16, false, taps, -1, -1, false, 2);
+  taps.back() = 4096; // Only the right channel extends beyond the Cabinet limit.
+  wav_fixture::Write(room, 16, false, taps, -1, -1, false, 2);
+
+  SlotConfig config;
+  config.effect = SlotEffect::CabinetIR;
+  config.path = padded.string();
+  const auto cabinet = PrepareSlot(config, 48000., 128, IRLengthChoice::Detect);
+  assert(cabinet.config.values[17 + uIRLength] == 0. && cabinet.dsp->ir->Length() == AdaptiveIR::cabinetSamples);
+  config.pathB = room.string();
+  const auto detected = PrepareSlot(config, 48000., 128, IRLengthChoice::Detect);
+  assert(detected.config.values[17 + uIRLength] == 1. && detected.dsp->ir->Length() == frames);
+  assert(detected.dsp->right->irB->Length() == frames && detected.irPreview.seconds == frames / 48000.);
+  const auto saved = PrepareSlot(config, 48000., 128);
+  assert(saved.config.values[17 + uIRLength] == 0. && saved.dsp->right->irB->Length() == AdaptiveIR::cabinetSamples);
+  std::filesystem::remove(padded);
+  std::filesystem::remove(room);
+  std::filesystem::remove(dir);
+}
+
 void TestPreparedFootprintAndAllocation()
 {
   static_assert(sizeof(NAMStage::Prepared) < 16384);
@@ -593,6 +623,7 @@ std::vector<StageCase> StageCasesCore()
     {"pr4-hotpath-prewarm", "core", TestPR4HotPathAndPrewarm},
     {"slot-features", "core", TestSlotFeatures},
     {"ir-controls", "core", TestIRControls},
+    {"ir-length-detection", "core", TestIRLengthDetection},
     {"tuner-tempo-utility", "core", TestTunerTempoUtility},
     {"modulation-matrix", "core", TestModulationMatrix},
     {"signal-monitor", "core", TestSignalMonitor},

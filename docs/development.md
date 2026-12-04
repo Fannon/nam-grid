@@ -225,8 +225,10 @@ IR slots use one adaptive direct/FFT processor; its rules are documented in
 `NeuralAmpModeler/AdaptiveIR.h` and summarised for players in [cabinet IR processing](modules/ir-processing.md).
 It selects the backend during preparation without adding buffering latency.
 The default Cabinet length retains the released 8192-sample cap and gain.
-The opt-in Long IR identity retains up to 30 seconds and uses a small-partition
-head plus a large-partition tail. Length changes prepare and publish a replacement
+The Long IR identity retains up to 30 seconds and uses a small-partition
+head plus a large-partition tail. File loads and new browser auditions can
+choose the length from the decoded responses. State recall and file relink use
+the stored length. Length changes prepare and publish a replacement
 on the control thread. Wet trims, pre-delay and cuts precede the linear
 dry/wet blend; their defaults preserve the released cabinet sound.
 The tail accumulates known older-partition products incrementally while collecting

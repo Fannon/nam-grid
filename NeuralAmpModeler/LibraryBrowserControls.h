@@ -190,9 +190,8 @@ public:
     mTitle = new HintLabel(IRECT(24, 8, 240, 48), "Library browser", Text(24.f),
       "Select to inspect. Double-click or Enter to load. Up/Down and Page Up/Down browse; Ctrl/Cmd+F searches; Escape closes.", Icon::Browse);
     AddChildControl(mTitle);
-    mDetailsTitle = new HintLabel(IRECT(kDetailsTextL, kPanelTop, kDetailsL + 144, kListTop), "DETAILS", Text(13.f, muted),
-      "The selected file's metadata and full path.");
-    AddChildControl(mDetailsTitle);
+    mDetailsHeading = new HintLabel(IRECT(kDetailsTextL, kPanelTop, grid_layout::pageRight - 16.f, kListTop), "", Text(), "");
+    AddChildControl(mDetailsHeading);
     auto modules = std::make_shared<nam_library::Snapshot>();
     for (const auto& group : nam_library::kModuleGroups)
       for (const auto effect : group.effects)
@@ -375,7 +374,7 @@ public:
       if (tip != mLastDetailsTooltip)
       {
         mLastDetailsTooltip = tip;
-        if (selected) mDetailsTitle->SetTooltip(tip.c_str());
+        mDetailsHeading->SetTooltip(tip.c_str());
       }
       Disabled(mDelete, !selected || selected->kind != nam_library::FileKind::RigPreset);
       Disabled(mApply, !selected);
@@ -853,28 +852,8 @@ private:
     g.DrawMultiLineText(text, content, bounds);
     g.PathClipRegion();
   }
-  static std::vector<std::string> WrapDetailsText(IGraphics& g, const IText& style, const std::string& value, float width)
-  {
-    std::vector<std::string> lines;
-    for (size_t start = 0; start < value.size();)
-    {
-      size_t end = start, space = std::string::npos;
-      while (end < value.size() && value[end] != '\n')
-      {
-        size_t next = end + 1;
-        while (next < value.size() && (static_cast<unsigned char>(value[next]) & 0xc0) == 0x80) ++next;
-        IRECT measured; g.MeasureText(style, value.substr(start, next - start).c_str(), measured);
-        if (measured.W() > width && end > start) break;
-        if (value[end] == ' ') space = end;
-        end = next;
-      }
-      if (end < value.size() && value[end] != '\n' && space != std::string::npos && space > start) end = space;
-      lines.push_back(value.substr(start, end - start)); start = end;
-      if (start < value.size() && (value[start] == '\n' || value[start] == ' ')) ++start;
-    }
-    return lines;
-  }
   using ProfileCurve = std::vector<nam_library::CaptureProfilePoint>;
+  static constexpr int kProfileResponseHeight = 49, kProfileGainHeight = 38, kProfileAxisHeight = 17;
 
   static bool HasProfileSamples(const ProfileCurve& curve)
   {
@@ -883,8 +862,8 @@ private:
 
   static int CaptureProfileHeight(const nam_library::CaptureProfile& profile)
   {
-    return 24 + (std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples) ? 106 : 0)
-      + (HasProfileSamples(profile.gainSweep) ? 88 : 0);
+    return 36 + (std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples) ? kProfileResponseHeight + kProfileAxisHeight : 0)
+      + (HasProfileSamples(profile.gainSweep) ? kProfileGainHeight + kProfileAxisHeight : 0);
   }
 
   static void DrawProfilePlot(IGraphics& g, const IRECT& plot, std::span<const ProfileCurve> curves, bool frequency,
@@ -963,34 +942,40 @@ private:
   static void DrawCaptureProfile(IGraphics& g, const nam_library::CaptureProfile& profile, float y, float right)
   {
     using namespace grid_ui;
-    g.DrawText(Text(13.f, text), profile.multipleOutputs ? "Capture profile (output 1)" : "Capture profile",
-               IRECT(kDetailsTextL, y, right, y + 18.f));
-    y += 18.f;
+    g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + CaptureProfileHeight(profile) - 7.f), 4.f);
+    y += 12.f;
     const float left = kDetailsTextL + 36.f, plotRight = right - 22.f;
-    if (std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples))
+    const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
+    const bool gain = HasProfileSamples(profile.gainSweep);
+    if (frequency)
     {
-      const IRECT plot(left, y + 6.f, plotRight, y + 69.f);
-      DrawProfilePlot(g, plot, profile.response, true, profile.lowLevelBandHz);
-      const std::array<IColor, 2> colors{tuneColor, delayColor};
-      const auto drawLegend = [&](float x, const IColor& color, const char* name) {
-        g.DrawLine(color, x, y + 93.f, x + 10.f, y + 93.f, nullptr, 2.f);
-        g.DrawText(Text(11.f, muted), name, IRECT(x + 14.f, y + 85.f, right, y + 102.f));
-      };
-      for (size_t i = 0; i < profile.response.size(); ++i)
-      {
-        if (!HasProfileSamples(profile.response[i])) continue;
-        const auto legend = std::to_string(std::lround(profile.kInputLevels[i])) + " dBFS";
-        drawLegend(kDetailsTextL + 74.f * static_cast<float>(i), colors[i], legend.c_str());
-      }
-      if (profile.lowLevelBandHz) drawLegend(kDetailsTextL + 148.f, neutralColor.WithOpacity(.55f), "-6 dB band");
-      y += 106.f;
+      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response, true, profile.lowLevelBandHz);
+      y += kProfileResponseHeight + kProfileAxisHeight;
     }
-    if (HasProfileSamples(profile.gainSweep))
+    if (gain)
     {
-      DrawProfilePlot(g, IRECT(left, y + 10.f, plotRight, y + 51.f), {&profile.gainSweep, 1}, false);
-      g.DrawLine(ampColor, kDetailsTextL, y + 75.f, kDetailsTextL + 10.f, y + 75.f, nullptr, 2.f);
-      g.DrawText(Text(11.f, muted), "1 kHz RMS gain", IRECT(kDetailsTextL + 14.f, y + 67.f, right, y + 84.f));
+      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.gainSweep, 1}, false);
+      y += kProfileGainHeight + kProfileAxisHeight;
     }
+    const auto style = Text(11.f, muted);
+    float x = kDetailsTextL + 2.f;
+    const auto drawLegend = [&](const IColor& color, const char* name) {
+      g.DrawLine(color, x, y + 8.f, x + 8.f, y + 8.f, nullptr, 2.f);
+      g.DrawText(style, name, IRECT(x + 11.f, y, right, y + 16.f));
+      IRECT measured;
+      g.MeasureText(style, name, measured);
+      x += measured.W() + 18.f;
+    };
+    const std::array<IColor, 2> colors{tuneColor, delayColor};
+    for (size_t i = 0; i < profile.response.size(); ++i)
+    {
+      if (!HasProfileSamples(profile.response[i])) continue;
+      const auto legend = std::to_string(std::lround(profile.kInputLevels[i])) + " dBFS";
+      drawLegend(colors[i], legend.c_str());
+    }
+    if (frequency && profile.lowLevelBandHz) drawLegend(neutralColor.WithOpacity(.55f), "Band");
+    if (gain) drawLegend(ampColor, "1 kHz gain");
+    if (profile.multipleOutputs && x + 25.f <= right) g.DrawText(style, "Out 1", IRECT(x, y, right, y + 16.f));
   }
 
   void DrawDetails(IGraphics& g)
@@ -1011,6 +996,7 @@ private:
     if (rebuildLayout)
     {
       mCaptureProfile = nam_library::ReadCaptureProfile(*mLibrary, *file);
+      mDetailsHeadingText = nam_library::PathText(file->path.stem());
       // NanoVG images belong to the editor's graphics context. Keep at most
       // one sidebar image there; the context releases it when the editor closes.
       if (mArtworkImage && context == mArtworkContext)
@@ -1031,6 +1017,7 @@ private:
         : file->kind == nam_library::FileKind::IR ? "Impulse response" : file->kind == nam_library::FileKind::Module ? "Module" : "Rig preset";
       struct Row { std::string label, key; std::vector<std::string> values; bool secondary = false; };
       std::vector<Row> rows{{"Type", file->kind == nam_library::FileKind::NAM ? "gear" : "", {kind}}};
+      size_t primaryRows = rows.size();
       const auto useful = [](const std::string& value) {
         const auto lower = nam_library::SearchText(value);
         return !value.empty() && lower != "misc" && lower != "unknown" && lower != "t3k-unset" && lower != "t3k-null";
@@ -1043,13 +1030,16 @@ private:
       {
         rows.push_back({"Sound", "", {file->name}});
         rows.push_back({"Controls", "", {ModuleParameters(static_cast<SlotEffect>(file->module))}});
+        primaryRows = rows.size();
       }
       else
       {
         add("vendor", file->maker); add("model", file->model);
+        for (const auto& key : {"gain", "channel", "speaker", "mic/cab"}) add(key);
         if (!file->modeledBy.empty()) rows.push_back({"Modeled by", "creator", {file->modeledBy}});
         else add("creator");
-        for (const auto& key : {"gain", "eq", "channel", "speaker", "mic/cab", "chain", "settings", "collection", "platform", "category"}) add(key);
+        primaryRows = rows.size();
+        for (const auto& key : {"eq", "chain", "settings", "collection", "platform", "category"}) add(key);
         // Type already describes the format when NAM metadata agrees.
         if (file->gear != nam_library::Gear::AmpCab && file->gear != nam_library::Gear::AmpHead) add("format");
         if (useful(file->name)) rows.push_back({"Name", "", {file->name}, true});
@@ -1057,18 +1047,7 @@ private:
       }
 
       mDetailsLines.clear();
-      for (const auto& part : WrapDetailsText(g, Text(16.f, accent), nam_library::PathText(file->path.stem()), right - kDetailsTextL))
-        mDetailsLines.push_back({"", {{part, "", kDetailsTextL, 0, {}}}, false, false, true});
-      mDetailsLines.push_back({"", {}, false, false, false, 8});
-      if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
-      {
-        const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
-        mDetailsLines.push_back({"", {}, false, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, DetailVisual::Artwork});
-      }
-      if (mCaptureProfile)
-        mDetailsLines.push_back({"", {}, false, false, false, CaptureProfileHeight(*mCaptureProfile), DetailVisual::Profile});
-      for (const auto& row : rows)
-      {
+      const auto appendRow = [&](const Row& row) {
         DetailLine line{row.label, {}, row.secondary, true};
         float x = kDetailsValueL;
         for (const auto& rawValue : row.values)
@@ -1113,7 +1092,16 @@ private:
           }
         }
         if (!line.runs.empty()) mDetailsLines.push_back(line);
+      };
+      for (size_t i = 0; i < primaryRows; ++i) appendRow(rows[i]);
+      if (mCaptureProfile)
+        mDetailsLines.push_back({"", {}, false, false, CaptureProfileHeight(*mCaptureProfile), DetailVisual::Profile});
+      if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
+      {
+        const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
+        mDetailsLines.push_back({"", {}, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, DetailVisual::Artwork});
       }
+      for (size_t i = primaryRows; i < rows.size(); ++i) appendRow(rows[i]);
       mDetailsContentHeight = 0;
       for (const auto& line : mDetailsLines) mDetailsContentHeight += line.height;
       mDetailsCachePath = file->path;
@@ -1122,6 +1110,7 @@ private:
       mDetailsCacheRight = right;
       mDetailsCacheValid = true;
     }
+    FittedText(g, Text(16.f, accent), mDetailsHeadingText, mDetailsHeading->GetRECT());
     const float top = kListTop + 6;
     const int visible = std::max(1, static_cast<int>(bottom - top));
     const int contentHeight = mDetailsContentHeight;
@@ -1159,8 +1148,7 @@ private:
         g.DrawText(labelStyle, line.label.c_str(), IRECT(kDetailsTextL, y, kDetailsL + 78, y + line.height));
         for (const auto& run : line.runs)
         {
-          const auto style = line.title ? Text(16.f, accent).WithVAlign(EVAlign::Top)
-            : line.secondary ? Text(12.f, muted).WithVAlign(EVAlign::Top)
+          const auto style = line.secondary ? Text(12.f, muted).WithVAlign(EVAlign::Top)
             : Text(13.f, run.query.empty() && run.file.empty() ? text : accent).WithVAlign(EVAlign::Top);
           g.DrawText(style, run.value.c_str(), IRECT(run.x, y, right, y + line.height));
           if (!run.query.empty() || !run.file.empty())
@@ -1238,7 +1226,7 @@ private:
   std::vector<nam_library::BrowserFolder> mFolders;
   std::vector<std::string> mRoots;
   std::string mStatus;
-  std::string mLastDetailsTooltip;
+  std::string mLastDetailsTooltip, mDetailsHeadingText;
   bool mLastScanning = false;
   bool mRelevance = true;
   int mDrag = 0;
@@ -1246,7 +1234,7 @@ private:
   struct DetailLink { IRECT bounds; std::string query; std::filesystem::path file; };
   struct DetailRun { std::string value, query; float x, width; std::filesystem::path file; };
   enum class DetailVisual { Text, Artwork, Profile };
-  struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; bool title = false; int height = 22; DetailVisual visual = DetailVisual::Text; };
+  struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; int height = 22; DetailVisual visual = DetailVisual::Text; };
   std::vector<DetailLink> mDetailLinks;
   std::vector<DetailLine> mDetailsLines;
   std::optional<nam_library::CaptureProfile> mCaptureProfile;
@@ -1263,7 +1251,7 @@ private:
   std::vector<NAMBrowserResultHoverControl*> mResultHints;
   NAMBrowserSearchControl* mSearch = nullptr;
   grid_ui::HintLabel* mTitle = nullptr;
-  grid_ui::HintLabel* mDetailsTitle = nullptr;
+  grid_ui::HintLabel* mDetailsHeading = nullptr;
   NAMBrowserStarFilter* mStarred = nullptr;
   std::filesystem::path mFavoritesFolder; // Rig preset star keys are relative to it.
   grid_ui::Button *mFoldersButton = nullptr, *mRescan = nullptr, *mDelete = nullptr, *mSort = nullptr, *mSave = nullptr,

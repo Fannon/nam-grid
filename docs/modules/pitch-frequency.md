@@ -40,6 +40,7 @@ The shifted voice uses short moving playback windows, with waveform alignment at
 Add one or two octaves below single notes. A four-pole tracking filter follows the
 fundamental, with its own level reference so high notes can still trigger the dividers.
 High cut rounds the generated tone and a DC blocker clears the sub when you mute.
+The tracker can follow the stereo difference when the summed signal cancels. The generated sub stays centered.
 Play cleanly, since chords and weak fundamentals can confuse tracking.
 
 | Control | Range | Start | What it does |

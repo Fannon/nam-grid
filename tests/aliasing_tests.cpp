@@ -262,6 +262,40 @@ void TestHighRateTapeAndColour(E effect, const std::filesystem::path& capture)
   }
 }
 
+void TestOctaverStereoTracking()
+{
+  // The centered sub voice should still follow an inverted stereo input.
+  for (const double rate : {44100., 48000., 96000., 192000.})
+  {
+    auto prepared = std::make_unique<NAMStage::Prepared>();
+    prepared->effect = E::Octaver;
+    NAMStage stage;
+    stage.Publish(std::move(prepared));
+    stage.ResetStopped(rate, block);
+    auto c = Defaults(E::Octaver);
+    c.utility.octaver = {0., 100., 0., 1000., 0.};
+    const int frames = static_cast<int>(rate);
+    std::vector<double> left(frames), right(frames);
+    for (int i = 0; i < frames; ++i)
+    {
+      left[i] = .2 * std::sin(2. * spectral_test::pi * 82. * i / rate);
+      right[i] = -left[i];
+    }
+    for (int i = 0; i < frames; i += block)
+      stage.Process(left.data() + i, std::min(frames - i, block), true, 0., 0., {}, {}, c.utility, right.data() + i);
+    Require(std::equal(left.begin() + frames / 2, left.end(), right.begin() + frames / 2),
+            "The inverted stereo input displaced the centered sub voice");
+    double sine = 0., cosine = 0.;
+    for (int i = frames / 2; i < frames; ++i)
+    {
+      const double phase = 2. * spectral_test::pi * 41. * i / rate;
+      sine += left[i] * std::sin(phase);
+      cosine += left[i] * std::cos(phase);
+    }
+    Require(std::hypot(sine, cosine) * 4. / frames > .09, "Mono Octaver stereo tracking regressed");
+  }
+}
+
 void TestDistortionQuality()
 {
   for (double rate : {44100., 48000., 88200., 96000., 176400., 192000.})
@@ -566,6 +600,8 @@ try
   if (study) { StudyDistortion(report); return 0; }
   if (only < 0 || only == static_cast<int>(E::Distortion))
     TestDistortionQuality();
+  if (only < 0 || only == static_cast<int>(E::Octaver))
+    TestOctaverStereoTracking();
   for (const auto effect : {E::Tape, E::ConsoleColour})
     if (only < 0 || only == static_cast<int>(effect))
       TestHighRateTapeAndColour(effect, capture);

@@ -198,6 +198,11 @@ public:
     mRate = rate; mEnv = mDetectEnv = mLastDetect = 0.; mPositive = false; mOne = mTwo = 1.;
     mTracking.Reset(); mTracking2.Reset();
     mTone = {}; mDcLow = {};
+    mStereoPole = std::exp(-1. / (.005 * rate));
+    mSideStep = 1. / std::max(1., .003 * rate);
+    mMidPower = mSidePower = mBalance = mSideBlend = 0.;
+    mSideSign = 1.;
+    mTrackSide = false;
     mControls.Reset(rate); mTracker.Reset(rate);
   }
   void Process(double* l, double* r, int n, const UtilityControls& c)
@@ -209,7 +214,8 @@ public:
     for (int i = 0; i < n; ++i)
     {
       const auto& v = mControls.Tick();
-      const double dryL = l[i], dryR = r ? r[i] : dryL, mono = .5 * (dryL + dryR);
+      const double dryL = l[i], dryR = r ? r[i] : dryL;
+      const double mono = r ? TrackingInput(dryL, dryR) : dryL;
       const double tracking = mTrackingG(mTracker.Tick()[0], [&](double hz) { return std::tan(grid_fx::pi * std::min(hz, .4 * mRate) / mRate); });
       const double detect = mTracking2.Tick(mTracking.Tick(mono, tracking, std::sqrt(2.)).low, tracking, std::sqrt(2.)).low;
       const double detectedPeak = std::abs(detect), peak = std::abs(mono);
@@ -244,6 +250,28 @@ public:
     }
   }
 private:
+  double TrackingInput(double left, double right)
+  {
+    const double mid = .5 * (left + right), side = .5 * (left - right);
+    const auto observe = [this](double state, double value) {
+      return grid_fx::Flush(value + mStereoPole * (state - value));
+    };
+    mMidPower = observe(mMidPower, mid * mid);
+    mSidePower = observe(mSidePower, side * side);
+    mBalance = observe(mBalance, mid * side);
+    // A hard-panned note has equal mid and side power. Favor the side only
+    // when the sum cancels, and hold its polarity for the whole transition.
+    if (mTrackSide)
+      mTrackSide = mSidePower > 2. * mMidPower;
+    else if (mSidePower > 4. * mMidPower && mSidePower > 1.e-12)
+    {
+      if (mSideBlend == 0.) mSideSign = mBalance >= 0. ? 1. : -1.;
+      mTrackSide = true;
+    }
+    mSideBlend += std::clamp(double(mTrackSide) - mSideBlend, -mSideStep, mSideStep);
+    return mid + mSideBlend * (mSideSign * side - mid);
+  }
+
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<1> mTracker;
   grid_filter::StateVariable mTracking, mTracking2;
@@ -251,7 +279,9 @@ private:
   std::array<double, 2> mDcLow{};
   grid_fx::Memo mTrackingG, mToneG, mGain;
   double mRate = 48000., mEnv = 0., mDetectEnv = 0., mLastDetect = 0., mOne = 1., mTwo = 1.;
-  bool mPositive = false;
+  double mStereoPole = 0., mSideStep = 0.;
+  double mMidPower = 0., mSidePower = 0., mBalance = 0., mSideBlend = 0., mSideSign = 1.;
+  bool mPositive = false, mTrackSide = false;
 };
 
 class Doubler

@@ -132,7 +132,8 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   algorithms; see [Cosmic Echo](#cosmic-echo) below and the [player guide](modules/cosmic-echo.md).
 - **Shimmer** is an eight-line reverb with granular pitched feedback (±24 semitones); Freeze
   holds the tail and stops new input. Polyphonic pitch shifting and a harmonizer are not
-  implemented.
+  implemented. Grain window oscillators rotate by the current pitch increment and
+  periodically re-anchor to the exact phase.
 - **Juno Chorus** is an original rate-scaled implementation informed by the Juno-60 BBD
   measurements of the MIT Junologue project: fixed 0.513/0.863 Hz triangle LFOs and a
   1.66–5.35 ms delay. **Flanger** adds `Jet +` and `Jet -` header modes that sweep
@@ -246,6 +247,8 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   plain-allpass loop for the high-frequency splash. The stage count, coefficient range,
   echo times, loop gains and levels are NAM Grid's own, measured against the chirp,
   decay and level tests; no published code or parameters were copied.
+  The two spring cascades use interleaved state and process in parallel on ARM64.
+  Expanding the allpass output removes a dependency on the flushed feedback state.
 - **Wah** follows [Simper's trapezoidal SVF equations](https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf)
   for its band-pass and body voicing, with 5 ms Position smoothing and zero-linear-delay ADAA1 peak saturation, without third-party code.
 - **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.

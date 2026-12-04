@@ -180,6 +180,11 @@ public:
     mInPower = mOutPower = {};
     mGain = {kIncoherent, kIncoherent};
     mGainCounter = {};
+    mPhaseCounter = {};
+    mStepPhase.fill(0.);
+    mStepCos.fill(1.);
+    mStepSin.fill(0.);
+    for (int ch = 0; ch < 2; ++ch) AnchorWindow(ch);
   }
   // Moves both channels' grain phases by `offset` of a window, for several shifters side by side.
   void Stagger(double offset)
@@ -188,6 +193,7 @@ public:
     {
       mPhase[ch] += offset;
       mPhase[ch] -= std::floor(mPhase[ch]);
+      AnchorWindow(ch);
       for (int g = 0; g < kGrains; ++g) mLast[ch][g] = GrainPhase(ch, g);
     }
   }
@@ -203,11 +209,24 @@ public:
     mLine[ch].Push(input);
     if (std::abs(ratio - 1.) < 1.e-5)
       return input;
-    mPhase[ch] += (1. - ratio) / mWindow;
-    mPhase[ch] -= std::floor(mPhase[ch]);
-    // sin^2 windows a quarter apart from one sine/cosine pair: sin^2(t), sin^2(t + pi/4)
-    // = (s + c)^2 / 2, cos^2(t) and cos^2(t + pi/4) = (c - s)^2 / 2.
-    const double t = grid_fx::pi * mPhase[ch], s = std::sin(t), c = std::cos(t);
+    const double movement = (1. - ratio) / mWindow;
+    mPhase[ch] += movement;
+    const double wrap = std::floor(mPhase[ch]);
+    mPhase[ch] -= wrap;
+    if (movement != mStepPhase[ch])
+    {
+      mStepPhase[ch] = movement;
+      mStepSin[ch] = std::sin(grid_fx::pi * movement);
+      mStepCos[ch] = std::cos(grid_fx::pi * movement);
+    }
+    const double orientation = wrap == 0. ? 1. : -1.;
+    const double advanceSin = mWindowSin[ch] * mStepCos[ch] + mWindowCos[ch] * mStepSin[ch];
+    mWindowCos[ch] = orientation * (mWindowCos[ch] * mStepCos[ch] - mWindowSin[ch] * mStepSin[ch]);
+    mWindowSin[ch] = orientation * advanceSin;
+    if ((++mPhaseCounter[ch] & 255) == 0) AnchorWindow(ch);
+    // The four sin^2 windows share one sine/cosine pair. Rotating that pair
+    // saves a trigonometric evaluation on each settled sample.
+    const double s = mWindowSin[ch], c = mWindowCos[ch];
     const std::array<double, kGrains> window{s * s, .5 * (s + c) * (s + c), c * c, .5 * (c - s) * (c - s)};
     double sum = 0.;
     for (int g = 0; g < kGrains; ++g)
@@ -232,6 +251,13 @@ public:
   }
 
 private:
+  void AnchorWindow(int ch)
+  {
+    const double angle = grid_fx::pi * mPhase[ch];
+    mWindowSin[ch] = std::sin(angle);
+    mWindowCos[ch] = std::cos(angle);
+  }
+
   double GrainPhase(int ch, int g) const
   {
     const double phase = mPhase[ch] + g * (1. / kGrains);
@@ -250,7 +276,8 @@ private:
   // 1/sqrt(1.5): unity power for incoherent grains.
   static constexpr double kIncoherent = .816496580927726;
   std::array<double, 2> mRatio{1., 1.}, mInPower{}, mOutPower{}, mGain{kIncoherent, kIncoherent};
-  std::array<uint32_t, 2> mGainCounter{};
+  std::array<double, 2> mWindowSin{}, mWindowCos{}, mStepPhase{}, mStepCos{}, mStepSin{};
+  std::array<uint32_t, 2> mGainCounter{}, mPhaseCounter{};
   double mPowerSmoothing = 0.;
   std::array<uint32_t, 2> mSeed{0x2545f491u, 0x9e3779b9u};
   int mWindow = 4800;
@@ -455,12 +482,12 @@ private:
     static constexpr std::array<int, 4> kShifted{0, 3, 5, 6};
     std::array<grid_fx::DelayLine, 8> line;
     std::array<grid_reverb::Allpass, 4> diffuser;
-    std::array<double, 8> length{}, damp{}, feedback{}, phase{}, highRatio{}, loopLow{};
+    std::array<double, 8> length{}, lengthSamples{}, damp{}, feedback{}, highRatio{}, loopLow{};
     std::array<double, 8> lfoCos{}, lfoSin{}, stepCos{}, stepSin{};
     std::array<double, 4> shiftLow{};
     // Loop DC blocker, and the one-pole that darkens every pitched pass.
     double dcCut = 0., shiftPole = 0.;
-    std::array<double, 4> diffuserDelay{};
+    std::array<double, 4> diffuserSamples{};
     std::array<PitchShifter, 2> shifter;
     std::array<std::array<double, 2>, 4> alias{}, crossPower{};
     std::array<double, 4> crossGain{1., 1., 1., 1.}, crossGainTarget{1., 1., 1., 1.};
@@ -477,20 +504,21 @@ private:
       for (int j = 0; j < 8; ++j)
       {
         length[j] = base[j] * scale;
+        lengthSamples[j] = mRate * length[j];
         line[j].Reset(static_cast<int>(mRate * (.09 * scale + .002)) + 8);
         damp[j] = 0.;
-        phase[j] = j * .137;
         const double stepAngle = 2. * grid_fx::pi * (.13 + .043 * j) / mRate;
         stepCos[j] = std::cos(stepAngle);
         stepSin[j] = std::sin(stepAngle);
-        const double initAngle = 2. * grid_fx::pi * phase[j];
+        const double initAngle = 2. * grid_fx::pi * (j * .137);
         lfoCos[j] = std::cos(initAngle);
         lfoSin[j] = std::sin(initAngle);
       }
       for (int j = 0; j < 4; ++j)
       {
-        diffuserDelay[j] = diffusion[j] * scale;
-        diffuser[j].Reset(mRate, diffuserDelay[j] * kMaxDiffusionScale);
+        const double seconds = diffusion[j] * scale;
+        diffuserSamples[j] = mRate * seconds;
+        diffuser[j].Reset(mRate, seconds * kMaxDiffusionScale);
       }
       // Staggered grain phases decorrelate the four shifted lines.
       shifter[0].Reset(mRate, .1, .5, .02);
@@ -511,7 +539,7 @@ private:
     double Process(double input, double share, double semitones, double diffusionScale, double drain = 1.)
     {
       for (int j = 0; j < 4; ++j)
-        input = diffuser[j].Tick(input, mRate * diffuserDelay[j] * diffusionScale, diffusion);
+        input = diffuser[j].Tick(input, diffuserSamples[j] * diffusionScale, diffusion);
       std::array<double, 8> taps{};
       double wet = 0.;
       const bool modulate = modDepth != 0.;
@@ -533,7 +561,7 @@ private:
           }
           motion = modDepth * lfoSin[j];
         }
-        const double tap = line[j].ReadSmooth(mRate * length[j] + motion);
+        const double tap = line[j].ReadSmooth(lengthSamples[j] + motion);
         damp[j] = grid_fx::Flush(tap + damping * (damp[j] - tap));
         double shelved = highRatio[j] * tap + (1. - highRatio[j]) * damp[j];
         // The grains add a little DC on every pitched pass; without a blocker in the
@@ -551,6 +579,8 @@ private:
       double pitchedWet = 0.;
       const double detuneScale = pitch == 0. ? 0. : std::min(1., std::abs(pitch) / 12.);
       ++counter;
+      const bool updateCrossGain = share >= 1.e-6 && (counter & 15) == 0;
+      const double cap = updateCrossGain ? 1. / std::sqrt((1. - share) * (1. - share) + share * share) : 1.;
       for (int k = 0; k < 4; ++k)
       {
         double x = taps[kShifted[k]];
@@ -585,11 +615,8 @@ private:
         auto& power = crossPower[k];
         power[0] = grid_fx::Flush(dry * dry + powerSmoothing * (power[0] - dry * dry));
         power[1] = grid_fx::Flush(y * y + powerSmoothing * (power[1] - y * y));
-        if ((counter & 15) == 0)
-        {
-          const double cap = 1. / std::sqrt((1. - share) * (1. - share) + share * share);
+        if (updateCrossGain)
           crossGainTarget[k] = power[1] > 1.e-30 ? std::min(cap, std::sqrt(power[0] / power[1])) : 1.;
-        }
         crossGain[k] += crossSmooth * (crossGainTarget[k] - crossGain[k]);
         taps[kShifted[k]] = y * crossGain[k];
       }

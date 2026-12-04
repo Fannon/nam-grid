@@ -11,6 +11,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
 - Pitch Shift’s Tight mode uses longer overlaps for upward shifts. Large upward intervals sound steadier on held notes and chords, with more wet delay at higher settings.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
+- Distortion oversamples more at 88.2 kHz and above. Bright, heavily driven fold settings produce less digital grit at those rates, with a higher processing cost and a different phase response.
 - The capture browser opens large cached libraries faster when startup rescanning is off.
 - Noise Gate (AI) preserves more of the start of quiet picked notes with Protect attack enabled. That setting can also pass slightly more abrupt noise.
 - The browser sidebar plots measured frequency response and gain for profiled NAM captures. Identical library copies can share a profile and PNG artwork, including copies with different names.

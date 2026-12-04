@@ -25,11 +25,11 @@ Blend one shifted voice with the original guitar for fixed-interval harmony, or 
 
 In the header:
 
-- **Mode** selects **Classic** (balanced 25 ms matched grains), **Tight** (shorter grain window that defers splices across pick transients for snappier riffs), or **Smooth** (longer polyphonic overlap window for cleaner chords); starts at **Classic**.
+- **Mode** selects **Classic** (balanced 25 ms matched grains), **Tight** (short grains for downward riffs and longer overlaps as the upward interval rises), or **Smooth** (longer polyphonic overlap window for cleaner chords); starts at **Classic**.
 
 Insertion starts with a modest fifth harmony. Presets add **Shifted fifth only**, **Octave above**, **Octave below**, **Subtle detuned blend**, **Tight riff octave down** and **Smooth poly fifth**. Try after an amp/cab for a distinct harmony voice, or before an amp to drive both voices together. Use separate parallel slots for more than one harmony interval.
 
-The shifted voice uses short moving playback windows, with waveform alignment at their transitions. It adds a variable delay of roughly a few to fifty milliseconds in Classic and Tight modes, or up to about 100 ms in Smooth mode; dry stays immediate and no host compensation delay is reported. Chords, transients and large shifts can smear or warble. This is a creative harmony effect rather than a transparent replacement for retuning a guitar. At Interval/Fine zero and maximum High cut, the voice is direct; lowering High cut still shapes the wet path.
+The shifted voice uses short moving playback windows, with waveform alignment at their transitions. It adds a variable delay of roughly a few to fifty milliseconds in Classic and Tight modes at modest intervals, with longer wet delay on steep Tight upshifts or in Smooth mode; dry stays immediate and no host compensation delay is reported. Chords, transients and large shifts can smear or warble. This is a creative harmony effect rather than a transparent replacement for retuning a guitar. At Interval/Fine zero and maximum High cut, the voice is direct; lowering High cut still shapes the wet path.
 
 **Display:** Live output spectrum and the selected interval. The spectrum is not a note detector.
 
@@ -40,6 +40,7 @@ The shifted voice uses short moving playback windows, with waveform alignment at
 Add one or two octaves below single notes. A four-pole tracking filter follows the
 fundamental, with its own level reference so high notes can still trigger the dividers.
 High cut rounds the generated tone and a DC blocker clears the sub when you mute.
+The tracker can follow the stereo difference when the summed signal cancels. The generated sub stays centered.
 Play cleanly, since chords and weak fundamentals can confuse tracking.
 
 | Control | Range | Start | What it does |

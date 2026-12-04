@@ -1,10 +1,60 @@
 #pragma once
 #include "FixedNAMGrid.h"
 #include "UserPaths.h"
+#include <limits>
+
+// Compare the lane-only path against the neutral Utility processor across a
+// sub-sample delay, a fractional delay above one sample, and a return to zero.
+inline void TestLaneFineTiming()
+{
+  for (const double rate : {44100., 96000.})
+    for (const bool stereo : {false, true})
+    {
+      StereoUtility lane, utility;
+      lane.Reset(rate);
+      utility.Reset(rate);
+      std::array<double, 127> left{}, right{};
+      int position = 0;
+      bool initialPassthrough = true;
+      for (const double delaySamples : {0., .625, 19.25, 0., 2.5})
+      {
+        if (delaySamples == 2.5)
+        {
+          lane.ClearHistory();
+          utility.ClearHistory();
+        }
+        UtilityControls controls;
+        controls.fineDelay = delaySamples * 1000. / rate;
+        for (const int frames : {37, 127, 1})
+        {
+          for (int i = 0; i < frames; ++i, ++position)
+          {
+            left[i] = .7 * std::sin(.015 * position) + .13 * std::sin(.175 * position);
+            right[i] = .2 * std::sin(.069 * position);
+          }
+          auto referenceLeft = left, referenceRight = right;
+          auto originalLeft = left, originalRight = right;
+          lane.ProcessDelayOnly(left.data(), stereo ? right.data() : nullptr, frames, controls.fineDelay);
+          utility.Process(referenceLeft.data(), stereo ? referenceRight.data() : nullptr, frames, controls);
+          for (int i = 0; i < frames; ++i)
+          {
+            // The Utility processor's mid/side round trip can round stereo values.
+            constexpr double tolerance = 8. * std::numeric_limits<double>::epsilon();
+            assert(std::abs(left[i] - referenceLeft[i]) <= tolerance);
+            if (stereo) assert(std::abs(right[i] - referenceRight[i]) <= tolerance);
+            if (initialPassthrough)
+              assert(left[i] == originalLeft[i] && (!stereo || right[i] == originalRight[i]));
+          }
+        }
+        initialPassthrough = false;
+      }
+    }
+}
 
 // Included after the stage harness's prepare()/allocation counters.
 void TestFixedGrid()
 {
+  TestLaneFineTiming();
   const nlohmann::json linear{{"version", "0.5.4"},
                               {"architecture", "Linear"},
                               {"config", {{"receptive_field", 1}, {"bias", true}}},

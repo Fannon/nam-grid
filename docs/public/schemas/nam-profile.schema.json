@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://fannon.github.io/nam-grid/schemas/nam-profile.schema.json",
+  "$id": "https://raw.githubusercontent.com/Fannon/nam-grid/main/docs/public/schemas/nam-profile.schema.json",
   "title": "NAM Grid NAM capture profile",
   "description": "A version 1 profile for a .nam capture. Also describes the full offline report and sidecars written before the kind and schema URL were added.",
   "type": "object",

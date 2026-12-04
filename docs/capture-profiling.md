@@ -77,6 +77,7 @@ indexed copy when the selected IR has no profile of its own.
 The profiles use Draft 2020-12 schemas. Older NAM sidecars can omit `kind` and
 the schema URL. The IR format declares `kind` as `ir`. The browser also checks
 the fingerprint when present and verifies ordering and channel counts.
+The schema URLs point to the files on GitHub so they are available between site releases.
 
-- [NAM capture profile schema](https://fannon.github.io/nam-grid/schemas/nam-profile.schema.json)
-- [WAV impulse response profile schema](https://fannon.github.io/nam-grid/schemas/ir-profile.schema.json)
+- [NAM capture profile schema](https://raw.githubusercontent.com/Fannon/nam-grid/main/docs/public/schemas/nam-profile.schema.json)
+- [WAV impulse response profile schema](https://raw.githubusercontent.com/Fannon/nam-grid/main/docs/public/schemas/ir-profile.schema.json)

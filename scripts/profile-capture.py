@@ -12,6 +12,7 @@ import sys
 from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
+SCHEMAS_URL = "https://raw.githubusercontent.com/Fannon/nam-grid/main/docs/public/schemas"
 COLORS = ("#1771a7", "#b94738", "#287a51", "#7546a2", "#976024", "#91516b", "#216e75", "#344150")
 
 
@@ -261,7 +262,7 @@ def main():
     if proc.returncode:
         parser.exit(1, proc.stderr or "The capture profiler failed.\n")
     report = json.loads(proc.stdout)
-    report["$schema"] = f"https://fannon.github.io/nam-grid/schemas/{kind}-profile.schema.json"
+    report["$schema"] = f"{SCHEMAS_URL}/{kind}-profile.schema.json"
     report["kind"] = kind
     report["file_name"] = args.capture.name
     if kind == "nam":

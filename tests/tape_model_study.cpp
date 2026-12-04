@@ -1,12 +1,16 @@
 #include "MagneticTapePrototype.h"
 #include "SpectralAnalysis.h"
+#include <array>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <string_view>
 
 namespace
 {
 constexpr int analysisFrames = 8192;
+constexpr double auditionRate = 48000.;
+using Audio = std::array<std::vector<double>, 2>;
 constexpr double referencePeak = .1780389391375445; // -18 dBFS RMS sine.
 
 struct Tone
@@ -56,54 +60,24 @@ void RenderCore(std::vector<double>& audio, double rate, double drive, const tap
     value = filter.Tick(value, [&](double x) { return tape.Tick(x); });
 }
 
-double RMS(std::span<const double> audio)
+double CalibrationGain(double rate, double drive, const tape_study::Profile& profile)
 {
-  double energy = 0.;
-  for (double value : audio) energy += value * value;
-  return std::sqrt(energy / audio.size());
-}
-
-std::vector<double> CalibrationReference(double rate)
-{
-  // A fixed guitar-shaped signal, shared by every take. Staggered low notes
-  // with decaying harmonics give the reference attacks and quieter intervals.
-  constexpr std::array<double, 4> notes{82.407, 123.471, 164.814, 246.942};
-  std::vector<double> reference(static_cast<size_t>(.9 * rate), 0.);
-  for (size_t sample = 0; sample < reference.size(); ++sample)
-    for (size_t note = 0; note < notes.size(); ++note)
-    {
-      const double age = sample / rate - .02 - .019 * note;
-      if (age < 0.) continue;
-      const double attack = std::min(1., age / .001);
-      for (int harmonic = 1; harmonic <= 6; ++harmonic)
-      {
-        const double phase = 2. * spectral_test::pi * notes[note] * harmonic * age + .7 * note;
-        reference[sample] += attack * std::sin(phase) * std::exp(-(1.8 + .5 * harmonic) * age) / harmonic;
-      }
-    }
-  const double normalize = .2 / RMS(reference);
-  for (double& value : reference) value *= normalize;
-  return reference;
-}
-
-double CalibrationGain(double rate, double drive, const tape_study::Profile& profile,
-                       const std::vector<double>& reference)
-{
-  // One fixed trim per profile and drive. The guitar under audition never
-  // feeds the gain calibration, and the trim never follows its envelope.
-  auto calibration = reference;
-  RenderCore(calibration, rate, drive, profile);
-  const double measured = RMS(calibration);
+  // Use one nominal level for any source. A fixed trim at a coherent tone
+  // near 1 kHz leaves the actual take's level and dynamics out of calibration.
+  auto calibration = MakeTone(rate, 1000., referencePeak);
+  RenderCore(calibration.samples, rate, drive, profile);
+  const double measured = Amplitude(calibration);
   if (!std::isfinite(measured) || measured < .001)
     throw std::runtime_error("Tape gain calibration failed");
-  return RMS(reference) / measured;
+  return referencePeak / measured;
 }
 
-void RenderTape(std::vector<double>& audio, double rate, double drive, double gain, const tape_study::Profile& profile)
+void RenderTape(std::vector<double>& audio, double rate, double drive, double gain,
+                const tape_study::Profile& profile, int channel)
 {
   RenderCore(audio, rate, drive, profile);
   tape_study::PlaybackTransport transport;
-  transport.Reset(rate, profile.transport);
+  transport.Reset(rate, profile.transport, channel);
   for (double& value : audio)
     value = transport.Tick(value * gain);
 }
@@ -138,7 +112,6 @@ void MeasureProfiles()
   constexpr double drive = 3.9810717055349722; // +12 dB
   for (double rate : {44100., 48000., 96000., 192000.})
   {
-    const auto guitarReference = CalibrationReference(rate);
     auto air = MakeTone(rate, 10000., .8);
     RenderAirwindows(air.samples, rate, 12.);
     std::cout << rate << " Hz Airwindows Tape hot 10 kHz folded " << FoldedDB(air) << " dBc\n";
@@ -146,7 +119,7 @@ void MeasureProfiles()
     for (size_t i = 0; i < tape_study::profiles.size(); ++i)
     {
       const auto& profile = tape_study::profiles[i];
-      const double gain = CalibrationGain(rate, drive, profile, guitarReference);
+      const double gain = CalibrationGain(rate, drive, profile);
       auto reference = MakeTone(rate, 1000., referencePeak);
       auto loud = MakeTone(rate, 1000., referencePeak * drive);
       auto quiet = MakeTone(rate, 1000., .02);
@@ -154,11 +127,11 @@ void MeasureProfiles()
       auto hot = MakeTone(rate, 10000., .8);
       for (auto* tone : {&reference, &loud, &quiet, &high, &hot})
         RenderCore(tone->samples, rate, drive, profile);
-      auto voiceCheck = guitarReference;
+      auto voiceCheck = MakeTone(rate, 1000., referencePeak);
       auto clean = profile;
       clean.transport = {};
-      RenderTape(voiceCheck, rate, drive, gain, clean);
-      Check(std::abs(spectral_test::DB(RMS(voiceCheck) / RMS(guitarReference))) < .01,
+      RenderTape(voiceCheck.samples, rate, drive, gain, clean, 0);
+      Check(std::abs(spectral_test::DB(Amplitude(voiceCheck) / referencePeak)) < .01,
             "The recorded reference missed its calibrated level");
       const double treble = spectral_test::DB(Amplitude(high) / Amplitude(quiet));
       const double range = spectral_test::DB(Amplitude(loud) / Amplitude(reference));
@@ -211,71 +184,133 @@ void MeasureProfiles()
             << " dBFS RMS, dropout minimum " << spectral_test::DB(minimum / .2) << " dB\n";
 }
 
-void WriteMatch(const std::string& path, const std::vector<double>& audio, double targetRms)
+struct Levels
+{
+  double rms;
+  double peak;
+};
+
+Levels MeasureLevels(const Audio& audio)
 {
   double energy = 0., peak = 0.;
-  for (double value : audio)
+  size_t count = 0;
+  for (const auto& channel : audio)
   {
-    energy += value * value;
-    peak = std::max(peak, std::abs(value));
+    for (double value : channel)
+    {
+      energy += value * value;
+      peak = std::max(peak, std::abs(value));
+    }
+    count += channel.size();
   }
-  Check(energy > 0. && std::isfinite(energy), "Invalid render");
-  const double rms = std::sqrt(energy / audio.size());
-  const double gain = targetRms / rms;
-  std::cout << path << " raw RMS " << spectral_test::DB(rms) << " dBFS, matched by "
-            << spectral_test::DB(gain) << " dB, peak " << spectral_test::DB(peak * gain) << " dBFS\n";
+  Check(count > 0 && std::isfinite(energy), "Expected finite audio samples");
+  return {std::sqrt(energy / count), peak};
+}
+
+int Channels(const Audio& audio)
+{
+  return audio[1].empty() ? 1 : 2;
+}
+
+void MeasureStereo()
+{
+  constexpr double rate = auditionRate;
+  constexpr double drive = 3.9810717055349722;
+  const auto& worn = tape_study::profiles.front();
+  auto linked = worn;
+  linked.transport.hiss = 0.;
+  const double gain = CalibrationGain(rate, drive, linked);
+  const int frames = static_cast<int>(2. * rate);
+  Audio stereo{std::vector<double>(frames), std::vector<double>(frames)};
+  for (int i = 0; i < frames; ++i)
+  {
+    const double t = i / rate;
+    const double signal = .34 * std::sin(2. * spectral_test::pi * 32.7 * t)
+                        + .16 * std::sin(2. * spectral_test::pi * 347. * t);
+    stereo[0][i] = signal;
+    stereo[1][i] = -signal;
+  }
+  for (int channel = 0; channel < 2; ++channel)
+    RenderTape(stereo[channel], rate, drive, gain, linked, channel);
+  for (int i = 0; i < frames; ++i)
+    Check(std::abs(stereo[0][i] + stereo[1][i]) < 1.e-12, "Cassette motion or dropouts displaced the stereo image");
+  Check(MeasureLevels(stereo).rms > .03, "Stereo bass probe lost its signal");
+
+  std::vector<double> silence(frames, 0.);
+  auto leftHiss = silence, rightHiss = silence;
+  RenderTape(leftHiss, rate, drive, gain, worn, 0);
+  RenderTape(rightHiss, rate, drive, gain, worn, 1);
+  Check(leftHiss != rightHiss, "Cassette hiss must be independent in each channel");
+  const auto& studio = tape_study::profiles.back();
+  const double studioGain = CalibrationGain(rate, drive, studio);
+  RenderTape(silence, rate, drive, studioGain, studio, 1);
+  Check(std::all_of(silence.begin(), silence.end(), [](double sample) { return sample == 0.; }),
+        "Studio Reel wrote to a silent channel");
+  std::cout << "Stereo sub-bass, linked motion and dropouts, independent hiss and silent-channel checks passed\n";
+}
+
+void WriteAudio(const std::string& path, const Audio& audio, bool match)
+{
+  const auto levels = MeasureLevels(audio);
+  const double gain = match && levels.rms > 0. ? .1 / levels.rms : 1.;
+  std::cout << path << " raw RMS " << spectral_test::DB(levels.rms) << " dBFS, output gain "
+            << spectral_test::DB(gain) << " dB, sample peak " << spectral_test::DB(levels.peak * gain) << " dBFS\n";
+  const int channels = Channels(audio);
   std::ofstream out(path + ".f32", std::ios::binary);
-  for (double value : audio)
-  {
-    const auto sample = static_cast<float>(gain * value);
-    out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
-  }
+  for (size_t frame = 0; frame < audio[0].size(); ++frame)
+    for (int channel = 0; channel < channels; ++channel)
+    {
+      const auto sample = static_cast<float>(gain * audio[channel][frame]);
+      out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
+    }
   Check(static_cast<bool>(out), "Unable to write audition");
 }
 
-void Audition(const char* inputPath, const std::string& outputPrefix)
+Audio ReadAudio(const char* inputPath, bool stereo)
 {
   std::ifstream input(inputPath, std::ios::binary);
-  Check(static_cast<bool>(input), "Unable to open the guitar input");
-  std::vector<double> source;
-  float sample = 0.f;
-  while (input.read(reinterpret_cast<char*>(&sample), sizeof(sample)))
-    source.push_back(sample);
-  Check(!source.empty() && input.eof() && input.gcount() == 0, "Invalid mono float32 input");
-  double energy = 0., peak = 0.;
-  for (double value : source)
-  {
-    energy += value * value;
-    peak = std::max(peak, std::abs(value));
-  }
-  Check(energy > 0. && std::isfinite(energy), "Input must contain finite, non-silent audio");
-  const double sourceGain = std::min(.2 / std::sqrt(energy / source.size()), .9 / peak);
-  for (double& value : source) value *= sourceGain;
-  std::cout << "Input RMS " << spectral_test::DB(std::sqrt(energy / source.size()) * sourceGain) << " dBFS\n";
+  Check(static_cast<bool>(input), "Unable to open the input audio");
+  Audio source;
+  const int channels = stereo ? 2 : 1;
+  std::array<float, 2> frame{};
+  while (input.read(reinterpret_cast<char*>(frame.data()), channels * sizeof(float)))
+    for (int channel = 0; channel < channels; ++channel)
+      source[channel].push_back(frame[channel]);
+  Check(!source[0].empty() && input.eof() && input.gcount() == 0, "Invalid 48 kHz float32 input");
+  return source;
+}
+
+void Audition(const char* inputPath, const std::string& outputPrefix, bool stereo, bool match)
+{
+  const auto source = ReadAudio(inputPath, stereo);
+  const auto levels = MeasureLevels(source);
+  std::cout << "Input RMS " << spectral_test::DB(levels.rms) << " dBFS, peak "
+            << spectral_test::DB(levels.peak) << " dBFS\n";
 
   const auto audition = [&](const std::string& name, const auto& render) {
     auto audio = source;
-    render(audio);
-    WriteMatch(outputPrefix + name, audio, .1);
+    for (int channel = 0; channel < Channels(audio); ++channel)
+      render(audio[channel], channel);
+    WriteAudio(outputPrefix + name, audio, match);
   };
-  audition("dry", [](auto&) {});
-  const auto guitarReference = CalibrationReference(48000.);
+  audition("dry", [](auto&, int) {});
   for (int db : {6, 12})
   {
     const std::string suffix = "-" + std::to_string(db) + "dB";
-    audition("airwindows-tape" + suffix, [&](auto& audio) { RenderAirwindows(audio, 48000., db); });
+    audition("airwindows-tape" + suffix, [&](auto& audio, int) { RenderAirwindows(audio, auditionRate, db); });
     const double drive = std::pow(10., db / 20.);
     for (const auto& profile : tape_study::profiles)
     {
-      const double gain = CalibrationGain(48000., drive, profile, guitarReference);
-      audition(std::string(profile.name) + suffix, [&](auto& audio) {
-        RenderTape(audio, 48000., drive, gain, profile);
+      const double gain = CalibrationGain(auditionRate, drive, profile);
+      audition(std::string(profile.name) + suffix, [&](auto& audio, int channel) {
+        RenderTape(audio, auditionRate, drive, gain, profile, channel);
       });
     }
-    audition("lofi-spiral" + suffix, [&](auto& audio) { RenderLoFiDrive(audio, 48000., db, false); });
-    audition("lofi-magnetic" + suffix, [&](auto& audio) { RenderLoFiDrive(audio, 48000., db, true); });
+    audition("lofi-spiral" + suffix, [&](auto& audio, int) { RenderLoFiDrive(audio, auditionRate, db, false); });
+    audition("lofi-magnetic" + suffix, [&](auto& audio, int) { RenderLoFiDrive(audio, auditionRate, db, true); });
   }
 }
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -285,14 +320,25 @@ try
   if (argc == 2 && std::string_view(argv[1]) == "--self-test")
   {
     MeasureProfiles();
+    MeasureStereo();
     return 0;
   }
-  if (argc == 3)
+  bool stereo = false, match = true;
+  int i = 1;
+  while (i < argc)
   {
-    Audition(argv[1], argv[2]);
+    const std::string_view flag(argv[i]);
+    if (flag == "--stereo") stereo = true;
+    else if (flag == "--raw") match = false;
+    else break;
+    ++i;
+  }
+  if (argc - i == 2 && !std::string_view(argv[i]).starts_with("--"))
+  {
+    Audition(argv[i], argv[i + 1], stereo, match);
     return 0;
   }
-  std::cerr << "Usage: nam-tape-study guitar-48k-mono.f32 output-prefix\n"
+  std::cerr << "Usage: nam-tape-study [--stereo] [--raw] input-48k.f32 output-prefix\n"
             << "       nam-tape-study --self-test\n";
   return 2;
 }

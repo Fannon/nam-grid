@@ -136,7 +136,9 @@ private:
 class PlaybackTransport
 {
 public:
-  void Reset(double rate, Transport settings)
+  // Identical transport clocks share motion and dropouts. The noise seeds
+  // are independent so the cassette hiss is not tied to the stereo center.
+  void Reset(double rate, Transport settings, int channel = 0)
   {
     mRate = rate;
     mSettings = settings;
@@ -150,7 +152,7 @@ public:
     mDropoutRemaining = 0;
     mDropoutLength = 1;
     mDropoutDepth = 0.;
-    mNoiseSeed = 0x7f4a7c15u;
+    mNoiseSeed = channel == 0 ? 0x7f4a7c15u : 0x517cc1b7u;
     mDropoutSeed = 0x6d2b79f5u;
   }
 

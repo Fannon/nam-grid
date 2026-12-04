@@ -242,6 +242,26 @@ void TestAnalyzer()
   Require(spectral_test::SuppressionDB(native, std::span<const double>(filtered).subspan(count), alias) > 40.,
           "Pedal oversampler folded-fifth rejection regressed");
 }
+void TestHighRateTapeAndColour(E effect, const std::filesystem::path& capture)
+{
+  auto controls = Defaults(effect);
+  Stress(controls, effect);
+  controls.utility.tapeHeadroom = controls.utility.colourHeadroom = 0; // Studio
+  if (effect == E::ConsoleColour)
+    controls.utility.colourDesk = 6; // Steel
+  for (const double rate : {88200., 96000.})
+  {
+    const int bin = static_cast<int>(std::round(10000. * count / rate)) | 1;
+    const auto production = Render(effect, controls, rate, bin, .8, capture);
+    const auto native = Render(effect, controls, rate, bin, .8, capture, false, 1, 1);
+    const auto a = spectral_test::Measure(production.audio[0], bin);
+    const auto b = spectral_test::Measure(native.audio[0], bin);
+    const double reduction = spectral_test::DB(b.foldedRMS) - spectral_test::DB(a.foldedRMS);
+    Require(reduction > 12., std::string(SlotEffectName(effect)) + " high-rate foldback rejection at "
+                              + std::to_string(rate) + ": " + std::to_string(reduction) + " dB");
+  }
+}
+
 void TestDistortionQuality()
 {
   for (double rate : {44100., 48000., 88200., 96000., 176400., 192000.})
@@ -546,6 +566,9 @@ try
   if (study) { StudyDistortion(report); return 0; }
   if (only < 0 || only == static_cast<int>(E::Distortion))
     TestDistortionQuality();
+  for (const auto effect : {E::Tape, E::ConsoleColour})
+    if (only < 0 || only == static_cast<int>(effect))
+      TestHighRateTapeAndColour(effect, capture);
   TestFollowupQuality(capture, only);
   std::ofstream csv;
   if (!report.empty())

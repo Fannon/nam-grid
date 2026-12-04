@@ -272,7 +272,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Tape and Console Colour
-run their cores at 2x below 88.2 kHz. Peak Limiter and Rotary use the rates described
+run their cores at 2x below 176.4 kHz. Peak Limiter and Rotary use the rates described
 above. Built-in
 effects keep independent left/right histories. A mono NAM stage downmixes once and broadcasts
 its result, so stereo effects belong after the last mono capture. With neutral settings, one

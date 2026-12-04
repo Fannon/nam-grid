@@ -350,6 +350,113 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     std::ofstream(path) << "{";
     assert(!ReadCaptureProfile(capture));
   }
+  {
+    // A sidecar with the level sweep is also rated in words for the sidebar summary.
+    auto capture = inspected;
+    capture.hash = ContentHash(capture.path);
+    auto path = capture.path;
+    path.replace_extension(".profile.json");
+    using json = nlohmann::json;
+    auto rated = json::parse(R"({"schema":1,"output_channels":1,"summary":[{}],"frequency_response":[
+      {"frequency_hz":80,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":-3.0}]},
+      {"frequency_hz":125,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":-2.0}]},
+      {"frequency_hz":200,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":-1.0}]},
+      {"frequency_hz":500,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":2.0}]},
+      {"frequency_hz":1000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":6.1}]},
+      {"frequency_hz":1500,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":5.0}]},
+      {"frequency_hz":2500,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":4.0}]},
+      {"frequency_hz":4000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":3.0}]},
+      {"frequency_hz":6000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":2.0}]}
+    ],"gain_sweep":[
+      {"input_peak_dbfs":-42,"channels":[{"fundamental_gain_db":-12.0,"thd_percent":5.0}]},
+      {"input_peak_dbfs":-36,"channels":[{"fundamental_gain_db":-12.0,"thd_percent":10.0}]},
+      {"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":-12.0,"thd_percent":25.0}]},
+      {"input_peak_dbfs":-24,"channels":[{"fundamental_gain_db":-12.0,"thd_percent":40.0}]},
+      {"input_peak_dbfs":-18,"channels":[{"fundamental_gain_db":-18.0,"thd_percent":50.0}]},
+      {"input_peak_dbfs":-12,"channels":[{"fundamental_gain_db":-25.0,"thd_percent":60.0}]},
+      {"input_peak_dbfs":-6,"channels":[{"fundamental_gain_db":-35.0,"thd_percent":70.0}]},
+      {"input_peak_dbfs":0,"channels":[{"fundamental_gain_db":-50.0,"thd_percent":80.0}]}
+    ]})");
+    rated["capture_sha1"] = capture.hash;
+    const auto write = [&] { std::ofstream(path) << rated; };
+    const auto character = [&] {
+      const auto loaded = ReadCaptureProfile(capture);
+      return loaded ? DeriveCharacter(*loaded) : std::nullopt;
+    };
+    const auto ratedCharacter = [&] {
+      const auto derived = character();
+      assert(derived);
+      return derived ? *derived : CaptureCharacter{};
+    };
+    const auto setThd = [&](int level, json value) {
+      for (auto& step : rated["gain_sweep"])
+        if (step["input_peak_dbfs"] == level) step["channels"][0]["thd_percent"] = std::move(value);
+    };
+    const auto setGain = [&](int level, json value) {
+      for (auto& step : rated["gain_sweep"])
+        if (step["input_peak_dbfs"] == level) step["channels"][0]["fundamental_gain_db"] = std::move(value);
+    };
+    write();
+    const auto defaultRated = ratedCharacter();
+    assert(defaultRated.gain == "Crunch" && defaultRated.pickResponse == "Cleans up a lot");
+    assert(defaultRated.compression == "Squashed" && defaultRated.tone == "Balanced");
+    assert(defaultRated.midrange == "Balanced");
+    assert(defaultRated.thdPercent[0] == 5. && defaultRated.thdPercent[1] == 25. && defaultRated.thdPercent[2] == 60.);
+    setThd(-42, .000002); setThd(-30, .000001); setThd(-12, .000001); write();
+    assert(ratedCharacter().gain == "Clean" && ratedCharacter().pickResponse == "Stays clean");
+    setThd(-42, 5.); setThd(-12, 60.);
+    // Distortion at a typical picking level names the gain, on the gain-tag scale.
+    setThd(-30, 2.); write(); assert(ratedCharacter().gain == "Clean");
+    setThd(-30, 10.); write(); assert(ratedCharacter().gain == "Edge of breakup");
+    setThd(-30, 55.); write(); assert(ratedCharacter().gain == "High Gain");
+    // Saturation from soft to hard picking, and the gain it gives up.
+    setThd(-30, 25.); setThd(-42, 12.); write(); assert(ratedCharacter().pickResponse == "Cleans up some");
+    setThd(-42, 55.); write(); assert(ratedCharacter().pickResponse == "Stays saturated");
+    setThd(-12, 54.); write(); assert(ratedCharacter().pickResponse == "Stays saturated");
+    setThd(-12, 60.);
+    setGain(0, -20.); write(); assert(ratedCharacter().compression == "Open");
+    setGain(0, -35.); write(); assert(ratedCharacter().compression == "Compressed");
+    setGain(0, -50.); setThd(-42, 5.); write();
+    // Tone follows the quiet response curve's balance.
+    rated["frequency_response"][1]["channels"][0]["fundamental_gain_db"] = 18.;
+    rated["frequency_response"][2]["channels"][0]["fundamental_gain_db"] = 18.;
+    rated["frequency_response"][0]["channels"][0]["fundamental_gain_db"] = 20.;
+    write(); assert(ratedCharacter().tone == "Balanced" && ratedCharacter().midrange == "Scooped");
+    rated["frequency_response"][6]["channels"][0]["fundamental_gain_db"] = 10.;
+    rated["frequency_response"][7]["channels"][0]["fundamental_gain_db"] = 9.;
+    rated["frequency_response"][8]["channels"][0]["fundamental_gain_db"] = 8.;
+    write();
+    const auto bright = ratedCharacter();
+    assert(bright.tone == "Bright" && bright.midrange == "Scooped" && bright.gain == "Crunch");
+    for (const auto index : {0, 1, 2, 6, 7, 8})
+      rated["frequency_response"][index]["channels"][0]["fundamental_gain_db"] = 0.;
+    write(); assert(ratedCharacter().tone == "Dark" && ratedCharacter().midrange == "Mid-forward");
+    // A measurement that is missing costs only its own rating.
+    setThd(-12, nullptr); write();
+    assert(ratedCharacter().pickResponse.empty() && ratedCharacter().gain == "Crunch");
+    setThd(-12, 60.);
+    setThd(-30, nullptr); write();
+    const auto missingMedium = ratedCharacter();
+    assert(missingMedium.gain.empty() && !missingMedium.thdPercent[1]);
+    assert(missingMedium.pickResponse == "Cleans up a lot" && missingMedium.compression == "Squashed"
+           && missingMedium.tone == "Dark");
+    setThd(-30, 25.);
+    setGain(0, nullptr); setGain(-6, nullptr); write();
+    assert(ratedCharacter().compression == "Open" && ratedCharacter().gain == "Crunch");
+    setGain(0, -50.);
+    rated.erase("gain_sweep"); write();
+    assert(ReadCaptureProfile(capture) && !character()); // Sidecars from before the sweep.
+    rated["gain_sweep"] = json::array(); write();
+    assert(!character());
+    rated["gain_sweep"] = "none"; write();
+    assert(!ReadCaptureProfile(capture));
+    rated["gain_sweep"] = json::parse(R"([{"input_peak_dbfs":-30,"channels":[]}])"); write();
+    assert(!ReadCaptureProfile(capture));
+    rated["gain_sweep"] = json::parse(R"([{"input_peak_dbfs":-30,"channels":[{"thd_percent":-1}]}])"); write();
+    assert(!ReadCaptureProfile(capture));
+    rated["gain_sweep"] = json::parse(R"([{"input_peak_dbfs":"loud","channels":[{"thd_percent":1}]}])"); write();
+    assert(!ReadCaptureProfile(capture));
+  }
   const auto inspectExport = [&](const char* filename, const char* json) {
     const auto path = root / filename;
     std::ofstream(path) << json;

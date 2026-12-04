@@ -93,16 +93,32 @@ struct CaptureProfilePoint
   std::optional<double> gainDb;
 };
 
+struct CaptureProfileSweepPoint
+{
+  double inputDbfs;
+  std::optional<double> fundamentalGainDb;
+  std::optional<double> thdPercent;
+};
+
 struct CaptureProfile
 {
   static constexpr std::array<double, 2> kInputLevels{-30., -12.};
   std::array<std::vector<CaptureProfilePoint>, kInputLevels.size()> response;
   std::vector<CaptureProfilePoint> gainSweep;
+  std::vector<CaptureProfileSweepPoint> characterSweep;
   std::optional<std::array<double, 2>> lowLevelBandHz;
   bool multipleOutputs = false;
 };
 
+struct CaptureCharacter
+{
+  static constexpr std::array<double, 3> kPickLevels{-42., -30., -12.};
+  std::string gain, pickResponse, compression, tone, midrange;
+  std::array<std::optional<double>, kPickLevels.size()> thdPercent;
+};
+
 std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture);
+std::optional<CaptureCharacter> DeriveCharacter(const CaptureProfile& profile);
 std::vector<LibraryHint> InferFilenameHints(const Capture& capture);
 std::vector<LibraryHint> InferLibraryHints(const Capture& capture);
 std::string HintText(const Capture& capture, const std::string& key = {}, int origin = -1);

@@ -1,5 +1,6 @@
 #pragma once
 #include "CaptureArtwork.h"
+#include <cstdio>
 #include <span>
 #include "LibraryBrowser.h"
 #include "ITextEntryControl.h"
@@ -366,11 +367,14 @@ public:
       if (snapshot != mScanLibrary || roots != mRoots) Rebuild();
       if (mPreview) PreviewSelected();
       const auto* selected = Selected();
-      const std::string tip = selected
+      std::string tip = selected
         ? (selected->kind == nam_library::FileKind::Module
             ? selected->name + " New FX start with musical defaults; the current FX keeps its edits."
             : nam_library::HintText(*selected) + "\n" + nam_library::PathText(selected->path))
         : std::string{};
+      if (selected && mDetailsCacheValid && mDetailsCachePath == selected->path
+          && mDetailsCacheKind == selected->kind && mDetailsBuiltGeneration == mDetailsCacheGeneration)
+        tip += mDetailsCharacterTooltip;
       if (tip != mLastDetailsTooltip)
       {
         mLastDetailsTooltip = tip;
@@ -853,17 +857,49 @@ private:
     g.PathClipRegion();
   }
   using ProfileCurve = std::vector<nam_library::CaptureProfilePoint>;
-  static constexpr int kProfileResponseHeight = 49, kProfileGainHeight = 38, kProfileAxisHeight = 17;
+  static constexpr int kProfileResponseHeight = 49, kProfileGainHeight = 38, kProfileAxisHeight = 17, kProfilePickHeight = 22;
 
   static bool HasProfileSamples(const ProfileCurve& curve)
   {
     return std::any_of(curve.begin(), curve.end(), [](const auto& point) { return point.gainDb.has_value(); });
   }
 
-  static int CaptureProfileHeight(const nam_library::CaptureProfile& profile)
+  static bool HasPickDistortion(const std::optional<nam_library::CaptureCharacter>& character)
   {
-    return 36 + (std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples) ? kProfileResponseHeight + kProfileAxisHeight : 0)
-      + (HasProfileSamples(profile.gainSweep) ? kProfileGainHeight + kProfileAxisHeight : 0);
+    return character && std::any_of(character->thdPercent.begin(), character->thdPercent.end(),
+                                    [](const auto& value) { return value.has_value(); });
+  }
+
+  static int CaptureProfileHeight(const nam_library::CaptureProfile& profile, bool pickDistortion)
+  {
+    const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
+    const bool gain = HasProfileSamples(profile.gainSweep);
+    if (!frequency && !gain && !pickDistortion) return 0;
+    return 36 + (frequency ? kProfileResponseHeight + kProfileAxisHeight : 0)
+      + (gain ? kProfileGainHeight + kProfileAxisHeight : 0) + (pickDistortion ? kProfilePickHeight + (gain ? 0 : kProfileAxisHeight) : 0);
+  }
+
+  static float ProfileLevelX(float left, float right, double inputDbfs)
+  {
+    return left + (right - left) * static_cast<float>((inputDbfs + 42.) / 42.);
+  }
+
+  static std::string CharacterTooltip(const nam_library::CaptureCharacter& character)
+  {
+    std::string text = "\n\nMeasured character";
+    const std::array<std::pair<const char*, const std::string*>, 5> rows{{
+      {"Gain", &character.gain}, {"Pick response", &character.pickResponse}, {"Compression", &character.compression},
+      {"Tone", &character.tone}, {"Midrange", &character.midrange}}};
+    for (const auto& [label, value] : rows)
+      if (!value->empty()) text += "\n" + std::string(label) + "  " + *value;
+    for (size_t i = 0; i < character.thdPercent.size(); ++i)
+      if (const auto& thd = character.thdPercent[i])
+      {
+        char line[48];
+        std::snprintf(line, sizeof(line), "\nTHD at %.0f dBFS  %.3g%%", character.kPickLevels[i], *thd);
+        text += line;
+      }
+    return text;
   }
 
   static void DrawProfilePlot(IGraphics& g, const IRECT& plot, std::span<const ProfileCurve> curves, bool frequency,
@@ -884,7 +920,8 @@ private:
     low = step * std::floor(low / step);
     high = std::max(low + 2. * step, step * std::ceil(high / step));
     const auto plotX = [&](double input) {
-      const auto fraction = frequency ? std::log(input / minHz) / std::log(20000. / minHz) : (input + 42.) / 42.;
+      if (!frequency) return ProfileLevelX(plot.L, plot.R, input);
+      const auto fraction = std::log(input / minHz) / std::log(20000. / minHz);
       return plot.L + plot.W() * static_cast<float>(fraction);
     };
     const auto plotY = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
@@ -914,7 +951,7 @@ private:
     }
     else
     {
-      markInput(-42., "-42"); markInput(-30., "-30"); markInput(-18., "-18"); markInput(-9., "-9"); markInput(0., "0 dBFS");
+      markInput(-42., "-42"); markInput(-30., "-30"); markInput(-12., "-12"); markInput(0., "0 dBFS");
     }
     const std::array<IColor, 2> colors{tuneColor, delayColor};
     for (size_t i = 0; i < curves.size(); ++i)
@@ -939,10 +976,12 @@ private:
     }
   }
 
-  static void DrawCaptureProfile(IGraphics& g, const nam_library::CaptureProfile& profile, float y, float right)
+  static void DrawCaptureProfile(IGraphics& g, const nam_library::CaptureProfile& profile,
+                                 const std::optional<nam_library::CaptureCharacter>& character, float y, float right)
   {
     using namespace grid_ui;
-    g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + CaptureProfileHeight(profile) - 7.f), 4.f);
+    const bool pickDistortion = HasPickDistortion(character);
+    g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + CaptureProfileHeight(profile, pickDistortion) - 7.f), 4.f);
     y += 12.f;
     const float left = kDetailsTextL + 36.f, plotRight = right - 22.f;
     const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
@@ -958,9 +997,36 @@ private:
       y += kProfileGainHeight + kProfileAxisHeight;
     }
     const auto style = Text(11.f, muted);
+    if (pickDistortion)
+    {
+      constexpr float trackHeight = 17.f;
+      for (size_t i = 0; i < character->thdPercent.size(); ++i)
+      {
+        const auto level = character->kPickLevels[i];
+        const auto x = ProfileLevelX(left, plotRight, level);
+        const auto bottom = y + trackHeight;
+        if (const auto& thd = character->thdPercent[i])
+        {
+          g.FillRect(border.WithOpacity(.25f), IRECT(x - 4.f, y, x + 4.f, bottom));
+          if (*thd > 0.)
+          {
+            const auto height = std::max(1.f, trackHeight * static_cast<float>(std::min(*thd, 100.) / 100.));
+            g.FillRect(reverbColor, IRECT(x - 4.f, bottom - height, x + 4.f, bottom));
+          }
+        }
+        if (!gain)
+        {
+          auto tick = std::to_string(std::lround(level));
+          if (i + 1 == character->thdPercent.size()) tick += " dBFS";
+          g.DrawText(style.WithAlign(EAlign::Center), tick.c_str(), IRECT(x - 22.f, bottom + 2.f, x + 22.f, bottom + 16.f));
+        }
+      }
+      y += kProfilePickHeight + (gain ? 0 : kProfileAxisHeight);
+    }
     float x = kDetailsTextL + 2.f;
-    const auto drawLegend = [&](const IColor& color, const char* name) {
-      g.DrawLine(color, x, y + 8.f, x + 8.f, y + 8.f, nullptr, 2.f);
+    const auto drawLegend = [&](const IColor& color, const char* name, bool fill = false) {
+      if (fill) g.FillRect(color, IRECT(x + 1.f, y + 4.f, x + 7.f, y + 12.f));
+      else g.DrawLine(color, x, y + 8.f, x + 8.f, y + 8.f, nullptr, 2.f);
       g.DrawText(style, name, IRECT(x + 11.f, y, right, y + 16.f));
       IRECT measured;
       g.MeasureText(style, name, measured);
@@ -974,7 +1040,8 @@ private:
       drawLegend(colors[i], legend.c_str());
     }
     if (frequency && profile.lowLevelBandHz) drawLegend(neutralColor.WithOpacity(.55f), "Band");
-    if (gain) drawLegend(ampColor, "1 kHz gain");
+    if (gain) drawLegend(ampColor, pickDistortion ? "Gain" : "1 kHz gain");
+    if (pickDistortion) drawLegend(reverbColor, "THD", true);
     if (profile.multipleOutputs && x + 25.f <= right) g.DrawText(style, "Out 1", IRECT(x, y, right, y + 16.f));
   }
 
@@ -996,6 +1063,8 @@ private:
     if (rebuildLayout)
     {
       mCaptureProfile = nam_library::ReadCaptureProfile(*mLibrary, *file);
+      mCaptureCharacter = mCaptureProfile ? nam_library::DeriveCharacter(*mCaptureProfile) : std::nullopt;
+      mDetailsCharacterTooltip = mCaptureCharacter ? CharacterTooltip(*mCaptureCharacter) : std::string{};
       mDetailsHeadingText = nam_library::PathText(file->path.stem());
       // NanoVG images belong to the editor's graphics context. Keep at most
       // one sidebar image there; the context releases it when the editor closes.
@@ -1095,7 +1164,10 @@ private:
       };
       for (size_t i = 0; i < primaryRows; ++i) appendRow(rows[i]);
       if (mCaptureProfile)
-        mDetailsLines.push_back({"", {}, false, false, CaptureProfileHeight(*mCaptureProfile), DetailVisual::Profile});
+      {
+        const auto height = CaptureProfileHeight(*mCaptureProfile, HasPickDistortion(mCaptureCharacter));
+        if (height > 0) mDetailsLines.push_back({"", {}, false, false, height, DetailVisual::Profile});
+      }
       if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
       {
         const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
@@ -1140,7 +1212,7 @@ private:
         }
         if (line.visual == DetailVisual::Profile)
         {
-          DrawCaptureProfile(g, *mCaptureProfile, y, right);
+          DrawCaptureProfile(g, *mCaptureProfile, mCaptureCharacter, y, right);
           y += line.height;
           continue;
         }
@@ -1226,7 +1298,7 @@ private:
   std::vector<nam_library::BrowserFolder> mFolders;
   std::vector<std::string> mRoots;
   std::string mStatus;
-  std::string mLastDetailsTooltip, mDetailsHeadingText;
+  std::string mLastDetailsTooltip, mDetailsHeadingText, mDetailsCharacterTooltip;
   bool mLastScanning = false;
   bool mRelevance = true;
   int mDrag = 0;
@@ -1238,6 +1310,7 @@ private:
   std::vector<DetailLink> mDetailLinks;
   std::vector<DetailLine> mDetailsLines;
   std::optional<nam_library::CaptureProfile> mCaptureProfile;
+  std::optional<nam_library::CaptureCharacter> mCaptureCharacter;
   NVGcontext* mArtworkContext = nullptr;
   int mArtworkImage = 0, mArtworkWidth = 0, mArtworkHeight = 0;
   int mDetailsContentHeight = 0;

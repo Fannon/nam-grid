@@ -26,6 +26,15 @@ all outputs. NAM Grid checks the sidecar's fingerprint against its library
 index, so rescan after replacing a capture. To display an older `profile.json`
 report, copy it beside the corresponding NAM file and give it the same base name.
 
+The purple bars show total harmonic distortion (THD) at −42, −30 and −12 dBFS,
+representing softer through harder picks. The bars use a 0–100% scale. Hover the
+capture name for exact values and ratings derived from the measurements. Gain
+uses the middle probe. Pick response compares the soft and hard probes, and
+compression uses the change in fundamental gain over the sweep. Tone and midrange
+compare bands of the quiet frequency response. The ratings describe how the
+capture responds to the test tones. Each rating requires its relevant measurements.
+Regenerate older sidecars to include any missing measurements.
+
 The frequency plot measures the gain of the fundamental at two input levels
 (−30 and −12 dBFS peak). The reported low-level band is the contiguous set of
 measured points around 1 kHz no more than 6 dB below the 1 kHz reading. For

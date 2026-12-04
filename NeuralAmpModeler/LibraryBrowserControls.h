@@ -1,6 +1,8 @@
 #pragma once
+#include "CaptureArtwork.h"
 #include "LibraryBrowser.h"
 #include "ITextEntryControl.h"
+#include "nanovg.h"
 #include <cmath>
 
 // Browser star: an outline when unrated, filled yellow, orange or red as it is cycled.
@@ -882,22 +884,38 @@ private:
     const float scrollX = mApply->GetRECT().R - 7.f, right = scrollX - 8.f;
     const auto valueStyle = Text(13.f, text).WithVAlign(EVAlign::Top);
     const auto labelStyle = Text(12.f, muted).WithVAlign(EVAlign::Top);
+    auto* context = static_cast<NVGcontext*>(g.GetDrawContext());
     const bool rebuildLayout = !mDetailsCacheValid || mDetailsCachePath != file->path
       || mDetailsCacheGeneration != mDetailsBuiltGeneration || mDetailsCacheKind != file->kind
-      || mDetailsCacheRight != right;
+      || mDetailsCacheRight != right || mArtworkContext != context;
     if (rebuildLayout)
     {
+      // NanoVG images belong to the editor's graphics context. Keep at most
+      // one sidebar image there; the context releases it when the editor closes.
+      if (mArtworkImage && context == mArtworkContext)
+        nvgDeleteImage(context, mArtworkImage);
+      mArtworkContext = context;
+      mArtworkImage = 0;
+      mArtworkWidth = mArtworkHeight = 0;
+      if (context)
+      {
+        auto bytes = nam_library::ReadCaptureArtwork(*file);
+        if (!bytes.empty())
+        {
+          mArtworkImage = nvgCreateImageMem(context, 0, bytes.data(), static_cast<int>(bytes.size()));
+          if (mArtworkImage) nvgImageSize(context, mArtworkImage, &mArtworkWidth, &mArtworkHeight);
+        }
+      }
       const auto kind = file->kind == nam_library::FileKind::NAM ? nam_library::GearName(file->gear)
         : file->kind == nam_library::FileKind::IR ? "Impulse response" : file->kind == nam_library::FileKind::Module ? "Module" : "Rig preset";
       struct Row { std::string label, key; std::vector<std::string> values; bool secondary = false; };
       std::vector<Row> rows{{"Type", file->kind == nam_library::FileKind::NAM ? "gear" : "", {kind}}};
       const auto useful = [](const std::string& value) {
         const auto lower = nam_library::SearchText(value);
-        return !value.empty() && lower != "misc" && lower != "unknown" && lower != "t3k-unset";
+        return !value.empty() && lower != "misc" && lower != "unknown" && lower != "t3k-unset" && lower != "t3k-null";
       };
       const auto add = [&](const std::string& key, const std::string& fallback = "") {
-        auto values = nam_library::DetailValues(*file, key);
-        if (values.empty() && useful(fallback)) values.push_back(fallback);
+        const auto values = useful(fallback) ? std::vector<std::string>{fallback} : nam_library::DetailValues(*file, key);
         if (!values.empty()) rows.push_back({nam_library::HintLabel(key), key, values});
       };
       if (file->kind == nam_library::FileKind::Module)
@@ -907,7 +925,9 @@ private:
       }
       else
       {
-        add("vendor", file->maker); add("model", file->model); add("creator");
+        add("vendor", file->maker); add("model", file->model);
+        if (!file->modeledBy.empty()) rows.push_back({"Modeled by", "creator", {file->modeledBy}});
+        else add("creator");
         for (const auto& key : {"gain", "eq", "channel", "speaker", "mic/cab", "chain", "settings", "collection", "platform", "category"}) add(key);
         // Type already describes the format when NAM metadata agrees.
         if (file->gear != nam_library::Gear::AmpCab && file->gear != nam_library::Gear::AmpHead) add("format");
@@ -919,6 +939,11 @@ private:
       for (const auto& part : WrapDetailsText(g, Text(16.f, accent), nam_library::PathText(file->path.stem()), right - kDetailsTextL))
         mDetailsLines.push_back({"", {{part, "", kDetailsTextL, 0, {}}}, false, false, true});
       mDetailsLines.push_back({"", {}, false, false, false, 8});
+      if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
+      {
+        const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
+        mDetailsLines.push_back({"", {}, false, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, true});
+      }
       for (const auto& row : rows)
       {
         DetailLine line{row.label, {}, row.secondary, true};
@@ -987,6 +1012,20 @@ private:
     {
       if (y + line.height > top && y < bottom)
       {
+        if (line.artwork)
+        {
+          const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
+          const float width = scale * mArtworkWidth, height = scale * mArtworkHeight;
+          const float x = kDetailsTextL + .5f * (right - kDetailsTextL - width);
+          nvgSave(context);
+          nvgBeginPath(context);
+          nvgRect(context, x, y, width, height);
+          nvgFillPaint(context, nvgImagePattern(context, x, y, width, height, 0.f, mArtworkImage, 1.f));
+          nvgFill(context);
+          nvgRestore(context);
+          y += line.height;
+          continue;
+        }
         if (line.separator) g.DrawLine(border.WithOpacity(.35f), kDetailsTextL, y - 4, right, y - 4);
         g.DrawText(labelStyle, line.label.c_str(), IRECT(kDetailsTextL, y, kDetailsL + 78, y + line.height));
         for (const auto& run : line.runs)
@@ -1077,9 +1116,11 @@ private:
   int mSelectedRow = -1;
   struct DetailLink { IRECT bounds; std::string query; std::filesystem::path file; };
   struct DetailRun { std::string value, query; float x, width; std::filesystem::path file; };
-  struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; bool title = false; int height = 22; };
+  struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; bool title = false; int height = 22; bool artwork = false; };
   std::vector<DetailLink> mDetailLinks;
   std::vector<DetailLine> mDetailsLines;
+  NVGcontext* mArtworkContext = nullptr;
+  int mArtworkImage = 0, mArtworkWidth = 0, mArtworkHeight = 0;
   int mDetailsContentHeight = 0;
   std::filesystem::path mDetailsCachePath;
   uint64_t mDetailsCacheGeneration = 0, mDetailsBuiltGeneration = 0;

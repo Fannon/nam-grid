@@ -935,6 +935,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     if (std::none_of(hints.begin(), hints.end(), [&](const auto& h) { return h.key == key && h.value == value; }))
       hints.push_back({key, value});
   };
+  if (!capture.modeledBy.empty()) add("creator", capture.modeledBy);
   // Device brands precede the first spaced separator; cabinet and creator
   // brands in subsequent segments do not identify the captured device.
   const auto deviceName = stem.substr(0, stem.find(" - "));
@@ -1320,6 +1321,15 @@ static Capture InspectWithCache(const std::filesystem::path& file, const std::fi
     result.name = reader.values["name"];
     result.maker = reader.values["gear_make"];
     result.model = reader.values["gear_model"];
+    const auto& modeledBy = reader.values["modeled_by"];
+    const auto first = modeledBy.find_first_not_of(" \t\r\n");
+    if (first != std::string::npos && modeledBy.find('\0') == std::string::npos)
+    {
+      result.modeledBy = modeledBy.substr(first, modeledBy.find_last_not_of(" \t\r\n") - first + 1);
+      const auto token = Token(result.modeledBy);
+      if (token == "unknown" || token == "misc" || token == "t3knull" || token == "t3kunset")
+        result.modeledBy.clear();
+    }
     result.gear = Category(reader.values["gear_type"]);
   }
   const auto stem = PathText(file.stem());
@@ -1630,6 +1640,7 @@ IndexEntries ReadIndex(const std::filesystem::path& file)
       capture.name = item.value("Name", std::string{});
       capture.maker = item.value("Maker", std::string{});
       capture.model = item.value("Model", std::string{});
+      capture.modeledBy = item.value("ModeledBy", std::string{});
       capture.hash = item.value("Hash", std::string{});
       entries[IndexKey(capture.path)] = std::move(entry);
     }
@@ -1652,7 +1663,7 @@ bool WriteIndex(const std::filesystem::path& file, const IndexEntries& entries)
       files.push_back({{"Path", PathText(capture.path)}, {"Size", entry.size}, {"Modified", entry.modified},
                        {"Kind", static_cast<int>(capture.kind)}, {"Gear", static_cast<int>(capture.gear)},
                        {"Inferred", capture.inferred}, {"Name", capture.name}, {"Maker", capture.maker},
-                       {"Model", capture.model}, {"Hash", capture.hash}});
+                       {"Model", capture.model}, {"ModeledBy", capture.modeledBy}, {"Hash", capture.hash}});
     }
     if (const auto parent = file.parent_path(); !parent.empty())
       std::filesystem::create_directories(parent);

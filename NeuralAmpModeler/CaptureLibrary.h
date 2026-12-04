@@ -75,7 +75,7 @@ struct LibraryHint
 struct Capture
 {
   std::filesystem::path path, relative, source;
-  std::string name, maker, model;
+  std::string name, maker, model, modeledBy;
   std::string hash;
   size_t folderDepth = 0;
   Gear gear = Gear::Unknown;
@@ -183,7 +183,7 @@ Snapshot ScanFolders(const std::vector<std::string>& roots, const std::function<
 // still match is not opened or hashed again. Stored as JSON in the cache folder; a missing or
 // damaged index only costs one full scan. Bump kIndexVersion when Inspect, gear inference or the
 // content hash changes, so older entries are ignored.
-inline constexpr int kIndexVersion = 2;
+inline constexpr int kIndexVersion = 3;
 struct IndexEntry
 {
   std::uintmax_t size = 0;

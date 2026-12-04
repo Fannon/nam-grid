@@ -189,6 +189,9 @@ std::filesystem::path FavoritesFile(const std::vector<std::string>& presetFolder
 std::optional<Stars> ReadFavorites(const std::filesystem::path& file);
 bool WriteFavorites(const std::filesystem::path& file, const Stars& stars);
 const Capture* FindHash(const Snapshot& library, const std::string& hash, bool isIR);
+// The selected capture's own profile sidecar, or else the one beside another indexed NAM
+// copy with the same content hash, checked in path order.
+std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture);
 // Files of the same kind in the selected file's folder, by name. Files that the .ignore
 // rules of a containing library folder in `roots` exclude are left out.
 std::vector<std::filesystem::path> SiblingFiles(const std::filesystem::path& selected, bool isIR,

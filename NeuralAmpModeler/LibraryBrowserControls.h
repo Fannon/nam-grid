@@ -992,7 +992,7 @@ private:
       || mDetailsCacheRight != right || mArtworkContext != context;
     if (rebuildLayout)
     {
-      mCaptureProfile = nam_library::ReadCaptureProfile(*file);
+      mCaptureProfile = nam_library::ReadCaptureProfile(*mLibrary, *file);
       // NanoVG images belong to the editor's graphics context. Keep at most
       // one sidebar image there; the context releases it when the editor closes.
       if (mArtworkImage && context == mArtworkContext)

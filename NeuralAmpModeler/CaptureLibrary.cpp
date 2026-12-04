@@ -271,6 +271,18 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
   return std::nullopt;
 }
 
+std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture)
+{
+  if (auto profile = ReadCaptureProfile(capture); profile || capture.hash.empty()) return profile;
+  std::vector<const Capture*> copies;
+  for (const auto& file : library.captures)
+    if (file.kind == capture.kind && file.hash == capture.hash && file.path != capture.path) copies.push_back(&file);
+  std::sort(copies.begin(), copies.end(), [](const Capture* a, const Capture* b) { return a->path < b->path; });
+  for (const auto* copy : copies)
+    if (auto profile = ReadCaptureProfile(*copy)) return profile;
+  return std::nullopt;
+}
+
 std::string PathText(const std::filesystem::path& path)
 {
   const auto text = path.u8string();

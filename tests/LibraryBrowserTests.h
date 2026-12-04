@@ -276,6 +276,21 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     auto changed = capture;
     changed.hash = std::string(40, '1');
     assert(!ReadCaptureProfile(changed));
+    {
+      // A copy elsewhere with the same content uses the profile beside the other copy.
+      std::filesystem::create_directories(root / "ProfileCopy");
+      Snapshot copies;
+      auto copy = capture;
+      copy.path = root / "ProfileCopy" / "Renamed.nam";
+      copies.captures = {copy, capture};
+      assert(!ReadCaptureProfile(copy));
+      assert(ReadCaptureProfile(copies, copy));
+      copies.captures[1].hash = changed.hash;
+      assert(!ReadCaptureProfile(copies, copy)); // Different content is unrelated.
+      copies.captures[1].hash = capture.hash;
+      copies.captures[1].kind = FileKind::IR;
+      assert(!ReadCaptureProfile(copies, copy)); // So is another kind.
+    }
     profile.erase("capture_sha1");
     write();
     assert(ReadCaptureProfile(capture)); // Full reports created before sidecar support.

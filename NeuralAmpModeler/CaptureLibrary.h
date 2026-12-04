@@ -1,6 +1,7 @@
 #pragma once
 
 // Control/UI-side library only. No inference objects, model weights, or audio-thread access.
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -85,6 +86,23 @@ struct Capture
   int module = -1; // Built-in module ID; populated by the UI catalog, never by a file reader.
   std::vector<LibraryHint> hints; // Derived on inspection or snapshot restore; never persisted.
 };
+
+struct CaptureProfilePoint
+{
+  double hz;
+  std::optional<double> gainDb;
+};
+
+struct CaptureProfile
+{
+  static constexpr std::array<double, 2> kInputLevels{-30., -12.};
+  std::array<std::vector<CaptureProfilePoint>, kInputLevels.size()> response;
+  std::optional<std::array<double, 2>> lowLevelBandHz;
+  std::optional<double> gainAtMinus30, gainAtMinus6;
+  bool multipleOutputs = false;
+};
+
+std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture);
 std::vector<LibraryHint> InferFilenameHints(const Capture& capture);
 std::vector<LibraryHint> InferLibraryHints(const Capture& capture);
 std::string HintText(const Capture& capture, const std::string& key = {}, int origin = -1);

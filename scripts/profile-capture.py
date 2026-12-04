@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Measure a NAM capture with the standalone Core profiler and write a local report."""
 import argparse
+import hashlib
 from html import escape
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
 COLORS = ("#1771a7", "#b94738", "#287a51", "#7546a2", "#976024", "#91516b", "#216e75", "#344150")
@@ -162,16 +165,48 @@ and stimulus. These measurements do not identify the original amp settings or de
 """
 
 
+def capture_hash(path):
+    digest = hashlib.sha1()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_sidecar(capture, report):
+    path = capture.with_suffix(".profile.json")
+    # Keep only the measurements used by the browser. The full report remains in --output.
+    sidecar = {key: report[key] for key in ("schema", "capture_sha1", "output_channels", "summary")}
+    sidecar["frequency_response"] = [
+        {"frequency_hz": row["frequency_hz"], "input_peak_dbfs": row["input_peak_dbfs"],
+         "channels": [{"fundamental_gain_db": channel["fundamental_gain_db"]} for channel in row["channels"]]}
+        for row in report["frequency_response"]
+    ]
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(sidecar, stream, indent=2)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path, help="Local .nam capture")
     parser.add_argument("--output", type=Path, required=True, help="Directory for profile.json and report.html")
     parser.add_argument("--profiler", type=Path, default=default_profiler(), help="Path to nam-capture-profile")
+    parser.add_argument("--sidecar", action="store_true", help="Also write a .profile.json next to the capture for NAM Grid")
     args = parser.parse_args()
     if args.capture.suffix.lower() != ".nam" or not args.capture.is_file():
         parser.error("capture must be an existing .nam file")
     if not args.profiler.is_file():
         parser.error(f"Build the nam-capture-profile target first (profiler not found at {args.profiler})")
+    identity = capture_hash(args.capture) if args.sidecar else None
     proc = subprocess.run([str(args.profiler.resolve())], input=json.dumps({"model_path": str(args.capture.resolve())}),
                           capture_output=True, encoding="utf-8", errors="replace", check=False)
     if proc.returncode:
@@ -179,12 +214,18 @@ def main():
     report = json.loads(proc.stdout)
     report["file_name"] = args.capture.name
     report["summary"] = summarize(report)
+    if identity is not None:
+        if capture_hash(args.capture) != identity:
+            parser.exit(1, "The capture changed during analysis. Run the profiler again.\n")
+        report["capture_sha1"] = identity
     html = render_report(args.capture.name, report)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "profile.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     path = args.output / "report.html"
     path.write_text(html, encoding="utf-8")
     print(path)
+    if args.sidecar:
+        print(write_sidecar(args.capture, report))
 
 
 if __name__ == "__main__":

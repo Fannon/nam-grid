@@ -57,6 +57,11 @@ Put a PNG next to a capture or impulse response with the same base name, such as
 `Clean Plexi.nam` and `Clean Plexi.png`, to show artwork for that file in the
 sidebar. Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
 
+Run the [offline capture profiler](capture-profiling.md) with `--sidecar` to add
+a frequency response and gain readings to a NAM capture's sidebar. Keep the
+resulting `Clean Plexi.profile.json` beside `Clean Plexi.nam`. Select the capture
+again or reopen the library browser after generating a profile.
+
 Folder inference stays within the configured library root. The nearest matching
 folder wins for each category, and filename hints take precedence over folders.
 For example, `Pedals/Brand/Take.nam` supplies a pedal category and device vendor;

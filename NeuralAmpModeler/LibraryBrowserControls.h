@@ -1,5 +1,6 @@
 #pragma once
 #include "CaptureArtwork.h"
+#include <cstdio>
 #include "LibraryBrowser.h"
 #include "ITextEntryControl.h"
 #include "nanovg.h"
@@ -351,7 +352,7 @@ public:
     IContainerBase::Hide(hide);
     // This composite page and the live text editor share a single redraw region.
     if (GetUI()) GetUI()->SetStrictDrawing(!hide);
-    if (!hide) Layout();
+    if (!hide) { mDetailsCacheValid = false; Layout(); }
     if (GetUI()) GetUI()->SetAllControlsDirty();
   }
   bool IsDirty() override
@@ -873,12 +874,113 @@ private:
     }
     return lines;
   }
+  static bool HasProfileCurve(const nam_library::CaptureProfile& profile)
+  {
+    return std::any_of(profile.response.begin(), profile.response.end(), [](const auto& curve) {
+      return std::any_of(curve.begin(), curve.end(), [](const auto& point) { return point.gainDb.has_value(); });
+    });
+  }
+
+  static int CaptureProfileHeight(const nam_library::CaptureProfile& profile)
+  {
+    return 24 + (HasProfileCurve(profile) ? 106 : 0)
+      + (profile.lowLevelBandHz ? 16 : 0) + (profile.gainAtMinus30 ? 16 : 0) + (profile.gainAtMinus6 ? 16 : 0);
+  }
+
+  static void DrawCaptureProfile(IGraphics& g, const nam_library::CaptureProfile& profile, float y, float right)
+  {
+    using namespace grid_ui;
+    const auto label = Text(11.f, muted);
+    g.DrawText(Text(13.f, text), profile.multipleOutputs ? "Capture profile (output 1)" : "Capture profile",
+               IRECT(kDetailsTextL, y, right, y + 18.f));
+    y += 18.f;
+    if (HasProfileCurve(profile))
+    {
+      const IRECT plot(kDetailsTextL + 36.f, y + 6.f, right - 13.f, y + 69.f);
+      double low = 0., high = 0., minHz = 30.;
+      for (const auto& curve : profile.response)
+        for (const auto& point : curve)
+          if (point.gainDb)
+          {
+            low = std::min(low, *point.gainDb);
+            high = std::max(high, *point.gainDb);
+            minHz = std::min(minHz, point.hz);
+          }
+      const auto step = std::max(3., std::ceil((high - low) / 12.) * 6.);
+      low = step * std::floor(low / step);
+      high = std::max(low + 2. * step, step * std::ceil(high / step));
+      const auto plotX = [&](double hz) {
+        return plot.L + plot.W() * static_cast<float>(std::log(hz / minHz) / std::log(20000. / minHz));
+      };
+      const auto plotY = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
+      const auto grid = border.WithOpacity(.5f);
+      const auto markDb = [&](double db) {
+        const auto gy = plotY(db);
+        g.DrawLine(grid, plot.L, gy, plot.R, gy);
+        const auto tick = std::to_string(std::lround(db));
+        g.DrawText(label.WithAlign(EAlign::Far), tick.c_str(), IRECT(kDetailsTextL, gy - 7.f, plot.L - 5.f, gy + 7.f));
+      };
+      markDb(low);
+      if (low < 0. && high > 0.) markDb(0.);
+      markDb(high);
+      for (const auto& [hz, tick] : std::array<std::pair<double, const char*>, 4>{{{30., "30"}, {100., "100"}, {1000., "1k"}, {10000., "10k Hz"}}})
+      {
+        const auto x = plotX(hz);
+        g.DrawLine(grid, x, plot.T, x, plot.B);
+        g.DrawText(label.WithAlign(EAlign::Center), tick, IRECT(x - 21.f, plot.B + 1.f, x + 21.f, plot.B + 15.f));
+      }
+      const std::array<IColor, 2> colors{tuneColor, delayColor};
+      for (size_t i = 0; i < profile.response.size(); ++i)
+      {
+        g.PathClear();
+        bool drawing = false, hasPoints = false;
+        const auto& curve = profile.response[i];
+        for (size_t j = 0; j < curve.size(); ++j)
+        {
+          const auto& point = curve[j];
+          if (!point.gainDb) { drawing = false; continue; }
+          const auto x = plotX(point.hz), gy = plotY(*point.gainDb);
+          if (drawing) g.PathLineTo(x, gy);
+          else
+          {
+            g.PathMoveTo(x, gy);
+            if (j + 1 == curve.size() || !curve[j + 1].gainDb) g.PathLineTo(x + 1.f, gy);
+          }
+          drawing = hasPoints = true;
+        }
+        if (!hasPoints) continue;
+        g.PathStroke(colors[i], 1.6f);
+        const auto legend = std::to_string(std::lround(profile.kInputLevels[i])) + " dBFS";
+        const auto x = kDetailsTextL + 82.f * static_cast<float>(i);
+        g.DrawText(Text(11.f, colors[i]), legend.c_str(), IRECT(x, y + 85.f, x + 82.f, y + 102.f));
+      }
+      g.DrawText(label.WithAlign(EAlign::Far), "Gain (dB)", IRECT(plot.L, y + 85.f, right, y + 102.f));
+      y += 106.f;
+    }
+    if (profile.lowLevelBandHz)
+    {
+      const auto& band = *profile.lowLevelBandHz;
+      const auto range = "Low-level band  " + std::to_string(std::lround(band[0])) + "–" + std::to_string(std::lround(band[1])) + " Hz";
+      g.DrawText(label, range.c_str(), IRECT(kDetailsTextL, y, right, y + 16.f));
+      y += 16.f;
+    }
+    const auto drawGain = [&](const std::optional<double>& gain, int level) {
+      if (!gain) return;
+      char buffer[64];
+      std::snprintf(buffer, sizeof(buffer), "1 kHz gain at %d dBFS   %+.1f dB", level, *gain);
+      g.DrawText(label, buffer, IRECT(kDetailsTextL, y, right, y + 16.f));
+      y += 16.f;
+    };
+    drawGain(profile.gainAtMinus30, -30);
+    drawGain(profile.gainAtMinus6, -6);
+  }
+
   void DrawDetails(IGraphics& g)
   {
     using namespace grid_ui;
     mDetailLinks.clear();
     const auto* file = Selected();
-    if (!file) return;
+    if (!file) { mDetailsCacheValid = false; return; }
     // Content flows from the header down; the actions stay pinned to the footer.
     const float bottom = FooterTop() - (mStatus.empty() ? 6.f : 48.f);
     const float scrollX = mApply->GetRECT().R - 7.f, right = scrollX - 8.f;
@@ -890,6 +992,7 @@ private:
       || mDetailsCacheRight != right || mArtworkContext != context;
     if (rebuildLayout)
     {
+      mCaptureProfile = nam_library::ReadCaptureProfile(*file);
       // NanoVG images belong to the editor's graphics context. Keep at most
       // one sidebar image there; the context releases it when the editor closes.
       if (mArtworkImage && context == mArtworkContext)
@@ -942,8 +1045,10 @@ private:
       if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
       {
         const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
-        mDetailsLines.push_back({"", {}, false, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, true});
+        mDetailsLines.push_back({"", {}, false, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, DetailVisual::Artwork});
       }
+      if (mCaptureProfile)
+        mDetailsLines.push_back({"", {}, false, false, false, CaptureProfileHeight(*mCaptureProfile), DetailVisual::Profile});
       for (const auto& row : rows)
       {
         DetailLine line{row.label, {}, row.secondary, true};
@@ -1012,7 +1117,7 @@ private:
     {
       if (y + line.height > top && y < bottom)
       {
-        if (line.artwork)
+        if (line.visual == DetailVisual::Artwork)
         {
           const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
           const float width = scale * mArtworkWidth, height = scale * mArtworkHeight;
@@ -1023,6 +1128,12 @@ private:
           nvgFillPaint(context, nvgImagePattern(context, x, y, width, height, 0.f, mArtworkImage, 1.f));
           nvgFill(context);
           nvgRestore(context);
+          y += line.height;
+          continue;
+        }
+        if (line.visual == DetailVisual::Profile)
+        {
+          DrawCaptureProfile(g, *mCaptureProfile, y, right);
           y += line.height;
           continue;
         }
@@ -1116,9 +1227,11 @@ private:
   int mSelectedRow = -1;
   struct DetailLink { IRECT bounds; std::string query; std::filesystem::path file; };
   struct DetailRun { std::string value, query; float x, width; std::filesystem::path file; };
-  struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; bool title = false; int height = 22; bool artwork = false; };
+  enum class DetailVisual { Text, Artwork, Profile };
+  struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; bool title = false; int height = 22; DetailVisual visual = DetailVisual::Text; };
   std::vector<DetailLink> mDetailLinks;
   std::vector<DetailLine> mDetailsLines;
+  std::optional<nam_library::CaptureProfile> mCaptureProfile;
   NVGcontext* mArtworkContext = nullptr;
   int mArtworkImage = 0, mArtworkWidth = 0, mArtworkHeight = 0;
   int mDetailsContentHeight = 0;

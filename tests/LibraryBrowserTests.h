@@ -245,6 +245,52 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     writePng();
     assert(ReadCaptureArtwork(inspected).empty());
   }
+  {
+    auto capture = inspected;
+    capture.hash = ContentHash(capture.path);
+    auto path = capture.path;
+    path.replace_extension(".profile.json");
+    std::filesystem::remove(path);
+    assert(!ReadCaptureProfile(capture));
+    using json = nlohmann::json;
+    auto profile = json::parse(R"({"schema":1,"output_channels":1,"summary":[{
+      "low_level_band_hz":[80,4000],"gain_at_minus_30_db":6.1,"gain_at_minus_6_db":null
+    }],"frequency_response":[
+      {"frequency_hz":80,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":-0.8}]},
+      {"frequency_hz":1000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":6.1}]},
+      {"frequency_hz":4000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":null}]},
+      {"frequency_hz":80,"input_peak_dbfs":-12,"channels":[{"fundamental_gain_db":-2.0}]}
+    ]})");
+    profile["capture_sha1"] = capture.hash;
+    const auto write = [&] { std::ofstream(path) << profile; };
+    write();
+    const auto loaded = ReadCaptureProfile(capture);
+    assert(loaded && loaded->response[0].size() == 3 && loaded->response[1].size() == 1);
+    assert(loaded->response[0][1].hz == 1000. && loaded->response[0][1].gainDb == 6.1);
+    assert(!loaded->response[0][2].gainDb && loaded->response[1][0].gainDb == -2.);
+    assert(loaded->lowLevelBandHz && (*loaded->lowLevelBandHz)[1] == 4000.);
+    assert(loaded->gainAtMinus30 == 6.1 && !loaded->gainAtMinus6);
+    auto ir = capture;
+    ir.kind = FileKind::IR;
+    assert(!ReadCaptureProfile(ir));
+    auto changed = capture;
+    changed.hash = std::string(40, '1');
+    assert(!ReadCaptureProfile(changed));
+    profile.erase("capture_sha1");
+    write();
+    assert(ReadCaptureProfile(capture)); // Full reports created before sidecar support.
+    profile["schema"] = 2;
+    write();
+    assert(!ReadCaptureProfile(capture));
+    profile["schema"] = 1;
+    profile["frequency_response"][1]["frequency_hz"] = 70;
+    write();
+    assert(!ReadCaptureProfile(capture));
+    std::ofstream(path) << std::string(257 * 1024, ' ');
+    assert(!ReadCaptureProfile(capture));
+    std::ofstream(path) << "{";
+    assert(!ReadCaptureProfile(capture));
+  }
   const auto inspectExport = [&](const char* filename, const char* json) {
     const auto path = root / filename;
     std::ofstream(path) << json;

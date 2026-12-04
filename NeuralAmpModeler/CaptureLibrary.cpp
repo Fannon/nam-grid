@@ -5,9 +5,11 @@
 #include <regex>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <functional>
 #include <sstream>
+#include <stdexcept>
 #include <string_view>
 #include <map>
 #include <memory>
@@ -192,6 +194,82 @@ struct MetadataReader : nlohmann::json_sax<nlohmann::json>
   bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception&) override { return false; }
 };
 } // namespace
+
+std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
+{
+  if (capture.kind != FileKind::NAM || capture.path.empty()) return std::nullopt;
+  auto path = capture.path;
+  path.replace_extension(".profile.json");
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error))) return std::nullopt;
+
+  using json = nlohmann::json;
+  const auto member = [](const json& object, const char* key) -> const json& {
+    static const json missing;
+    const auto item = object.find(key);
+    return item != object.end() ? *item : missing;
+  };
+  const auto gain = [](const json& value) -> std::optional<double> {
+    if (!value.is_number()) return std::nullopt;
+    const double db = value.get<double>();
+    return std::abs(db) <= 400. ? std::optional<double>(db) : std::nullopt;
+  };
+  const auto validHz = [](double hz) { return hz >= 1. && hz <= 20000.; };
+  try
+  {
+    std::string text;
+    if (!ReadSharedText(path, 256 * 1024, text)) return std::nullopt;
+    const auto data = json::parse(text, [](int depth, json::parse_event_t, json&) {
+      if (depth > 16) throw std::runtime_error("Capture profile is nested too deeply");
+      return true;
+    });
+    const auto& schema = member(data, "schema");
+    if (!schema.is_number_integer() || schema != 1) return std::nullopt;
+    if (const auto hash = data.find("capture_sha1"); hash != data.end())
+    {
+      if (capture.hash.size() != 40 || !hash->is_string() || *hash != capture.hash) return std::nullopt;
+    }
+    const auto& channels = member(data, "output_channels");
+    const auto& measurements = member(data, "frequency_response");
+    const auto& summary = member(data, "summary");
+    if (!channels.is_number_integer() || channels.get<double>() < 1. || channels.get<double>() > 8.
+        || !measurements.is_array() || measurements.size() > 128
+        || !summary.is_array() || summary.size() != channels.get<size_t>()) return std::nullopt;
+
+    CaptureProfile profile;
+    profile.multipleOutputs = channels != 1;
+    bool hasResponse = false;
+    for (const auto& measurement : measurements)
+    {
+      const auto& level = member(measurement, "input_peak_dbfs");
+      const auto& frequency = member(measurement, "frequency_hz");
+      const auto& outputs = member(measurement, "channels");
+      if (!level.is_number() || !frequency.is_number() || !outputs.is_array() || outputs.empty()) return std::nullopt;
+      const auto levelPosition = std::find(CaptureProfile::kInputLevels.begin(), CaptureProfile::kInputLevels.end(), level.get<double>());
+      if (levelPosition == CaptureProfile::kInputLevels.end()) continue;
+      auto& curve = profile.response[levelPosition - CaptureProfile::kInputLevels.begin()];
+      const auto hz = frequency.get<double>();
+      const auto& response = member(outputs.front(), "fundamental_gain_db");
+      const auto db = gain(response);
+      if (!validHz(hz) || (!curve.empty() && curve.back().hz >= hz) || (!response.is_null() && !db)) return std::nullopt;
+      hasResponse |= db.has_value();
+      curve.push_back({hz, db});
+    }
+
+    const auto& channel = summary.front();
+    const auto& band = member(channel, "low_level_band_hz");
+    if (band.is_array() && band.size() == 2 && band[0].is_number() && band[1].is_number())
+    {
+      const double low = band[0].get<double>(), high = band[1].get<double>();
+      if (validHz(low) && validHz(high) && low <= high) profile.lowLevelBandHz = {{low, high}};
+    }
+    profile.gainAtMinus30 = gain(member(channel, "gain_at_minus_30_db"));
+    profile.gainAtMinus6 = gain(member(channel, "gain_at_minus_6_db"));
+    if (hasResponse || profile.lowLevelBandHz || profile.gainAtMinus30 || profile.gainAtMinus6) return profile;
+  }
+  catch (const std::exception&) {}
+  return std::nullopt;
+}
 
 std::string PathText(const std::filesystem::path& path)
 {

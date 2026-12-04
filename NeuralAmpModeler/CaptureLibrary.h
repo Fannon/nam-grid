@@ -83,7 +83,7 @@ struct Capture
   bool inferred = false; // Filename/folder hint, rather than an explicit metadata category.
   FileKind kind = FileKind::NAM;
   int module = -1; // Built-in module ID; populated by the UI catalog, never by a file reader.
-  std::vector<LibraryHint> hints; // Derived on inspect/index read; never persisted as metadata.
+  std::vector<LibraryHint> hints; // Derived on inspection or snapshot restore; never persisted.
 };
 std::vector<LibraryHint> InferFilenameHints(const Capture& capture);
 std::vector<LibraryHint> InferLibraryHints(const Capture& capture);
@@ -196,6 +196,7 @@ struct IndexCache
   IndexEntries previous; // Read from the file or the last scan.
   IndexEntries next;     // Filled by the current scan: exactly the files it found.
 };
+// The index stores metadata and identity. Browser snapshots infer hints with their source root.
 IndexEntries ReadIndex(const std::filesystem::path& file);
 bool WriteIndex(const std::filesystem::path& file, const IndexEntries& entries);
 Snapshot ScanLibrary(const std::vector<std::string>& namRoots, const std::vector<std::string>& irRoots,

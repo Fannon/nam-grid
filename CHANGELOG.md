@@ -6,6 +6,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - Rescanning the library can reload missing captures and IRs that return at their saved paths.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
+- The capture browser opens large cached libraries faster when startup rescanning is off.
 
 ## [0.9.0] - 2026-12-03
 

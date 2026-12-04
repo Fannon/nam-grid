@@ -1,4 +1,5 @@
 #pragma once
+#include "CaptureArtwork.h"
 #include "LibraryBrowser.h"
 
 inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
@@ -212,9 +213,38 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   std::filesystem::create_directories(captures / "Cleanish");
   std::filesystem::create_directories(presets / "Acoustic");
   const auto inferredFile = root / "FEN Twin - Clean - BRI - Cab - TNJ.nam";
-  std::ofstream(inferredFile) << "{}";
+  std::ofstream(inferredFile) << R"({"metadata":{"gear_make":"Fender","gear_model":"Twin","modeled_by":" Zo\u00eb Studio "}})";
   const auto inspected = Inspect(inferredFile, root);
   assert(HintText(inspected, "eq") == "eq: Bright EQ");
+  assert(inspected.maker == "Fender" && inspected.model == "Twin" && inspected.modeledBy == "Zo\xc3\xab Studio");
+  assert(Search("creator:\"zoe studio\"").Score(inspected) >= 0);
+  assert(Search("zoe studio").Score(inspected) >= 0);
+  assert(ReadCaptureArtwork(inspected).empty());
+  {
+    // The limit check happens before the PNG reaches the editor's decoder.
+    auto artwork = inferredFile;
+    artwork.replace_extension(".png");
+    std::array<unsigned char, 24> png{
+      137, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R',
+      0, 0, 0, 64, 0, 0, 0, 64
+    };
+    const auto writePng = [&] {
+      std::ofstream(artwork, std::ios::binary).write(reinterpret_cast<const char*>(png.data()), png.size());
+    };
+    writePng();
+    assert(ReadCaptureArtwork(inspected) == std::vector<unsigned char>(png.begin(), png.end()));
+    auto irArtwork = inspected;
+    irArtwork.kind = FileKind::IR;
+    irArtwork.path.replace_extension(".WaV");
+    assert(ReadCaptureArtwork(irArtwork).size() == png.size());
+    png[18] = 9; // 2368 px wide.
+    writePng();
+    assert(ReadCaptureArtwork(inspected).empty());
+    png[18] = 0;
+    png[0] = 0;
+    writePng();
+    assert(ReadCaptureArtwork(inspected).empty());
+  }
   const auto inspectExport = [&](const char* filename, const char* json) {
     const auto path = root / filename;
     std::ofstream(path) << json;
@@ -223,6 +253,8 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   assert(inspectExport("0 DI AD2022 AVL - Avalon AD2022 Ch1 Filter Off.nam", "{}").gear == Gear::Outboard);
   assert(inspectExport("1 DI JTM45 MAR.nam", "{}").gear == Gear::AmpHead);
   assert(inspectExport("2 ED JTM45 MAR - Marshall JTM45 Ch1.nam", "{}").gear == Gear::AmpCab);
+  assert(inspectExport("No credit.nam", R"({"metadata":{"modeled_by":7}})").modeledBy.empty());
+  assert(inspectExport("Placeholder credit.nam", R"({"metadata":{"modeled_by":"T3K-Null"}})").modeledBy.empty());
   const auto override = inspectExport("3 ED JTM45 MAR.nam", R"({"metadata":{"gear_type":"amp_head"}})");
   assert(override.gear == Gear::AmpHead && !override.inferred);
   const auto acousticPedal = std::filesystem::path("Library") / "Acoustic & Line" / "AD2.nam";
@@ -235,6 +267,7 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   assert(WriteIndex(cacheFile, cache));
   const auto stored = ReadIndex(cacheFile);
   assert(stored.size() == 1 && stored.begin()->second.capture.hints.empty());
+  assert(stored.begin()->second.capture.modeledBy == inspected.modeledBy);
   const auto contextRoot = root / "Folder Library";
   const auto contextFile = contextRoot / "Pedals" / "Ibanez" / "Take.nam";
   std::filesystem::create_directories(contextFile.parent_path());
@@ -262,7 +295,10 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     if (fresh.path == contextFile)
       assert(HintText(restored, "vendor") == "vendor: Ibanez");
     else
+    {
       assert(HintText(restored, "eq") == "eq: Bright EQ");
+      assert(restored.modeledBy == inspected.modeledBy && Search("creator:\"zoe studio\"").Score(restored) >= 0);
+    }
   }
   const auto nam = captures / "Clean" / std::filesystem::u8path("Gr\xc3\xbcn Clean.nam");
   std::ofstream(nam) << R"({"metadata":{"name":"Silver clean","gear_make":"Vox","gear_model":"AC30","gear_type":"amp_head"}})";

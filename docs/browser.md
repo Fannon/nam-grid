@@ -49,6 +49,14 @@ gain, model, make and any captured pedal tags. The optional description adds set
 the browser uses it. Older make-first exports such as `A FEN DLX CL.nam` also
 produce tags. The alias vocabulary ships with the plugin.
 
+The details sidebar shows a NAM file's embedded make, model and **Modeled by** when
+available. You can search an embedded credit using `creator:`. The sidebar falls
+back to inferred tags when the file has no useful value.
+
+Put a PNG next to a capture or impulse response with the same base name, such as
+`Clean Plexi.nam` and `Clean Plexi.png`, to show artwork for that file in the
+sidebar. Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
+
 Folder inference stays within the configured library root. The nearest matching
 folder wins for each category, and filename hints take precedence over folders.
 For example, `Pedals/Brand/Take.nam` supplies a pedal category and device vendor;

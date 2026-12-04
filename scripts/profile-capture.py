@@ -184,7 +184,8 @@ def write_sidecar(capture, report):
     ]
     sidecar["gain_sweep"] = [
         {"input_peak_dbfs": row["input_peak_dbfs"],
-         "channels": [{"gain_db": channel["gain_db"]} for channel in row["channels"]]}
+         "channels": [{key: channel[key] for key in ("gain_db", "fundamental_gain_db", "thd_percent")}
+                      for channel in row["channels"]]}
         for row in report["gain_sweep"]
     ]
     temporary = None

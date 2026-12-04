@@ -265,18 +265,7 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
     }
     bool hasGain = false;
     const auto& sweep = member(data, "gain_sweep");
-    if (sweep.is_null())
-    {
-      // Earlier sidecars only carry the two summary readings.
-      for (const auto& [level, key] : std::array<std::pair<double, const char*>, 2>{{
-             {-30., "gain_at_minus_30_db"}, {-6., "gain_at_minus_6_db"}}})
-        if (const auto db = gain(member(channel, key)))
-        {
-          profile.gainSweep.push_back({level, db});
-          hasGain = true;
-        }
-    }
-    else
+    if (!sweep.is_null())
     {
       if (!sweep.is_array() || sweep.size() > 64) return std::nullopt;
       for (const auto& measurement : sweep)
@@ -292,6 +281,15 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
         hasGain |= db.has_value();
         profile.gainSweep.push_back({input, db});
       }
+    }
+    if (!hasGain)
+    {
+      // Older sidecars put RMS gain in the summary, even if they store a sweep of fundamental gain and THD.
+      profile.gainSweep.clear();
+      for (const auto& [level, key] : std::array<std::pair<double, const char*>, 2>{{
+             {-30., "gain_at_minus_30_db"}, {-6., "gain_at_minus_6_db"}}})
+        if (const auto db = gain(member(channel, key))) profile.gainSweep.push_back({level, db});
+      hasGain = !profile.gainSweep.empty();
     }
     if (hasResponse || hasGain) return profile;
   }

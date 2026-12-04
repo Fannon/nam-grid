@@ -331,6 +331,13 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     write();
     const auto compact = ReadCaptureProfile(capture);
     assert(compact && compact->gainSweep.size() == 1 && compact->gainSweep[0].gainDb == 6.1);
+    profile["gain_sweep"] = json::parse(R"([
+      {"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":5.5,"thd_percent":2.0}]}
+    ])");
+    write();
+    const auto fundamentalOnly = ReadCaptureProfile(capture);
+    assert(fundamentalOnly && fundamentalOnly->gainSweep.size() == 1);
+    assert(fundamentalOnly->gainSweep[0].input == -30. && fundamentalOnly->gainSweep[0].gainDb == 6.1);
     profile["schema"] = 2;
     write();
     assert(!ReadCaptureProfile(capture));

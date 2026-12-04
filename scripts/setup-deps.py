@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK_ROOT = ROOT / "iPlug2" / "Dependencies" / "IPlug"
@@ -20,25 +21,78 @@ def git(*args):
     subprocess.run(["git", *map(str, args)], check=True)
 
 
-def matches_patched_tree(directory, patches):
-    """Whether the work tree equals the pinned commit with the whole patch stack applied.
+def dependency_git(directory, *args, index=None, **options):
+    env = dict(os.environ)
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
+    return subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(directory), *args],
+                          env=env, **options)
 
-    Later patches can change lines an earlier one touched, so a single patch cannot be
-    reverse-checked on its own. Build the expected tree in a scratch index instead.
-    """
-    env = dict(os.environ, GIT_INDEX_FILE=str(CACHE / ("%s.patched-index" % directory.name)))
-    run = lambda *args, **kwargs: subprocess.run(["git", "-C", str(directory), *map(str, args)], env=env,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                       **kwargs).returncode == 0
-    try:
-        # Git's index stores LF even when Windows checks out CRLF. Unlike a
-        # work-tree apply, --cached cannot match CRLF patch context against LF blobs.
-        return (run("read-tree", "HEAD")
-                and all(run("apply", "--cached", "-", input=patch.read_bytes().replace(b"\r\n", b"\n"))
-                        for patch in patches)
-                and run("diff", "--quiet", "--ignore-submodules"))
-    finally:
-        Path(env["GIT_INDEX_FILE"]).unlink(missing_ok=True)
+
+def build_patch_index(directory, index, patches):
+    dependency_git(directory, "read-tree", "HEAD", index=index, check=True)
+    for patch in patches:
+        # Git's index stores LF even when Windows checks out CRLF.
+        dependency_git(directory, "apply", "--cached", "-", index=index, input=patch, check=True)
+
+
+def patch_text(patches):
+    return [patch.read_bytes().replace(b"\r\n", b"\n") for patch in patches]
+
+
+def work_tree_matches(directory, index):
+    return dependency_git(directory, "diff", "--quiet", "--ignore-submodules=dirty", index=index).returncode == 0
+
+
+def matches_patched_tree(directory, patches):
+    """Whether the work tree equals HEAD with the whole patch stack applied."""
+    with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
+        index = Path(scratch) / "expected"
+        try:
+            build_patch_index(directory, index, patch_text(patches))
+        except subprocess.CalledProcessError:
+            return False
+        return work_tree_matches(directory, index)
+
+
+def update_patch_stack(directory, patches):
+    patches = patch_text(patches)
+    with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
+        index = Path(scratch) / "patches"
+        build_patch_index(directory, index, patches)
+        if work_tree_matches(directory, index):
+            return
+
+        def result(*args):
+            return dependency_git(directory, *args, index=index, capture_output=True, check=True).stdout
+
+        full = result("write-tree").decode().strip()
+        paths = result("diff", "--no-renames", "--name-only", "-z", "HEAD", full).split(b"\0")
+        # Snapshot only the files managed by the patch stack, including additions.
+        # Comparing the rest of the tracked work tree detects edits outside it.
+        result("read-tree", "HEAD")
+        paths = [os.fsdecode(path) for path in paths if path]
+        for path in paths:
+            if os.path.lexists(directory / path):
+                result("--literal-pathspecs", "add", "-f", "--", path)
+            else:
+                result("--literal-pathspecs", "update-index", "--force-remove", "--", path)
+        if not work_tree_matches(directory, index) or dependency_git(
+            directory, "diff", "--cached", "--quiet", "--ignore-submodules=dirty"
+        ).returncode != 0:
+            raise SystemExit(f"{directory.name} has local changes outside the known patch stack.")
+        applied = result("write-tree").decode().strip()
+        # Later patches can overlap earlier ones. Peel off known patches in reverse
+        # order in the scratch index, leaving the working tree and real index alone.
+        for patch in reversed(patches):
+            dependency_git(directory, "apply", "--cached", "--reverse", "-", index=index,
+                           input=patch, capture_output=True)
+        if result("write-tree").strip() != result("rev-parse", "HEAD^{tree}").strip():
+            raise SystemExit(f"{directory.name} has local changes outside the known patch stack.")
+
+        update = result("diff", "--no-renames", "--binary", "--full-index", applied, full)
+        dependency_git(directory, "apply", "--check", "-", input=update, check=True)
+        dependency_git(directory, "apply", "-", input=update, check=True)
 
 
 def apply_dependency_patches():
@@ -50,12 +104,8 @@ def apply_dependency_patches():
         # Platform ports leave the Windows and macOS sources unchanged.
         patches = [patch for patch in sorted((ROOT / "patches").glob(pattern))
                    if not patch.name.startswith("iplug2-linux-") or sys.platform.startswith("linux")]
-        if not patches or matches_patched_tree(directory, patches):
-            continue
-        # Refuses with git's error if the submodule has other local changes or moved commits.
-        for patch in patches:
-            git("-C", directory, "apply", "--check", patch)
-            git("-C", directory, "apply", patch)
+        if patches:
+            update_patch_stack(directory, patches)
 
 
 def main():

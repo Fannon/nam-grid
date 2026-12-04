@@ -34,9 +34,10 @@ NAM Grid's plugin shell started from
 [NeuralAmpModelerPlugin](https://github.com/sdatkinson/NeuralAmpModelerPlugin), which
 is not a submodule; check its releases and pull requests for fixes worth porting by hand.
 The DSP libraries and framework are pinned submodules. `scripts/setup-deps.py` applies
-each `patches/<prefix>-*.patch` stack in file-name order, skips a stack that is already
-applied, and refuses submodules with other local changes. The patch files are the
-reproducible source of these changes.
+each `patches/<prefix>-*.patch` stack in file-name order. If a checkout already has
+some of the current patches, setup verifies those changes and applies the remaining
+diff. Setup refuses unrelated tracked edits. The patch files are the reproducible
+source of these changes.
 
 | Submodule | Upstream and pin | Patches | Remove when |
 | --- | --- | --- | --- |

@@ -100,6 +100,11 @@ foreach(format IN LISTS NAM_FORMATS)
 endforeach()
 file(GLOB NAM_CORE_SOURCES CONFIGURE_DEPENDS
   "../NeuralAmpModelerCore/NAM/*.cpp" "../NeuralAmpModelerCore/NAM/wavenet/*.cpp")
+add_executable(nam-capture-profile EXCLUDE_FROM_ALL ../scripts/capture-profile.cpp ${NAM_CORE_SOURCES})
+target_include_directories(nam-capture-profile PRIVATE ../eigen ../NeuralAmpModelerCore/NAM
+  ../NeuralAmpModelerCore/Dependencies/nlohmann)
+target_compile_features(nam-capture-profile PRIVATE cxx_std_20)
+target_compile_definitions(nam-capture-profile PRIVATE NOMINMAX NAM_ENABLE_A2_FAST)
 file(GLOB NAM_RESOURCES CONFIGURE_DEPENDS "resources/fonts/*.ttf")
 list(APPEND NAM_RESOURCES "${PROJECT_SOURCE_DIR}/ThirdPartyNotices.txt")
 configure_file("${PROJECT_SOURCE_DIR}/ThirdPartyNotices.txt" "${CMAKE_BINARY_DIR}/out/ThirdPartyNotices.txt" COPYONLY)

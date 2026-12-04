@@ -41,4 +41,21 @@ inline std::vector<unsigned char> ReadCaptureArtwork(const Capture& capture)
     return {};
   return bytes;
 }
+
+// Artwork follows the content: when the selected file has no PNG beside it, use the one beside
+// another indexed copy with the same content hash (same kind), preferring the lowest path.
+inline std::vector<unsigned char> ReadCaptureArtwork(const Snapshot& library, const Capture& capture)
+{
+  if (auto bytes = ReadCaptureArtwork(capture); !bytes.empty() || capture.hash.empty())
+    return bytes;
+  std::vector<const Capture*> copies;
+  for (const auto& file : library.captures)
+    if (file.kind == capture.kind && file.hash == capture.hash && file.path != capture.path)
+      copies.push_back(&file);
+  std::sort(copies.begin(), copies.end(), [](const Capture* a, const Capture* b) { return a->path < b->path; });
+  for (const auto* copy : copies)
+    if (auto bytes = ReadCaptureArtwork(*copy); !bytes.empty())
+      return bytes;
+  return {};
+}
 } // namespace nam_library

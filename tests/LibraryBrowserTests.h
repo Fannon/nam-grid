@@ -244,6 +244,23 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     png[0] = 0;
     writePng();
     assert(ReadCaptureArtwork(inspected).empty());
+    png[0] = 137;
+    writePng();
+    // A copy elsewhere with the same content uses the artwork beside the other copy.
+    std::filesystem::create_directories(root / "ArtCopy");
+    Snapshot artCopies;
+    auto source = inspected;
+    auto copy = inspected;
+    copy.path = root / "ArtCopy" / "Renamed.nam";
+    copy.hash = source.hash = "art-hash";
+    artCopies.captures = {copy, source};
+    assert(ReadCaptureArtwork(copy).empty());
+    assert(ReadCaptureArtwork(artCopies, copy).size() == png.size());
+    artCopies.captures[1].hash = "other";
+    assert(ReadCaptureArtwork(artCopies, copy).empty()); // Different content is unrelated.
+    artCopies.captures[1].hash = "art-hash";
+    artCopies.captures[1].kind = FileKind::IR;
+    assert(ReadCaptureArtwork(artCopies, copy).empty()); // So is another kind.
   }
   const auto inspectExport = [&](const char* filename, const char* json) {
     const auto path = root / filename;

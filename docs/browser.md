@@ -55,7 +55,8 @@ back to inferred tags when the file has no useful value.
 
 Put a PNG next to a capture or impulse response with the same base name, such as
 `Clean Plexi.nam` and `Clean Plexi.png`, to show artwork for that file in the
-sidebar. Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
+sidebar. A copy of the same content in another folder, including a renamed one, shows
+the artwork saved beside any other indexed copy when it has none of its own. Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
 
 Folder inference stays within the configured library root. The nearest matching
 folder wins for each category, and filename hints take precedence over folders.

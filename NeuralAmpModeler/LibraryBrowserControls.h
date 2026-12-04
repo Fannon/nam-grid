@@ -899,7 +899,7 @@ private:
       mArtworkWidth = mArtworkHeight = 0;
       if (context)
       {
-        auto bytes = nam_library::ReadCaptureArtwork(*file);
+        auto bytes = nam_library::ReadCaptureArtwork(*mLibrary, *file);
         if (!bytes.empty())
         {
           mArtworkImage = nvgCreateImageMem(context, 0, bytes.data(), static_cast<int>(bytes.size()));

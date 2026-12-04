@@ -7,6 +7,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Linear NAM models clear their previous signal when prewarmed.
 - Rescanning the library can reload missing captures and IRs that return at their saved paths.
 - The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
+- Capture and IR artwork also shows for copies of the same content in other folders, matched by content hash.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
 - The capture browser opens large cached libraries faster when startup rescanning is off.
 

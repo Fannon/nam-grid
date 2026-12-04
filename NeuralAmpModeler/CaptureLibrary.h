@@ -196,6 +196,7 @@ struct IndexCache
   IndexEntries previous; // Read from the file or the last scan.
   IndexEntries next;     // Filled by the current scan: exactly the files it found.
 };
+// The index stores metadata and identity. Browser snapshots infer hints with their source root.
 IndexEntries ReadIndex(const std::filesystem::path& file);
 bool WriteIndex(const std::filesystem::path& file, const IndexEntries& entries);
 Snapshot ScanLibrary(const std::vector<std::string>& namRoots, const std::vector<std::string>& irRoots,

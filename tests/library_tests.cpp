@@ -8,6 +8,7 @@
 #include <iostream>
 #include "json.hpp"
 #include "RigPresetTests.h"
+#include "IsolatedUserHome.h"
 #include "EffectPresentationTests.h"
 #include "LibraryIgnoreTests.h"
 #include "LibraryWorkerTests.h"
@@ -37,8 +38,8 @@ int main(int argc, char** argv)
       std::cout << GearName(static_cast<Gear>(i)) << ": " << counts[i] << '\n';
     return library.error.empty() ? 0 : 1;
   }
-  const auto root = std::filesystem::current_path() / "library-fixtures";
-  std::filesystem::create_directories(root);
+  const IsolatedUserHome fixtures("nam-library-tests");
+  const auto root = std::filesystem::canonical(fixtures.home);
   TestRigPresetFiles(root);
   TestLibraryWorkerRecovery(root);
   TestEffectPresentation();

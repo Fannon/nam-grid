@@ -233,15 +233,16 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   cache["test"].capture = inspected;
   const auto cacheFile = root / "hints-index.json";
   assert(WriteIndex(cacheFile, cache));
-  const auto restoredHints = ReadIndex(cacheFile);
-  assert(restoredHints.size() == 1 && HintText(restoredHints.begin()->second.capture) == HintText(inspected));
+  const auto stored = ReadIndex(cacheFile);
+  assert(stored.size() == 1 && stored.begin()->second.capture.hints.empty());
   const auto contextRoot = root / "Folder Library";
   const auto contextFile = contextRoot / "Pedals" / "Ibanez" / "Take.nam";
   std::filesystem::create_directories(contextFile.parent_path());
   std::ofstream(contextFile) << "{}";
+  std::filesystem::copy_file(inferredFile, contextRoot / inferredFile.filename());
   IndexCache contextIndex;
   const auto contextScan = ScanLibrary({PathText(contextRoot)}, {}, {}, {}, &contextIndex);
-  assert(contextScan.captures.size() == 1 && HintText(contextScan.captures.front(), "vendor") == "vendor: Ibanez");
+  assert(contextScan.captures.size() == 2);
   assert(WriteIndex(cacheFile, contextIndex.next));
   std::atomic<int> contextScans{0};
   Worker contextWorker(cacheFile, [&](const auto& n, const auto& i, const auto& p, const auto& cancel, IndexCache* index) {
@@ -252,8 +253,17 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   const auto contextDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (!(contextRestored = contextWorker.TakeResult()) && std::chrono::steady_clock::now() < contextDeadline)
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  assert(contextRestored && contextScans == 0 && contextRestored->captures.size() == 1
-         && HintText(contextRestored->captures.front()) == HintText(contextScan.captures.front()));
+  assert(contextRestored && contextScans == 0 && contextRestored->captures.size() == 2);
+  for (size_t i = 0; i < contextScan.captures.size(); ++i)
+  {
+    const auto& fresh = contextScan.captures[i];
+    const auto& restored = contextRestored->captures[i];
+    assert(restored.path == fresh.path && HintText(restored) == HintText(fresh));
+    if (fresh.path == contextFile)
+      assert(HintText(restored, "vendor") == "vendor: Ibanez");
+    else
+      assert(HintText(restored, "eq") == "eq: Bright EQ");
+  }
   const auto nam = captures / "Clean" / std::filesystem::u8path("Gr\xc3\xbcn Clean.nam");
   std::ofstream(nam) << R"({"metadata":{"name":"Silver clean","gear_make":"Vox","gear_model":"AC30","gear_type":"amp_head"}})";
   std::ofstream(captures / "Cleanish" / "Other.nam") << "{}";

@@ -1631,7 +1631,6 @@ IndexEntries ReadIndex(const std::filesystem::path& file)
       capture.maker = item.value("Maker", std::string{});
       capture.model = item.value("Model", std::string{});
       capture.hash = item.value("Hash", std::string{});
-      capture.hints = InferFilenameHints(capture);
       entries[IndexKey(capture.path)] = std::move(entry);
     }
   }

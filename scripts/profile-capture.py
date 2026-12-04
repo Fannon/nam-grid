@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure a NAM capture with the standalone Core profiler and write a local report."""
+"""Measure a NAM capture or WAV impulse response offline and write a local report."""
 import argparse
 import hashlib
 from html import escape
@@ -15,10 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 COLORS = ("#1771a7", "#b94738", "#287a51", "#7546a2", "#976024", "#91516b", "#216e75", "#344150")
 
 
-def default_profiler():
+def default_profiler(kind):
     platform = "windows" if sys.platform == "win32" else "macos" if sys.platform == "darwin" else "linux"
     build = ROOT / "build" / platform / "release" / "NeuralAmpModeler"
-    name = "nam-capture-profile.exe" if platform == "windows" else "nam-capture-profile"
+    name = f"nam-{'ir' if kind == 'ir' else 'capture'}-profile"
+    if platform == "windows":
+        name += ".exe"
     return next((p for p in (build / name, build / "Release" / name) if p.is_file()), build / name)
 
 
@@ -138,6 +140,50 @@ def render_report(name, report):
         format_gain = lambda value: f"{value:+.1f} dB" if value is not None else "Unavailable"
         summary.append(f"<tr><th scope='row'>Output {i}</th><td>{span}</td>"
                        f"<td>{format_gain(quiet)}</td><td>{format_gain(loud)}</td></tr>")
+    return render_page(name, descriptions, f"""
+<section><h2>Measured band and gain</h2><table>
+<thead><tr><th>Channel</th><th>Low-level band</th><th>Gain at −30 dBFS</th><th>Gain at −6 dBFS</th></tr></thead>
+<tbody>{''.join(summary)}</tbody></table>
+<p>The low-level band lists measured frequencies around 1 kHz above the reference minus 6 dB.
+The sweep does not estimate response outside its measured points.</p></section>
+{response_chart}{gain_chart}{thd_chart}
+<p>Input levels are in dBFS peak. RMS gain uses AC output, so a DC offset does not inflate the result.
+Each probe starts from fresh model state and uses {window:.3f} s of tone to settle, then {window:.3f} s to measure.
+THD sums harmonics 2–10 below Nyquist. The response of a nonlinear capture depends on the input level
+and stimulus. These measurements do not identify the original amp settings or device.</p>
+""")
+
+
+def render_ir_report(name, report):
+    response = report["frequency_response"]
+    duration = report["duration_seconds"]
+    channels = ["Mono"] if report["channels"] == 1 else ["Left", "Right"]
+    info = [("Sample rate", f"{report['sample_rate_hz']:g} Hz"), ("Channels", "/".join(channels)),
+            ("WAV duration", f"{report['source_duration_seconds'] * 1000:g} ms"),
+            ("Peak arrival", f"{report['peak_seconds'] * 1000:g} ms"),
+            ("95% energy elapsed", f"{report['energy_95_seconds'] * 1000:g} ms")]
+    if duration < report["source_duration_seconds"]:
+        info.append(("Analyzed duration", f"{duration:g} s"))
+    descriptions = "".join(f"<div><dt>{escape(label)}</dt><dd>{escape(value)}</dd></div>" for label, value in info)
+    magnitude = ""
+    if response:
+        series = [(label, COLORS[i], False, [(row["frequency_hz"], row["relative_db"][i]) for row in response])
+                  for i, label in enumerate(channels)]
+        first, last = response[0]["frequency_hz"], response[-1]["frequency_hz"]
+        ticks = [first, *(hz for hz in (100, 250, 500, 1000, 2000, 4000, 8000, 16000) if first < hz < last), last]
+        labels = [(hz, f"{hz / 1000:.3g} kHz" if hz >= 1000 else f"{hz:.3g} Hz") for hz in ticks]
+        magnitude = chart("Frequency response", "Relative magnitude (dB)", series, labels, math.log10)
+    points = [(row["time_seconds"], row["remaining_db"]) for row in report["energy_decay"]]
+    time_ticks = [(duration * i / 4, f"{duration * i * 250:.3g} ms" if duration < 1 else f"{duration * i / 4:.3g} s")
+                  for i in range(5)]
+    decay = chart("Energy decay", "Remaining energy (dB)", [("All channels", COLORS[2], False, points)], time_ticks)
+    return render_page(name, descriptions, f"""{magnitude}{decay}
+<p>The frequency plot averages power in one-twelfth-octave bands and uses the strongest band across both channels as 0 dB.
+The decay plot shows the energy remaining in the analyzed portion of the WAV, summed across channels.</p>
+""")
+
+
+def render_page(name, descriptions, body):
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(name)} · Capture profile</title>
@@ -150,17 +196,7 @@ table {{ border-collapse: collapse; width: 100%; }} th, td {{ text-align: left; 
 svg {{ width: 100%; height: auto; }} svg text {{ font-size: 11px; fill: #435665; }} .grid {{ stroke: #d3dfe5; }}
 .legend {{ font-size: .88rem; }} .legend i {{ margin-right: .4rem; display: inline-block; vertical-align: middle; width: 1rem; border-width: 2px 0 0; }}
 </style>
-<main><h1>{escape(name)}</h1><dl>{descriptions}</dl>
-<section><h2>Measured band and gain</h2><table>
-<thead><tr><th>Channel</th><th>Low-level band</th><th>Gain at −30 dBFS</th><th>Gain at −6 dBFS</th></tr></thead>
-<tbody>{''.join(summary)}</tbody></table>
-<p>The low-level band lists measured frequencies around 1 kHz above the reference minus 6 dB.
-The sweep does not estimate response outside its measured points.</p></section>
-{response_chart}{gain_chart}{thd_chart}
-<p>Input levels are in dBFS peak. RMS gain uses AC output, so a DC offset does not inflate the result.
-Each probe starts from fresh model state and uses {window:.3f} s of tone to settle, then {window:.3f} s to measure.
-THD sums harmonics 2–10 below Nyquist. The response of a nonlinear capture depends on the input level
-and stimulus. These measurements do not identify the original amp settings or device.</p>
+<main><h1>{escape(name)}</h1><dl>{descriptions}</dl>{body}
 <p><a href="profile.json">Download measurements (JSON)</a></p></main></html>
 """
 
@@ -174,20 +210,24 @@ def capture_hash(path):
 
 
 def write_sidecar(capture, report):
-    path = capture.with_suffix(".profile.json")
-    # Keep only the measurements used by the browser. The full report remains in --output.
-    sidecar = {key: report[key] for key in ("schema", "capture_sha1", "output_channels", "summary")}
-    sidecar["frequency_response"] = [
-        {"frequency_hz": row["frequency_hz"], "input_peak_dbfs": row["input_peak_dbfs"],
-         "channels": [{"fundamental_gain_db": channel["fundamental_gain_db"]} for channel in row["channels"]]}
-        for row in report["frequency_response"]
-    ]
-    sidecar["gain_sweep"] = [
-        {"input_peak_dbfs": row["input_peak_dbfs"],
-         "channels": [{key: channel[key] for key in ("gain_db", "fundamental_gain_db", "thd_percent")}
-                      for channel in row["channels"]]}
-        for row in report["gain_sweep"]
-    ]
+    if report["kind"] == "ir":
+        path = capture.with_name(capture.name + ".profile.json")
+        sidecar = report
+    else:
+        path = capture.with_suffix(".profile.json")
+        # Keep only the measurements used by the browser. The full report remains in --output.
+        sidecar = {key: report[key] for key in ("$schema", "schema", "kind", "capture_sha1", "output_channels", "summary")}
+        sidecar["frequency_response"] = [
+            {"frequency_hz": row["frequency_hz"], "input_peak_dbfs": row["input_peak_dbfs"],
+             "channels": [{"fundamental_gain_db": channel["fundamental_gain_db"]} for channel in row["channels"]]}
+            for row in report["frequency_response"]
+        ]
+        sidecar["gain_sweep"] = [
+            {"input_peak_dbfs": row["input_peak_dbfs"],
+             "channels": [{key: channel[key] for key in ("gain_db", "fundamental_gain_db", "thd_percent")}
+                          for channel in row["channels"]]}
+            for row in report["gain_sweep"]
+        ]
     temporary = None
     try:
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
@@ -203,28 +243,34 @@ def write_sidecar(capture, report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("capture", type=Path, help="Local .nam capture")
+    parser.add_argument("capture", type=Path, help="Local .nam capture or .wav impulse response")
     parser.add_argument("--output", type=Path, required=True, help="Directory for profile.json and report.html")
-    parser.add_argument("--profiler", type=Path, default=default_profiler(), help="Path to nam-capture-profile")
-    parser.add_argument("--sidecar", action="store_true", help="Also write a .profile.json next to the capture for NAM Grid")
+    parser.add_argument("--profiler", type=Path, help="Path to the standalone profiler for this file type")
+    parser.add_argument("--sidecar", action="store_true", help="Also write a .profile.json next to the input file for NAM Grid")
     args = parser.parse_args()
-    if args.capture.suffix.lower() != ".nam" or not args.capture.is_file():
-        parser.error("capture must be an existing .nam file")
-    if not args.profiler.is_file():
-        parser.error(f"Build the nam-capture-profile target first (profiler not found at {args.profiler})")
+    kind = {".nam": "nam", ".wav": "ir"}.get(args.capture.suffix.lower())
+    if kind is None or not args.capture.is_file():
+        parser.error("capture must be an existing .nam or .wav file")
+    profiler = args.profiler or default_profiler(kind)
+    if not profiler.is_file():
+        target = "nam-ir-profile" if kind == "ir" else "nam-capture-profile"
+        parser.error(f"Build the {target} target first (profiler not found at {profiler})")
     identity = capture_hash(args.capture) if args.sidecar else None
-    proc = subprocess.run([str(args.profiler.resolve())], input=json.dumps({"model_path": str(args.capture.resolve())}),
+    proc = subprocess.run([str(profiler.resolve())], input=json.dumps({"model_path": str(args.capture.resolve())}),
                           capture_output=True, encoding="utf-8", errors="replace", check=False)
     if proc.returncode:
         parser.exit(1, proc.stderr or "The capture profiler failed.\n")
     report = json.loads(proc.stdout)
+    report["$schema"] = f"https://fannon.github.io/nam-grid/schemas/{kind}-profile.schema.json"
+    report["kind"] = kind
     report["file_name"] = args.capture.name
-    report["summary"] = summarize(report)
+    if kind == "nam":
+        report["summary"] = summarize(report)
     if identity is not None:
         if capture_hash(args.capture) != identity:
-            parser.exit(1, "The capture changed during analysis. Run the profiler again.\n")
+            parser.exit(1, "The input file changed during analysis. Run the profiler again.\n")
         report["capture_sha1"] = identity
-    html = render_report(args.capture.name, report)
+    html = (render_ir_report if kind == "ir" else render_report)(args.capture.name, report)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "profile.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     path = args.output / "report.html"

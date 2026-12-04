@@ -374,7 +374,7 @@ public:
         : std::string{};
       if (selected && mDetailsCacheValid && mDetailsCachePath == selected->path
           && mDetailsCacheKind == selected->kind && mDetailsBuiltGeneration == mDetailsCacheGeneration)
-        tip += mDetailsCharacterTooltip;
+        tip += mDetailsProfileTooltip;
       if (tip != mLastDetailsTooltip)
       {
         mLastDetailsTooltip = tip;
@@ -902,10 +902,32 @@ private:
     return text;
   }
 
-  static void DrawProfilePlot(IGraphics& g, const IRECT& plot, std::span<const ProfileCurve> curves, bool frequency,
-                              const std::optional<std::array<double, 2>>& band = std::nullopt)
+  enum class ProfileAxis { Frequency, InputLevel, IRFrequency, Decay };
+
+  static std::string ProfileTime(double seconds, double duration)
+  {
+    char text[24];
+    if (duration < 1.) std::snprintf(text, sizeof(text), "%.3g ms", seconds * 1000.);
+    else std::snprintf(text, sizeof(text), "%.3g s", seconds);
+    return text;
+  }
+
+  static std::string IRProfileTooltip(const nam_library::IRProfile& profile)
+  {
+    const auto duration = profile.sourceDuration;
+    std::string tooltip = "\n\n" + std::to_string(std::lround(profile.rate)) + " Hz" + (profile.stereo ? " stereo" : " mono");
+    tooltip += "\nWAV duration  " + ProfileTime(duration, duration);
+    tooltip += "\nPeak arrival  " + ProfileTime(profile.peakTime, duration);
+    tooltip += "\n95% energy elapsed  " + ProfileTime(profile.energy95Time, duration);
+    if (profile.duration < duration) tooltip += "\nAnalyzed first " + ProfileTime(profile.duration, duration);
+    return tooltip;
+  }
+
+  static void DrawProfilePlot(IGraphics& g, const IRECT& plot, std::span<const ProfileCurve> curves, ProfileAxis axis,
+                              double upper = 20000., const std::optional<std::array<double, 2>>& band = std::nullopt)
   {
     using namespace grid_ui;
+    const bool frequency = axis == ProfileAxis::Frequency || axis == ProfileAxis::IRFrequency;
     const auto label = Text(11.f, muted);
     double low = 0., high = 0., minHz = 30.;
     for (const auto& curve : curves)
@@ -916,12 +938,20 @@ private:
           high = std::max(high, *point.gainDb);
           minHz = std::min(minHz, point.input);
         }
-    const auto step = std::max(3., std::ceil((high - low) / 12.) * 6.);
-    low = step * std::floor(low / step);
-    high = std::max(low + 2. * step, step * std::ceil(high / step));
+    if (axis == ProfileAxis::IRFrequency || axis == ProfileAxis::Decay)
+    {
+      low = std::min(-6., 6. * std::floor(low / 6.));
+      high = 0.;
+    }
+    else
+    {
+      const auto step = std::max(3., std::ceil((high - low) / 12.) * 6.);
+      low = step * std::floor(low / step);
+      high = std::max(low + 2. * step, step * std::ceil(high / step));
+    }
     const auto plotX = [&](double input) {
-      if (!frequency) return ProfileLevelX(plot.L, plot.R, input);
-      const auto fraction = std::log(input / minHz) / std::log(20000. / minHz);
+      if (axis == ProfileAxis::InputLevel) return ProfileLevelX(plot.L, plot.R, input);
+      const auto fraction = frequency ? std::log(input / minHz) / std::log(upper / minHz) : input / upper;
       return plot.L + plot.W() * static_cast<float>(fraction);
     };
     const auto plotY = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
@@ -947,11 +977,19 @@ private:
     };
     if (frequency)
     {
-      markInput(30., "30"); markInput(100., "100"); markInput(1000., "1k"); markInput(10000., "10k Hz");
+      markInput(30., "30"); markInput(100., "100");
+      markInput(1000., upper < 10000. ? "1k Hz" : "1k");
+      if (upper >= 10000.) markInput(10000., "10k Hz");
+    }
+    else if (axis == ProfileAxis::InputLevel)
+    {
+      markInput(-42., "-42"); markInput(-30., "-30"); markInput(-12., "-12"); markInput(0., "0 dBFS");
     }
     else
     {
-      markInput(-42., "-42"); markInput(-30., "-30"); markInput(-12., "-12"); markInput(0., "0 dBFS");
+      markInput(0., "0");
+      markInput(upper / 2., ProfileTime(upper / 2., upper).c_str());
+      markInput(upper, ProfileTime(upper, upper).c_str());
     }
     const std::array<IColor, 2> colors{tuneColor, delayColor};
     for (size_t i = 0; i < curves.size(); ++i)
@@ -972,7 +1010,7 @@ private:
         }
         drawing = hasPoints = true;
       }
-      if (hasPoints) g.PathStroke(frequency ? colors[i] : ampColor, 1.6f);
+      if (hasPoints) g.PathStroke(frequency ? colors[i] : axis == ProfileAxis::Decay ? reverbColor : ampColor, 1.6f);
     }
   }
 
@@ -988,12 +1026,13 @@ private:
     const bool gain = HasProfileSamples(profile.gainSweep);
     if (frequency)
     {
-      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response, true, profile.lowLevelBandHz);
+      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
+                      ProfileAxis::Frequency, 20000., profile.lowLevelBandHz);
       y += kProfileResponseHeight + kProfileAxisHeight;
     }
     if (gain)
     {
-      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.gainSweep, 1}, false);
+      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.gainSweep, 1}, ProfileAxis::InputLevel);
       y += kProfileGainHeight + kProfileAxisHeight;
     }
     const auto style = Text(11.f, muted);
@@ -1045,6 +1084,41 @@ private:
     if (profile.multipleOutputs && x + 25.f <= right) g.DrawText(style, "Out 1", IRECT(x, y, right, y + 16.f));
   }
 
+  static int IRProfileHeight(const nam_library::IRProfile& profile)
+  {
+    return 36 + kProfileGainHeight + kProfileAxisHeight
+      + (profile.response[0].empty() ? 0 : kProfileResponseHeight + kProfileAxisHeight);
+  }
+
+  static void DrawIRProfile(IGraphics& g, const nam_library::IRProfile& profile, float y, float right)
+  {
+    using namespace grid_ui;
+    g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + IRProfileHeight(profile) - 7.f), 4.f);
+    y += 12.f;
+    const float left = kDetailsTextL + 36.f, plotRight = right - 22.f;
+    const bool frequency = !profile.response[0].empty();
+    if (frequency)
+    {
+      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
+                      ProfileAxis::IRFrequency, std::min(20000., profile.rate / 2.));
+      y += kProfileResponseHeight + kProfileAxisHeight;
+    }
+    DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.decay, 1}, ProfileAxis::Decay, profile.duration);
+    y += kProfileGainHeight + kProfileAxisHeight;
+    float x = kDetailsTextL + 2.f;
+    const auto legend = [&](const IColor& color, const char* text) {
+      g.DrawLine(color, x, y + 8.f, x + 8.f, y + 8.f, nullptr, 2.f);
+      const auto style = Text(11.f, muted);
+      g.DrawText(style, text, IRECT(x + 11.f, y, right, y + 16.f));
+      IRECT measured;
+      g.MeasureText(style, text, measured);
+      x += measured.W() + 18.f;
+    };
+    if (frequency) legend(tuneColor, profile.stereo ? "Left" : "Response");
+    if (frequency && profile.stereo) legend(delayColor, "Right");
+    legend(reverbColor, "Energy decay");
+  }
+
   void DrawDetails(IGraphics& g)
   {
     using namespace grid_ui;
@@ -1064,7 +1138,9 @@ private:
     {
       mCaptureProfile = nam_library::ReadCaptureProfile(*mLibrary, *file);
       mCaptureCharacter = mCaptureProfile ? nam_library::DeriveCharacter(*mCaptureProfile) : std::nullopt;
-      mDetailsCharacterTooltip = mCaptureCharacter ? CharacterTooltip(*mCaptureCharacter) : std::string{};
+      mIRProfile = nam_library::ReadIRProfile(*mLibrary, *file);
+      mDetailsProfileTooltip = mCaptureCharacter ? CharacterTooltip(*mCaptureCharacter)
+                             : mIRProfile ? IRProfileTooltip(*mIRProfile) : std::string{};
       mDetailsHeadingText = nam_library::PathText(file->path.stem());
       // NanoVG images belong to the editor's graphics context. Keep at most
       // one sidebar image there; the context releases it when the editor closes.
@@ -1168,6 +1244,8 @@ private:
         const auto height = CaptureProfileHeight(*mCaptureProfile, HasPickDistortion(mCaptureCharacter));
         if (height > 0) mDetailsLines.push_back({"", {}, false, false, height, DetailVisual::Profile});
       }
+      else if (mIRProfile)
+        mDetailsLines.push_back({"", {}, false, false, IRProfileHeight(*mIRProfile), DetailVisual::Profile});
       if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
       {
         const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
@@ -1212,7 +1290,8 @@ private:
         }
         if (line.visual == DetailVisual::Profile)
         {
-          DrawCaptureProfile(g, *mCaptureProfile, mCaptureCharacter, y, right);
+          if (mIRProfile) DrawIRProfile(g, *mIRProfile, y, right);
+          else DrawCaptureProfile(g, *mCaptureProfile, mCaptureCharacter, y, right);
           y += line.height;
           continue;
         }
@@ -1298,7 +1377,7 @@ private:
   std::vector<nam_library::BrowserFolder> mFolders;
   std::vector<std::string> mRoots;
   std::string mStatus;
-  std::string mLastDetailsTooltip, mDetailsHeadingText, mDetailsCharacterTooltip;
+  std::string mLastDetailsTooltip, mDetailsHeadingText, mDetailsProfileTooltip;
   bool mLastScanning = false;
   bool mRelevance = true;
   int mDrag = 0;
@@ -1310,6 +1389,7 @@ private:
   std::vector<DetailLink> mDetailLinks;
   std::vector<DetailLine> mDetailsLines;
   std::optional<nam_library::CaptureProfile> mCaptureProfile;
+  std::optional<nam_library::IRProfile> mIRProfile;
   std::optional<nam_library::CaptureCharacter> mCaptureCharacter;
   NVGcontext* mArtworkContext = nullptr;
   int mArtworkImage = 0, mArtworkWidth = 0, mArtworkHeight = 0;

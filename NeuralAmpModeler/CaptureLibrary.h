@@ -117,8 +117,17 @@ struct CaptureCharacter
   std::array<std::optional<double>, kPickLevels.size()> thdPercent;
 };
 
+struct IRProfile
+{
+  std::array<std::vector<CaptureProfilePoint>, 2> response;
+  std::vector<CaptureProfilePoint> decay;
+  double rate = 0., duration = 0., sourceDuration = 0., peakTime = 0., energy95Time = 0.;
+  bool stereo = false;
+};
+
 std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture);
 std::optional<CaptureCharacter> DeriveCharacter(const CaptureProfile& profile);
+std::optional<IRProfile> ReadIRProfile(const Capture& capture);
 std::vector<LibraryHint> InferFilenameHints(const Capture& capture);
 std::vector<LibraryHint> InferLibraryHints(const Capture& capture);
 std::string HintText(const Capture& capture, const std::string& key = {}, int origin = -1);
@@ -209,6 +218,7 @@ std::vector<const Capture*> ContentCopies(const Snapshot& library, const Capture
 // The selected capture's own profile sidecar, or else the one beside another indexed NAM
 // copy with the same content hash, checked in path order.
 std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture);
+std::optional<IRProfile> ReadIRProfile(const Snapshot& library, const Capture& capture);
 // Files of the same kind in the selected file's folder, by name. Files that the .ignore
 // rules of a containing library folder in `roots` exclude are left out.
 std::vector<std::filesystem::path> SiblingFiles(const std::filesystem::path& selected, bool isIR,

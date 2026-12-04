@@ -1,5 +1,5 @@
 diff --git a/dsp/wav.cpp b/dsp/wav.cpp
-index f77b31a..822a651 100644
+index f77b31a..dca478e 100644
 --- a/dsp/wav.cpp
 +++ b/dsp/wav.cpp
 @@ -46,7 +46,7 @@ struct WaveFileData
@@ -155,8 +155,25 @@ index f77b31a..822a651 100644
  
    wfd.factChunk.valid = true;
    return dsp::wav::LoadReturnCode::SUCCESS;
-@@ -301,10 +339,14 @@ dsp::wav::LoadReturnCode ReadDataChunk(std::ifstream& wavFile, WaveFileData& wfd
+@@ -294,17 +332,27 @@ dsp::wav::LoadReturnCode ReadDataChunk(std::ifstream& wavFile, WaveFileData& wfd
+     std::cerr << "Error: Tried to read data chunk before fmt chunk." << std::endl;
      return dsp::wav::LoadReturnCode::ERROR_INVALID_FILE;
+   }
+-  if (wfd.fmtChunk.audioFormat == AUDIO_FORMAT_EXTENSIBLE
+-      && !wfd.factChunk.valid) // fact chunk must come before data chunk
++  // A fact chunk is required for compressed formats only, where it carries the
++  // sample count. Extensible files that declare PCM or IEEE float may omit it, and
++  // common IR exporters do. A present chunk must still precede the data chunk.
++  if (wfd.fmtChunk.audioFormat == AUDIO_FORMAT_EXTENSIBLE && !wfd.factChunk.valid)
+   {
+-    std::cerr << "Error: Tried to read data chunk before fact chunk for extensible format WAVE file." << std::endl;
+-    return dsp::wav::LoadReturnCode::ERROR_INVALID_FILE;
++    const int declaredFormat = GetAudioFormat(wfd);
++    if (declaredFormat != AUDIO_FORMAT_PCM && declaredFormat != AUDIO_FORMAT_IEEE)
++    {
++      std::cerr << "Error: Tried to read data chunk before fact chunk for extensible format WAVE file." << std::endl;
++      return dsp::wav::LoadReturnCode::ERROR_INVALID_FILE;
++    }
    }
  
 -  // Size of the data chunk, in bits.
@@ -171,7 +188,7 @@ index f77b31a..822a651 100644
    if (audioFormat == AUDIO_FORMAT_IEEE)
    {
      if (wfd.fmtChunk.bitsPerSample == 32)
-@@ -334,6 +376,8 @@ dsp::wav::LoadReturnCode ReadDataChunk(std::ifstream& wavFile, WaveFileData& wfd
+@@ -334,6 +382,8 @@ dsp::wav::LoadReturnCode ReadDataChunk(std::ifstream& wavFile, WaveFileData& wfd
      std::cerr << "Error: Unsupported audio format: " << audioFormat << std::endl;
      return dsp::wav::LoadReturnCode::ERROR_UNSUPPORTED_FORMAT_OTHER;
    }
@@ -180,7 +197,7 @@ index f77b31a..822a651 100644
    wfd.dataChunk.valid = true;
    return dsp::wav::LoadReturnCode::SUCCESS;
  }
-@@ -356,7 +400,9 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
+@@ -356,7 +406,9 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
      return dsp::wav::LoadReturnCode::ERROR_OPENING;
    }
  
@@ -191,7 +208,7 @@ index f77b31a..822a651 100644
    auto ReadChunkID = [&]() { wavFile.read(chunkId, 4); };
  
    WaveFileData wfd;
-@@ -364,10 +410,12 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
+@@ -364,10 +416,12 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
    while (!wfd.dataChunk.valid && !wavFile.eof())
    {
      ReadChunkID();
@@ -205,7 +222,7 @@ index f77b31a..822a651 100644
          wavFile.close();
          return dsp::wav::LoadReturnCode::ERROR_NOT_RIFF;
        }
-@@ -379,7 +427,7 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
+@@ -379,7 +433,7 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
      }
      else if (strncmp(chunkId, "fmt ", 4) == 0)
      {
@@ -214,7 +231,7 @@ index f77b31a..822a651 100644
      }
      else if (strncmp(chunkId, "fact", 4) == 0)
      {
-@@ -387,7 +435,7 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
+@@ -387,7 +441,7 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
      }
      else if (strncmp(chunkId, "data", 4) == 0)
      {
@@ -223,7 +240,7 @@ index f77b31a..822a651 100644
      }
      else
      { // There might be junk chunks; just ignore them.
-@@ -405,16 +453,21 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
+@@ -405,16 +459,21 @@ dsp::wav::LoadReturnCode dsp::wav::Load(const char* fileName, std::vector<float>
      std::cerr << "Error: File does not contain expected data chunk." << std::endl;
      return dsp::wav::LoadReturnCode::ERROR_INVALID_FILE;
    }
@@ -246,7 +263,7 @@ index f77b31a..822a651 100644
  
    // Copy into the return array
    const float scale = 1.0 / ((double)(1 << 15));
-@@ -425,12 +478,16 @@ void dsp::wav::_LoadSamples16(std::ifstream& wavFile, const int chunkSize, std::
+@@ -425,12 +484,16 @@ void dsp::wav::_LoadSamples16(std::ifstream& wavFile, const int chunkSize, std::
  
  void dsp::wav::_LoadSamples24(std::ifstream& wavFile, const int chunkSize, std::vector<float>& samples)
  {
@@ -263,7 +280,7 @@ index f77b31a..822a651 100644
    }
  
    // Copy into the return array
-@@ -443,7 +500,7 @@ void dsp::wav::_LoadSamples24(std::ifstream& wavFile, const int chunkSize, std::
+@@ -443,7 +506,7 @@ void dsp::wav::_LoadSamples24(std::ifstream& wavFile, const int chunkSize, std::
  int dsp::wav::_ReadSigned24BitInt(std::ifstream& stream)
  {
    // Read the three bytes of the 24-bit integer.
@@ -272,7 +289,7 @@ index f77b31a..822a651 100644
    stream.read(reinterpret_cast<char*>(bytes), 3);
  
    // Combine the three bytes into a single integer using bit shifting and
-@@ -464,22 +521,27 @@ int dsp::wav::_ReadSigned24BitInt(std::ifstream& stream)
+@@ -464,22 +527,27 @@ int dsp::wav::_ReadSigned24BitInt(std::ifstream& stream)
  
  void dsp::wav::_LoadSamples32FloatingPoint(std::ifstream& wavFile, const int chunkSize, std::vector<float>& samples)
  {

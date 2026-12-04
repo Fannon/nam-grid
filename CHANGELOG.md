@@ -7,6 +7,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Linear NAM models clear their previous signal when prewarmed.
 - Rescanning the library can reload missing captures and IRs that return at their saved paths.
 - The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
+- Pitch Shift’s Tight mode uses longer overlaps for upward shifts. Large upward intervals sound steadier on held notes and chords, with more wet delay at higher settings.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
 - The capture browser opens large cached libraries faster when startup rescanning is off.
 - The browser sidebar plots measured frequency response and gain for profiled NAM captures. Identical library copies can share a profile and PNG artwork, including copies with different names.

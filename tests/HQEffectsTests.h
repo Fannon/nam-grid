@@ -140,6 +140,21 @@ void TestHQEffects()
           assert(wanted > 30. * hq_test::ToneEnergy(out, start, tone - moved, hostRate));
           assert(wanted > 30. * hq_test::ToneEnergy(out, start, tone, hostRate));
         }
+  // The rejection band follows physical frequency on high-rate bass rigs.
+  for (const double hostRate : {96000., 192000.})
+  {
+    grid_hq::FrequencyShifter shifter;
+    shifter.Reset(hostRate);
+    UtilityControls c;
+    c.shift = {17., 0., 1., 100., 12000., 0., 100.};
+    std::vector<double> out(static_cast<size_t>(hostRate));
+    for (size_t i = 0; i < out.size(); ++i)
+      out[i] = .2 * std::sin(2. * grid_fx::pi * 41. * i / hostRate);
+    shifter.Process(out.data(), nullptr, static_cast<int>(out.size()), c);
+    const double wanted = hq_test::ToneEnergy(out, out.size() / 2, 58., hostRate);
+    const double image = hq_test::ToneEnergy(out, out.size() / 2, 24., hostRate);
+    assert(wanted > .08 && wanted > 100. * image);
+  }
   // Juno chorus at 100% wet, fed the same tone on both channels: the swept
   // delays spread the tone's pitch (a no-op or a static delay keeps it fully
   // coherent), the channels decorrelate (a mono chorus keeps Side at zero) and

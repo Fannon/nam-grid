@@ -5,6 +5,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 ## [Unreleased]
 
 - Linear NAM models clear their previous signal when prewarmed.
+- Frequency Shifter better rejects the opposite sideband on low notes at high project sample rates. Existing high-rate rigs can sound cleaner on bass and with feedback.
 - Rescanning the library can reload missing captures and IRs that return at their saved paths.
 - The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.

@@ -150,7 +150,8 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   carrier conjugation), and `Fine Bipolar` modes
   in a 0.05–1000 ms feedback delay with soft-saturated, bounded feedback. Its quadrature
   pair is a zero-latency polyphase IIR allpass network (Olli Niemitalo's coefficients),
-  keeping the opposite sideband about 45 dB down from 30 Hz to 20 kHz at 44.1/48 kHz. The
+  keeping the opposite sideband about 45 dB down from 30 Hz to 20 kHz at 44.1/48 kHz.
+  Higher host rates warp both allpass branches to keep that rejection into the low bass. The
   feedback range's top maps to a loop gain of 0.97, so a 100% tail always decays, and a
   20 Hz one-pole blocker in the feedback path removes the near-DC energy that repeated
   downward shifts fold toward 0 Hz; the wet output itself keeps its low end.

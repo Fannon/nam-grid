@@ -34,7 +34,8 @@ bypasses saturation exactly; the full tape core, head bump and softening remain 
 
 Peak Limiter uses local 4x halfband oversampling below 88.2 kHz and 2x at higher
 rates. A 0.3 ms gain attack, 2 ms peak hold and two release branches precede an
-ADAA soft safety curve. Clipper uses that curve directly. The shared reconstruction
+ADAA soft safety curve. Clipper uses that curve directly with a slew-dependent reconstruction margin
+of up to 1.5 dB. The shared reconstruction
 trim holds briefly before releasing, avoiding repeated host-rate peak clipping.
 The gain cell uses the selected Ceiling. There is no lookahead or reported
 delay. The meter shows detector and reconstruction attenuation in Limiter mode,

@@ -296,6 +296,36 @@ void TestOctaverStereoTracking()
   }
 }
 
+void TestClipperReconstruction()
+{
+  // At fs/4 the settled period has four samples. Reconstruct the fundamental
+  // and Nyquist components on a 32x grid to see peaks missed by host samples.
+  for (int phase = 0; phase < 8; ++phase)
+  {
+    constexpr double rate = 48000.;
+    grid_roadmap::Limiter clipper;
+    clipper.Reset(rate);
+    UtilityControls c;
+    c.limiterMode = 1.;
+    c.limiter = {-1., 75.};
+    c.extra.limiterInput = 12.;
+    std::array<double, 8192> out{};
+    for (size_t i = 0; i < out.size(); ++i)
+      out[i] = .6 * std::sin(2. * grid_fx::pi * (.25 * i + phase / 16.));
+    clipper.Process(out.data(), nullptr, static_cast<int>(out.size()), c);
+    const auto* period = out.data() + 6000;
+    const double dc = .25 * (period[0] + period[1] + period[2] + period[3]);
+    const double sine = .5 * (period[1] - period[3]), cosine = .5 * (period[0] - period[2]);
+    const double nyquist = .25 * (period[0] - period[1] + period[2] - period[3]);
+    for (int i = 0; i < 128; ++i)
+    {
+      const double angle = 2. * grid_fx::pi * i / 128.;
+      const double sample = dc + sine * std::sin(angle) + cosine * std::cos(angle) + nyquist * std::cos(2. * angle);
+      Require(std::abs(sample) < 1., "Clipper reconstruction margin regressed");
+    }
+  }
+}
+
 void TestDistortionQuality()
 {
   for (double rate : {44100., 48000., 88200., 96000., 176400., 192000.})
@@ -602,6 +632,8 @@ try
     TestDistortionQuality();
   if (only < 0 || only == static_cast<int>(E::Octaver))
     TestOctaverStereoTracking();
+  if (only < 0 || only == static_cast<int>(E::Limiter))
+    TestClipperReconstruction();
   for (const auto effect : {E::Tape, E::ConsoleColour})
     if (only < 0 || only == static_cast<int>(effect))
       TestHighRateTapeAndColour(effect, capture);

@@ -149,7 +149,10 @@ public:
       const double power = std::max(dry[0] * dry[0], dry[1] * dry[1]);
       mFastPower = Flush(mFastPower + mFastPowerStep * (power - mFastPower));
       mSlowPower = Flush(mSlowPower + mSlowPowerStep * (power - mSlowPower));
-      const double onset = std::clamp((mFastPower / (mSlowPower + 1.e-5) - 4.) / 12., 0., 1.);
+      // Keep the near-silence regularizer below a quiet picked note so
+      // the slow envelope can set the effective threshold in real noise.
+      constexpr double kOnsetFloor = 1.e-6; // -60 dBFS power
+      const double onset = std::clamp((mFastPower / (mSlowPower + kOnsetFloor) - 4.) / 12., 0., 1.);
       if (onset > .8)
         mOnsetHold = mOnsetHoldSamples;
       else if (mOnsetHold > 0)

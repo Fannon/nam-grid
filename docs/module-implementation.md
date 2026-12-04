@@ -296,7 +296,7 @@ passing more abrupt noise bursts; it does not classify the onset as guitar.
 
 Reduction limits the lowest gain, Sensitivity shifts every output of the network before its
 sigmoid (plus or minus four units at the ends of the range), and Mix blends with the dry input.
-The onset protector compares 0.2 ms and 20 ms power followers, with a fixed -50 dBFS power
+The onset protector compares 0.2 ms and 20 ms power followers, with a fixed -60 dBFS power
 regularizer, a 0.1 ms rise, a 3 ms hold and a 5 ms decay. It listens to maximum L/R power,
 so one-sided and inverted stereo attacks remain linked. Its strength and Mix ramp over 5 ms;
 reset takes the initial controls directly. Detector and protection histories reset explicitly.

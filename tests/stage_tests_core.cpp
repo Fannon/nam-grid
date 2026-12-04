@@ -95,6 +95,41 @@ void TestStageAdoptionAndSampleRate()
   std::cout << "Stage adoption mFirst and NAM sample-rate fallback passed\n";
 }
 
+void TestLinearPrewarm()
+{
+  constexpr int length = 4096, block = 64;
+  std::vector<float> taps(length, 0.f);
+  taps.front() = .5f;
+  taps.back() = .25f;
+  for (const auto implementation : {nam::LinearImplementation::Direct, nam::LinearImplementation::FFT})
+  {
+    nam::Linear model(1, 1, length, false, taps, 48000., implementation);
+    model.ResetAndPrewarm(48000., block);
+    std::array<NAM_SAMPLE, block> input{}, output{};
+    NAM_SAMPLE* in[] = {input.data()};
+    NAM_SAMPLE* out[] = {output.data()};
+    input.fill(.5);
+    for (int i = 0; i <= length / block; ++i)
+      model.process(in, out, block);
+    assert(std::abs(output.back() - .375) < 1.e-6);
+
+    allocations = deletions = 0;
+    tracking = true;
+    Eigen::internal::set_is_malloc_allowed(false);
+    model.prewarm();
+    input.fill(0.);
+    for (int i = 0; i <= length / block; ++i)
+    {
+      model.process(in, out, block);
+      for (const auto sample : output) assert(sample == 0.);
+    }
+    Eigen::internal::set_is_malloc_allowed(true);
+    tracking = false;
+    assert(allocations == 0 && deletions == 0);
+    assert(model.GetPrewarmSamples() == length);
+  }
+}
+
 void TestPR4HotPathAndPrewarm()
 {
   {
@@ -554,6 +589,7 @@ std::vector<StageCase> StageCasesCore()
     {"audio-control-cache", "core", TestAudioControlCache},
     {"rig-transition", "core", TestRigTransition},
     {"stage-adoption-and-rate", "core", TestStageAdoptionAndSampleRate},
+    {"linear-prewarm", "core", TestLinearPrewarm},
     {"pr4-hotpath-prewarm", "core", TestPR4HotPathAndPrewarm},
     {"slot-features", "core", TestSlotFeatures},
     {"ir-controls", "core", TestIRControls},

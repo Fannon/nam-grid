@@ -9,6 +9,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Rescanning the library can reload missing captures and IRs that return at their saved paths.
 - Mono Octaver keeps generating a centered sub when stereo polarity or phase cancels the input sum.
 - The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
+- Pitch Shift’s Tight mode uses longer overlaps for upward shifts. Large upward intervals sound steadier on held notes and chords, with more wet delay at higher settings.
 - Changing one type of library folder preserves changes another plugin instance saved for the other types.
 - The capture browser opens large cached libraries faster when startup rescanning is off.
 - Noise Gate (AI) preserves more of the start of quiet picked notes with Protect attack enabled. That setting can also pass slightly more abrupt noise.

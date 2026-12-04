@@ -436,6 +436,10 @@ inline void TestModPitchVoicings()
     };
     assert(chordSnr(2, 12.) > chordSnr(0, 12.) + 3.);
     assert(chordSnr(2, 7.) > chordSnr(0, 7.) + .5);
+    // Tight mode must leave enough source history to avoid frequent splices
+    // overwhelming the shifted notes when the playback head moves 4x as fast.
+    assert(chordSnr(1, 12.) > 10.);
+    assert(chordSnr(1, 24.) > 12.);
     // Tight mode: lower average delay on a pulse impulse than Classic.
     const auto impulseCentroid = [&](int mode) {
       SlotPitchShift fx; fx.Reset(rate);

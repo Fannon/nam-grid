@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- IR slots have A and B selectors with load indicators. Loading a new impulse response picks Cabinet or Long IR based on its tail, and the slot badge shows the chosen length. Existing rigs keep their saved setting.
 - The library browser gives NAM and IR profile graphs more room, shows artwork directly below the details heading, and lets you collapse or expand folders with a double-click.
 - Linear NAM models clear their previous signal when prewarmed.
 - Frequency Shifter better rejects the opposite sideband on low notes at high project sample rates. Existing high-rate rigs can sound cleaner on bass and with feedback.

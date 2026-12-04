@@ -1485,6 +1485,11 @@ int main(int argc, char** argv)
   std::filesystem::create_directories(irLibrary);
   const auto libraryIR = irLibrary / "cabinet.wav";
   std::filesystem::copy_file(irFile, libraryIR, std::filesystem::copy_options::overwrite_existing);
+  const auto roomIR = irLibrary / "long room.wav";
+  std::vector<uint32_t> roomTaps(18000);
+  roomTaps.front() = 16384;
+  roomTaps.back() = 4096;
+  wav_fixture::Write(roomIR, 16, false, roomTaps);
   auto browserState = cleared;
   useFolders({libraryFolder}, {irLibrary}, {});
   load(browserState);
@@ -2398,6 +2403,26 @@ int main(int argc, char** argv)
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
   if (argc == 4) CaptureEditor(editor, std::filesystem::path(argv[3]) / "browser-ir-current.bmp");
   keyAtEditor(VK_ESCAPE);
+  {
+    auto cabinet = save().config();
+    click(grid_layout::moduleNextX, grid_layout::moduleButtonY); // Select IR B without touching the rig.
+    assert(save().config() == cabinet);
+    click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
+    chooseBrowserItem("LONG ROOM");
+    const auto dual = save().config();
+    assert(dual["SlotPaths"][0] == cabinet["SlotPaths"][0]);
+    assert(std::filesystem::path(dual["SlotIR2Paths"][0].get<std::string>()) == roomIR);
+    assert(dual["Pre 1 IR Length"] == 1.);
+    click(grid_layout::modulePreviousX, grid_layout::moduleButtonY); // Back to IR A.
+    assert(save().config() == dual);
+    click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); chooseBrowserItem("CABINET");
+    assert(save().config() == dual); // A remains the cabinet, and B still has the room.
+    click(grid_layout::moduleNextX, grid_layout::moduleButtonY);
+    click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); chooseBrowserItem("CABINET");
+    const auto shortPair = save().config();
+    assert(shortPair["SlotIR2Paths"][0] == shortPair["SlotPaths"][0] && shortPair["Pre 1 IR Length"] == 0.);
+    load(cabinet);
+  }
   // An external file's folder is browsable without adding it to the user's library.
   auto externalFile = browserState;
   externalFile["SlotPaths"][0] = path2.string();
@@ -3304,13 +3329,10 @@ int main(int argc, char** argv)
   assert(save().config()["SlotEffects"][0] == static_cast<int>(SlotEffect::Flanger));
   click(grid_layout::modulePreviousX, grid_layout::moduleButtonY);
   assert(save().config()["SlotEffects"][0] == static_cast<int>(SlotEffect::JunoChorus));
-  // NAM/IR arrows use physical siblings, including outside configured roots.
+  // NAM arrows use physical siblings, including outside configured roots.
   const auto neighbor = libraryFirst.parent_path() / "neighbor.nam";
   auto neighborModel = a2; neighborModel["metadata"]["name"] = "Unique sibling";
   std::ofstream(neighbor) << neighborModel.dump();
-  const auto neighborIR = libraryIR.parent_path() / "neighbor.wav";
-  std::filesystem::copy_file(libraryIR, neighborIR, std::filesystem::copy_options::overwrite_existing);
-  { std::fstream wav(neighborIR, std::ios::in | std::ios::out | std::ios::binary); wav.seekp(-2, std::ios::end); wav.put(1); wav.put(0); }
   navigation = browserState;
   navigation["SlotPaths"][0] = libraryFirst.string();
   navigation["SlotEffects"][1] = static_cast<int>(SlotEffect::CabinetIR); navigation["SlotPaths"][1] = libraryIR.string();
@@ -3324,11 +3346,7 @@ int main(int argc, char** argv)
   assert(std::filesystem::path(save().config()["SlotPaths"][0].get<std::string>()) == neighbor);
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); chooseBrowserItem("AMP"); pumpFor(30);
   assert(std::filesystem::path(save().config()["SlotPaths"][0].get<std::string>()) == libraryFirst);
-  selectTile(390, 120); click(grid_layout::moduleNextX, grid_layout::moduleButtonY);
-  assert(std::filesystem::path(save().config()["SlotPaths"][1].get<std::string>()) == neighborIR);
-  assert(save().config()["SlotEffects"][1] == static_cast<int>(SlotEffect::CabinetIR));
-  click(grid_layout::modulePreviousX, grid_layout::moduleButtonY);
-  assert(std::filesystem::path(save().config()["SlotPaths"][1].get<std::string>()) == libraryIR);
+  selectTile(390, 120);
   if(argc==4) CaptureEditor(editor,std::filesystem::path(argv[3])/"ir.bmp");
   // Empty file slots cannot cycle into another category.
   selectTile(170, 224); click(grid_layout::moduleNextX, grid_layout::moduleButtonY);

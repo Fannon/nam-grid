@@ -33,7 +33,7 @@ Load a `.nam` capture of an amp, pedal, or full rig. Bass, Mid, and Treble are N
 
 ![Cabinet IR parameter pane](../screenshots/modules/cabinet-ir.png)
 
-Load a mono or stereo impulse response (`.wav`), and optionally add a second impulse response (**IR B**) from the **+ Add IR B** bar to blend two mics, speakers or spaces inside one slot. Use **Invert B** in the header to flip IR B's polarity, and **Length: Cabinet** for the original 8192-sample response or **Length: Long IR** for reverb and experimental responses up to 30 seconds. **Balance**, **Align**, and **Invert B** stay dimmed until both IR A and IR B are loaded. IR levels vary, so match the wet volume with Input and Output. See [IR processing](ir-processing.md) for details.
+Load a mono or stereo impulse response (`.wav`). Select **B** and click the file name or browse icon to load a second response and blend two mics, speakers or spaces in one slot. The **A** and **B** dots show which files are loaded. The slot chooses **Cabinet** or **Long IR** when you load a new file, and you can override it with **Length**. **Balance**, **Align**, and **Invert B** stay dimmed until both responses are loaded. IR levels vary, so match the wet volume with Input and Output. See [IR processing](ir-processing.md) for details.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -52,6 +52,6 @@ Load a mono or stereo impulse response (`.wav`), and optionally add a second imp
 
 - Start at -18 dB Output and match the level with the strip below the editor.
 - Pair a bright close mic (IR A) with a warmer or off-axis mic (IR B) and sweep **Align** slowly across +/-1 ms while watching the frequency response to lock in phase or shape midrange comb filtering. Toggle **Invert B** to check polarity if the low end thins out.
-- For a reverb insert, select Long IR, start at 10–25% Mix, add 15–40 ms Pre-delay and use the cuts to keep the tail clear. On a send, use 100% Mix.
+- For a reverb insert, check that the badge reads **Long IR**, start at 10–25% Mix, add 15–40 ms Pre-delay and use the cuts to keep the tail clear. On a send, use 100% Mix.
 - Input and Output change level, with no saturation. Input changes how strongly new audio excites the IR; Output also adjusts an already ringing tail.
 - Blend unusual resonances or textures with the dry signal. Pre-delay changes the spacing of cancellations at intermediate Mix settings.

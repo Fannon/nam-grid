@@ -41,4 +41,13 @@ inline std::vector<unsigned char> ReadCaptureArtwork(const Capture& capture)
     return {};
   return bytes;
 }
+
+inline std::vector<unsigned char> ReadCaptureArtwork(const Snapshot& library, const Capture& capture)
+{
+  if (capture.kind != FileKind::NAM && capture.kind != FileKind::IR) return {};
+  if (auto artwork = ReadCaptureArtwork(capture); !artwork.empty()) return artwork;
+  for (const auto* copy : ContentCopies(library, capture))
+    if (auto artwork = ReadCaptureArtwork(*copy); !artwork.empty()) return artwork;
+  return {};
+}
 } // namespace nam_library

@@ -10,12 +10,21 @@ profiler target and run the Python wrapper. Substitute your platform and file:
 
 ```bash
 cmake --build build/macos/release --config Release --target nam-capture-profile
-python3 scripts/profile-capture.py "My Clean Amp.nam" --output tmp/capture-profile
+python3 scripts/profile-capture.py "My Clean Amp.nam" --output tmp/capture-profile --sidecar
 ```
 
 Open `tmp/capture-profile/report.html` for the plots and `profile.json` in the
 same directory for the raw measurements. Use `--profiler` if you build in a
 different directory.
+
+The optional `--sidecar` writes `My Clean Amp.profile.json` beside the capture.
+Select the capture in the NAM Grid browser to see the two response curves with
+the measured low-level band shaded, plus a plot of the 1 kHz RMS gain sweep.
+Each sweep point stores RMS gain, fundamental gain and harmonic distortion in the sidecar.
+The sidebar loads the measurements for the first output. The HTML report shows
+all outputs. NAM Grid checks the sidecar's fingerprint against its library
+index, so rescan after replacing a capture. To display an older `profile.json`
+report, copy it beside the corresponding NAM file and give it the same base name.
 
 The frequency plot measures the gain of the fundamental at two input levels
 (−30 and −12 dBFS peak). The reported low-level band is the contiguous set of

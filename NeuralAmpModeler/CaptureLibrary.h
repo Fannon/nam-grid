@@ -1,6 +1,7 @@
 #pragma once
 
 // Control/UI-side library only. No inference objects, model weights, or audio-thread access.
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -85,6 +86,23 @@ struct Capture
   int module = -1; // Built-in module ID; populated by the UI catalog, never by a file reader.
   std::vector<LibraryHint> hints; // Derived on inspection or snapshot restore; never persisted.
 };
+
+struct CaptureProfilePoint
+{
+  double input;
+  std::optional<double> gainDb;
+};
+
+struct CaptureProfile
+{
+  static constexpr std::array<double, 2> kInputLevels{-30., -12.};
+  std::array<std::vector<CaptureProfilePoint>, kInputLevels.size()> response;
+  std::vector<CaptureProfilePoint> gainSweep;
+  std::optional<std::array<double, 2>> lowLevelBandHz;
+  bool multipleOutputs = false;
+};
+
+std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture);
 std::vector<LibraryHint> InferFilenameHints(const Capture& capture);
 std::vector<LibraryHint> InferLibraryHints(const Capture& capture);
 std::string HintText(const Capture& capture, const std::string& key = {}, int origin = -1);
@@ -171,6 +189,10 @@ std::filesystem::path FavoritesFile(const std::vector<std::string>& presetFolder
 std::optional<Stars> ReadFavorites(const std::filesystem::path& file);
 bool WriteFavorites(const std::filesystem::path& file, const Stars& stars);
 const Capture* FindHash(const Snapshot& library, const std::string& hash, bool isIR);
+std::vector<const Capture*> ContentCopies(const Snapshot& library, const Capture& capture);
+// The selected capture's own profile sidecar, or else the one beside another indexed NAM
+// copy with the same content hash, checked in path order.
+std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture);
 // Files of the same kind in the selected file's folder, by name. Files that the .ignore
 // rules of a containing library folder in `roots` exclude are left out.
 std::vector<std::filesystem::path> SiblingFiles(const std::filesystem::path& selected, bool isIR,

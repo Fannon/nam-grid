@@ -237,6 +237,33 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     irArtwork.kind = FileKind::IR;
     irArtwork.path.replace_extension(".WaV");
     assert(ReadCaptureArtwork(irArtwork).size() == png.size());
+    auto original = inspected;
+    original.hash = ContentHash(original.path);
+    auto copy = original;
+    copy.path = root / "ArtworkCopy" / "Renamed.nam";
+    std::filesystem::create_directories(copy.path.parent_path());
+    std::filesystem::copy_file(original.path, copy.path, std::filesystem::copy_options::overwrite_existing);
+    copy.hash = ContentHash(copy.path);
+    auto copyArtwork = copy.path;
+    copyArtwork.replace_extension(".png");
+    std::filesystem::remove(copyArtwork);
+    Snapshot copies;
+    copies.captures = {copy, original};
+    assert(ReadCaptureArtwork(copies, copy) == std::vector<unsigned char>(png.begin(), png.end()));
+    auto ownPng = png;
+    ownPng[19] = 32;
+    std::ofstream(copyArtwork, std::ios::binary).write(reinterpret_cast<const char*>(ownPng.data()), ownPng.size());
+    assert(ReadCaptureArtwork(copies, copy) == std::vector<unsigned char>(ownPng.begin(), ownPng.end()));
+    std::filesystem::remove(copyArtwork);
+    for (auto& file : copies.captures) file.kind = FileKind::IR;
+    copy.kind = FileKind::IR;
+    assert(ReadCaptureArtwork(copies, copy).size() == png.size());
+    copies.captures[1].kind = FileKind::NAM;
+    assert(ReadCaptureArtwork(copies, copy).empty());
+    copy.kind = FileKind::NAM;
+    copies.captures[1].hash = std::string(40, '1');
+    assert(ReadCaptureArtwork(copies, copy).empty());
+    std::filesystem::remove(copy.path);
     png[18] = 9; // 2368 px wide.
     writePng();
     assert(ReadCaptureArtwork(inspected).empty());
@@ -244,6 +271,84 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     png[0] = 0;
     writePng();
     assert(ReadCaptureArtwork(inspected).empty());
+  }
+  {
+    auto capture = inspected;
+    capture.hash = ContentHash(capture.path);
+    auto path = capture.path;
+    path.replace_extension(".profile.json");
+    std::filesystem::remove(path);
+    assert(!ReadCaptureProfile(capture));
+    using json = nlohmann::json;
+    auto profile = json::parse(R"({"schema":1,"output_channels":1,"summary":[{
+      "low_level_band_hz":[80,4000],"gain_at_minus_30_db":6.1,"gain_at_minus_6_db":null
+    }],"frequency_response":[
+      {"frequency_hz":80,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":-0.8}]},
+      {"frequency_hz":1000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":6.1}]},
+      {"frequency_hz":4000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":null}]},
+      {"frequency_hz":80,"input_peak_dbfs":-12,"channels":[{"fundamental_gain_db":-2.0}]}
+    ],"gain_sweep":[
+      {"input_peak_dbfs":-42,"channels":[{"gain_db":6.1}]},
+      {"input_peak_dbfs":-30,"channels":[{"gain_db":null}]},
+      {"input_peak_dbfs":-6,"channels":[{"gain_db":-4.2}]}
+    ]})");
+    profile["capture_sha1"] = capture.hash;
+    const auto write = [&] { std::ofstream(path) << profile; };
+    write();
+    const auto loaded = ReadCaptureProfile(capture);
+    assert(loaded && loaded->response[0].size() == 3 && loaded->response[1].size() == 1);
+    assert(loaded->response[0][1].input == 1000. && loaded->response[0][1].gainDb == 6.1);
+    assert(!loaded->response[0][2].gainDb && loaded->response[1][0].gainDb == -2.);
+    assert(loaded->lowLevelBandHz && (*loaded->lowLevelBandHz)[1] == 4000.);
+    assert(loaded->gainSweep.size() == 3 && !loaded->gainSweep[1].gainDb);
+    assert(loaded->gainSweep[2].input == -6. && loaded->gainSweep[2].gainDb == -4.2);
+    auto ir = capture;
+    ir.kind = FileKind::IR;
+    assert(!ReadCaptureProfile(ir));
+    auto changed = capture;
+    changed.hash = std::string(40, '1');
+    assert(!ReadCaptureProfile(changed));
+    {
+      // A copy elsewhere with the same content uses the profile beside the other copy.
+      std::filesystem::create_directories(root / "ProfileCopy");
+      Snapshot copies;
+      auto copy = capture;
+      copy.path = root / "ProfileCopy" / "Renamed.nam";
+      std::filesystem::copy_file(capture.path, copy.path, std::filesystem::copy_options::overwrite_existing);
+      copy.hash = ContentHash(copy.path);
+      copies.captures = {copy, capture};
+      assert(!ReadCaptureProfile(copy));
+      assert(ReadCaptureProfile(copies, copy));
+      copies.captures[1].hash = changed.hash;
+      assert(!ReadCaptureProfile(copies, copy)); // Different content is unrelated.
+      copies.captures[1].hash = capture.hash;
+      copies.captures[1].kind = FileKind::IR;
+      assert(!ReadCaptureProfile(copies, copy)); // So is another kind.
+      std::filesystem::remove(copy.path);
+    }
+    profile.erase("gain_sweep");
+    profile.erase("capture_sha1");
+    write();
+    const auto compact = ReadCaptureProfile(capture);
+    assert(compact && compact->gainSweep.size() == 1 && compact->gainSweep[0].gainDb == 6.1);
+    profile["gain_sweep"] = json::parse(R"([
+      {"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":5.5,"thd_percent":2.0}]}
+    ])");
+    write();
+    const auto fundamentalOnly = ReadCaptureProfile(capture);
+    assert(fundamentalOnly && fundamentalOnly->gainSweep.size() == 1);
+    assert(fundamentalOnly->gainSweep[0].input == -30. && fundamentalOnly->gainSweep[0].gainDb == 6.1);
+    profile["schema"] = 2;
+    write();
+    assert(!ReadCaptureProfile(capture));
+    profile["schema"] = 1;
+    profile["frequency_response"][1]["frequency_hz"] = 70;
+    write();
+    assert(!ReadCaptureProfile(capture));
+    std::ofstream(path) << std::string(257 * 1024, ' ');
+    assert(!ReadCaptureProfile(capture));
+    std::ofstream(path) << "{";
+    assert(!ReadCaptureProfile(capture));
   }
   const auto inspectExport = [&](const char* filename, const char* json) {
     const auto path = root / filename;

@@ -5,9 +5,11 @@
 #include <regex>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <functional>
 #include <sstream>
+#include <stdexcept>
 #include <string_view>
 #include <map>
 #include <memory>
@@ -192,6 +194,117 @@ struct MetadataReader : nlohmann::json_sax<nlohmann::json>
   bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception&) override { return false; }
 };
 } // namespace
+
+std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
+{
+  if (capture.kind != FileKind::NAM || capture.path.empty()) return std::nullopt;
+  auto path = capture.path;
+  path.replace_extension(".profile.json");
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error))) return std::nullopt;
+
+  using json = nlohmann::json;
+  const auto member = [](const json& object, const char* key) -> const json& {
+    static const json missing;
+    const auto item = object.find(key);
+    return item != object.end() ? *item : missing;
+  };
+  const auto gain = [](const json& value) -> std::optional<double> {
+    if (!value.is_number()) return std::nullopt;
+    const double db = value.get<double>();
+    return std::abs(db) <= 400. ? std::optional<double>(db) : std::nullopt;
+  };
+  const auto validHz = [](double hz) { return hz >= 1. && hz <= 20000.; };
+  try
+  {
+    std::string text;
+    if (!ReadSharedText(path, 256 * 1024, text)) return std::nullopt;
+    const auto data = json::parse(text, [](int depth, json::parse_event_t, json&) {
+      if (depth > 16) throw std::runtime_error("Capture profile is nested too deeply");
+      return true;
+    });
+    const auto& schema = member(data, "schema");
+    if (!schema.is_number_integer() || schema != 1) return std::nullopt;
+    if (const auto hash = data.find("capture_sha1"); hash != data.end())
+    {
+      if (capture.hash.size() != 40 || !hash->is_string() || *hash != capture.hash) return std::nullopt;
+    }
+    const auto& channels = member(data, "output_channels");
+    const auto& measurements = member(data, "frequency_response");
+    const auto& summary = member(data, "summary");
+    if (!channels.is_number_integer() || channels.get<double>() < 1. || channels.get<double>() > 8.
+        || !measurements.is_array() || measurements.size() > 128
+        || !summary.is_array() || summary.size() != channels.get<size_t>()) return std::nullopt;
+
+    CaptureProfile profile;
+    profile.multipleOutputs = channels != 1;
+    bool hasResponse = false;
+    for (const auto& measurement : measurements)
+    {
+      const auto& level = member(measurement, "input_peak_dbfs");
+      const auto& frequency = member(measurement, "frequency_hz");
+      const auto& outputs = member(measurement, "channels");
+      if (!level.is_number() || !frequency.is_number() || !outputs.is_array() || outputs.empty()) return std::nullopt;
+      const auto levelPosition = std::find(CaptureProfile::kInputLevels.begin(), CaptureProfile::kInputLevels.end(), level.get<double>());
+      if (levelPosition == CaptureProfile::kInputLevels.end()) continue;
+      auto& curve = profile.response[levelPosition - CaptureProfile::kInputLevels.begin()];
+      const auto hz = frequency.get<double>();
+      const auto& response = member(outputs.front(), "fundamental_gain_db");
+      const auto db = gain(response);
+      if (!validHz(hz) || (!curve.empty() && curve.back().input >= hz) || (!response.is_null() && !db)) return std::nullopt;
+      hasResponse |= db.has_value();
+      curve.push_back({hz, db});
+    }
+
+    const auto& channel = summary.front();
+    const auto& band = member(channel, "low_level_band_hz");
+    if (band.is_array() && band.size() == 2 && band[0].is_number() && band[1].is_number())
+    {
+      const double low = band[0].get<double>(), high = band[1].get<double>();
+      if (validHz(low) && validHz(high) && low <= high) profile.lowLevelBandHz = {{low, high}};
+    }
+    bool hasGain = false;
+    const auto& sweep = member(data, "gain_sweep");
+    if (!sweep.is_null())
+    {
+      if (!sweep.is_array() || sweep.size() > 64) return std::nullopt;
+      for (const auto& measurement : sweep)
+      {
+        const auto& level = member(measurement, "input_peak_dbfs");
+        const auto& outputs = member(measurement, "channels");
+        if (!level.is_number() || !outputs.is_array() || outputs.empty()) return std::nullopt;
+        const auto input = level.get<double>();
+        const auto& measured = member(outputs.front(), "gain_db");
+        const auto db = gain(measured);
+        if (input < -42. || input > 0. || (!profile.gainSweep.empty() && profile.gainSweep.back().input >= input)
+            || (!measured.is_null() && !db)) return std::nullopt;
+        hasGain |= db.has_value();
+        profile.gainSweep.push_back({input, db});
+      }
+    }
+    if (!hasGain)
+    {
+      // Older sidecars put RMS gain in the summary, even if they store a sweep of fundamental gain and THD.
+      profile.gainSweep.clear();
+      for (const auto& [level, key] : std::array<std::pair<double, const char*>, 2>{{
+             {-30., "gain_at_minus_30_db"}, {-6., "gain_at_minus_6_db"}}})
+        if (const auto db = gain(member(channel, key))) profile.gainSweep.push_back({level, db});
+      hasGain = !profile.gainSweep.empty();
+    }
+    if (hasResponse || hasGain) return profile;
+  }
+  catch (const std::exception&) {}
+  return std::nullopt;
+}
+
+std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture)
+{
+  if (capture.kind != FileKind::NAM) return std::nullopt;
+  if (auto profile = ReadCaptureProfile(capture)) return profile;
+  for (const auto* copy : ContentCopies(library, capture))
+    if (auto profile = ReadCaptureProfile(*copy)) return profile;
+  return std::nullopt;
+}
 
 std::string PathText(const std::filesystem::path& path)
 {
@@ -1429,6 +1542,17 @@ const Capture* FindHash(const Snapshot& library, const std::string& hash, bool i
       if (!fallback) fallback = &capture;
     }
   return fallback;
+}
+
+std::vector<const Capture*> ContentCopies(const Snapshot& library, const Capture& capture)
+{
+  std::vector<const Capture*> copies;
+  if (capture.hash.empty()) return copies;
+  for (const auto& file : library.captures)
+    if (file.kind == capture.kind && file.hash == capture.hash && !SamePath(file.path, capture.path))
+      copies.push_back(&file);
+  std::sort(copies.begin(), copies.end(), [](const Capture* a, const Capture* b) { return a->path < b->path; });
+  return copies;
 }
 std::vector<std::filesystem::path> SiblingFiles(const std::filesystem::path& selected, bool isIR,
                                                 const std::vector<std::string>& roots)

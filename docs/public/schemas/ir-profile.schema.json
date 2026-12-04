@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://fannon.github.io/nam-grid/schemas/ir-profile.schema.json",
+  "$id": "https://raw.githubusercontent.com/Fannon/nam-grid/main/docs/public/schemas/ir-profile.schema.json",
   "title": "NAM Grid WAV impulse response profile",
   "description": "A version 1 WAV profile. Use the complete WAV filename followed by .profile.json, for example Cabinet.wav.profile.json.",
   "type": "object",

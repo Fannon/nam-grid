@@ -182,6 +182,11 @@ def write_sidecar(capture, report):
          "channels": [{"fundamental_gain_db": channel["fundamental_gain_db"]} for channel in row["channels"]]}
         for row in report["frequency_response"]
     ]
+    sidecar["gain_sweep"] = [
+        {"input_peak_dbfs": row["input_peak_dbfs"],
+         "channels": [{"gain_db": channel["gain_db"]} for channel in row["channels"]]}
+        for row in report["gain_sweep"]
+    ]
     temporary = None
     try:
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:

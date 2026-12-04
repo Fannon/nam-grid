@@ -18,8 +18,8 @@ same directory for the raw measurements. Use `--profiler` if you build in a
 different directory.
 
 The optional `--sidecar` writes `My Clean Amp.profile.json` beside the capture.
-Select the capture in the NAM Grid browser to see the two response curves,
-the measured low-level band, and the 1 kHz gain readings at −30 and −6 dBFS.
+Select the capture in the NAM Grid browser to see the two response curves with
+the measured low-level band shaded, plus a plot of the 1 kHz RMS gain sweep.
 The sidebar loads the measurements for the first output. The HTML report shows
 all outputs. NAM Grid checks the sidecar's fingerprint against its library
 index, so rescan after replacing a capture. To display an older `profile.json`

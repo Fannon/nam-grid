@@ -89,7 +89,7 @@ struct Capture
 
 struct CaptureProfilePoint
 {
-  double hz;
+  double input;
   std::optional<double> gainDb;
 };
 
@@ -97,8 +97,8 @@ struct CaptureProfile
 {
   static constexpr std::array<double, 2> kInputLevels{-30., -12.};
   std::array<std::vector<CaptureProfilePoint>, kInputLevels.size()> response;
+  std::vector<CaptureProfilePoint> gainSweep;
   std::optional<std::array<double, 2>> lowLevelBandHz;
-  std::optional<double> gainAtMinus30, gainAtMinus6;
   bool multipleOutputs = false;
 };
 
@@ -189,6 +189,7 @@ std::filesystem::path FavoritesFile(const std::vector<std::string>& presetFolder
 std::optional<Stars> ReadFavorites(const std::filesystem::path& file);
 bool WriteFavorites(const std::filesystem::path& file, const Stars& stars);
 const Capture* FindHash(const Snapshot& library, const std::string& hash, bool isIR);
+std::vector<const Capture*> ContentCopies(const Snapshot& library, const Capture& capture);
 // The selected capture's own profile sidecar, or else the one beside another indexed NAM
 // copy with the same content hash, checked in path order.
 std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture);

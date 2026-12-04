@@ -251,7 +251,7 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
       const auto hz = frequency.get<double>();
       const auto& response = member(outputs.front(), "fundamental_gain_db");
       const auto db = gain(response);
-      if (!validHz(hz) || (!curve.empty() && curve.back().hz >= hz) || (!response.is_null() && !db)) return std::nullopt;
+      if (!validHz(hz) || (!curve.empty() && curve.back().input >= hz) || (!response.is_null() && !db)) return std::nullopt;
       hasResponse |= db.has_value();
       curve.push_back({hz, db});
     }
@@ -263,9 +263,37 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
       const double low = band[0].get<double>(), high = band[1].get<double>();
       if (validHz(low) && validHz(high) && low <= high) profile.lowLevelBandHz = {{low, high}};
     }
-    profile.gainAtMinus30 = gain(member(channel, "gain_at_minus_30_db"));
-    profile.gainAtMinus6 = gain(member(channel, "gain_at_minus_6_db"));
-    if (hasResponse || profile.lowLevelBandHz || profile.gainAtMinus30 || profile.gainAtMinus6) return profile;
+    bool hasGain = false;
+    const auto& sweep = member(data, "gain_sweep");
+    if (sweep.is_null())
+    {
+      // Earlier sidecars only carry the two summary readings.
+      for (const auto& [level, key] : std::array<std::pair<double, const char*>, 2>{{
+             {-30., "gain_at_minus_30_db"}, {-6., "gain_at_minus_6_db"}}})
+        if (const auto db = gain(member(channel, key)))
+        {
+          profile.gainSweep.push_back({level, db});
+          hasGain = true;
+        }
+    }
+    else
+    {
+      if (!sweep.is_array() || sweep.size() > 64) return std::nullopt;
+      for (const auto& measurement : sweep)
+      {
+        const auto& level = member(measurement, "input_peak_dbfs");
+        const auto& outputs = member(measurement, "channels");
+        if (!level.is_number() || !outputs.is_array() || outputs.empty()) return std::nullopt;
+        const auto input = level.get<double>();
+        const auto& measured = member(outputs.front(), "gain_db");
+        const auto db = gain(measured);
+        if (input < -42. || input > 0. || (!profile.gainSweep.empty() && profile.gainSweep.back().input >= input)
+            || (!measured.is_null() && !db)) return std::nullopt;
+        hasGain |= db.has_value();
+        profile.gainSweep.push_back({input, db});
+      }
+    }
+    if (hasResponse || hasGain) return profile;
   }
   catch (const std::exception&) {}
   return std::nullopt;
@@ -273,12 +301,9 @@ std::optional<CaptureProfile> ReadCaptureProfile(const Capture& capture)
 
 std::optional<CaptureProfile> ReadCaptureProfile(const Snapshot& library, const Capture& capture)
 {
-  if (auto profile = ReadCaptureProfile(capture); profile || capture.hash.empty()) return profile;
-  std::vector<const Capture*> copies;
-  for (const auto& file : library.captures)
-    if (file.kind == capture.kind && file.hash == capture.hash && file.path != capture.path) copies.push_back(&file);
-  std::sort(copies.begin(), copies.end(), [](const Capture* a, const Capture* b) { return a->path < b->path; });
-  for (const auto* copy : copies)
+  if (capture.kind != FileKind::NAM) return std::nullopt;
+  if (auto profile = ReadCaptureProfile(capture)) return profile;
+  for (const auto* copy : ContentCopies(library, capture))
     if (auto profile = ReadCaptureProfile(*copy)) return profile;
   return std::nullopt;
 }
@@ -1519,6 +1544,17 @@ const Capture* FindHash(const Snapshot& library, const std::string& hash, bool i
       if (!fallback) fallback = &capture;
     }
   return fallback;
+}
+
+std::vector<const Capture*> ContentCopies(const Snapshot& library, const Capture& capture)
+{
+  std::vector<const Capture*> copies;
+  if (capture.hash.empty()) return copies;
+  for (const auto& file : library.captures)
+    if (file.kind == capture.kind && file.hash == capture.hash && !SamePath(file.path, capture.path))
+      copies.push_back(&file);
+  std::sort(copies.begin(), copies.end(), [](const Capture* a, const Capture* b) { return a->path < b->path; });
+  return copies;
 }
 std::vector<std::filesystem::path> SiblingFiles(const std::filesystem::path& selected, bool isIR,
                                                 const std::vector<std::string>& roots)

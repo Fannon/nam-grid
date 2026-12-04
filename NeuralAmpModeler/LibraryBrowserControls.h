@@ -1,6 +1,6 @@
 #pragma once
 #include "CaptureArtwork.h"
-#include <cstdio>
+#include <span>
 #include "LibraryBrowser.h"
 #include "ITextEntryControl.h"
 #include "nanovg.h"
@@ -874,105 +874,123 @@ private:
     }
     return lines;
   }
-  static bool HasProfileCurve(const nam_library::CaptureProfile& profile)
+  using ProfileCurve = std::vector<nam_library::CaptureProfilePoint>;
+
+  static bool HasProfileSamples(const ProfileCurve& curve)
   {
-    return std::any_of(profile.response.begin(), profile.response.end(), [](const auto& curve) {
-      return std::any_of(curve.begin(), curve.end(), [](const auto& point) { return point.gainDb.has_value(); });
-    });
+    return std::any_of(curve.begin(), curve.end(), [](const auto& point) { return point.gainDb.has_value(); });
   }
 
   static int CaptureProfileHeight(const nam_library::CaptureProfile& profile)
   {
-    return 24 + (HasProfileCurve(profile) ? 106 : 0)
-      + (profile.lowLevelBandHz ? 16 : 0) + (profile.gainAtMinus30 ? 16 : 0) + (profile.gainAtMinus6 ? 16 : 0);
+    return 24 + (std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples) ? 106 : 0)
+      + (HasProfileSamples(profile.gainSweep) ? 88 : 0);
+  }
+
+  static void DrawProfilePlot(IGraphics& g, const IRECT& plot, std::span<const ProfileCurve> curves, bool frequency,
+                              const std::optional<std::array<double, 2>>& band = std::nullopt)
+  {
+    using namespace grid_ui;
+    const auto label = Text(11.f, muted);
+    double low = 0., high = 0., minHz = 30.;
+    for (const auto& curve : curves)
+      for (const auto& point : curve)
+        if (point.gainDb)
+        {
+          low = std::min(low, *point.gainDb);
+          high = std::max(high, *point.gainDb);
+          minHz = std::min(minHz, point.input);
+        }
+    const auto step = std::max(3., std::ceil((high - low) / 12.) * 6.);
+    low = step * std::floor(low / step);
+    high = std::max(low + 2. * step, step * std::ceil(high / step));
+    const auto plotX = [&](double input) {
+      const auto fraction = frequency ? std::log(input / minHz) / std::log(20000. / minHz) : (input + 42.) / 42.;
+      return plot.L + plot.W() * static_cast<float>(fraction);
+    };
+    const auto plotY = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
+    if (band)
+    {
+      const auto x1 = std::max(plot.L, plotX((*band)[0])), x2 = plotX((*band)[1]);
+      if (x2 >= x1) g.FillRect(neutralColor.WithOpacity(.2f), IRECT(x1, plot.T, std::max(x1 + 1.f, x2), plot.B));
+    }
+    const auto grid = border.WithOpacity(.5f);
+    const auto markDb = [&](double db, const char* units = "") {
+      const auto gy = plotY(db);
+      g.DrawLine(grid, plot.L, gy, plot.R, gy);
+      const auto tick = std::to_string(std::lround(db)) + units;
+      g.DrawText(label.WithAlign(EAlign::Far), tick.c_str(), IRECT(kDetailsTextL, gy - 7.f, plot.L - 5.f, gy + 7.f));
+    };
+    markDb(low, " dB");
+    if (low < 0. && high > 0.) markDb(0.);
+    markDb(high);
+    const auto markInput = [&](double value, const char* tick) {
+      const auto x = plotX(value);
+      g.DrawLine(grid, x, plot.T, x, plot.B);
+      g.DrawText(label.WithAlign(EAlign::Center), tick, IRECT(x - 21.f, plot.B + 1.f, x + 21.f, plot.B + 15.f));
+    };
+    if (frequency)
+    {
+      markInput(30., "30"); markInput(100., "100"); markInput(1000., "1k"); markInput(10000., "10k Hz");
+    }
+    else
+    {
+      markInput(-42., "-42"); markInput(-30., "-30"); markInput(-18., "-18"); markInput(-9., "-9"); markInput(0., "0 dBFS");
+    }
+    const std::array<IColor, 2> colors{tuneColor, delayColor};
+    for (size_t i = 0; i < curves.size(); ++i)
+    {
+      g.PathClear();
+      bool drawing = false, hasPoints = false;
+      const auto& curve = curves[i];
+      for (size_t j = 0; j < curve.size(); ++j)
+      {
+        const auto& point = curve[j];
+        if (!point.gainDb) { drawing = false; continue; }
+        const auto x = plotX(point.input), gy = plotY(*point.gainDb);
+        if (drawing) g.PathLineTo(x, gy);
+        else
+        {
+          g.PathMoveTo(x, gy);
+          if (j + 1 == curve.size() || !curve[j + 1].gainDb) g.PathLineTo(x + 1.f, gy);
+        }
+        drawing = hasPoints = true;
+      }
+      if (hasPoints) g.PathStroke(frequency ? colors[i] : ampColor, 1.6f);
+    }
   }
 
   static void DrawCaptureProfile(IGraphics& g, const nam_library::CaptureProfile& profile, float y, float right)
   {
     using namespace grid_ui;
-    const auto label = Text(11.f, muted);
     g.DrawText(Text(13.f, text), profile.multipleOutputs ? "Capture profile (output 1)" : "Capture profile",
                IRECT(kDetailsTextL, y, right, y + 18.f));
     y += 18.f;
-    if (HasProfileCurve(profile))
+    const float left = kDetailsTextL + 36.f, plotRight = right - 22.f;
+    if (std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples))
     {
-      const IRECT plot(kDetailsTextL + 36.f, y + 6.f, right - 13.f, y + 69.f);
-      double low = 0., high = 0., minHz = 30.;
-      for (const auto& curve : profile.response)
-        for (const auto& point : curve)
-          if (point.gainDb)
-          {
-            low = std::min(low, *point.gainDb);
-            high = std::max(high, *point.gainDb);
-            minHz = std::min(minHz, point.hz);
-          }
-      const auto step = std::max(3., std::ceil((high - low) / 12.) * 6.);
-      low = step * std::floor(low / step);
-      high = std::max(low + 2. * step, step * std::ceil(high / step));
-      const auto plotX = [&](double hz) {
-        return plot.L + plot.W() * static_cast<float>(std::log(hz / minHz) / std::log(20000. / minHz));
-      };
-      const auto plotY = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
-      const auto grid = border.WithOpacity(.5f);
-      const auto markDb = [&](double db) {
-        const auto gy = plotY(db);
-        g.DrawLine(grid, plot.L, gy, plot.R, gy);
-        const auto tick = std::to_string(std::lround(db));
-        g.DrawText(label.WithAlign(EAlign::Far), tick.c_str(), IRECT(kDetailsTextL, gy - 7.f, plot.L - 5.f, gy + 7.f));
-      };
-      markDb(low);
-      if (low < 0. && high > 0.) markDb(0.);
-      markDb(high);
-      for (const auto& [hz, tick] : std::array<std::pair<double, const char*>, 4>{{{30., "30"}, {100., "100"}, {1000., "1k"}, {10000., "10k Hz"}}})
-      {
-        const auto x = plotX(hz);
-        g.DrawLine(grid, x, plot.T, x, plot.B);
-        g.DrawText(label.WithAlign(EAlign::Center), tick, IRECT(x - 21.f, plot.B + 1.f, x + 21.f, plot.B + 15.f));
-      }
+      const IRECT plot(left, y + 6.f, plotRight, y + 69.f);
+      DrawProfilePlot(g, plot, profile.response, true, profile.lowLevelBandHz);
       const std::array<IColor, 2> colors{tuneColor, delayColor};
+      const auto drawLegend = [&](float x, const IColor& color, const char* name) {
+        g.DrawLine(color, x, y + 93.f, x + 10.f, y + 93.f, nullptr, 2.f);
+        g.DrawText(Text(11.f, muted), name, IRECT(x + 14.f, y + 85.f, right, y + 102.f));
+      };
       for (size_t i = 0; i < profile.response.size(); ++i)
       {
-        g.PathClear();
-        bool drawing = false, hasPoints = false;
-        const auto& curve = profile.response[i];
-        for (size_t j = 0; j < curve.size(); ++j)
-        {
-          const auto& point = curve[j];
-          if (!point.gainDb) { drawing = false; continue; }
-          const auto x = plotX(point.hz), gy = plotY(*point.gainDb);
-          if (drawing) g.PathLineTo(x, gy);
-          else
-          {
-            g.PathMoveTo(x, gy);
-            if (j + 1 == curve.size() || !curve[j + 1].gainDb) g.PathLineTo(x + 1.f, gy);
-          }
-          drawing = hasPoints = true;
-        }
-        if (!hasPoints) continue;
-        g.PathStroke(colors[i], 1.6f);
+        if (!HasProfileSamples(profile.response[i])) continue;
         const auto legend = std::to_string(std::lround(profile.kInputLevels[i])) + " dBFS";
-        const auto x = kDetailsTextL + 82.f * static_cast<float>(i);
-        g.DrawText(Text(11.f, colors[i]), legend.c_str(), IRECT(x, y + 85.f, x + 82.f, y + 102.f));
+        drawLegend(kDetailsTextL + 74.f * static_cast<float>(i), colors[i], legend.c_str());
       }
-      g.DrawText(label.WithAlign(EAlign::Far), "Gain (dB)", IRECT(plot.L, y + 85.f, right, y + 102.f));
+      if (profile.lowLevelBandHz) drawLegend(kDetailsTextL + 148.f, neutralColor.WithOpacity(.55f), "-6 dB band");
       y += 106.f;
     }
-    if (profile.lowLevelBandHz)
+    if (HasProfileSamples(profile.gainSweep))
     {
-      const auto& band = *profile.lowLevelBandHz;
-      const auto range = "Low-level band  " + std::to_string(std::lround(band[0])) + "–" + std::to_string(std::lround(band[1])) + " Hz";
-      g.DrawText(label, range.c_str(), IRECT(kDetailsTextL, y, right, y + 16.f));
-      y += 16.f;
+      DrawProfilePlot(g, IRECT(left, y + 10.f, plotRight, y + 51.f), {&profile.gainSweep, 1}, false);
+      g.DrawLine(ampColor, kDetailsTextL, y + 75.f, kDetailsTextL + 10.f, y + 75.f, nullptr, 2.f);
+      g.DrawText(Text(11.f, muted), "1 kHz RMS gain", IRECT(kDetailsTextL + 14.f, y + 67.f, right, y + 84.f));
     }
-    const auto drawGain = [&](const std::optional<double>& gain, int level) {
-      if (!gain) return;
-      char buffer[64];
-      std::snprintf(buffer, sizeof(buffer), "1 kHz gain at %d dBFS   %+.1f dB", level, *gain);
-      g.DrawText(label, buffer, IRECT(kDetailsTextL, y, right, y + 16.f));
-      y += 16.f;
-    };
-    drawGain(profile.gainAtMinus30, -30);
-    drawGain(profile.gainAtMinus6, -6);
   }
 
   void DrawDetails(IGraphics& g)
@@ -1002,7 +1020,7 @@ private:
       mArtworkWidth = mArtworkHeight = 0;
       if (context)
       {
-        auto bytes = nam_library::ReadCaptureArtwork(*file);
+        auto bytes = nam_library::ReadCaptureArtwork(*mLibrary, *file);
         if (!bytes.empty())
         {
           mArtworkImage = nvgCreateImageMem(context, 0, bytes.data(), static_cast<int>(bytes.size()));

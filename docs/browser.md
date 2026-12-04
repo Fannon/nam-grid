@@ -58,11 +58,13 @@ Put a PNG next to a capture or impulse response with the same base name, such as
 sidebar. Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
 
 Run the [offline capture profiler](capture-profiling.md) with `--sidecar` to add
-a frequency response and gain readings to a NAM capture's sidebar. Keep the
+a frequency response and a 1 kHz gain sweep to a NAM capture's sidebar. Keep the
 resulting `Clean Plexi.profile.json` beside `Clean Plexi.nam`. Select the capture
-again or reopen the library browser after generating a profile. A copy of the same
-capture in another folder, including a renamed one, shows the profile saved beside any
-other indexed copy when it has none of its own.
+again or reopen the library browser after generating a profile.
+
+A renamed or relocated copy can display the profile or artwork beside another
+indexed file of the same type with identical contents. The browser checks the
+selected file's folder first for each sidecar.
 
 Folder inference stays within the configured library root. The nearest matching
 folder wins for each category, and filename hints take precedence over folders.

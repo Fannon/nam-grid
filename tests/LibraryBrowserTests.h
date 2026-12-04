@@ -237,6 +237,33 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     irArtwork.kind = FileKind::IR;
     irArtwork.path.replace_extension(".WaV");
     assert(ReadCaptureArtwork(irArtwork).size() == png.size());
+    auto original = inspected;
+    original.hash = ContentHash(original.path);
+    auto copy = original;
+    copy.path = root / "ArtworkCopy" / "Renamed.nam";
+    std::filesystem::create_directories(copy.path.parent_path());
+    std::filesystem::copy_file(original.path, copy.path, std::filesystem::copy_options::overwrite_existing);
+    copy.hash = ContentHash(copy.path);
+    auto copyArtwork = copy.path;
+    copyArtwork.replace_extension(".png");
+    std::filesystem::remove(copyArtwork);
+    Snapshot copies;
+    copies.captures = {copy, original};
+    assert(ReadCaptureArtwork(copies, copy) == std::vector<unsigned char>(png.begin(), png.end()));
+    auto ownPng = png;
+    ownPng[19] = 32;
+    std::ofstream(copyArtwork, std::ios::binary).write(reinterpret_cast<const char*>(ownPng.data()), ownPng.size());
+    assert(ReadCaptureArtwork(copies, copy) == std::vector<unsigned char>(ownPng.begin(), ownPng.end()));
+    std::filesystem::remove(copyArtwork);
+    for (auto& file : copies.captures) file.kind = FileKind::IR;
+    copy.kind = FileKind::IR;
+    assert(ReadCaptureArtwork(copies, copy).size() == png.size());
+    copies.captures[1].kind = FileKind::NAM;
+    assert(ReadCaptureArtwork(copies, copy).empty());
+    copy.kind = FileKind::NAM;
+    copies.captures[1].hash = std::string(40, '1');
+    assert(ReadCaptureArtwork(copies, copy).empty());
+    std::filesystem::remove(copy.path);
     png[18] = 9; // 2368 px wide.
     writePng();
     assert(ReadCaptureArtwork(inspected).empty());
@@ -260,16 +287,21 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
       {"frequency_hz":1000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":6.1}]},
       {"frequency_hz":4000,"input_peak_dbfs":-30,"channels":[{"fundamental_gain_db":null}]},
       {"frequency_hz":80,"input_peak_dbfs":-12,"channels":[{"fundamental_gain_db":-2.0}]}
+    ],"gain_sweep":[
+      {"input_peak_dbfs":-42,"channels":[{"gain_db":6.1}]},
+      {"input_peak_dbfs":-30,"channels":[{"gain_db":null}]},
+      {"input_peak_dbfs":-6,"channels":[{"gain_db":-4.2}]}
     ]})");
     profile["capture_sha1"] = capture.hash;
     const auto write = [&] { std::ofstream(path) << profile; };
     write();
     const auto loaded = ReadCaptureProfile(capture);
     assert(loaded && loaded->response[0].size() == 3 && loaded->response[1].size() == 1);
-    assert(loaded->response[0][1].hz == 1000. && loaded->response[0][1].gainDb == 6.1);
+    assert(loaded->response[0][1].input == 1000. && loaded->response[0][1].gainDb == 6.1);
     assert(!loaded->response[0][2].gainDb && loaded->response[1][0].gainDb == -2.);
     assert(loaded->lowLevelBandHz && (*loaded->lowLevelBandHz)[1] == 4000.);
-    assert(loaded->gainAtMinus30 == 6.1 && !loaded->gainAtMinus6);
+    assert(loaded->gainSweep.size() == 3 && !loaded->gainSweep[1].gainDb);
+    assert(loaded->gainSweep[2].input == -6. && loaded->gainSweep[2].gainDb == -4.2);
     auto ir = capture;
     ir.kind = FileKind::IR;
     assert(!ReadCaptureProfile(ir));
@@ -282,6 +314,8 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
       Snapshot copies;
       auto copy = capture;
       copy.path = root / "ProfileCopy" / "Renamed.nam";
+      std::filesystem::copy_file(capture.path, copy.path, std::filesystem::copy_options::overwrite_existing);
+      copy.hash = ContentHash(copy.path);
       copies.captures = {copy, capture};
       assert(!ReadCaptureProfile(copy));
       assert(ReadCaptureProfile(copies, copy));
@@ -290,10 +324,13 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
       copies.captures[1].hash = capture.hash;
       copies.captures[1].kind = FileKind::IR;
       assert(!ReadCaptureProfile(copies, copy)); // So is another kind.
+      std::filesystem::remove(copy.path);
     }
+    profile.erase("gain_sweep");
     profile.erase("capture_sha1");
     write();
-    assert(ReadCaptureProfile(capture)); // Full reports created before sidecar support.
+    const auto compact = ReadCaptureProfile(capture);
+    assert(compact && compact->gainSweep.size() == 1 && compact->gainSweep[0].gainDb == 6.1);
     profile["schema"] = 2;
     write();
     assert(!ReadCaptureProfile(capture));

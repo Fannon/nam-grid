@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("setup_deps", ROOT / "scripts" / "setup-deps.py")
@@ -19,7 +20,7 @@ class PatchStackTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.repo = self.root / "dependency"
+        self.repo = self.root / "iPlug2"
         self.repo.mkdir()
         setup_deps.CACHE = self.root / "cache"
         setup_deps.CACHE.mkdir()
@@ -84,6 +85,53 @@ class PatchStackTests(unittest.TestCase):
         self.assertTrue(setup_deps.matches_patched_tree(self.repo, [patch]))
         (self.repo / "added.txt").unlink()
         self.assertFalse(setup_deps.matches_patched_tree(self.repo, [patch]))
+
+    def install_stack(self, patches):
+        patch_dir = self.root / "patches"
+        patch_dir.mkdir(exist_ok=True)
+        for i, patch in enumerate(patches):
+            (patch_dir / f"iplug2-{i:03d}.patch").write_bytes(patch.read_bytes())
+        with mock.patch.object(setup_deps, "ROOT", self.root):
+            setup_deps.apply_dependency_patches()
+
+    def test_insert_patch_into_an_applied_stack(self):
+        self.apply_all()
+        # A patch can sort between two already applied, overlapping patches.
+        new_file = self.repo / "new file.txt"
+        new_file.write_text("new\n", encoding="utf-8")
+        git(self.repo, "add", "-N", new_file.name)
+        middle = self.root / "middle.patch"
+        middle.write_bytes(git(self.repo, "diff", "--", new_file.name).encode("utf-8"))
+        git(self.repo, "reset", "--", new_file.name)
+        new_file.unlink()
+        patches = [self.patches[0], middle, self.patches[1]]
+        self.install_stack(patches)
+        self.install_stack(patches)
+        self.assertTrue(setup_deps.matches_patched_tree(self.repo, patches))
+        self.assertEqual(new_file.read_text(encoding="utf-8"), "new\n")
+        self.assertEqual(git(self.repo, "diff", "--cached"), "")
+
+    def test_upgrade_preserves_unrelated_local_edits(self):
+        git(self.repo, "apply", str(self.patches[0]))
+        source = self.repo / "source.txt"
+        before = source.read_bytes() + b"local edit\n"
+        source.write_bytes(before)
+        with self.assertRaisesRegex(SystemExit, "local changes"):
+            self.install_stack(self.patches)
+        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(git(self.repo, "diff", "--cached"), "")
+
+    def test_upgrade_from_a_crlf_checkout(self):
+        git(self.repo, "config", "core.autocrlf", "true")
+        git(self.repo, "apply", str(self.patches[0]))
+        source = self.repo / "source.txt"
+        source.write_bytes(b"one\r\nTWO\r\nthree\r\n")
+        self.install_stack(self.patches)
+        self.assertEqual(source.read_bytes(), b"one\r\nTWO!\r\nthree\r\n")
+
+    def test_fresh_checkout_gets_full_stack(self):
+        self.install_stack(self.patches)
+        self.assertTrue(setup_deps.matches_patched_tree(self.repo, self.patches))
 
     def test_iplug2_linux_patch_applies_cleanly(self):
         iplug2_dir = ROOT / "iPlug2"

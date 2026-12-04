@@ -846,9 +846,14 @@ void NeuralAmpModeler::SetLibraryFolders(nam_library::FileKind kind, std::vector
   if (fromUI)
   {
     auto settings = nam_library::ReadSettings(CaptureSettingsFile());
-    settings.namFolders = mNamFolders;
-    settings.irFolders = mIrFolders;
-    settings.presetFolders = mPresetFolders;
+    // Other instances may have updated the folder lists this edit did not touch.
+    switch (kind)
+    {
+      case nam_library::FileKind::NAM: settings.namFolders = *current; break;
+      case nam_library::FileKind::IR: settings.irFolders = *current; break;
+      case nam_library::FileKind::RigPreset: settings.presetFolders = *current; break;
+      default: break;
+    }
     mLibraryDefaultSaveFailed = !nam_library::WriteSettings(CaptureSettingsFile(), settings);
     _NotifyHostStateChanged();
   }
@@ -2659,12 +2664,17 @@ void NeuralAmpModeler::_ResolveLibraryFiles()
     if (!capture) return false;
     const auto path = nam_library::PathText(capture->path);
     if (loaded && path == currentPath.Get()) return false;
-    // Keep the file that is loaded or was chosen while it still holds the remembered content;
-    // a rescan only relinks slots whose file disappeared or was replaced.
+    // Prefer the saved path if it still holds the remembered content. A slot
+    // that was empty when the project loaded still needs its processor prepared.
     if (currentPath.GetLength())
       try
       {
-        if (nam_library::ContentHash(std::filesystem::u8path(currentPath.Get())) == expectedHash) return false;
+        if (nam_library::ContentHash(std::filesystem::u8path(currentPath.Get())) == expectedHash)
+        {
+          if (loaded) return false;
+          resolvedPath = currentPath.Get();
+          return true;
+        }
       }
       catch (const std::exception&) {}
     try { if (nam_library::ContentHash(capture->path) != expectedHash) return false; }

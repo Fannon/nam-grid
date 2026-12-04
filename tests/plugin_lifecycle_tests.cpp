@@ -1129,6 +1129,56 @@ int main(int argc, char** argv)
     std::filesystem::remove_all(irLib);
   }
 
+  // An offline drive can come back with the original capture at the saved path.
+  {
+    const auto folder = std::filesystem::canonical(fixtures);
+    const auto path = folder / "returning-capture.nam";
+    plug->SetLibraryFolders(nam_library::FileKind::NAM, {nam_library::PathText(folder)}, true);
+    auto rig = saveStream().config();
+    rig["SlotEffects"][0] = static_cast<int>(SlotEffect::NAM);
+    rig["SlotPaths"][0] = nam_library::PathText(path);
+    rig["SlotHashes"][0] = nam_library::ContentHash(model1);
+    rig["SlotIR2Paths"][0] = "";
+    rig["SlotIR2Hashes"][0] = "";
+    iplug::IByteChunk chunk;
+    chunk.PutStr("###nam-grid###");
+    chunk.PutStr(rig.dump().c_str());
+    assert(plug->UnserializeState(chunk, 0) >= 0);
+    assert(!plug->IsSlotLoaded(0));
+    std::filesystem::copy_file(model1, path);
+    plug->RescanCaptureFolder(true);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (plug->IsLibraryScanning() && std::chrono::steady_clock::now() < deadline)
+    {
+      plug->OnIdle();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    assert(!plug->IsLibraryScanning());
+    assert(plug->IsSlotLoaded(0) && plug->GetSlotPath(0) == nam_library::PathText(path));
+  }
+
+  // An instance with stale NAM settings must preserve a change saved by another instance.
+  {
+    using nam_library::FileKind;
+    const auto base = std::filesystem::canonical(fixtures);
+    const auto namFolder = base / "shared-nam";
+    const auto irFolder = base / "shared-ir";
+    std::filesystem::create_directories(namFolder);
+    std::filesystem::create_directories(irFolder);
+    LifecycleHost secondHost;
+    const auto* second = factory->create_plugin(factory, &secondHost.host, descriptor->id);
+    assert(second && second->init(second));
+    auto* secondPlug = PluginLifecycleTestAccessor::FromClap(second);
+    const auto namFolders = std::vector<std::string>{nam_library::PathText(namFolder)};
+    const auto irFolders = std::vector<std::string>{nam_library::PathText(irFolder)};
+    assert(secondPlug->GetLibraryFolders(FileKind::NAM) != namFolders);
+    plug->SetLibraryFolders(FileKind::NAM, namFolders, true);
+    secondPlug->SetLibraryFolders(FileKind::IR, irFolders, true);
+    const auto saved = nam_library::ReadSettings(isolated.file);
+    second->destroy(second);
+    assert(saved.namFolders == namFolders && saved.irFolders == irFolders);
+  }
+
   clapPlugin->destroy(clapPlugin);
   clap_entry.deinit();
   std::cout << "Plugin lifecycle tests (Items 2, 4, 5, 7, 8, 9, 10, PR4, 11, 12) passed\n";

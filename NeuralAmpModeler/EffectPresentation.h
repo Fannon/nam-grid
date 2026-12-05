@@ -702,9 +702,11 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
       : e == SlotEffect::UniVibe ? "Expands the uneven four-stage sweep for a deeper, more vocal swirl."
       : "Warmer tone and more uneven pitch movement; zero keeps a smooth sine sweep.";
     case uChorusSpread: return "Phase offset between left and right chorus voices; zero is centered, 100 is opposite motion.";
-    case uTapeDrive: return "Drive the Airwindows tape saturation harder. Use Output to match loudness.";
-    case uTapeBump: return "Low-frequency tape head emphasis; more adds body and bass resonance.";
+    case uTapeDrive: return "Record level into the magnetic tape path. More drive compresses the tape and adds harmonics; Output matches loudness.";
+    case uTapeBump: return "Low-frequency tape head emphasis; more adds body and bass resonance. 25% is the voicing's own bump.";
     case uTapeHeadroom: return "Studio preserves original line-level calibration. Guitar adds +12 dB pre-drive into the tape stage and -12 dB post-trim so instrument-level guitar reaches musical tape saturation.";
+    case uTapeWow: return "Slow tape speed drift. Zero is static; higher settings add gentle pitch movement without LoFi Tape Machine's heavy wobble.";
+    case uTapeFlutter: return "Fast tape speed vibration. Keep it low for a subtle shimmer; raise it with Wow for a worn machine.";
     case uFlangerMode: return "Classic keeps the original linear sweep. Jet + and Jet - sweep exponentially down to 0.15 ms with decoupled positive or negative feedback and independent tone.";
     case uVibeVoicing: return "Classic keeps the original optical sweep. Shin-ei 68 uses asymmetric 1968 pole ratios with incandescent bulb and CdS photocell slew for a chewy throb.";
     case uTremoloMode: return "Auto speeds up with playing dynamics. Optical, Triangle and Square keep a steady rate with dedicated waveforms.";
@@ -852,7 +854,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::Boost: return "Clean boost into the next module; Tilt balances body and bite.";
     case SlotEffect::TubeBoost: return "Softer clipping with asymmetric harmonics; Output matches loudness.";
     case SlotEffect::Distortion: return "Style changes harmonics; High cut softens edges, Mix restores dry attack.";
-    case SlotEffect::Tape: return "Drive adds tape saturation; Bump adds low-end body.";
+    case SlotEffect::Tape: return "Original record/playback tape: Drive saturates, Bump adds body, and Wow/Flutter move pitch.";
     case SlotEffect::LoFiTape: return "Speed sets tone; Wow/Flutter move pitch, Wear adds dropouts.";
     case SlotEffect::AutoSwell: return "Threshold triggers the fade-in; Release closes the next gap.";
     case SlotEffect::VolumePedal: return "Position or a MIDI expression pedal sets the volume; Curve shapes the travel between Heel and Toe.";

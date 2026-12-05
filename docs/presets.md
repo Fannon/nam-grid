@@ -140,7 +140,7 @@ staging, with normal playing peaking around -9 dBFS.
 | Airwindows Plate | Compact guitar plate, Long dark plate, Clear lead plate |
 | Airwindows Guitar Hall | Close guitar hall, Distant dark hall |
 | Dark Gate | Hiss-softened tails, Gentle partial hush; calibrate Threshold for your input |
-| Airwindows Tape | Light tape rounding, Thick parallel tape |
+| Tape | Light tape rounding, Thick parallel tape, Worn cassette, Studio sheen |
 | Galactic Space | Slow dark space, Wide bright wash, Gentle stereo orbit |
 | Cosmic Echo | Echoes, swells, dense spaces and plate ambience across its styles; see the [factory preset guide](modules/cosmic-echo.md#factory-presets) |
 | Chorus, Juno Chorus, Flanger, Phaser | Subtle clean width, Lush 80s chorus, Deep watery chorus; Wide two voices, Mode II sweep, Fast vintage shimmer; Slow jet sweep, Light comb motion, Parked metallic comb; Slow vintage phase, Deep stereo phase, Resonant vintage phase |

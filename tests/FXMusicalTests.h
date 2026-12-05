@@ -3,6 +3,30 @@
 
 void TestFXVisualizationMath()
 {
+  // A ramp gives the transport's read position directly. Its slope is the
+  // playback rate with steady Wow and Flutter depths.
+  constexpr double tapeRate = 48000.;
+  for (const double wow : {0., 100.})
+    for (const double flutter : {0., 100.})
+    {
+      grid_tape::PlaybackTransport transport;
+      transport.Reset(tapeRate);
+      double previous = 0.;
+      for (int i = 0; i < static_cast<int>(tapeRate * 2.); ++i)
+      {
+        const double output = transport.Tick(i / tapeRate, wow * grid_tape::kWowMsPerPercent,
+                                             flutter * grid_tape::kFlutterMsPerPercent);
+        if (i > 512 && i % 997 == 0)
+        {
+          const double actual = 1200. * std::log2((output - previous) * tapeRate);
+          const double preview = effect_preview::TapePitchCents((i - .5) / tapeRate, wow, flutter);
+          assert(std::abs(actual - preview) < .001);
+          assert(std::abs(preview) < 12.);
+        }
+        previous = output;
+      }
+    }
+
   // Compare the UI models with independent, settled samples from the actual
   // processors. This catches missing tone stages, incorrect phase sums and
   // sample-hold timing without asserting pixels or restating the display math.

@@ -1898,12 +1898,15 @@ int main(int argc, char** argv)
       load(changed); selectTile(170, 120);
       const auto readUser = [&] { std::ifstream input(userFile); return json::parse(input); };
       const auto originalUser = readUser();
-      win_file_dialog::Confirm(false, [&] { saveNamedPreset(L"A Smoke squash"); });
+      // Each replace box stays up for a moment before it is answered: the edited name
+      // must be finished before the box runs, or the display timer reopens the save
+      // and stacks another box inside the first one.
+      assert(win_file_dialog::ConfirmOnce(false, [&] { saveNamedPreset(L"A Smoke squash"); }) == 1);
       assert(readUser() == originalUser && save().config() == changed);
-      win_file_dialog::Confirm(true, [&] { saveNamedPreset(L"A Smoke squash"); });
+      assert(win_file_dialog::ConfirmOnce(true, [&] { saveNamedPreset(L"A Smoke squash"); }) == 1);
       assert(readUser()["values"]["Pedal Comp Sustain"] == 5. && save().config() == changed);
       load(chosen); selectTile(170, 120);
-      win_file_dialog::Confirm(true, [&] { saveNamedPreset(L"A Smoke squash"); });
+      assert(win_file_dialog::ConfirmOnce(true, [&] { saveNamedPreset(L"A Smoke squash"); }) == 1);
       assert(readUser() == originalUser);
       load(changed); selectTile(170, 120);
       win_edit_menu::SelectNamedItem(editor, presetX, grid_layout::moduleButtonY, L"A Smoke squash");

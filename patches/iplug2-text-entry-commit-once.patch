@@ -1,0 +1,60 @@
+diff --git a/IGraphics/Platforms/IGraphicsWin.cpp b/IGraphics/Platforms/IGraphicsWin.cpp
+--- a/IGraphics/Platforms/IGraphicsWin.cpp
++++ b/IGraphics/Platforms/IGraphicsWin.cpp
+@@ -100,9 +100,13 @@
+ {
+  if (mParamEditWnd)
+  {
+-   SetWindowLongPtrW(mParamEditWnd, GWLP_WNDPROC, (LPARAM) mDefEditProc);
+-   DestroyWindow(mParamEditWnd);
++   // Drop the edit state before destroying the window: DestroyWindow runs messages,
++   // and a display timer arriving meanwhile must not see a pending edit.
++   HWND editWnd = mParamEditWnd;
+    mParamEditWnd = nullptr;
++   mParamEditMsg = kNone;
++   SetWindowLongPtrW(editWnd, GWLP_WNDPROC, (LPARAM) mDefEditProc);
++   DestroyWindow(editWnd);
+    mDefEditProc = nullptr;
+    DeleteObject(mEditFont);
+    mEditFont = nullptr;
+@@ -135,23 +139,26 @@
+ 
+   if (mParamEditWnd && mParamEditMsg != kNone)
+   {
+-    switch (mParamEditMsg)
+-    {
+-      case kCommit:
+-      {
+-        WCHAR strWide[MAX_WIN32_PARAM_LEN];
++    if (mParamEditMsg == kCommit || mParamEditMsg == kCancel)
++    {
++      // Finish the edit before running its completion handler: the handler may show a
++      // modal dialog, whose own message loop delivers this timer and runs the commit
++      // again, stacking another save or dialog inside the first.
++      const bool commit = mParamEditMsg == kCommit;
++      WCHAR strWide[MAX_WIN32_PARAM_LEN] = {};
++
++      if (commit)
+         SendMessageW(mParamEditWnd, WM_GETTEXT, MAX_WIN32_PARAM_LEN, (LPARAM) strWide);
++
++      DestroyEditWindow(); // Clears the pending edit message.
++
++      if (commit)
+         SetControlValueAfterTextEdit(UTF16AsUTF8(strWide).Get());
+-        DestroyEditWindow();
+-        break;
+-      }
+-      case kCancel:
+-        DestroyEditWindow();
++      else
+         ClearInTextEntryControl();
+-        break;
+-    }
+-
+-    mParamEditMsg = kNone;
++    }
++    else // kEditing or kUpdate: nothing to finish yet, and no drawing this tick.
++      mParamEditMsg = kNone;
+ 
+     return; // TODO: check this!
+   }

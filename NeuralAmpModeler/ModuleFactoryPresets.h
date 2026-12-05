@@ -473,6 +473,8 @@ inline const Preset airHall[]{
 inline const Preset tape[]{
   {"Light tape rounding", {{U(uTapeDrive), 9.}, {U(uTapeBump), 15.}, {U(uTapeMix), 100.}, {U(uTapeOutput), -9.}}},
   {"Thick parallel tape", {{U(uTapeDrive), 12.}, {U(uTapeBump), 40.}, {U(uTapeMix), 50.}, {U(uTapeOutput), -7.5}}},
+  {"Worn cassette", {{U(uTapeDrive), 3.}, {U(uTapeBump), 35.}, {U(uTapeWow), 55.}, {U(uTapeFlutter), 30.}}},
+  {"Studio sheen", {{U(uTapeDrive), 5.}, {U(uTapeBump), 10.}, {U(uTapeOutput), -3.}}},
 };
 inline const Preset space[]{
   {"Slow dark space", {{U(uSpaceReplace), 20.}, {U(uSpaceBrightness), 30.}, {U(uSpaceDetune), 20.}, {U(uSpaceSize), 75.}, {U(uSpaceMix), 28.}}},

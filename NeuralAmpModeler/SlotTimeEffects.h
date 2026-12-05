@@ -760,111 +760,116 @@ private:
 };
 
 #include "dsp/airwindows/AirwindowsTape.h"
+#include "dsp/MagneticTape.h"
 class SlotTape
 {
 public:
-  static int FactorForRate(double rate) { return rate < 176400. ? 2 : 1; }
-  // The explicit factor is an offline comparison hook for the aliasing tests,
-  // not a saved control; production always uses FactorForRate.
+  static int FactorForRate(double rate) { return rate < 176400. ? 4 : 2; }
+
   void Reset(double rate, int factor = 0)
   {
-    rate = std::isfinite(rate) ? std::clamp(rate, 1., 1'000'000.) : 48000.;
-    mFactor = factor == 1 || factor == 2 ? factor : FactorForRate(rate);
-    mTape.Reset(rate * mFactor);
-    mSetDrive = mSetBump = std::numeric_limits<double>::quiet_NaN(); // The first chunk always sets.
-    mControls.Reset(rate); mCounter = 0;
-    if (mFactor == 2)
+    mRate = std::isfinite(rate) ? std::clamp(rate, 1., 1'000'000.) : 48000.;
+    // The aliasing audit can run the magnetic core at the native rate.
+    const int oversampling = factor == 1 ? 1 : FactorForRate(mRate);
+    mTape.Reset(mRate * oversampling, grid_tape::moduleProfile);
+    mTape.SetDriveGain(1.);
+    mTape.SetBump(grid_tape::moduleProfile.bump);
+    if (oversampling == 4)
     {
-      if (!mOversampler) mOversampler = std::make_unique<Oversampler>();
-      mOversampler->fir.Reset(); mOversampler->dry.Reset();
+      if (!mFilters4) mFilters4 = std::make_unique<Filters<4>>();
+      mFilters4->Reset();
     }
-    else
-      mOversampler.reset();
-    mMixBypass.Reset(rate);
+    else mFilters4.reset();
+    if (oversampling == 2)
+    {
+      if (!mFilters2) mFilters2 = std::make_unique<Filters<2>>();
+      mFilters2->Reset();
+    }
+    else mFilters2.reset();
+    // Size the transport for the widest Wow/Flutter setting up front; changing
+    // the depths later only moves the read head.
+    mTransport.Reset(mRate);
+    mControls.Reset(mRate);
+    mMotion.Reset(mRate);
+    mMixBypass.Reset(mRate);
+    mMakeup = std::pow(10., grid_tape::moduleProfile.makeupDB * .05);
     mHeadroomGain = 1.;
-    mHeadroomStep = (kGuitarHeadroom - 1.) / (.005 * rate);
+    mHeadroomStep = (kGuitarHeadroom - 1.) / (.005 * mRate);
     mHeadroomInit = false;
   }
+
   void Process(double* samples, int frames, const UtilityControls& controls)
   {
+    if (!samples || frames <= 0)
+      return;
     mControls.Target(controls.tape, uTapeDrive);
+    const std::array<double, 2> motion{controls.tapeWow, controls.tapeFlutter};
+    mMotion.Target(motion, uTapeWow);
     mMixBypass.Target(controls.tape[2] > 0.);
     const double targetHeadroom = controls.tapeHeadroom == 1 ? kGuitarHeadroom : 1.;
     if (!mHeadroomInit) { mHeadroomGain = targetHeadroom; mHeadroomInit = true; }
-    for (int offset = 0; offset < frames;)
+
+    for (int i = 0; i < frames; ++i)
     {
-      const int count = std::min(32 - mCounter, frames - offset);
-      std::array<double, 32> dry{}, mix{}, gain{}, headroom{};
-      for (int i = 0; i < count; ++i)
-      {
-        const auto& c = mControls.Tick();
-        // The tape ramps its gains across each call towards the chunk's last smoothed
-        // value, so partial chunks at host-block edges follow the same control curve.
-        if (i == count - 1 && (c[0] != mSetDrive || c[1] != mSetBump))
-        {
-          mTape.Set(c[0], c[1]);
-          mSetDrive = c[0]; mSetBump = c[1];
-        }
-        dry[i] = samples[offset + i]; mix[i] = c[2] * .01;
-        gain[i] = mOutput(c[3] * .05, [](double x) { return std::pow(10., x); });
-        if (mHeadroomGain != targetHeadroom)
-          mHeadroomGain = targetHeadroom > mHeadroomGain ? std::min(targetHeadroom, mHeadroomGain + mHeadroomStep)
-                                                         : std::max(targetHeadroom, mHeadroomGain - mHeadroomStep);
-        headroom[i] = mHeadroomGain;
-        if (headroom[i] != 1.) samples[offset + i] *= headroom[i];
-      }
-      if (mFactor == 2) ProcessHigh(samples + offset, count);
-      else mTape.ProcessMono(samples + offset, count);
-      for (int i = 0; i < count; ++i)
-      {
-        const double wet = headroom[i] != 1. ? samples[offset + i] / headroom[i] : samples[offset + i];
-        double blended = dry[i] + mix[i] * (wet - dry[i]);
-        if (mFactor == 2)
-        {
-          mOversampler->dry.Push(dry[i]);
-          mMixBypass.Tick();
-          if (mix[i] != 1. && !mMixBypass.IsDry())
-          {
-            const double alignedDry = mOversampler->dry.Filtered();
-            blended = alignedDry + mix[i] * (wet - alignedDry);
-          }
-          blended = mMixBypass.Apply(dry[i], blended);
-        }
-        samples[offset + i] = blended * gain[i];
-      }
-      offset += count; mCounter = (mCounter + count) % 32;
+      const auto& c = mControls.Tick();
+      const auto& m = mMotion.Tick();
+      const double drive = mDrive(c[0] * .05, [](double x) { return std::pow(10., x); });
+      // Bump 25% keeps the voicing's own head bump; 0% removes it and 100% doubles it.
+      const double bump = (c[1] <= 25. ? c[1] / 25. : 1. + (c[1] - 25.) / 75.)
+                        * grid_tape::moduleProfile.bump;
+      const double mix = std::clamp(c[2] * .01, 0., 1.);
+      const double output = mOutput(c[3] * .05, [](double x) { return std::pow(10., x); });
+      const double dry = samples[i];
+
+      if (mHeadroomGain != targetHeadroom)
+        mHeadroomGain = targetHeadroom > mHeadroomGain ? std::min(targetHeadroom, mHeadroomGain + mHeadroomStep)
+                                                       : std::max(targetHeadroom, mHeadroomGain - mHeadroomStep);
+      const double headroom = mHeadroomGain;
+
+      mTape.SetDriveGain(drive);
+      mTape.SetBump(bump);
+      mMixBypass.Tick();
+      const bool partialMix = mix < 1. && !mMixBypass.IsDry();
+      double alignedDry = dry;
+      const auto record = [this](double input) { return mTape.Tick(input); };
+      const double driven = dry * headroom;
+      double wet = mFilters4 ? mFilters4->Tick(driven, record, partialMix, alignedDry)
+                 : mFilters2 ? mFilters2->Tick(driven, record, partialMix, alignedDry)
+                             : record(driven);
+      wet = mTransport.Tick(wet, m[0] * grid_tape::kWowMsPerPercent,
+                            m[1] * grid_tape::kFlutterMsPerPercent) * mMakeup / headroom;
+      const double blended = mix == 1. ? wet : alignedDry + mix * (wet - alignedDry);
+      samples[i] = mMixBypass.Apply(dry, blended) * output;
     }
   }
 private:
-  struct Oversampler
-  {
-    grid_oversampling::FIR<2, 32> fir;
-    grid_oversampling::LinearReference<2> dry;
-  };
-  void ProcessHigh(double* samples, int count)
-  {
-    constexpr int Factor = 2;
-    std::array<double, 32 * Factor> high{};
-    for (int i = 0; i < count; ++i)
-    {
-      const auto up = mOversampler->fir.Upsample(samples[i]);
-      std::copy(up.begin(), up.end(), high.begin() + i * Factor);
-    }
-    mTape.ProcessMono(high.data(), count * Factor);
-    for (int i = 0; i < count; ++i)
-    {
-      std::array<double, Factor> down{};
-      std::copy_n(high.data() + i * Factor, Factor, down.data());
-      samples[i] = mOversampler->fir.Downsample(down);
-    }
-  }
   static constexpr double kGuitarHeadroom = 3.9810717055349722; // +12 dB pre-drive / -12 dB post-trim.
-  AirwindowsTape mTape{};
-  std::unique_ptr<Oversampler> mOversampler;
+  template <int Factor>
+  struct Filters
+  {
+    void Reset() { wet.Reset(); dry.Reset(); }
+
+    template <typename Record>
+    double Tick(double input, Record record, bool partialMix, double& drySample)
+    {
+      dry.Push(drySample);
+      if (partialMix)
+        drySample = dry.Filtered();
+      return wet.Tick(input, record);
+    }
+
+    grid_oversampling::FIR<Factor, 32> wet;
+    grid_oversampling::LinearReference<Factor> dry;
+  };
+  grid_tape::RecordPlayback mTape;
+  grid_tape::PlaybackTransport mTransport;
+  std::unique_ptr<Filters<4>> mFilters4;
+  std::unique_ptr<Filters<2>> mFilters2;
   grid_oversampling::MixBypass mMixBypass;
   grid_fx::SmoothControls<4> mControls;
-  grid_fx::Memo mOutput;
-  double mSetDrive = 0., mSetBump = 0., mHeadroomGain = 1., mHeadroomStep = 0.;
-  int mFactor = 2, mCounter = 0;
+  grid_fx::SmoothControls<2> mMotion;
+  grid_fx::Memo mDrive, mOutput;
+  double mMakeup = 1., mHeadroomGain = 1., mHeadroomStep = 0.;
+  double mRate = 48000.;
   bool mHeadroomInit = false;
 };

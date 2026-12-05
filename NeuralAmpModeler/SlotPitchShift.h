@@ -56,9 +56,14 @@ public:
       mFastEnv = grid_fx::Flush(peak + (peak > mFastEnv ? mFastAtt : mFastRel) * (mFastEnv - peak));
       mSlowEnv = grid_fx::Flush(peak + (peak > mSlowEnv ? mSlowAtt : mSlowRel) * (mSlowEnv - peak));
     }
-    const double fadeSec = smooth ? std::min(.014, .022 / std::max(1., ratio - 1.))
-                         : tight  ? .0035
-                                  : .004;
+    // An upward read head burns through history at ratio - 1 samples per
+    // tick. Give Tight longer overlaps and more usable history on upshifts
+    // so short, repeated splices do not dominate the transposed notes.
+    const bool tightUp = tight && ratio > 1.;
+    const double fadeSec = smooth  ? std::min(.014, .022 / std::max(1., ratio - 1.))
+                         : tightUp ? std::min(.012, .0035 * ratio)
+                         : tight   ? .0035
+                                   : .004;
     const double lower = mCompact ? std::max(.004 * mRate, mCenter - .006 * mRate)
                                   : 2. + fadeSec * mRate * std::max(1., ratio - 1.);
     const double upper = mCompact ? mCenter + .006 * mRate : smooth ? .085 * mRate : tight ? .032 * mRate : .046 * mRate;
@@ -80,12 +85,13 @@ public:
     {
       const double target = mCompact ? (ratio > 1. ? mCenter + .003 * mRate : lower + .003 * mRate)
                           : smooth   ? (ratio > 1. ? .074 * mRate : std::max(lower + .012 * mRate, .020 * mRate))
-                          : tight    ? (ratio > 1. ? .026 * mRate : std::max(lower + .004 * mRate, .009 * mRate))
+                          : tightUp  ? (.030 + .012 * std::min(3., ratio - 1.)) * mRate
+                          : tight    ? std::max(lower + .004 * mRate, .009 * mRate)
                                      : (ratio > 1. ? .045 * mRate : .012 * mRate);
-      const double searchRadius = mCompact ? .003 : smooth ? .024 : tight ? .012 : .016;
+      const double searchRadius = mCompact ? .003 : smooth ? .024 : tightUp ? .020 : tight ? .012 : .016;
       const double spacingSec = smooth ? .00045 : .00025;
       const double minGuard = smooth && ratio > 1. ? lower + .025 * mRate
-                            : tight && ratio > 1.  ? lower + .008 * mRate
+                            : tightUp             ? lower + .014 * mRate
                                                    : 2.;
       const double maxGuard = smooth && ratio < 1. ? upper - .025 * mRate
                             : tight && ratio < 1.  ? upper - .008 * mRate

@@ -8,9 +8,14 @@ namespace wav_fixture
 {
 // Explicit LE bytes keep malformed-size and endpoint fixtures independent of
 // the decoder. declaredBytes may intentionally disagree with the payload.
+// Extensible files may omit the fact chunk, and subFormat overrides the
+// compressed format tag used for the sub-format GUID.
 inline void Write(const std::filesystem::path& path, int bits, bool floating, const std::vector<uint32_t>& values,
-                  int declaredBytes = -1, int payloadBytes = -1, bool extensible = false, int channels = 1)
+                  int declaredBytes = -1, int payloadBytes = -1, bool extensible = false, int channels = 1,
+                  bool withFact = true, int subFormat = -1)
 {
+  if (subFormat < 0)
+    subFormat = floating ? 3 : 1;
   const int width = bits / 8;
   if (payloadBytes < 0)
     payloadBytes = static_cast<int>(values.size()) * width;
@@ -23,7 +28,7 @@ inline void Write(const std::filesystem::path& path, int bits, bool floating, co
   };
   const int fmtSize = extensible ? 40 : 16;
   file.write("RIFF", 4);
-  number(4 + 8 + fmtSize + (extensible ? 12 : 0) + 8 + payloadBytes + (payloadBytes % 2), 4);
+  number(4 + 8 + fmtSize + (extensible && withFact ? 12 : 0) + 8 + payloadBytes + (payloadBytes % 2), 4);
   file.write("WAVEfmt ", 8);
   number(fmtSize, 4);
   number(extensible ? 65534 : floating ? 3 : 1, 2);
@@ -37,13 +42,16 @@ inline void Write(const std::filesystem::path& path, int bits, bool floating, co
     number(22, 2);
     number(bits, 2);
     number(4, 4);
-    number(floating ? 3 : 1, 4);
+    number(subFormat, 4);
     number(0x00100000, 4);
     number(0xaa000080, 4);
     number(0x719b3800, 4);
-    file.write("fact", 4);
-    number(4, 4);
-    number(static_cast<uint32_t>(values.size()), 4);
+    if (withFact)
+    {
+      file.write("fact", 4);
+      number(4, 4);
+      number(static_cast<uint32_t>(values.size()), 4);
+    }
   }
   file.write("data", 4);
   number(static_cast<uint32_t>(declaredBytes), 4);

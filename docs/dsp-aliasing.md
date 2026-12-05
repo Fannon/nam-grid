@@ -139,7 +139,7 @@ keep a similar internal rate. Equal internal rates do not guarantee identical
 output: interpolation bandwidth, phase and input bandwidth can differ. Any such
 change must follow the sound-quality policy above.
 
-Distortion already uses the rate-aware 4x/2x/1x policy. Its static waveshaper
+Distortion uses 4x below 176.4 kHz and 2x at higher host rates. Its static waveshaper
 curves and controls are unchanged; the time-domain rendering is deliberately
 cleaner. Extreme Foldback still needs particular care, since its many folds can
 produce substantial content above even the elevated internal Nyquist rate.
@@ -158,8 +158,8 @@ and [JUCE oversampling documentation](https://docs.juce.com/master/classjuce_1_1
 
 ## Additional drive treatments
 
-Tube Boost uses local 4x/2x/1x minimum-phase oversampling at the same host-rate
-bands as Distortion, with its pre-EQ and post/DC filtering at host rate. Tape and
+Tube Boost uses local 4x/2x/1x minimum-phase oversampling, with its pre-EQ and
+post/DC filtering at host rate. Tape and
 Console Colour use a 2x treatment below 176.4 kHz and native cores at
 higher host rates. Their 32-base-tap FIR designs do not change the established
 64-base-tap Distortion/Pedal filters. Stereo core resampling keeps corresponding

@@ -151,14 +151,15 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   carrier conjugation), and `Fine Bipolar` modes
   in a 0.05–1000 ms feedback delay with soft-saturated, bounded feedback. Its quadrature
   pair is a zero-latency polyphase IIR allpass network (Olli Niemitalo's coefficients),
-  keeping the opposite sideband about 45 dB down from 30 Hz to 20 kHz at 44.1/48 kHz. The
+  keeping the opposite sideband about 45 dB down from 30 Hz to 20 kHz at 44.1/48 kHz.
+  Higher host rates warp both allpass branches to keep that rejection into the low bass. The
   feedback range's top maps to a loop gain of 0.97, so a 100% tail always decays, and a
   20 Hz one-pole blocker in the feedback path removes the near-DC energy that repeated
   downward shifts fold toward 0 Hz; the wet output itself keeps its low end.
 - **Distortion** offers original waveshapers with ±100% Bias, a 5 Hz DC blocker and 20 ms
   style crossfades. It combines first-order antiderivative antialiasing with
   [halfband IIR oversampling](../NeuralAmpModeler/dsp/HalfbandOversampling.h)
-  (4x below 88.2 kHz, 2x below 176.4 kHz, otherwise 1x), without
+  (4x below 176.4 kHz and 2x at higher host rates), without
   lookahead or reported delay. Low preserve uses a complementary one-pole split before
   the shaper and restores the clean lows after the DC blocker and High cut. Below 20 Hz
   its amount fades toward Off; Off retains the original processing exactly. The wet
@@ -299,7 +300,7 @@ passing more abrupt noise bursts; it does not classify the onset as guitar.
 
 Reduction limits the lowest gain, Sensitivity shifts every output of the network before its
 sigmoid (plus or minus four units at the ends of the range), and Mix blends with the dry input.
-The onset protector compares 0.2 ms and 20 ms power followers, with a fixed -50 dBFS power
+The onset protector compares 0.2 ms and 20 ms power followers, with a fixed -60 dBFS power
 regularizer, a 0.1 ms rise, a 3 ms hold and a 5 ms decay. It listens to maximum L/R power,
 so one-sided and inverted stereo attacks remain linked. Its strength and Mix ramp over 5 ms;
 reset takes the initial controls directly. Detector and protection histories reset explicitly.
@@ -752,7 +753,7 @@ tap and verify exact audio identity with zero audio allocations.
 
 ## Pitch Shift
 
-`SlotPitchShift.h` implements one fixed-interval stereo voice. `Classic` uses fractional moving read heads with a four-millisecond Hann crossfade at history jumps. `Tight` shortens the grain window (~14–32 ms) and tracks a fast/slow peak envelope to defer splices across pick transients while safety headroom remains. `Smooth` extends the grain window (up to 85 ms, 14 ms Hann crossfade) with wider waveform-matching correlation spacing for cleaner polyphonic chords. A bounded search over past stereo waveforms aligns each new grain; no note/key detector or future samples are needed. Both channels share read positions and overlap weights, preserving channel isolation and inverted stereo. Delay storage is allocated in Reset; processing and transition searches allocate nothing.
+`SlotPitchShift.h` implements one fixed-interval stereo voice. `Classic` uses fractional moving read heads with a four-millisecond Hann crossfade at history jumps. `Tight` uses short grains for downward shifts and tracks a fast/slow peak envelope to defer splices across pick transients while safety headroom remains. Increasing the upward ratio extends each overlap to as much as 12 ms and searches farther back in the history, reducing the sound of repeated splices. `Smooth` extends the grain window (up to 85 ms, 14 ms Hann crossfade) with wider waveform-matching correlation spacing for cleaner polyphonic chords. A bounded search over past stereo waveforms aligns each new grain; no note/key detector or future samples are needed. Both channels share read positions and overlap weights, preserving channel isolation and inverted stereo. Delay storage is allocated in Reset; processing and transition searches allocate nothing.
 
 Interval and Fine tune glide through the shared control smoother. Mix is linear, Output follows the blend, and removing the interval crossfades back to the direct voice. Mix zero at unity Output is exact dry; neutral unison at maximum High cut is also direct. A fourth-order Butterworth source low-pass reduces bandwidth before upward resampling; two wet output poles soften the shifted voice. All filters are causal and the dry path is unfiltered.
 

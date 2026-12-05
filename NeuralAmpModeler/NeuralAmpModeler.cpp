@@ -1075,7 +1075,8 @@ std::string NeuralAmpModeler::LoadSlotIR(size_t slot, const char* path)
   const std::string hashB = keepB ? mSlotIR2Hashes[slot] : "";
   const std::string missingPathB = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepB ? mSlotIR2Paths[slot].Get() : "";
   const std::string missingHashB = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepB ? mSlotIR2Hashes[slot] : "";
-  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, path ? path : "", {}, pathB, hashB);
+  const auto length = path && *path ? IRLengthChoice::Detect : IRLengthChoice::Keep;
+  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, path ? path : "", {}, pathB, hashB, length);
   if (error.empty())
   {
     if (!missingPathB.empty())
@@ -1098,7 +1099,8 @@ std::string NeuralAmpModeler::LoadSlotIR2(size_t slot, const char* path)
   const std::string hashA = keepA ? mSlotHashes[slot] : "";
   const std::string missingPathA = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepA ? mSlotPaths[slot].Get() : "";
   const std::string missingHashA = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepA ? mSlotHashes[slot] : "";
-  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, pathA, hashA, path ? path : "", {});
+  const auto length = path && *path ? IRLengthChoice::Detect : IRLengthChoice::Keep;
+  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, pathA, hashA, path ? path : "", {}, length);
   if (error.empty())
   {
     if (!missingPathA.empty())
@@ -1196,7 +1198,9 @@ std::string NeuralAmpModeler::_PreviewSlot(SlotEffect effect, const std::string&
     auto processing = config;
     if (!otherLoaded)
       (secondaryIR ? processing.path : processing.pathB).clear();
-    auto prepared = PrepareSlot(std::move(processing), mSampleRatePrepared, mMaxBlockPrepared);
+    const auto length = cabinet && !path.empty() && found == mPreviewChoices.end() ? IRLengthChoice::Detect : IRLengthChoice::Keep;
+    auto prepared = PrepareSlot(std::move(processing), mSampleRatePrepared, mMaxBlockPrepared, length);
+    config.values[17 + uIRLength] = prepared.config.values[17 + uIRLength];
     prepared.config = std::move(config);
     _CommitSlot(mPreviewSlot, std::move(prepared), true, false);
     return {};
@@ -2725,7 +2729,7 @@ void NeuralAmpModeler::_ResolveLibraryFiles()
   if (changed) _NotifyHostStateChanged();
 }
 std::string NeuralAmpModeler::_StageSlot(size_t slot, SlotEffect effect, const std::string& path, const std::string& expectedHash,
-                                         const std::string& pathB, const std::string& expectedHashB)
+                                         const std::string& pathB, const std::string& expectedHashB, IRLengthChoice irLength)
 {
   const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots)
@@ -2767,7 +2771,7 @@ std::string NeuralAmpModeler::_StageSlot(size_t slot, SlotEffect effect, const s
       resolveFile(config.path, expectedHash, effect == SlotEffect::CabinetIR, config.hash);
     if (effect == SlotEffect::CabinetIR)
       resolveFile(config.pathB, expectedHashB, true, config.hashB);
-    _CommitSlot(slot, PrepareSlot(std::move(config), mSampleRatePrepared, mMaxBlockPrepared), false);
+    _CommitSlot(slot, PrepareSlot(std::move(config), mSampleRatePrepared, mMaxBlockPrepared, irLength), irLength == IRLengthChoice::Detect);
   }
   catch (const std::exception& error)
   {

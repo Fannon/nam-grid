@@ -114,6 +114,36 @@ int main(int argc, char** argv)
       std::vector<float> left, right; double rate = 0.;
       assert(dsp::wav::LoadIR(file.string().c_str(), left, right, rate) == dsp::wav::LoadReturnCode::ERROR_INVALID_FILE);
     }
+  // Extensible PCM and IEEE float may omit the fact chunk; compressed formats may not.
+  // Common IR exporters write WAVE_FORMAT_EXTENSIBLE without a fact chunk.
+  for (int variant = 0; variant < 4; ++variant)
+  {
+    const int bits = variant == 0 ? 16 : variant == 1 ? 24 : 32;
+    const bool floating = variant == 3;
+    const uint32_t half = floating ? 0x3f000000 : uint32_t{1} << (bits - 2);
+    const uint32_t negative = floating ? 0xbf000000 : uint32_t{1} << (bits - 1);
+    const std::array<double, 3> expected = floating ? std::array<double, 3>{0., .5, -.5}
+                                                    : std::array<double, 3>{0., .5, -1.};
+    for (bool withFact : {false, true})
+    {
+      wav_fixture::Write(file, bits, floating, {0, half, negative}, -1, -1, true, 1, withFact);
+      std::vector<float> audio;
+      double rate = 0.;
+      assert(dsp::wav::Load(file.string().c_str(), audio, rate) == dsp::wav::LoadReturnCode::SUCCESS);
+      assert(rate == 48000. && audio.size() == 3);
+      for (int i = 0; i < 3; ++i)
+        assert(std::abs(audio[i] - expected[i]) < .00004);
+      // A compressed sub-format keeps the requirement: rejected without the chunk
+      // and reported as unsupported once it is present and valid.
+      wav_fixture::Write(file, 16, false, {0, half, negative}, -1, -1, true, 1, withFact, 6 /* A-law */);
+      audio = {.25f};
+      rate = 123.;
+      assert(dsp::wav::Load(file.string().c_str(), audio, rate)
+             == (withFact ? dsp::wav::LoadReturnCode::ERROR_UNSUPPORTED_FORMAT_OTHER
+                          : dsp::wav::LoadReturnCode::ERROR_INVALID_FILE));
+      assert(audio == std::vector<float>{.25f} && rate == 123.);
+    }
+  }
   // Low-level entry points are callable independently of Load(): do not leave
   // the original overflow reachable through their public declarations.
   for (int decoder = 0; decoder < 4; ++decoder)

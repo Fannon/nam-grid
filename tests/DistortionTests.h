@@ -58,11 +58,27 @@ void TestDistortionAndMonoMeters()
     }
     assert(std::memcmp(actual.data(), expected.data(), actual.size() * sizeof(double)) == 0);
   }
+  {
+    constexpr double rate = 96000.;
+    constexpr int count = 8192, bin = 853;
+    const auto render = [&](int factor) {
+      SlotDistortion effect;
+      effect.Reset(rate, factor);
+      UtilityControls c;
+      c.distortion = {double(effect_modes::DistortionStyle::SineFold), 36., 12000., 0., 100., -6.};
+      std::vector<double> audio(count * 8);
+      for (size_t i = 0; i < audio.size(); ++i)
+        audio[i] = .8 * std::sin(2. * spectral_test::pi * bin * i / count);
+      effect.Process(audio.data(), static_cast<int>(audio.size()), c);
+      return spectral_test::Measure(std::span<const double>(audio).last(count), bin).residualRMS;
+    };
+    assert(spectral_test::DB(render(2)) - spectral_test::DB(render(0)) > 8.);
+  }
   assert(SlotDistortion::Transfer(.2, 1, 10., 0.) == 1.);
   assert(SlotDistortion::Transfer(.2, 1, 1., 0.) == .2);
   for (double rate : {44100., 48000., 88200., 96000., 176400., 192000.})
   {
-    assert(SlotDistortion::FactorForRate(rate) == (rate < 88200. ? 4 : rate < 176400. ? 2 : 1));
+    assert(SlotDistortion::FactorForRate(rate) == (rate < 176400. ? 4 : 2));
     SlotDistortion selected; selected.Reset(rate);
     assert(selected.OversamplingFactor() == SlotDistortion::FactorForRate(rate));
     constexpr int count = effect_modes::distortionCount * 1024;

@@ -168,6 +168,49 @@ inline void TestAIGate()
   using namespace ai_gate_tests;
   TestAIGateProtectionCost();
   TestAIGateFinalGate();
+  {
+    constexpr double rate = 48000.;
+    constexpr int start = 24000, attack = 240, trials = 8;
+    double wanted = 0., passed = 0., idle = 0., remaining = 0.;
+    for (int trial = 0; trial < trials; ++trial)
+    {
+      uint32_t seed = trial;
+      std::vector<double> noise(start + attack), note(noise.size()), mix(noise.size());
+      for (int i = 0; i < static_cast<int>(noise.size()); ++i)
+      {
+        const double t = 2. * grid_fx::pi * i / rate;
+        seed = seed * 1664525u + 1013904223u;
+        noise[i] = .003 * (double(seed) / 2147483648. - 1.) + .003 * std::sin(60. * t + trial)
+                   + .002 * std::sin(120. * t + .7 * trial) + .002 * std::sin(180. * t + .5 * trial);
+        if (i >= start)
+        {
+          const double age = (i - start) / rate;
+          for (int k = 1; k <= 8; ++k)
+            note[i] += .01 * std::sin(2. * grid_fx::pi * k * 82.4 * age + k + .5 * trial)
+                       * std::exp(-age * (1.5 + .6 * k)) / k;
+        }
+        mix[i] = noise[i] + note[i];
+      }
+      ai_gate::Processor gate;
+      ai_gate::Controls c;
+      c.reduction = 24.;
+      gate.Reset(rate);
+      const auto noiseOut = Render(gate, noise, c);
+      gate.Reset(rate);
+      const auto mixedOut = Render(gate, mix, c);
+      idle += Energy(noise, .2, .5, rate);
+      remaining += Energy(noiseOut, .2, .5, rate);
+      // The projection over several noise phases estimates the coherent note
+      // level separately from any change in rejected noise.
+      for (int i = start; i < start + attack; ++i)
+      {
+        wanted += note[i] * note[i];
+        passed += note[i] * (mixedOut[i] - noiseOut[i]);
+      }
+    }
+    assert(passed / wanted > .45);
+    assert(remaining / idle < .01);
+  }
   // The built-in weights are finite; unsupported models never reach the inference loops.
   {
     namespace m = ai_gate::model;

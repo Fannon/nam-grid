@@ -670,19 +670,33 @@ private:
 // Analytic-signal pair from two chains of second-order allpass sections, using
 // Olli Niemitalo's published polyphase IIR Hilbert transformer coefficients
 // (https://yehar.com/blog/?p=368). The quadrature output lags the in-phase output
-// by 90 degrees within about 0.7 degrees from 30 Hz to 20 kHz at 44.1/48 kHz
-// (60 Hz at 96 kHz), with unity magnitude and no lookahead.
+// by 90 degrees within about 0.7 degrees from 30 Hz to 20 kHz at 44.1/48 kHz.
+// Above 48 kHz, warp the allpasses and the unit-delay branch together to retain
+// low-frequency image rejection. Every branch still has unity magnitude.
 
 class HilbertPair
 {
 public:
-  void Reset() { mInPhase = {}; mQuadrature = {}; mDelayed = 0.; }
+  void Reset(double rate)
+  {
+    mInPhase = {}; mQuadrature = {}; mDelayed = 0.;
+    mWarp = rate > 48000. ? (rate - 48000.) / (rate + 48000.) : 0.;
+    mInPhaseCoefficients = Warp(inPhaseCoefficients, mWarp);
+    mQuadratureCoefficients = Warp(quadratureCoefficients, mWarp);
+  }
   // Returns {in-phase, quadrature}.
   std::array<double, 2> Process(double x)
   {
-    const double quadrature = mDelayed;
-    mDelayed = Chain(mQuadrature, quadratureCoefficients, x);
-    return {Chain(mInPhase, inPhaseCoefficients, x), quadrature};
+    if (mWarp == 0.)
+    {
+      const double quadrature = mDelayed;
+      mDelayed = Chain<false>(mQuadrature, mQuadratureCoefficients, x);
+      return {Chain<false>(mInPhase, mInPhaseCoefficients, x), quadrature};
+    }
+    const double current = Chain<true>(mQuadrature, mQuadratureCoefficients, x);
+    const double quadrature = mDelayed - mWarp * current;
+    mDelayed = grid_fx::Flush(current + mWarp * quadrature);
+    return {Chain<true>(mInPhase, mInPhaseCoefficients, x), quadrature};
   }
 
 private:
@@ -692,12 +706,34 @@ private:
                                                              .9952884791278};
   static constexpr std::array<double, 4> quadratureCoefficients{.6923878, .9360654322959, .9882295226860,
                                                                 .9987488452737};
-  static double Chain(Sections& sections, const std::array<double, 4>& a, double x)
+  struct Coefficients { double b0 = 0., b1 = 0.; };
+  using CoefficientSet = std::array<Coefficients, 4>;
+  static CoefficientSet Warp(const std::array<double, 4>& original, double warp)
+  {
+    // Replace each unit delay by (z^-1 - warp) / (1 - warp*z^-1).
+    // For the resulting second-order allpass, b2 = -1 and a0 = 1,
+    // a1 = -b1 and a2 = -b0.
+    CoefficientSet result{};
+    const double squared = warp * warp;
+    for (size_t j = 0; j < original.size(); ++j)
+    {
+      const double c = original[j] * original[j];
+      const double divisor = 1. - c * squared;
+      result[j] = {(c - squared) / divisor, 2. * warp * (1. - c) / divisor};
+    }
+    return result;
+  }
+  template <bool Warped>
+  static double Chain(Sections& sections, const CoefficientSet& coefficients, double x)
   {
     for (size_t j = 0; j < sections.size(); ++j)
     {
       auto& s = sections[j];
-      const double y = grid_fx::Flush(a[j] * a[j] * (x + s.y2) - s.x2);
+      const auto [b0, b1] = coefficients[j];
+      double value = b0 * (x + s.y2) - s.x2;
+      if constexpr (Warped)
+        value += b1 * (s.x1 + s.y1);
+      const double y = grid_fx::Flush(value);
       s.x2 = s.x1; s.x1 = x;
       s.y2 = s.y1; s.y1 = y;
       x = y;
@@ -705,7 +741,8 @@ private:
     return x;
   }
   Sections mInPhase{}, mQuadrature{};
-  double mDelayed = 0.;
+  CoefficientSet mInPhaseCoefficients{}, mQuadratureCoefficients{};
+  double mDelayed = 0., mWarp = 0.;
 };
 
 class FrequencyShifter
@@ -725,7 +762,7 @@ public:
     for (int ch = 0; ch < 2; ++ch)
     {
       mLine[ch].Reset(static_cast<int>(mRate * 1.05) + 8);
-      mHilbert[ch].Reset();
+      mHilbert[ch].Reset(mRate);
       mLow[ch] = 0.;
       mFeedbackIn[ch] = mFeedbackOut[ch] = 0.;
     }

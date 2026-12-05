@@ -2888,7 +2888,10 @@ private:
       else caption.SetFormatted(64, "GR %.1f dB", mReductionNow);
       PlotTitle(g,plot,color,caption.Get());
       const bool compressor=effect==SlotEffect::SmoothComp || effect==SlotEffect::PunchComp;
-      const IRECT history(smart ? plot.L : plot.MW()+8,plot.T,plot.R,plot.B);
+      // A ceiling crossing is an event in time, not a settled transfer shape, so the
+      // limiter history gets the full width instead of sharing it with a curve.
+      const bool limiter = effect == SlotEffect::Limiter;
+      const IRECT history(smart || limiter ? plot.L : plot.MW()+8,plot.T,plot.R,plot.B);
       const IRECT reductionBar(plot.L,plot.T+8.f,plot.R,plot.T+11.f);
       const float reductionRange = ai ? 40.f : gate || smart ? 24.f : compressionReductionRange;
       g.FillRect(surface,reductionBar);
@@ -2898,7 +2901,12 @@ private:
         g.FillTriangle(reductionOverflowColor, reductionBar.R, reductionBar.MH(),
           reductionBar.R-5.f, reductionBar.T-3.f, reductionBar.R-5.f, reductionBar.B+3.f);
       const float floor=gate || smart ? -100.f : -60.f;
-      if(!smart)
+      if (limiter)
+      {
+        PlotDetail(g,plot,"Red: driven peak crossed the ceiling, so it was limited or clipped. Dashed line: ceiling after Input gain. Gray: input; colour: output; amber shade: gain reduction.");
+        PlotFooter(g,plot,"IN / OUT 0 / -60 dB | red: over ceiling","Older > now");
+      }
+      else if(!smart)
       {
         const IRECT transfer(plot.L,plot.T,plot.MW()-8,plot.B);
         PlotGrid(g,transfer);
@@ -2907,19 +2915,8 @@ private:
         const double range=GetDelegate()->GetParam(SlotDynamicsParam(mSlot,2))->Value();
         const bool tight=GetDelegate()->GetParam(SlotUtilityParam(mSlot,uGateMode))->Int()==1;
         PlotCurve(g,transfer,[&](double x) { return floor*(1.-x); },floor,18.,muted.WithOpacity(.5f),1.f);
-        const bool clipper = effect == SlotEffect::Limiter
-          && GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterMode))->Int() == 1;
-        const double clipAmount = effect == SlotEffect::Limiter
-          ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterClip))->Value() * .01 : 0.;
         const auto response=[&](double input) {
-          if (clipper)
-          {
-            const double level = grid_roadmap::Limiter::SoftClip(std::pow(10., input * .05),
-              std::pow(10., threshold * .05), clipAmount);
-            return 20. * std::log10(std::max(1.e-12, level));
-          }
           if(gate) return input-(input>=threshold ? 0. : tight ? range : std::min(range,threshold-input));
-          if(!compressor) return std::min(input,threshold);
           const double ratio=GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : uSmoothRatio))->Value();
           const double reduction=SlotDynamics::SteadyToneReductionDB(effect,input,threshold,ratio);
           return input+20.*std::log10(1.-mix+mix*std::pow(10.,(makeup-reduction)*.05));
@@ -2937,8 +2934,7 @@ private:
         WDL_String info;
         if(effect == SlotEffect::SmoothComp) info.Set("Dot: live peak on steady-tone RMS curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
         else if(compressor) info.Set("Dot: live input on the compression curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
-        else if(gate) info.Set("Dot: live input. Hysteresis sets the closing threshold below the opening threshold. Gray: input; colour: output. Amber bar and shade: attenuation.");
-        else info.Set("Dot: live input on the limiting curve. Gray: input; colour: output. Dashed line: ceiling. Amber bar: gain reduction; red tip: beyond 16 dB.");
+        else info.Set("Dot: live input. Hysteresis sets the closing threshold below the opening threshold. Gray: input; colour: output. Amber bar and shade: attenuation.");
         PlotDetail(g,plot,info.Get());
         if (gate) info.SetFormatted(64,"IN %.0f..0 / OUT %.0f..+18 dB",floor,floor);
         else info.SetFormatted(80,"IN %.0f..0 / OUT %.0f..+18 | GR 0..16 dB",floor,floor);
@@ -2949,7 +2945,7 @@ private:
         PlotDetail(g,plot,"Gray IN / amber CLEAN / colour OUT | dashed: gate on CLEAN | shade: IN - OUT");
         PlotFooter(g,plot,ai ? "0 / -100 dB | GR bar, shade 0 - 40 dB" : "0 / -100 dB | GR bar, shade 0 - 24 dB","Older > now");
       }
-      if (gate || smart)
+      if (gate || smart || limiter)
         DrawMeasuredDrop(g, history, reductionRange);
       levels(gate || smart ? -100.f : -60.f, history);
       if (gate)
@@ -2958,7 +2954,14 @@ private:
         const auto bandY = [&](double db) { return history.T+history.H()*std::clamp(static_cast<float>(db)/floor,0.f,1.f); };
         g.FillRect(ampColor.WithOpacity(.12f),IRECT(history.L,bandY(threshold),history.R,bandY(threshold-GetDelegate()->GetParam(SlotUtilityParam(mSlot,uGateHysteresis))->Value())));
       }
-      if (!off)
+      if (limiter)
+      {
+        // Input gain drives the signal into the ceiling, so the boundary sits that
+        // many dB lower on the pre-module level scale.
+        const float drive = static_cast<float>(GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterInput))->Value());
+        DrawCeilingOvers(g, history, static_cast<float>(threshold) - drive, floor, drive);
+      }
+      else if (!off)
       {
         const float y = history.T+history.H()*std::clamp(static_cast<float>(threshold)/floor,0.f,1.f);
         for (float x = history.L; x < history.R; x += 8.f)
@@ -3542,6 +3545,49 @@ private:
       any = true;
     }
     if (any) g.PathFill(IPattern(grid_ui::ampColor.WithOpacity(.16f)));
+  }
+  // Ceiling line over a level history. Dashed while the peak stays under it, and a
+  // red bar from the line up to the driven peak where it crossed: the limiter or
+  // clipper acted there. Input gain sits inside the limiter, so the boundary on the
+  // pre-module scale is lower than Ceiling by that many dB.
+  void DrawCeilingOvers(IGraphics& g, const IRECT& area, float ceilingDB, float floorDB, float driveDB)
+  {
+    using namespace grid_ui;
+    const size_t size = mInputHistory.size();
+    const float step = area.W() / static_cast<float>(size - 1);
+    const float y = area.T + area.H() * std::clamp(ceilingDB / floorDB, 0.f, 1.f);
+    const auto peak = [&](size_t i) {
+      return 20.f * std::log10(std::max(mInputHistory[(mReductionWrite + i) % size], 1.e-6f));
+    };
+    const auto left = [&](size_t i) { return std::max(area.L, area.L + step * (static_cast<float>(i) - .5f)); };
+    const auto right = [&](size_t i) { return std::min(area.R, area.L + step * (static_cast<float>(i) + .5f)); };
+    const auto over = [&](size_t i) { return peak(i) > ceilingDB + .01f; };
+    // Dashed while under: draw it first, because line strokes and fills share the path.
+    for (size_t i = 0; i < size; ++i)
+      if ((i & 1) == 0 && !over(i))
+        g.DrawLine(ampColor, left(i), y, std::min(left(i) + .6f * step, area.R), y, nullptr, 1.5f);
+    // One polygon per run of columns: the bar reaches from the ceiling line up to the
+    // driven peak, showing how far over it went without seams between neighbours.
+    const auto top = [&](size_t i) {
+      return area.T + area.H() * std::clamp((peak(i) + driveDB) / floorDB, 0.f, 1.f);
+    };
+    bool any = false;
+    g.PathClear();
+    for (size_t i = 0; i < size;)
+    {
+      if (!over(i)) { ++i; continue; }
+      g.PathMoveTo(left(i), y);
+      while (i < size && over(i))
+      {
+        g.PathLineTo(left(i), top(i));
+        g.PathLineTo(right(i), top(i));
+        ++i;
+      }
+      g.PathLineTo(right(i - 1), y);
+      g.PathClose();
+      any = true;
+    }
+    if (any) g.PathFill(IPattern(reductionOverflowColor.WithOpacity(.8f)));
   }
   // Gain reduction over time, hanging from 0 dB at the top like a console GR meter.
   void DrawReductionHistory(IGraphics& g, const IRECT& area)

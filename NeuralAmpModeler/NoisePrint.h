@@ -428,10 +428,11 @@ private:
       wet[1] = SumPair(wetR);
     }
 #elif (defined(__aarch64__) || defined(_M_ARM64)) && !defined(NAM_NOISE_PRINT_SCALAR)
-    // Fused operations match scalar ARM rounding; the sums below stay ordered.
+    // Accumulate independent even and odd bands alongside the paired gain updates.
     static_assert(bands % 2 == 0);
     const auto one = vdupq_n_f64(1.), zero = vdupq_n_f64(0.);
     const auto scaleVec = vdupq_n_f64(inverseScale);
+    auto gains = zero, minimum = one, sumL = zero, sumR = zero, wetL = zero, wetR = zero;
     for (int i = 0; i < bands; i += 2)
     {
       auto target = one;
@@ -449,23 +450,31 @@ private:
       }
       const auto previous = vld1q_f64(&mGain[i]);
       const auto coefficient = vbslq_f64(vcgtq_f64(target, previous), openingAttack, vdupq_n_f64(release));
-      vst1q_f64(&mGain[i], vfmaq_f64(target, coefficient, vsubq_f64(previous, target)));
-    }
-    // Keep reductions in their original band order after updating gains in pairs.
-    for (int i = 0; i < bands; ++i)
-    {
-      gainSum += mGain[i];
+      const auto gain = vfmaq_f64(target, coefficient, vsubq_f64(previous, target));
+      vst1q_f64(&mGain[i], gain);
+      gains = vaddq_f64(gains, gain);
       if (synthesize)
       {
-        reference = std::min(reference, mGain[i]);
-        bandSum[0] += split[0][i];
-        wet[0] += split[0][i] * mGain[i];
+        minimum = vminq_f64(minimum, gain);
+        const auto left = vld1q_f64(&split[0][i]);
+        sumL = vaddq_f64(sumL, left);
+        wetL = vfmaq_f64(wetL, left, gain);
         if (stereo)
         {
-          bandSum[1] += split[1][i];
-          wet[1] += split[1][i] * mGain[i];
+          const auto right = vld1q_f64(&split[1][i]);
+          sumR = vaddq_f64(sumR, right);
+          wetR = vfmaq_f64(wetR, right, gain);
         }
       }
+    }
+    gainSum = vaddvq_f64(gains);
+    reference = vminvq_f64(minimum);
+    bandSum[0] = vaddvq_f64(sumL);
+    wet[0] = vaddvq_f64(wetL);
+    if (stereo)
+    {
+      bandSum[1] = vaddvq_f64(sumR);
+      wet[1] = vaddvq_f64(wetR);
     }
 #else
     for (int i = 0; i < bands; ++i)

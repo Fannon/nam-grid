@@ -1,6 +1,13 @@
 #pragma once
 #include "SlotTimeEffects.h"
 #include "dsp/Antiderivative.h"
+#if defined(_M_X64) || defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(_M_ARM64) && defined(_MSC_VER)
+#include <arm64_neon.h>
+#elif defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 // Original MIT implementations. Mathematical references/provenance are in
 // docs/module-implementation.md; no third-party implementation is copied.
@@ -161,10 +168,9 @@ public:
     const double delta = mEffectiveStretch - mStretch;
     mFracC = (1. - delta) / (1. + delta);
     const int modMargin = static_cast<int>(std::ceil(rate * kModDepthSeconds)) + 8;
+    mCascade.assign(static_cast<size_t>(kStages * mStretch), {});
     for (int s = 0; s < 2; ++s)
     {
-      mCascade[s].assign(static_cast<size_t>(kStages * mStretch), 0.);
-      mFracState[s].assign(kStages, 0.);
       mLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s])) + modMargin);
       mSplashLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s] * .9)) + 8);
     }
@@ -181,8 +187,8 @@ public:
   // Called on Reset and when the tank is switched in, so it never resumes a stale tail.
   void Clear()
   {
-    for (auto& c : mCascade) std::fill(c.begin(), c.end(), 0.);
-    for (auto& f : mFracState) std::fill(f.begin(), f.end(), 0.);
+    std::fill(mCascade.begin(), mCascade.end(), SpringPair{});
+    mFracState = {};
     for (auto& l : mLoop) l.Clear();
     for (auto& l : mSplashLoop) l.Clear();
     mSplash = {}; mTail = mSplashTail = mDamp = mSplashDamp = mHigh = mModPhase = {}; mBiquad = {}; mIndex = 0;
@@ -213,23 +219,67 @@ public:
     constexpr double kCos = .9901475429766743, kSin = .14002800840280097;
     const double fb0 = kCos * mDamp[0] + kSin * mDamp[1];
     const double fb1 = -kSin * mDamp[0] + kCos * mDamp[1];
-    double x0 = input[0] + mGain[0] * live * fb0, x1 = input[1] + mGain[1] * live * fb1;
-    double* w0 = mCascade[0].data() + mIndex * kStages;
-    double* w1 = mCascade[1].data() + mIndex * kStages;
-    double* u0 = mFracState[0].data();
-    double* u1 = mFracState[1].data();
+    SpringPair dispersed{input[0] + mGain[0] * live * fb0, input[1] + mGain[1] * live * fb1};
+    auto* slots = mCascade.data() + mIndex * kStages;
+#if defined(_M_X64) || defined(__SSE2__)
+    const auto fraction = _mm_set1_pd(mFracC), coefficient = _mm_set1_pd(mA1);
+    const auto feedthrough = _mm_set1_pd(1. - mA1 * mA1);
+    const auto sign = _mm_set1_pd(-0.), limit = _mm_set1_pd(1.e-30);
+    const auto flush = [&](const __m128d value) {
+      return _mm_andnot_pd(_mm_cmplt_pd(_mm_andnot_pd(sign, value), limit), value);
+    };
+    auto signal = _mm_loadu_pd(dispersed.data());
     for (int stage = 0; stage < kStages; ++stage)
     {
-      const double old0 = w0[stage], d0 = mFracC * old0 + u0[stage];
-      u0[stage] = grid_fx::Flush(old0 - mFracC * d0);
-      const double old1 = w1[stage], d1 = mFracC * old1 + u1[stage];
-      u1[stage] = grid_fx::Flush(old1 - mFracC * d1);
-      const double next0 = grid_fx::Flush(x0 - mA1 * d0);
-      const double next1 = grid_fx::Flush(x1 - mA1 * d1);
-      x0 = mA1 * next0 + d0; w0[stage] = next0;
-      x1 = mA1 * next1 + d1; w1[stage] = next1;
+      auto* slot = slots[stage].data();
+      auto* state = mFracState[stage].data();
+      const auto old = _mm_loadu_pd(slot);
+      const auto delayed = _mm_add_pd(_mm_mul_pd(fraction, old), _mm_loadu_pd(state));
+      _mm_storeu_pd(state, flush(_mm_sub_pd(old, _mm_mul_pd(fraction, delayed))));
+      const auto next = flush(_mm_sub_pd(signal, _mm_mul_pd(coefficient, delayed)));
+      // Advance the cascade independently of the flushed state store.
+      signal = _mm_add_pd(_mm_mul_pd(coefficient, signal), _mm_mul_pd(feedthrough, delayed));
+      _mm_storeu_pd(slot, next);
     }
-    const std::array<double, 2> dispersed{x0, x1};
+    _mm_storeu_pd(dispersed.data(), signal);
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    const double feedthrough = 1. - mA1 * mA1;
+    const auto limit = vdupq_n_f64(1.e-30), zero = vdupq_n_f64(0.);
+    const auto flush = [&](float64x2_t value) {
+      return vbslq_f64(vcltq_f64(vabsq_f64(value), limit), zero, value);
+    };
+    auto signal = vld1q_f64(dispersed.data());
+    for (int stage = 0; stage < kStages; ++stage)
+    {
+      auto* slot = slots[stage].data();
+      auto* state = mFracState[stage].data();
+      const auto old = vld1q_f64(slot);
+      const auto delayed = vfmaq_n_f64(vld1q_f64(state), old, mFracC);
+      vst1q_f64(state, flush(vfmsq_n_f64(old, delayed, mFracC)));
+      const auto next = flush(vfmsq_n_f64(signal, delayed, mA1));
+      // Expand a * (signal - a * delayed) + delayed so the next stage
+      // does not wait on the denormal-protected state store.
+      signal = vfmaq_n_f64(vmulq_n_f64(delayed, feedthrough), signal, mA1);
+      vst1q_f64(slot, next);
+    }
+    vst1q_f64(dispersed.data(), signal);
+#else
+    for (int stage = 0; stage < kStages; ++stage)
+    {
+      // Interleave the two independent springs for contiguous state access
+      // and vectorization across springs, keeping each cascade in stage order.
+      auto& slot = slots[stage];
+      auto& state = mFracState[stage];
+      for (int spring = 0; spring < 2; ++spring)
+      {
+        const double old = slot[spring], delayed = mFracC * old + state[spring];
+        state[spring] = grid_fx::Flush(old - mFracC * delayed);
+        const double next = grid_fx::Flush(dispersed[spring] - mA1 * delayed);
+        dispersed[spring] = mA1 * next + delayed;
+        slot[spring] = next;
+      }
+    }
+#endif
     const double splashFb0 = kCos * mSplashDamp[0] + kSin * mSplashDamp[1];
     const double splashFb1 = -kSin * mSplashDamp[0] + kCos * mSplashDamp[1];
     const std::array<double, 2> splashFb{splashFb0, splashFb1};
@@ -277,7 +327,9 @@ public:
   }
 
 private:
-  std::array<std::vector<double>, 2> mCascade, mFracState;
+  using SpringPair = std::array<double, 2>;
+  std::vector<SpringPair> mCascade;
+  std::array<SpringPair, kStages> mFracState{};
   std::array<grid_fx::DelayLine, 2> mLoop, mSplashLoop;
   std::array<std::array<double, kSplashStages>, 2> mSplash{};
   std::array<std::array<double, 2>, 2> mBiquad{};

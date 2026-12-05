@@ -246,6 +246,50 @@ int main()
       position += count;
     }
   }
+  // Compare a dense decaying room-like response with direct convolution.
+  // Sparse input keeps the independent reference cheap without making the IR sparse.
+  {
+    constexpr int rate = 48000, frames = 60001, maxBlock = 257;
+    constexpr std::array<int, 5> pulses{0, 3, 511, 4095, 8194};
+    constexpr std::array<double, pulses.size()> gains{.4, -.1, .2, -.3, .15};
+    AdaptiveIR::IRData data{{}, rate};
+    data.mRawAudio.resize(frames);
+    uint32_t random = 1;
+    for (int i = 0; i < frames; ++i)
+    {
+      random = random * 1664525u + 1013904223u;
+      const auto noise = (random >> 8) * (2. / 16777216.) - 1.;
+      data.mRawAudio[i] = static_cast<float>(.1 * noise * std::exp(-6. * i / rate));
+    }
+    // Include leading silence and a distinct wet onset.
+    std::fill_n(data.mRawAudio.begin(), 301, 0.f);
+    data.mRawAudio[301] = .25f;
+    AdaptiveIR candidate(data, rate, maxBlock, AdaptiveIR::Mode::Long);
+    std::array<double, maxBlock> input{};
+    double* pointer = input.data();
+    const float gain = std::pow(10., -18. * .05);
+    double maximumError = 0.;
+    for (int position = 0; position < frames + pulses.back() + maxBlock; position += maxBlock)
+    {
+      input.fill(0.);
+      for (size_t j = 0; j < pulses.size(); ++j)
+        if (pulses[j] >= position && pulses[j] < position + maxBlock)
+          input[pulses[j] - position] = gains[j];
+      const auto* result = candidate.Process(&pointer, 1, maxBlock)[0];
+      for (int i = 0; i < maxBlock; ++i)
+      {
+        double expected = 0.;
+        for (size_t j = 0; j < pulses.size(); ++j)
+        {
+          const int tap = position + i - pulses[j];
+          if (tap >= 0 && tap < frames) expected += data.mRawAudio[tap] * gain * gains[j];
+        }
+        maximumError = std::max(maximumError, std::abs(result[i] - expected));
+      }
+    }
+    std::cout << "Dense Long IR vs direct convolution: max absolute error " << maximumError << '\n';
+    assert(maximumError < 2.e-8);
+  }
   silence.mRawAudio.assign(8192, 0.f);
   AdaptiveIR zero(silence, 48000., 128);
   std::array<double, 128> zeros{};

@@ -565,19 +565,20 @@ public:
     DrawIcon(g, Icon::Browse, mRECT.MW(), mRECT.MH(), muted);
   }
 };
-// Compact options-row button for selecting, browsing or right-click managing IR B.
-class IRBButton : public Button
+// The selected side is the editor's browse target. The dot shows file status.
+class IRSideButton : public Button
 {
 public:
-  IRBButton(const IRECT& r, IActionFunction click, std::function<void()> menu)
-  : Button(r, std::move(click), "+ Add IR B")
+  enum class Status { Empty, Loaded, Missing };
+  IRSideButton(const IRECT& r, const char* label, IActionFunction click, std::function<void()> menu)
+  : Button(r, std::move(click), label)
   , mMenuAction(std::move(menu))
   {
   }
-  void SetLoaded(bool loaded, bool missing = false)
+  void SetSideState(bool selected, Status status)
   {
-    if (mLoaded == loaded && mMissing == missing) return;
-    mLoaded = loaded; mMissing = missing;
+    if (mSelected == selected && mStatus == status) return;
+    mSelected = selected; mStatus = status;
     SetDirty(false);
   }
   void OnMouseDown(float x, float y, const IMouseMod& mod) override
@@ -587,23 +588,32 @@ public:
   }
   void Draw(IGraphics& g) override
   {
-    g.FillRoundRect(GetValue() > .5 ? IColor(255, 49, 53, 59) : surface, mRECT, 3.f);
-    const auto outline = mMouseIsOver ? muted : mLoaded ? cabColor.WithOpacity(.55f) : border;
+    g.FillRoundRect(mSelected ? accent.WithOpacity(.16f) : surface, mRECT, 3.f);
+    const auto outline = mSelected ? accent : mMouseIsOver ? muted : border;
     g.DrawRoundRect(outline, mRECT, 3.f);
-    const auto ink = mMissing ? IColor(255, 238, 147, 122) : mLoaded ? text : muted;
-    FittedText(g, Text(12.5f, ink, mLoaded ? EAlign::Near : EAlign::Center), GetLabelStr(), mRECT.GetHPadded(-6.f));
+    g.DrawText(Text(13.f, mSelected ? accent : text, EAlign::Center), GetLabelStr(),
+               IRECT(mRECT.L + 3.f, mRECT.T, mRECT.R - 10.f, mRECT.B));
+    if (mStatus == Status::Loaded)
+      g.FillCircle(cabColor, mRECT.R - 7.f, mRECT.MH(), 2.5f);
+    else
+      g.DrawCircle(mStatus == Status::Missing ? IColor(255, 238, 147, 122) : muted,
+                   mRECT.R - 7.f, mRECT.MH(), 2.5f);
   }
 private:
   std::function<void()> mMenuAction;
-  bool mLoaded = false, mMissing = false;
+  bool mSelected = false;
+  Status mStatus = Status::Empty;
 };
 inline float CategoryBadges(IGraphics& g, SlotEffect effect, nam_library::Gear gear, const IRECT& r,
-                            float font, bool right = false, const char* overrideLabel = nullptr, float opacity = 1.f, bool draw = true)
+                            float font, bool right = false, const char* overrideLabel = nullptr, float opacity = 1.f,
+                            bool draw = true, bool longIR = false)
 {
   const auto tone = Tone(effect, gear);
   std::array<std::pair<const char*, IColor>, 2> badges{{{tone.label, tone.first}, {"", tone.second}}};
   int count = 1;
   if (overrideLabel) badges[0] = {overrideLabel, muted};
+  else if (effect == SlotEffect::CabinetIR && longIR)
+    badges[0] = {"Long IR", reverbColor};
   else if (effect == SlotEffect::CabinetIR || (effect == SlotEffect::NAM && gear == nam_library::Gear::Cabinet))
     badges[0] = {"Cab", cabColor};
   else if (effect == SlotEffect::NAM)
@@ -1784,7 +1794,7 @@ public:
         : (!path.empty() && !PLUG()->IsSlotLoaded(mSlot));
       CategoryBadges(g, effect, PLUG()->GetSlotGear(mSlot),
                      IRECT(badgesLeft, mCardBounds.T + 7, mCardBounds.R - 24, mCardBounds.T + 25), 12.f, false,
-                     missing ? "Missing file" : nullptr, enabled ? 1.f : .4f);
+                     missing ? "Missing file" : nullptr, enabled ? 1.f : .4f, true, LongIR());
     }
     // One dot per source modulating this card, at the top right.
     float dotX = mCardBounds.R - 14.f;
@@ -1861,7 +1871,7 @@ public:
                                 idLeft + SlotIdSwitchWidth(g, slotName.c_str(), EnableButton::kHeaderIdSize), grid_layout::moduleHeaderBottom);
       if (mEnabled->GetRECT() != enabledBounds) mEnabled->SetTargetAndDrawRECTs(enabledBounds);
       const float badgesRight = CategoryBadges(g, effect, PLUG()->GetSlotGear(mSlot),
-        IRECT(enabledBounds.R + 8.f, grid_layout::moduleHeaderTop, 260, grid_layout::moduleHeaderBottom), 13.f, false, nullptr, 1.f, draw);
+        IRECT(enabledBounds.R + 8.f, grid_layout::moduleHeaderTop, 260, grid_layout::moduleHeaderBottom), 13.f, false, nullptr, 1.f, draw, LongIR());
       nameLeft = badgesRight + 12.f;
     }
     // Built-in modules show their preset menu between the name and the browse button.
@@ -1900,7 +1910,9 @@ public:
           : effect == SlotEffect::Granulator ? effect_presentation::Help(effect, uGranulatorMode,
               GetDelegate()->GetParam(SlotUtilityParam(mSlot, uGranulatorMode))->Int())
                                          : effect_presentation::Sound(effect));
-    const auto tooltip = empty ? std::string("Choose a module.") : hint + " Click to choose or replace the module.";
+    const auto tooltip = empty ? std::string("Choose a module.") : hint
+      + (effect == SlotEffect::CabinetIR ? (mEditIRB ? " Click to browse IR B." : " Click to browse IR A.")
+                                         : " Click to choose or replace the module.");
     if (tooltip != mModelButton->GetTooltip())
     {
       mModelButton->SetTooltip(tooltip.c_str());
@@ -2081,7 +2093,10 @@ public:
     mEditor->AddChildControl(mPlotHelp, kCtrlTagPlotHelpBase + static_cast<int>(mSlot));
     // Controls live in a shared bottom editor; each slot keeps its original automation bindings.
     // Inactive editors are hidden, so switching selection never changes parameter ownership.
-    mModelButton = new grid_ui::ModuleButton(IRECT(92, grid_layout::moduleHeaderTop, 372, grid_layout::moduleHeaderBottom), [this](IControl*) { ShowMenu(); }, "Choose module...");
+    mModelButton = new grid_ui::ModuleButton(IRECT(92, grid_layout::moduleHeaderTop, 372, grid_layout::moduleHeaderBottom), [this](IControl*) {
+      if (PLUG()->GetSlotEffect(mSlot) == SlotEffect::CabinetIR) OpenBrowser();
+      else ShowMenu();
+    }, "Choose module...");
     mEditor->AddChildControl(mModelButton);
     mBrowserButton = new grid_ui::BrowserButton(IRECT(grid_layout::moduleBrowseX - 16, grid_layout::moduleHeaderTop, grid_layout::moduleBrowseX + 16, grid_layout::moduleHeaderBottom), [this](IControl*) { OpenBrowser(); }, "");
     mBrowserButton->SetTooltip("Browse this module's category or file folder. The current item is selected.");
@@ -2089,6 +2104,15 @@ public:
     mStepButtons[0] = new grid_ui::Button(IRECT(grid_layout::modulePreviousX - 12, grid_layout::moduleHeaderTop, grid_layout::modulePreviousX + 12, grid_layout::moduleHeaderBottom), [this](IControl*) { Step(-1); }, "<");
     mStepButtons[1] = new grid_ui::Button(IRECT(grid_layout::moduleNextX - 12, grid_layout::moduleHeaderTop, grid_layout::moduleNextX + 12, grid_layout::moduleHeaderBottom), [this](IControl*) { Step(1); }, ">");
     for (auto* button : mStepButtons) mEditor->AddChildControl(button);
+    for (int side = 0; side < 2; ++side)
+    {
+      const auto x = side == 0 ? grid_layout::modulePreviousX : grid_layout::moduleNextX;
+      mIRSides[side] = new grid_ui::IRSideButton(
+        IRECT(x - 14, grid_layout::moduleHeaderTop, x + 14, grid_layout::moduleHeaderBottom), side ? "B" : "A",
+        [this, side](IControl*) { mEditIRB = side == 1; Refresh(); },
+        [this, side]() { ShowIRMenu(side == 1); });
+      mEditor->AddChildControl(mIRSides[side]);
+    }
     mPresetButton = new grid_ui::Button(IRECT(grid_layout::moduleBrowseX - 130, grid_layout::moduleHeaderTop, grid_layout::moduleBrowseX - 26, grid_layout::moduleHeaderBottom), [this](IControl*) { ShowPresetMenu(); }, "Presets");
     mPresetButton->SetTooltip("Factory and your own presets for this module. Choosing one sets this module's controls and leaves the rest of the rig unchanged. Save current as... adds your own.");
     mEditor->AddChildControl(mPresetButton);
@@ -2110,22 +2134,6 @@ public:
       }, "Main");
     mDelayPageButton->SetTooltip("Switch between main and detailed module controls.");
     mEditor->AddChildControl(mDelayPageButton);
-    mIRBButton = new grid_ui::IRBButton(
-      IRECT(grid_layout::parameterLeft, grid_layout::optionsTop, 290, grid_layout::optionsBottom),
-      [this](IControl*) { OpenIRBBrowser(); },
-      [this]() { ShowIRBMenu(); });
-    mEditor->AddChildControl(mIRBButton);
-    mIRBStepButtons[0] = new grid_ui::Button(IRECT(216, grid_layout::optionsTop, 238, grid_layout::optionsBottom),
-                                             [this](IControl*) { StepIRB(-1); }, "<");
-    mIRBStepButtons[0]->SetTooltip("Previous IR B file in folder.");
-    mIRBStepButtons[1] = new grid_ui::Button(IRECT(242, grid_layout::optionsTop, 264, grid_layout::optionsBottom),
-                                             [this](IControl*) { StepIRB(1); }, ">");
-    mIRBStepButtons[1]->SetTooltip("Next IR B file in folder.");
-    for (auto* button : mIRBStepButtons) mEditor->AddChildControl(button);
-    mIRBClearButton = new grid_ui::Button(IRECT(268, grid_layout::optionsTop, 290, grid_layout::optionsBottom),
-                                          [this](IControl*) { ShowError(PLUG()->ClearSlotIR2(mSlot)); Refresh(); }, "x");
-    mIRBClearButton->SetTooltip("Clear IR B and return to single-IR mode.");
-    mEditor->AddChildControl(mIRBClearButton);
     mEnabled = new grid_ui::EnableButton(IRECT(0, grid_layout::moduleHeaderTop, 28, grid_layout::moduleHeaderBottom), SlotActiveParam(mSlot));
     mEditor->AddChildControl(mEnabled);
     // Levels live in the visualization footer, so the dials keep the full editor width.
@@ -2337,28 +2345,33 @@ public:
       WDL_String path(nam_library::PathText(folder).c_str());
       GetUI()->RevealPathInExplorerOrFinder(path, false);
     }
-    else if (item->GetTag() == kBrowseIRBTag)
-      OpenIRBBrowser();
-    else if (item->GetTag() == kOpenIRBFileTag)
+    else if (item->GetTag() == kBrowseIRSideTag)
+    {
+      mEditIRB = mIRMenuB;
+      Refresh();
+      OpenBrowser();
+    }
+    else if (item->GetTag() == kOpenIRSideFileTag)
     {
       WDL_String file, directory;
-      const auto current = PLUG()->GetSlotIR2Path(mSlot);
-      directory.Set((!current.empty() ? current : PLUG()->GetSlotPath(mSlot)).c_str());
+      const auto a = PLUG()->GetSlotPath(mSlot), b = PLUG()->GetSlotIR2Path(mSlot);
+      directory.Set((mIRMenuB ? (b.empty() ? a : b) : (a.empty() ? b : a)).c_str());
       directory.remove_filepart();
       GetUI()->PromptForFile(
-        file, directory, EFileAction::Open, "wav", [this, alive = std::weak_ptr<void>(mLifetime)](const WDL_String& chosen, const WDL_String&) {
+        file, directory, EFileAction::Open, "wav", [this, sideB = mIRMenuB, alive = std::weak_ptr<void>(mLifetime)](const WDL_String& chosen, const WDL_String&) {
           const auto guard = alive.lock();
           if (!guard) return;
           if (chosen.GetLength())
           {
-            ShowError(PLUG()->LoadSlotIR2(mSlot, chosen.Get()));
+            mEditIRB = sideB;
+            ShowError(sideB ? PLUG()->LoadSlotIR2(mSlot, chosen.Get()) : PLUG()->LoadSlotIR(mSlot, chosen.Get()));
             Refresh();
           }
         });
     }
-    else if (item->GetTag() == kClearIRBTag)
+    else if (item->GetTag() == kClearIRSideTag)
     {
-      ShowError(PLUG()->ClearSlotIR2(mSlot));
+      ShowError(mIRMenuB ? PLUG()->ClearSlotIR2(mSlot) : PLUG()->LoadSlotIR(mSlot, ""));
       Refresh();
     }
     else if (item->GetTag() <= -1000 && item->GetTag() > -1048)
@@ -3662,6 +3675,7 @@ private:
     const bool gate = effect == SlotEffect::NoiseGate;
     const bool compressor = effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp;
     const bool ir = effect == SlotEffect::CabinetIR;
+    if (!ir) mEditIRB = false;
     mPresetLabelDirty = true;
     mTooltipDirty = true;
     const bool selected = PLUG()->GetSelectedSlot() == mSlot;
@@ -3672,41 +3686,29 @@ private:
     {
       const bool empty = nam && path.empty();
       mEnabled->Hide(empty);
-      for (auto* button : mStepButtons) button->Hide(empty);
+      for (auto* button : mStepButtons) button->Hide(empty || ir);
       mPresetButton->Hide(empty || !HasModulePresets(effect));
       LoadUserPresets(false);
       mBrowserButton->Hide(false);
-      mBrowserButton->SetTooltip("Browse this module's category or file folder. The current item is selected.");
+      mBrowserButton->SetTooltip(ir ? (mEditIRB ? "Browse files for IR B." : "Browse files for IR A.")
+                                    : "Browse this module's category or file folder. The current item is selected.");
       mQualityButton->Hide(!PLUG()->CanToggleSlotQuality(mSlot));
       mQualityButton->SetLabelStr(GetDelegate()->GetParam(SlotFullParam(mSlot))->Bool() ? "Quality: A2" : "Quality: A2 Lite");
       mAutoWah->Hide(effect != SlotEffect::Wah);
       mDelayPageButton->Hide(effect_presentation::DetailPages(effect) < 2);
       mDelayPageButton->SetLabelStr(effect_presentation::PageLabel(effect, mDelayPage));
-      const bool hasIRB = ir && !pathB.empty();
-      mIRBButton->Hide(!ir);
-      for (auto* button : mIRBStepButtons) button->Hide(!hasIRB);
-      mIRBClearButton->Hide(!hasIRB);
-      if (ir)
+      for (int side = 0; side < 2; ++side)
       {
-        const IRECT irbBounds(grid_layout::parameterLeft, grid_layout::optionsTop, hasIRB ? 212.f : 290.f, grid_layout::optionsBottom);
-        if (mIRBButton->GetRECT() != irbBounds || mIRBButton->GetTargetRECT() != irbBounds)
-          mIRBButton->SetTargetAndDrawRECTs(irbBounds);
-        if (hasIRB)
-        {
-          const bool missingB = !PLUG()->IsSlotIR2Loaded(mSlot);
-          const auto stemB = nam_library::PathText(std::filesystem::u8path(pathB).stem());
-          const auto labelB = std::string("B: ") + stemB + (missingB ? " (missing)" : "");
-          if (std::strcmp(mIRBButton->GetLabelStr(), labelB.c_str()) != 0) mIRBButton->SetLabelStr(labelB.c_str());
-          mIRBButton->SetLoaded(true, missingB);
-          const auto tipB = std::string("IR B: ") + pathB + ". Click to browse; right-click to open file or clear.";
-          mIRBButton->SetTooltip(tipB.c_str());
-        }
-        else
-        {
-          if (std::strcmp(mIRBButton->GetLabelStr(), "+ Add IR B") != 0) mIRBButton->SetLabelStr("+ Add IR B");
-          mIRBButton->SetLoaded(false, false);
-          mIRBButton->SetTooltip("Load a second impulse response (IR B) to blend with IR A. Click to browse; right-click to open a WAV file.");
-        }
+        auto* button = mIRSides[side];
+        button->Hide(!ir);
+        if (!ir) continue;
+        const auto& file = side ? pathB : path;
+        const bool loaded = side ? PLUG()->IsSlotIR2Loaded(mSlot) : PLUG()->IsSlotIR1Loaded(mSlot);
+        using Status = grid_ui::IRSideButton::Status;
+        button->SetSideState(mEditIRB == (side == 1), loaded ? Status::Loaded : file.empty() ? Status::Empty : Status::Missing);
+        const auto tip = std::string(side ? "IR B: " : "IR A: ") + (file.empty() ? "Empty" : file)
+          + (!loaded && !file.empty() ? " (missing)" : "") + ". Click to select for browsing. Right-click for file actions.";
+        button->SetTooltip(tip.c_str());
       }
       for (auto* knob : mNAMKnobs)
         knob->Hide(!nam || path.empty());
@@ -3786,10 +3788,17 @@ private:
       for (int i = 0; i < 3; ++i)
         setEQBounds(mEQKnobs[i], grid_ui::ControlBounds(nam ? i + 1 : i));
     }
-    const auto moduleLabel = path.empty() ? nam ? std::string("+ Add module") : std::string(SlotEffectDisplayName(effect))
-                                          : nam_library::PathText(std::filesystem::u8path(path).stem());
+    const auto& displayedPath = ir && mEditIRB ? pathB : path;
+    std::string moduleLabel;
+    if (displayedPath.empty())
+      moduleLabel = ir ? (mEditIRB ? "+ Load IR B" : "+ Load IR A") : nam ? "+ Add module" : SlotEffectDisplayName(effect);
+    else
+    {
+      moduleLabel = nam_library::PathText(std::filesystem::u8path(displayedPath).stem());
+      if (ir && !(mEditIRB ? PLUG()->IsSlotIR2Loaded(mSlot) : PLUG()->IsSlotIR1Loaded(mSlot))) moduleLabel += " (missing)";
+    }
     mModelButton->SetLabelStr(moduleLabel.c_str());
-    mModelButton->SetModeStr(grid_ui::SlotModeName(*PLUG(), static_cast<int>(mSlot)).c_str());
+    mModelButton->SetModeStr(ir ? "" : grid_ui::SlotModeName(*PLUG(), static_cast<int>(mSlot)).c_str());
     mModelButton->SetDirty(false);
     SetTooltip(path.empty() ? "Click to browse modules. Right-click for Clear / Copy / Move / Swap."
                             : path.c_str());
@@ -3947,51 +3956,37 @@ private:
     PLUG()->OpenLibraryBrowser(nam_library::BrowserContext::Cell,
       effect == SlotEffect::CabinetIR ? nam_library::FileKind::IR
       : effect == SlotEffect::NAM && !PLUG()->GetSlotPath(mSlot).empty() ? nam_library::FileKind::NAM
-      : nam_library::FileKind::Module, mSlot);
+      : nam_library::FileKind::Module, mSlot, effect == SlotEffect::CabinetIR && mEditIRB);
   }
-  void OpenIRBBrowser()
+  bool LongIR()
   {
-    PLUG()->OpenLibraryBrowser(nam_library::BrowserContext::Cell, nam_library::FileKind::IR, mSlot, true);
+    return GetDelegate()->GetParam(SlotUtilityParam(mSlot, uIRLength))->Bool();
   }
-  void ShowIRBMenu()
+  void ShowIRMenu(bool sideB)
   {
+    mIRMenuB = sideB;
     mMenu.Clear();
-    mMenu.AddItem(new IPopupMenu::Item("Browse IR B...", 0, kBrowseIRBTag));
-    mMenu.AddItem(new IPopupMenu::Item("Open IR B file...", 0, kOpenIRBFileTag));
-    if (!PLUG()->GetSlotIR2Path(mSlot).empty())
+    mMenu.AddItem(new IPopupMenu::Item(sideB ? "Browse IR B..." : "Browse IR A...", 0, kBrowseIRSideTag));
+    mMenu.AddItem(new IPopupMenu::Item(sideB ? "Open IR B file..." : "Open IR A file...", 0, kOpenIRSideFileTag));
+    if (!(sideB ? PLUG()->GetSlotIR2Path(mSlot) : PLUG()->GetSlotPath(mSlot)).empty())
     {
       mMenu.AddSeparator();
-      mMenu.AddItem(new IPopupMenu::Item("Clear IR B", 0, kClearIRBTag));
+      mMenu.AddItem(new IPopupMenu::Item(sideB ? "Clear IR B" : "Clear IR A", 0, kClearIRSideTag));
     }
-    GetUI()->CreatePopupMenu(*this, mMenu, mIRBButton->GetRECT());
-  }
-  void StepIRB(int direction)
-  {
-    if (PLUG()->GetSlotEffect(mSlot) != SlotEffect::CabinetIR) return;
-    const auto path = std::filesystem::u8path(PLUG()->GetSlotIR2Path(mSlot));
-    if (path.empty()) return;
-    const auto files = nam_library::SiblingFiles(path, true, PLUG()->GetLibraryFolders(nam_library::FileKind::IR));
-    if (files.empty()) return;
-    const auto found = std::find(files.begin(), files.end(), path);
-    const int current = found == files.end() ? -1 : static_cast<int>(found - files.begin());
-    const int count = static_cast<int>(files.size());
-    const int next = current < 0 ? (direction > 0 ? 0 : count - 1) : (current + direction + count) % count;
-    ShowError(PLUG()->LoadSlotIR2(mSlot, nam_library::PathText(files[next]).c_str()));
-    Refresh();
+    GetUI()->CreatePopupMenu(*this, mMenu, mIRSides[sideB]->GetRECT());
   }
   void Step(int direction)
   {
     const auto effect = PLUG()->GetSlotEffect(mSlot);
-    if (effect != SlotEffect::NAM && effect != SlotEffect::CabinetIR)
+    if (effect == SlotEffect::CabinetIR) return;
+    if (effect != SlotEffect::NAM)
     {
       PLUG()->SetSlotEffect(mSlot, nam_library::StepModule(effect, direction));
       Refresh(); return;
     }
     const auto path = std::filesystem::u8path(PLUG()->GetSlotPath(mSlot));
     if (path.empty()) return;
-    const bool ir = effect == SlotEffect::CabinetIR;
-    const auto files = nam_library::SiblingFiles(
-      path, ir, PLUG()->GetLibraryFolders(ir ? nam_library::FileKind::IR : nam_library::FileKind::NAM));
+    const auto files = nam_library::SiblingFiles(path, false, PLUG()->GetLibraryFolders(nam_library::FileKind::NAM));
     if (files.empty()) return;
     const auto found = std::find(files.begin(), files.end(), path);
     const int current = found == files.end() ? -1 : static_cast<int>(found - files.begin());
@@ -4058,14 +4053,13 @@ private:
   grid_ui::Button* mQualityButton = nullptr;
   grid_ui::Button* mAutoWah = nullptr;
   grid_ui::Button* mDelayPageButton = nullptr;
-  grid_ui::IRBButton* mIRBButton = nullptr;
-  std::array<grid_ui::Button*, 2> mIRBStepButtons{};
-  grid_ui::Button* mIRBClearButton = nullptr;
+  std::array<grid_ui::IRSideButton*, 2> mIRSides{};
+  bool mEditIRB = false, mIRMenuB = false;
   int mDelayPage = 0;
   grid_ui::Button* mPresetButton = nullptr;
   static constexpr int kPresetTag = -2000; // Module preset menu items: -2000 - index.
   static constexpr int kSavePresetTag = -2900, kShowPresetsTag = -2901;
-  static constexpr int kBrowseIRBTag = -2950, kOpenIRBFileTag = -2951, kClearIRBTag = -2952;
+  static constexpr int kBrowseIRSideTag = -2950, kOpenIRSideFileTag = -2951, kClearIRSideTag = -2952;
   static constexpr int kUserPresetTag = -3000; // User preset menu items: -3000 - index.
   static constexpr size_t kMaximumUserPresets = 2000;
   std::vector<module_presets::UserPreset> mUserPresets;
@@ -4188,17 +4182,6 @@ public:
     AddChildControl(new HintLabel(IRECT(kLeft, 8, 360, 48), "Settings", Text(23.f),
       "NAM, IR and preset folders are separate lists; each folder is scanned only for its own file type. Add a folder to several lists if it mixes types. Up to 32 folders per type.", Icon::Settings));
     AddChildControl(new Button(IRECT(kRight - 80, 14, kRight, 42), [this](IControl*) { Hide(true); }, "Close", Icon::Close));
-    AddChildControl(new Button(IRECT(kRight - 632, 14, kRight - 444, 42), [this](IControl*) {
-      WDL_String folder;
-      GetUI()->PromptForDirectory(folder, [this, alive = std::weak_ptr<void>(mLifetime)](const WDL_String&, const WDL_String& chosen) {
-        const auto guard = alive.lock();
-        if (!guard) return;
-        if (!chosen.GetLength()) return;
-        const auto error = PLUG()->InstallFactoryContent(std::filesystem::u8path(chosen.Get()));
-        if (!error.empty()) if (auto* ui = GetUI()) grid_ui::ShowNotice(ui, "Cannot install factory content", error.c_str());
-      });
-    }, "Install factory content..."))->SetTooltip(
-      "Choose a library folder for Empty and the drive example rigs. Add your own captures to the NAM Captures folder. Creates NAM Captures and Presets subfolders and indexes them; existing files are preserved.");
     AddChildControl(new Button(IRECT(kRight - 244, 14, kRight - 92, 42), [this](IControl*) {
       PLUG()->OpenLibraryBrowser(nam_library::BrowserContext::Library, nam_library::FileKind::NAM);
     }, "Browse library", Icon::Browse));

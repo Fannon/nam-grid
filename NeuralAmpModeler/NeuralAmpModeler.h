@@ -248,7 +248,6 @@ public:
   void ApplyUserModulePreset(size_t slot, const module_presets::UserPreset& preset);
   std::string SaveRigPreset(const std::filesystem::path& path);
   std::string LoadRigPreset(const std::filesystem::path& path);
-  std::string InstallFactoryContent(const std::filesystem::path& folder);
   void PromptRigPreset(bool save);
   // Saves over the loaded preset file, or prompts Save as when there is none.
   void QuickSaveRigPreset();
@@ -303,7 +302,8 @@ private:
   // Loads/prepares a slot on the control thread, then publishes it to the audio thread.
   // Returns an empty string on success, or an error message on failure.
   std::string _StageSlot(size_t slot, SlotEffect effect, const std::string& path, const std::string& expectedHash = {},
-                         const std::string& pathB = {}, const std::string& expectedHashB = {});
+                        const std::string& pathB = {}, const std::string& expectedHashB = {},
+                        IRLengthChoice irLength = IRLengthChoice::Keep);
   void _ResolveLibraryFiles();
   std::string _PreviewSlot(SlotEffect effect, const std::string& path, bool secondaryIR);
   SlotConfig _GetSlotConfig(size_t slot) const;

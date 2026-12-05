@@ -7,9 +7,18 @@ inline void TestLibraryStartup(const clap_plugin_factory* factory, Host& host,
 {
   using namespace nam_library;
   const auto indexFile = isolated.home / "cache" / "library-index.json";
-  const auto factoryIndex = ReadIndex(indexFile);
-  assert(!factoryIndex.empty());
   auto settings = ReadSettings(isolated.file);
+  const auto presets = isolated.home / "Presets";
+  const auto legacyEmpty = presets / "Empty.ngrid";
+  const auto legacyExample = presets / "Drive Examples" / "Drive - Screamer.ngrid";
+  std::filesystem::create_directories(legacyExample.parent_path());
+  rig_preset::Write(legacyEmpty, json{{"PresetName", "Empty"}});
+  rig_preset::Write(legacyExample, json{{"PresetName", "Edited example"}});
+  const auto oldEmptyHash = ContentHash(legacyEmpty);
+  const auto oldExampleHash = ContentHash(legacyExample);
+  IndexCache legacy;
+  ScanLibrary(settings.namFolders, settings.irFolders, settings.presetFolders, {}, &legacy);
+  assert(legacy.next.size() == 2);
   settings.rescanOnStartup = false;
   const auto external = isolated.home / "External captures";
   std::filesystem::create_directories(external);
@@ -29,12 +38,12 @@ inline void TestLibraryStartup(const clap_plugin_factory* factory, Host& host,
     if (scenario == 1) assert(WriteIndex(indexFile, {}));
     if (scenario == 2) std::ofstream(indexFile) << "{ broken";
     if (scenario == 3) std::ofstream(indexFile) << json{{"Version", kIndexVersion + 1}, {"Files", json::array()}};
-    if (scenario == 4) assert(WriteIndex(indexFile, factoryIndex));
+    if (scenario == 4) assert(WriteIndex(indexFile, legacy.next));
     auto* plugin = factory->create_plugin(factory, &host.host, factory->get_plugin_descriptor(factory, 0)->id);
     assert(plugin && plugin->init(plugin));
     const auto recovered = [&] {
       const auto index = ReadIndex(indexFile);
-      for (const auto& file : {userNam, userIR, userPreset})
+      for (const auto& file : {userNam, userIR, userPreset, legacyEmpty, legacyExample})
         if (std::none_of(index.begin(), index.end(), [&](const auto& entry) {
           std::error_code error;
           return std::filesystem::equivalent(entry.second.capture.path, file, error);
@@ -46,6 +55,7 @@ inline void TestLibraryStartup(const clap_plugin_factory* factory, Host& host,
     while (!recovered() && std::chrono::steady_clock::now() < deadline)
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
     assert(recovered());
+    assert(ContentHash(legacyEmpty) == oldEmptyHash && ContentHash(legacyExample) == oldExampleHash);
     plugin->destroy(plugin);
     const auto saved = ReadSettings(isolated.file);
     assert(!saved.rescanOnStartup && saved.namFolders == NormalizeFolders(settings.namFolders));

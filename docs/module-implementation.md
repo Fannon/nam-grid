@@ -34,7 +34,8 @@ bypasses saturation exactly; the full tape core, head bump and softening remain 
 
 Peak Limiter uses local 4x halfband oversampling below 88.2 kHz and 2x at higher
 rates. A 0.3 ms gain attack, 2 ms peak hold and two release branches precede an
-ADAA soft safety curve. Clipper uses that curve directly. The shared reconstruction
+ADAA soft safety curve. Clipper uses that curve directly with a slew-dependent reconstruction margin
+of up to 1.5 dB. The shared reconstruction
 trim holds briefly before releasing, avoiding repeated host-rate peak clipping.
 The gain cell uses the selected Ceiling. There is no lookahead or reported
 delay. The meter shows detector and reconstruction attenuation in Limiter mode,
@@ -132,7 +133,9 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   algorithms; see [Cosmic Echo](#cosmic-echo) below and the [player guide](modules/cosmic-echo.md).
 - **Shimmer** is an eight-line reverb with granular pitched feedback (±24 semitones); Freeze
   holds the tail and stops new input. Polyphonic pitch shifting and a harmonizer are not
-  implemented.
+  implemented. Grain window oscillators rotate by the current pitch increment and
+  re-anchor to the exact phase at wraps and periodically during steady rotation.
+  At small increments the rotation uses bounded sine and cosine polynomial terms.
 - **Juno Chorus** is an original rate-scaled implementation informed by the Juno-60 BBD
   measurements of the MIT Junologue project: fixed 0.513/0.863 Hz triangle LFOs and a
   1.66–5.35 ms delay. **Flanger** adds `Jet +` and `Jet -` header modes that sweep
@@ -247,6 +250,9 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   plain-allpass loop for the high-frequency splash. The stage count, coefficient range,
   echo times, loop gains and levels are NAM Grid's own, measured against the chirp,
   decay and level tests; no published code or parameters were copied.
+  The two spring cascades use interleaved state and run in parallel with SSE2 on x86
+  and NEON on ARM64. Both SIMD paths expand the allpass output to remove a
+  dependency on the flushed state.
 - **Wah** follows [Simper's trapezoidal SVF equations](https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf)
   for its band-pass and body voicing, with 5 ms Position smoothing and zero-linear-delay ADAA1 peak saturation, without third-party code.
 - **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.

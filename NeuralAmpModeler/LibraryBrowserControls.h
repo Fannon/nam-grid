@@ -1,6 +1,8 @@
 #pragma once
 #include "CaptureArtwork.h"
 #include <cstdio>
+#include <iterator>
+#include <set>
 #include <span>
 #include "LibraryBrowser.h"
 #include "ITextEntryControl.h"
@@ -191,7 +193,7 @@ public:
     mTitle = new HintLabel(IRECT(24, 8, 240, 48), "Library browser", Text(24.f),
       "Select to inspect. Double-click or Enter to load. Up/Down and Page Up/Down browse; Ctrl/Cmd+F searches; Escape closes.", Icon::Browse);
     AddChildControl(mTitle);
-    mDetailsHeading = new HintLabel(IRECT(kDetailsTextL, kPanelTop, grid_layout::pageRight - 16.f, kListTop), "", Text(), "");
+    mDetailsHeading = new HintLabel(IRECT(kDetailsTextL, kPanelTop, kDetailsRight, kListTop), "", Text(), "");
     AddChildControl(mDetailsHeading);
     auto modules = std::make_shared<nam_library::Snapshot>();
     for (const auto& group : nam_library::kModuleGroups)
@@ -410,6 +412,17 @@ public:
       const float y = kListTop + row * kRowHeight;
       const bool selected = nam_library::SamePath(folder.path, View().folder);
       if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(26, y, 225, y + kRowHeight));
+      if (!folder.path.empty() && mExpandableFolders.count(folder.path))
+      {
+        // Open folders point down, folded folders point at their hidden children.
+        const bool open = !mCollapsedFolders.count(folder.path);
+        const float cx = 36.f + std::min(folder.depth, 7) * 12 - 9.f, cy = y + kRowHeight * .5f;
+        g.PathMoveTo(cx + (open ? -3.5f : -2.5f), cy + (open ? -2.5f : -3.5f));
+        g.PathLineTo(cx + (open ? 3.5f : 2.5f), cy + (open ? -2.5f : 0.f));
+        g.PathLineTo(cx + (open ? 0.f : -2.5f), cy + (open ? 2.5f : 3.5f));
+        g.PathClose();
+        g.PathFill(muted);
+      }
       FittedText(g, Text(14.f, selected ? accent : text), folder.label.c_str(),
                  IRECT(36.f + std::min(folder.depth, 7) * 12, y, 218, y + kRowHeight));
     }
@@ -443,13 +456,13 @@ public:
     // Errors and load results sit just above the action they concern.
     if (!mStatus.empty())
       DrawClippedText(g, Text(12.f, IColor(255, 238, 147, 122)).WithVAlign(EVAlign::Bottom), mStatus.c_str(),
-                          IRECT(kDetailsTextL, FooterTop() - 44, grid_layout::pageRight - 32, FooterTop() - 6));
+                          IRECT(kDetailsTextL, FooterTop() - 44, kDetailsRight, FooterTop() - 6));
   }
 
   void OnMouseDown(float x, float y, const IMouseMod&) override
   {
     if (y < kListTop || y >= ListBottom()) return;
-    if (x >= mApply->GetRECT().R - 7 && x <= mApply->GetRECT().R && y < FooterTop() - 6 && mDetailsMaximum > 0)
+    if (x >= kDetailsScrollX && x <= kDetailsScrollX + 7.f && y < FooterTop() - 6 && mDetailsMaximum > 0)
     { mDrag = 3; DragScroll(y); return; }
     for (const auto& link : mDetailLinks)
       if (link.bounds.Contains(x, y))
@@ -490,6 +503,23 @@ public:
   }
   void OnMouseDblClick(float x, float y, const IMouseMod& mod) override
   {
+    if (y >= kListTop && y < FolderBottom() && x >= 24 && x <= 225)
+    {
+      // Double-click folds a folder row, hiding or restoring its descendants.
+      const int index = View().folderScroll + static_cast<int>((y - kListTop) / kRowHeight);
+      if (index >= 0 && index < static_cast<int>(mFolders.size()) && mExpandableFolders.count(mFolders[index].path))
+      {
+        const auto path = mFolders[index].path;
+        if (!mCollapsedFolders.erase(path))
+        {
+          mCollapsedFolders.insert(path);
+          // Keep the filter consistent with the rows that remain visible.
+          if (nam_library::Within(View().folder, path)) { View().folder = path; View().scroll = 0; }
+        }
+        Rebuild(true);
+      }
+      return;
+    }
     // iPlug2 reports a fast second click as a double-click instead of a mouse-down, so a star
     // cycles once more here; it must never also load the row.
     if (y >= kListTop && y < ListBottom() && x >= kStarLeft && x < kStarRight) { OnMouseDown(x, y, mod); return; }
@@ -545,6 +575,10 @@ private:
   static constexpr float kListL = 250.f, kDetailsL = grid_layout::pageRight - 264.f, kListR = kDetailsL - 16.f;
   static constexpr float kListScrollL = kListR - 9.f, kNameL = 286.f, kNameR = kListR - 20.f;
   static constexpr float kDetailsTextL = kDetailsL + 12.f, kDetailsValueL = kDetailsL + 84.f;
+  // Details content keeps the same inset on both sides; the scrollbar sits inside
+  // the right inset, level with the footer actions.
+  static constexpr float kDetailsRight = grid_layout::pageRight - 12.f;
+  static constexpr float kDetailsScrollX = grid_layout::pageRight - 9.f;
   // The star sits in the row's left margin, clear of the name text.
   static constexpr float kStarCenter = 270.f, kStarLeft = 256.f, kStarRight = 284.f;
   int Rows() const { return static_cast<int>((ListBottom() - kListTop) / kRowHeight); }
@@ -562,7 +596,8 @@ private:
     {
       auto slot = GridSlotName(mSlot);
       slot.erase(std::remove(slot.begin(), slot.end(), ' '), slot.end()); // Matches the tile ID.
-      mTitle->SetStr(((mSecondaryIR ? "IR B for " : "Browse for ") + slot).c_str());
+      const char* prefix = mSecondaryIR ? "IR B for " : mContextKind == nam_library::FileKind::IR ? "IR A for " : "Browse for ";
+      mTitle->SetStr((prefix + slot).c_str());
     }
     int allowed = 0;
     for (int i = 0; i < 4; ++i) allowed += !mSecondaryIR && nam_library::Allows(mContext, kTabs[i]);
@@ -663,7 +698,7 @@ private:
     Rebuild();
     if (!IsHidden()) mSearch->Focus();
   }
-  void Rebuild()
+  void Rebuild(bool folderFoldChanged = false)
   {
     mDetailLinks.clear();
     const auto snapshot = PLUG()->GetCaptureLibrary();
@@ -692,14 +727,36 @@ private:
       mFolderKind = mKind;
       if (mKind == nam_library::FileKind::Module)
       {
-        mFolders = {{{}, "All categories"}};
+        mUnfilteredFolders = {{{}, "All categories"}};
         for (const auto& group : nam_library::kModuleGroups)
-          mFolders.push_back({std::filesystem::u8path(group.name), group.name});
+          mUnfilteredFolders.push_back({std::filesystem::u8path(group.name), group.name});
       }
-      else mFolders = nam_library::BrowserFolders(*mLibrary, mKind, mRoots);
+      else mUnfilteredFolders = nam_library::BrowserFolders(*mLibrary, mKind, mRoots);
       if (ContextApplies() && !mContextRoot.empty()
-          && std::none_of(mFolders.begin(), mFolders.end(), [this](const auto& f) { return nam_library::SamePath(f.path, mContextRoot); }))
-        mFolders.push_back({mContextRoot, "Current folder"});
+          && std::none_of(mUnfilteredFolders.begin(), mUnfilteredFolders.end(), [this](const auto& f) { return nam_library::SamePath(f.path, mContextRoot); }))
+        mUnfilteredFolders.push_back({mContextRoot, "Current folder"});
+      mExpandableFolders.clear();
+      for (const auto& folder : mUnfilteredFolders)
+      {
+        const auto parent = folder.path.parent_path();
+        if (!parent.empty() && parent != folder.path) mExpandableFolders.insert(parent);
+      }
+    }
+    if (refreshFolders || folderFoldChanged)
+    {
+      // Keep the full list cached so toggling a fold only updates the visible rows.
+      mFolders.clear();
+      std::copy_if(mUnfilteredFolders.begin(), mUnfilteredFolders.end(), std::back_inserter(mFolders), [this](const auto& folder) {
+        for (auto child = folder.path; !child.empty();)
+        {
+          auto parent = child.parent_path();
+          // A filesystem root is its own parent.
+          if (parent.empty() || parent == child) break;
+          if (mCollapsedFolders.count(parent)) return false;
+          child = std::move(parent);
+        }
+        return true;
+      });
     }
     if (std::none_of(mFolders.begin(), mFolders.end(), [this](const auto& f) {
       return nam_library::SamePath(f.path, View().folder);
@@ -923,32 +980,68 @@ private:
     return tooltip;
   }
 
+  // Plot bounds, their labels and the space those labels need. Callers share one
+  // gutter between stacked plots so their axes stay aligned.
+  struct ProfileBounds { double low, high, minHz; };
+
+  static ProfileBounds ProfileAxisBounds(std::span<const ProfileCurve> curves, ProfileAxis axis)
+  {
+    ProfileBounds bounds{0., 0., 30.};
+    for (const auto& curve : curves)
+      for (const auto& point : curve)
+        if (point.gainDb)
+        {
+          bounds.low = std::min(bounds.low, *point.gainDb);
+          bounds.high = std::max(bounds.high, *point.gainDb);
+          bounds.minHz = std::min(bounds.minHz, point.input);
+        }
+    if (axis == ProfileAxis::IRFrequency || axis == ProfileAxis::Decay)
+    {
+      bounds.low = std::min(-6., 6. * std::floor(bounds.low / 6.));
+      bounds.high = 0.;
+    }
+    else
+    {
+      const auto step = std::max(3., std::ceil((bounds.high - bounds.low) / 12.) * 6.);
+      bounds.low = step * std::floor(bounds.low / step);
+      bounds.high = std::max(bounds.low + 2. * step, step * std::ceil(bounds.high / step));
+    }
+    return bounds;
+  }
+
+  // The lowest and highest gridline carry a label, with zero when the data crosses
+  // it. Only the top label names the unit, so the gutter stays narrow.
+  static std::vector<std::pair<double, std::string>> ProfileDbLabels(const ProfileBounds& bounds)
+  {
+    const auto tick = [](double db, const char* units = "") { return std::to_string(std::lround(db)) + units; };
+    std::vector<std::pair<double, std::string>> labels{{bounds.low, tick(bounds.low)}};
+    if (bounds.low < 0. && bounds.high > 0.) labels.push_back({0., tick(0.)});
+    labels.push_back({bounds.high, tick(bounds.high, " dB")});
+    return labels;
+  }
+
+  static float ProfileGutter(IGraphics& g, std::span<const ProfileCurve> curves, ProfileAxis axis)
+  {
+    using namespace grid_ui;
+    const auto label = Text(11.f, muted);
+    float width = 0.f;
+    for (const auto& [value, text] : ProfileDbLabels(ProfileAxisBounds(curves, axis)))
+    {
+      IRECT measured;
+      g.MeasureText(label, text.c_str(), measured);
+      width = std::max(width, measured.W());
+    }
+    return std::ceil(width) + 5.f;
+  }
+
   static void DrawProfilePlot(IGraphics& g, const IRECT& plot, std::span<const ProfileCurve> curves, ProfileAxis axis,
                               double upper = 20000., const std::optional<std::array<double, 2>>& band = std::nullopt)
   {
     using namespace grid_ui;
     const bool frequency = axis == ProfileAxis::Frequency || axis == ProfileAxis::IRFrequency;
     const auto label = Text(11.f, muted);
-    double low = 0., high = 0., minHz = 30.;
-    for (const auto& curve : curves)
-      for (const auto& point : curve)
-        if (point.gainDb)
-        {
-          low = std::min(low, *point.gainDb);
-          high = std::max(high, *point.gainDb);
-          minHz = std::min(minHz, point.input);
-        }
-    if (axis == ProfileAxis::IRFrequency || axis == ProfileAxis::Decay)
-    {
-      low = std::min(-6., 6. * std::floor(low / 6.));
-      high = 0.;
-    }
-    else
-    {
-      const auto step = std::max(3., std::ceil((high - low) / 12.) * 6.);
-      low = step * std::floor(low / step);
-      high = std::max(low + 2. * step, step * std::ceil(high / step));
-    }
+    const auto bounds = ProfileAxisBounds(curves, axis);
+    const double low = bounds.low, high = bounds.high, minHz = bounds.minHz;
     const auto plotX = [&](double input) {
       if (axis == ProfileAxis::InputLevel) return ProfileLevelX(plot.L, plot.R, input);
       const auto fraction = frequency ? std::log(input / minHz) / std::log(upper / minHz) : input / upper;
@@ -961,19 +1054,21 @@ private:
       if (x2 >= x1) g.FillRect(neutralColor.WithOpacity(.2f), IRECT(x1, plot.T, std::max(x1 + 1.f, x2), plot.B));
     }
     const auto grid = border.WithOpacity(.5f);
-    const auto markDb = [&](double db, const char* units = "") {
+    for (const auto& [db, tick] : ProfileDbLabels(bounds))
+    {
       const auto gy = plotY(db);
       g.DrawLine(grid, plot.L, gy, plot.R, gy);
-      const auto tick = std::to_string(std::lround(db)) + units;
       g.DrawText(label.WithAlign(EAlign::Far), tick.c_str(), IRECT(kDetailsTextL, gy - 7.f, plot.L - 5.f, gy + 7.f));
-    };
-    markDb(low, " dB");
-    if (low < 0. && high > 0.) markDb(0.);
-    markDb(high);
+    }
     const auto markInput = [&](double value, const char* tick) {
       const auto x = plotX(value);
       g.DrawLine(grid, x, plot.T, x, plot.B);
-      g.DrawText(label.WithAlign(EAlign::Center), tick, IRECT(x - 21.f, plot.B + 1.f, x + 21.f, plot.B + 15.f));
+      // Keep the end ticks inside the plot instead of centring them into the margins.
+      IRECT box(x - 16.f, plot.B + 1.f, x + 16.f, plot.B + 15.f);
+      auto align = EAlign::Center;
+      if (box.L < plot.L) { box.L = plot.L; align = EAlign::Near; }
+      else if (box.R > plot.R) { box.R = plot.R; align = EAlign::Far; }
+      g.DrawText(label.WithAlign(align), tick, box);
     };
     if (frequency)
     {
@@ -1021,9 +1116,13 @@ private:
     const bool pickDistortion = HasPickDistortion(character);
     g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + CaptureProfileHeight(profile, pickDistortion) - 7.f), 4.f);
     y += 12.f;
-    const float left = kDetailsTextL + 36.f, plotRight = right - 22.f;
     const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
     const bool gain = HasProfileSamples(profile.gainSweep);
+    // The curves take the width their y-axis labels do not need, leaving only a
+    // hairline gap inside the panel border.
+    const float plotRight = right - 6.f;
+    const float left = kDetailsTextL + std::max(ProfileGutter(g, profile.response, ProfileAxis::Frequency),
+                                                ProfileGutter(g, {&profile.gainSweep, 1}, ProfileAxis::InputLevel));
     if (frequency)
     {
       DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
@@ -1095,8 +1194,10 @@ private:
     using namespace grid_ui;
     g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + IRProfileHeight(profile) - 7.f), 4.f);
     y += 12.f;
-    const float left = kDetailsTextL + 36.f, plotRight = right - 22.f;
     const bool frequency = !profile.response[0].empty();
+    const float plotRight = right - 6.f;
+    const float left = kDetailsTextL + std::max(frequency ? ProfileGutter(g, profile.response, ProfileAxis::IRFrequency) : 0.f,
+                                                ProfileGutter(g, {&profile.decay, 1}, ProfileAxis::Decay));
     if (frequency)
     {
       DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
@@ -1127,7 +1228,7 @@ private:
     if (!file) { mDetailsCacheValid = false; return; }
     // Content flows from the header down; the actions stay pinned to the footer.
     const float bottom = FooterTop() - (mStatus.empty() ? 6.f : 48.f);
-    const float scrollX = mApply->GetRECT().R - 7.f, right = scrollX - 8.f;
+    const float scrollX = kDetailsScrollX, right = kDetailsRight;
     const auto valueStyle = Text(13.f, text).WithVAlign(EVAlign::Top);
     const auto labelStyle = Text(12.f, muted).WithVAlign(EVAlign::Top);
     auto* context = static_cast<NVGcontext*>(g.GetDrawContext());
@@ -1238,6 +1339,12 @@ private:
         }
         if (!line.runs.empty()) mDetailsLines.push_back(line);
       };
+      // Artwork identifies the file at a glance, so it leads everything below the heading.
+      if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
+      {
+        const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
+        mDetailsLines.push_back({"", {}, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, DetailVisual::Artwork});
+      }
       for (size_t i = 0; i < primaryRows; ++i) appendRow(rows[i]);
       if (mCaptureProfile)
       {
@@ -1246,11 +1353,6 @@ private:
       }
       else if (mIRProfile)
         mDetailsLines.push_back({"", {}, false, false, IRProfileHeight(*mIRProfile), DetailVisual::Profile});
-      if (mArtworkWidth > 0 && mArtworkHeight > 0 && right > kDetailsTextL)
-      {
-        const auto scale = std::min((right - kDetailsTextL) / mArtworkWidth, 124.f / mArtworkHeight);
-        mDetailsLines.push_back({"", {}, false, false, static_cast<int>(std::ceil(scale * mArtworkHeight)) + 8, DetailVisual::Artwork});
-      }
       for (size_t i = primaryRows; i < rows.size(); ++i) appendRow(rows[i]);
       mDetailsContentHeight = 0;
       for (const auto& line : mDetailsLines) mDetailsContentHeight += line.height;
@@ -1374,7 +1476,9 @@ private:
   std::filesystem::path mContextRoot;
   bool mPendingSelection = false;
   std::vector<size_t> mResults;
-  std::vector<nam_library::BrowserFolder> mFolders;
+  std::vector<nam_library::BrowserFolder> mUnfilteredFolders, mFolders;
+  // Folded and expandable folder rows, keyed by path so they survive tab switches.
+  std::set<std::filesystem::path> mCollapsedFolders, mExpandableFolders;
   std::vector<std::string> mRoots;
   std::string mStatus;
   std::string mLastDetailsTooltip, mDetailsHeadingText, mDetailsProfileTooltip;

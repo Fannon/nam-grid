@@ -54,7 +54,7 @@ To update, replace the plugin files with the new version. Your rigs, projects an
 
 ## Make your first sound
 
-A new NAM Grid starts with an empty grid. Bring your own `.nam` captures and cabinet IRs. On first start, NAM Grid creates **NAM Captures**, **IRs**, and **Presets** folders in `Documents/NAM Grid`. The **Empty** and **Drive Examples** rigs are ready to use with your captures or with the built-in effects alone.
+A new NAM Grid starts with an empty grid. Bring your own `.nam` captures and cabinet IRs. On first start, NAM Grid creates **NAM Captures**, **IRs**, and **Presets** folders in `Documents/NAM Grid`.
 
 ![Example rig in the NAM Grid editor](screenshots/grid.png)
 

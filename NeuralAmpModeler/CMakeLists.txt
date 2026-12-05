@@ -126,10 +126,6 @@ set_tests_properties(ir-profile PROPERTIES TIMEOUT 30 LABELS "library")
 file(GLOB NAM_RESOURCES CONFIGURE_DEPENDS "resources/fonts/*.ttf")
 list(APPEND NAM_RESOURCES "${PROJECT_SOURCE_DIR}/ThirdPartyNotices.txt")
 configure_file("${PROJECT_SOURCE_DIR}/ThirdPartyNotices.txt" "${CMAKE_BINARY_DIR}/out/ThirdPartyNotices.txt" COPYONLY)
-add_executable(nam-default-content-tests ../tests/default_content_tests.cpp)
-target_include_directories(nam-default-content-tests PRIVATE . ../NeuralAmpModelerCore/Dependencies/nlohmann)
-target_compile_features(nam-default-content-tests PRIVATE cxx_std_20)
-add_test(NAME default-content COMMAND nam-default-content-tests)
 set(NAM_PLATFORM_SOURCES)
 if(UNIX AND NOT APPLE)
   set(NAM_EMBEDDED_FONT "${CMAKE_BINARY_DIR}/generated/EmbeddedFont.cpp")
@@ -358,6 +354,9 @@ foreach(format IN LISTS NAM_FORMATS)
         COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:nam-grid-${suffix}>"
         COMMENT "Ad-hoc signing nam-grid.${suffix}"
         VERBATIM)
+      add_test(NAME macos-lanczos-storage-${suffix}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/macos_table_storage.py"
+          "$<TARGET_FILE:nam-grid-${suffix}>")
     endif()
     if(WIN32)
       target_sources(nam-grid-${suffix} PRIVATE resources/main.rc)

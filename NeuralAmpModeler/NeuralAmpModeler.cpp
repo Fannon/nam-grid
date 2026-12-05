@@ -1,7 +1,5 @@
 #include "PerformanceSceneState.h"
 #include "NoisePrintState.h"
-#include "DrivePresets.h"
-#include "FactoryContent.h"
 #include "ModulePresets.h"
 #include "EmbeddedFont.h"
 #include <fstream>
@@ -196,22 +194,22 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
   mIrFolders = librarySettings.irFolders;
   mPresetFolders = librarySettings.presetFolders;
   mEmptyRig = _CurrentRig(); // A fresh instance is the empty grid New returns to.
-  factory_content::Install(prepared.newNamFolder, prepared.newPresetFolder, mEmptyRig, drive_presets::Make(mEmptyRig));
-  const auto content = user_paths::ContentFolder();
-  mFactoryLibraryFiles = {nam_library::PathText(content / "Presets" / "Empty.ngrid")};
-  // Only names are needed here; avoid copying the complete parameter bank for every recipe.
-  for (const auto& example : drive_presets::Make(nlohmann::json::object()))
-    mFactoryLibraryFiles.push_back(nam_library::PathText(content / "Presets" / "Drive Examples"
-      / (example.at("PresetName").get<std::string>() + ".ngrid")));
-  // Scans canonicalize source folders. Match that spelling for short Windows paths and
-  // directory aliases too, or a factory-only cache can be mistaken for user content.
-  for (auto& file : mFactoryLibraryFiles)
-  {
+  // Legacy starter presets can be the only entries in an index from an older version.
+  // Keep recognizing them so that cache still triggers a scan for the user's files.
+  const auto canonicalFolder = [](const std::filesystem::path& folder) {
     std::error_code error;
-    const auto canonical = std::filesystem::weakly_canonical(std::filesystem::u8path(file), error);
-    if (!error) file = nam_library::PathText(canonical);
-  }
-  // Start the background scan only after the bundled files exist.
+    const auto canonical = std::filesystem::weakly_canonical(folder, error);
+    return error ? folder : canonical;
+  };
+  const auto presets = canonicalFolder(user_paths::ContentFolder() / "Presets");
+  const auto examples = canonicalFolder(presets / "Drive Examples");
+  mFactoryLibraryFiles = {nam_library::PathText(presets / "Empty.ngrid")};
+  for (const char* name : {"Drive - Screamer", "Drive - Rodent", "Drive - Bass Edge", "Drive - Parallel OD",
+                          "Drive - Sustain Fuzz", "Drive - Cascaded Preamp", "Drive - Treble Drive", "Drive - Blues OD",
+                          "Drive - Transparent OD", "Drive - Vintage Fuzz", "Drive - Bender Fuzz", "Drive - Octave Fuzz",
+                          "Drive - Gated Fuzz", "Drive - Sub Fuzz", "Boost - Flat", "Boost - Tight", "Boost - Warm",
+                          "Bass - Split Warm", "Bass - Split Edge"})
+    mFactoryLibraryFiles.push_back(nam_library::PathText(examples / (std::string(name) + ".ngrid")));
   SetLibraryFolders(nam_library::FileKind::NAM, librarySettings.namFolders);
 
   static_assert(PLUG_WIDTH == grid_layout::width && PLUG_HEIGHT == grid_layout::height, "config.h and GridLayout.h must agree");
@@ -860,35 +858,6 @@ void NeuralAmpModeler::SetLibraryFolders(nam_library::FileKind kind, std::vector
   _UpdateLibraryControls();
 }
 
-std::string NeuralAmpModeler::InstallFactoryContent(const std::filesystem::path& folder)
-{
-  const auto nam = folder / "NAM Captures", presets = folder / "Presets";
-  // Check the limit before writing files, preserving existing library order.
-  const auto add = [&](nam_library::FileKind kind, const std::filesystem::path& path) {
-    auto folders = GetLibraryFolders(kind);
-    const auto name = nam_library::PathText(path);
-    const bool known = std::any_of(folders.begin(), folders.end(), [&](const auto& existing) {
-      return nam_library::NormalizeFolders({existing, name}).size() == 1;
-    });
-    if (!known && folders.size() >= 32)
-      throw std::runtime_error("The library already has 32 folders of this type. Remove a folder before installing factory content.");
-    if (!known) folders.push_back(name);
-    return nam_library::NormalizeFolders(folders);
-  };
-  try
-  {
-    const auto namFolders = add(nam_library::FileKind::NAM, nam);
-    const auto presetFolders = add(nam_library::FileKind::RigPreset, presets);
-    const auto error = factory_content::Install(nam, presets, mEmptyRig, drive_presets::Make(mEmptyRig));
-    if (!error.empty()) return error;
-    SetLibraryFolders(nam_library::FileKind::NAM, namFolders, true);
-    SetLibraryFolders(nam_library::FileKind::RigPreset, presetFolders, true);
-    RescanCaptureFolder();
-    return {};
-  }
-  catch (const std::exception& error) { return error.what(); }
-}
-
 void NeuralAmpModeler::_ReloadLibraryFolders()
 {
   const auto file = CaptureSettingsFile();
@@ -1075,7 +1044,8 @@ std::string NeuralAmpModeler::LoadSlotIR(size_t slot, const char* path)
   const std::string hashB = keepB ? mSlotIR2Hashes[slot] : "";
   const std::string missingPathB = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepB ? mSlotIR2Paths[slot].Get() : "";
   const std::string missingHashB = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepB ? mSlotIR2Hashes[slot] : "";
-  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, path ? path : "", {}, pathB, hashB);
+  const auto length = path && *path ? IRLengthChoice::Detect : IRLengthChoice::Keep;
+  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, path ? path : "", {}, pathB, hashB, length);
   if (error.empty())
   {
     if (!missingPathB.empty())
@@ -1098,7 +1068,8 @@ std::string NeuralAmpModeler::LoadSlotIR2(size_t slot, const char* path)
   const std::string hashA = keepA ? mSlotHashes[slot] : "";
   const std::string missingPathA = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepA ? mSlotPaths[slot].Get() : "";
   const std::string missingHashA = mSlotEffects[slot] == SlotEffect::CabinetIR && !keepA ? mSlotHashes[slot] : "";
-  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, pathA, hashA, path ? path : "", {});
+  const auto length = path && *path ? IRLengthChoice::Detect : IRLengthChoice::Keep;
+  const auto error = _StageSlot(slot, SlotEffect::CabinetIR, pathA, hashA, path ? path : "", {}, length);
   if (error.empty())
   {
     if (!missingPathA.empty())
@@ -1196,7 +1167,9 @@ std::string NeuralAmpModeler::_PreviewSlot(SlotEffect effect, const std::string&
     auto processing = config;
     if (!otherLoaded)
       (secondaryIR ? processing.path : processing.pathB).clear();
-    auto prepared = PrepareSlot(std::move(processing), mSampleRatePrepared, mMaxBlockPrepared);
+    const auto length = cabinet && !path.empty() && found == mPreviewChoices.end() ? IRLengthChoice::Detect : IRLengthChoice::Keep;
+    auto prepared = PrepareSlot(std::move(processing), mSampleRatePrepared, mMaxBlockPrepared, length);
+    config.values[17 + uIRLength] = prepared.config.values[17 + uIRLength];
     prepared.config = std::move(config);
     _CommitSlot(mPreviewSlot, std::move(prepared), true, false);
     return {};
@@ -2725,7 +2698,7 @@ void NeuralAmpModeler::_ResolveLibraryFiles()
   if (changed) _NotifyHostStateChanged();
 }
 std::string NeuralAmpModeler::_StageSlot(size_t slot, SlotEffect effect, const std::string& path, const std::string& expectedHash,
-                                         const std::string& pathB, const std::string& expectedHashB)
+                                         const std::string& pathB, const std::string& expectedHashB, IRLengthChoice irLength)
 {
   const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots)
@@ -2767,7 +2740,7 @@ std::string NeuralAmpModeler::_StageSlot(size_t slot, SlotEffect effect, const s
       resolveFile(config.path, expectedHash, effect == SlotEffect::CabinetIR, config.hash);
     if (effect == SlotEffect::CabinetIR)
       resolveFile(config.pathB, expectedHashB, true, config.hashB);
-    _CommitSlot(slot, PrepareSlot(std::move(config), mSampleRatePrepared, mMaxBlockPrepared), false);
+    _CommitSlot(slot, PrepareSlot(std::move(config), mSampleRatePrepared, mMaxBlockPrepared, irLength), irLength == IRLengthChoice::Detect);
   }
   catch (const std::exception& error)
   {

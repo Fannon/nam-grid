@@ -29,8 +29,10 @@ struct PreparedSlot
   grid_response_fft::IRPreview irPreview{};
 };
 
+enum class IRLengthChoice { Keep, Detect };
+
 // Control thread only. Prepare every affected resource before changing any slot.
-inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
+inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block, IRLengthChoice irLength = IRLengthChoice::Keep)
 {
   if (!IsValidSlotEffect(config.effect))
     throw std::runtime_error("Invalid slot effect");
@@ -60,7 +62,6 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
       if (!std::all_of(right.begin(), right.end(), [](float x) { return std::isfinite(x); }))
         throw std::runtime_error("Invalid impulse response");
     };
-    const auto mode = static_cast<AdaptiveIR::Mode>(config.values[17 + uIRLength]);
     const double previewRate = rate > 0. ? rate : 48000.;
     dsp::ImpulseResponse::IRData dataA, dataB;
     std::vector<float> rightA, rightB;
@@ -68,6 +69,28 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block)
       loadWav(config.path, dataA, rightA);
     if (!config.pathB.empty())
       loadWav(config.pathB, dataB, rightB);
+    if (irLength == IRLengthChoice::Detect)
+    {
+      const auto hasLongTail = [previewRate](const auto& left, const auto& right) {
+        if (left.mRawAudio.empty()) return false;
+        const auto limit = std::ceil(AdaptiveIR::cabinetSamples * left.mRawAudioSampleRate / previewRate);
+        if (limit >= left.mRawAudio.size()) return false;
+        const auto cutoff = static_cast<size_t>(limit);
+        // Ignore padding and residual noise below -60 dB relative to each channel's peak.
+        const auto hasTail = [cutoff](const auto& taps) {
+          if (taps.size() <= cutoff) return false;
+          float peak = 0.f;
+          for (float tap : taps) peak = std::max(peak, std::abs(tap));
+          return std::any_of(taps.begin() + cutoff, taps.end(), [peak](float tap) {
+            return std::abs(tap) > peak * .001f;
+          });
+        };
+        return hasTail(left.mRawAudio) || hasTail(right);
+      };
+      config.values[17 + uIRLength] = static_cast<int>(hasLongTail(dataA, rightA) || hasLongTail(dataB, rightB)
+        ? AdaptiveIR::Mode::Long : AdaptiveIR::Mode::Cabinet);
+    }
+    const auto mode = static_cast<AdaptiveIR::Mode>(config.values[17 + uIRLength]);
     if (!dataA.mRawAudio.empty() && !dataB.mRawAudio.empty())
       irPreview = grid_response_fft::ComputeDualIRPreview(
         dataA.mRawAudio, rightA, dataA.mRawAudioSampleRate,

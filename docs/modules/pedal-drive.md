@@ -160,26 +160,6 @@ The grid compensates the lanes' reported processing delays, including Pedal Driv
 Filter phase and nonlinear coloration can still change the combined tone. Check the result
 in mono and leave Lane timing at zero unless you deliberately want a timing offset.
 
-## Example rigs
-
-Fresh installations include **Drive Examples** in the preset library. Existing users can
-choose **Settings > Install example presets...** and select a preset folder.
-NAM Grid adds Empty and the Drive Examples while preserving existing files.
-Loading an example replaces the current rig.
-
-The examples contain effects without external capture or IR dependencies:
-
-- **Drive - [style]** starts each Pedal Drive voice in Pre1. Bass Edge includes local
-  Low keep; the other voices start without it.
-- **Boost - Flat**, **Boost - Tight** and **Boost - Warm** use clean Boost. Tight raises
-  the low cut and brightens Tilt; Warm tilts toward the bass.
-- **Bass - Split Warm** uses Cascaded Preamp in B1; **Bass - Split Edge** uses Bass Edge.
-  Both retain the grid's low branch in A and disable local Low keep.
-
-Add your amp/cabinet processing where needed. For guitar, try the drive before a NAM amp
-capture followed by a cabinet IR if the capture does not already include one. The examples
-are starting points; their output trims are not automatic loudness matching.
-
 ## Choosing a voice or a NAM capture
 
 Use Pedal Drive when you want to adjust the voicing, clipping character and clean-low

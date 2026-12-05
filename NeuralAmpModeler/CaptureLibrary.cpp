@@ -799,10 +799,10 @@ UserSettings PrepareUserSettings(const std::filesystem::path& settingsFile, cons
     settings.presetChosen = !settings.presetFolders.empty();
   }
   const auto adopt = [&](std::vector<std::string>& folders, bool& chosen, const char* name) {
-    if (chosen || contentFolder.empty()) return std::filesystem::path{};
+    if (chosen || contentFolder.empty()) return;
     const auto folder = contentFolder / name;
     std::filesystem::create_directories(folder, error);
-    if (error) return std::filesystem::path{};
+    if (error) return;
     // A commented .ignore shows that hiding files is possible; comments match nothing.
     if (const auto ignore = folder / ".ignore"; !std::filesystem::exists(ignore, error))
       std::ofstream(ignore, std::ios::binary)
@@ -812,11 +812,10 @@ UserSettings PrepareUserSettings(const std::filesystem::path& settingsFile, cons
            "# *DI.nam\n";
     folders = {PathText(folder)};
     chosen = changed = true;
-    return folder;
   };
   adopt(settings.namFolders, settings.namChosen, "NAM Captures");
   adopt(settings.irFolders, settings.irChosen, "IRs");
-  result.newPresetFolder = adopt(settings.presetFolders, settings.presetChosen, "Presets");
+  adopt(settings.presetFolders, settings.presetChosen, "Presets");
   if (changed && !settingsFile.empty())
     result.saved = WriteSettings(settingsFile, settings);
   return result;

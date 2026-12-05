@@ -4,7 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
-- New plugin instances open faster once the example presets are installed. **Settings > Install example presets...** now adds Empty and the Drive Examples directly to the chosen preset folder.
+- Fresh installations start with an empty preset library and skip generating sample rigs. The Settings installer is gone. Previously installed presets stay in your library.
 - The installed macOS plugins are smaller. The Lanczos resampler generates the same tables at runtime.
 
 - IR slots have A and B selectors with load indicators. Loading a new impulse response picks Cabinet or Long IR based on its tail, and the slot badge shows the chosen length. Existing rigs keep their saved setting.

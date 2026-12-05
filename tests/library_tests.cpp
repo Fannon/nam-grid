@@ -359,7 +359,6 @@ int main(int argc, char** argv)
     assert(first.settings.namFolders == std::vector<std::string>{PathText(home / "NAM Captures")});
     assert(first.settings.irFolders == std::vector<std::string>{PathText(home / "IRs")});
     assert(first.settings.presetFolders == std::vector<std::string>{PathText(home / "Presets")});
-    assert(first.newPresetFolder == home / "Presets");
     for (const char* folder : {"NAM Captures", "IRs", "Presets"})
     {
       // Each default folder has a commented .ignore that shows the feature but hides nothing.
@@ -369,7 +368,7 @@ int main(int argc, char** argv)
     }
     // Later starts keep the file as it is and report no new preset folder.
     const auto again = PrepareUserSettings(settingsFile, {}, home);
-    assert(again.newPresetFolder.empty() && again.settings.namFolders == first.settings.namFolders);
+    assert(again.settings.namFolders == first.settings.namFolders);
     // An explicitly emptied list stays empty; a list missing from the file is still defaulted.
     auto chosen = again.settings;
     chosen.irFolders.clear();
@@ -379,7 +378,7 @@ int main(int argc, char** argv)
     std::ofstream(settingsFile) << stored;
     const auto edited = PrepareUserSettings(settingsFile, {}, home);
     assert(edited.settings.irFolders.empty() && edited.settings.namFolders == first.settings.namFolders);
-    assert(edited.settings.presetFolders == first.settings.presetFolders && edited.newPresetFolder == home / "Presets");
+    assert(edited.settings.presetFolders == first.settings.presetFolders);
     assert(ReadSettings(settingsFile).irChosen && ReadSettings(settingsFile).presetChosen);
     // A legacy library.json migrates once: its folders and preferences are kept, and its empty
     // lists (older builds had no defaults) receive the defaults.

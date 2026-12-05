@@ -1,7 +1,5 @@
 #include "PerformanceSceneState.h"
 #include "NoisePrintState.h"
-#include "DrivePresets.h"
-#include "FactoryContent.h"
 #include "ModulePresets.h"
 #include "EmbeddedFont.h"
 #include <fstream>
@@ -196,21 +194,22 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
   mIrFolders = librarySettings.irFolders;
   mPresetFolders = librarySettings.presetFolders;
   mEmptyRig = _CurrentRig(); // A fresh instance is the empty grid New returns to.
-  if (!prepared.newPresetFolder.empty())
-    factory_content::Install(prepared.newPresetFolder, mEmptyRig, drive_presets::Make(mEmptyRig));
-  const auto content = user_paths::ContentFolder();
-  mFactoryLibraryFiles = {nam_library::PathText(content / "Presets" / "Empty.ngrid")};
-  for (const auto& name : drive_presets::Names())
-    mFactoryLibraryFiles.push_back(nam_library::PathText(content / "Presets" / "Drive Examples" / (name + ".ngrid")));
-  // Scans canonicalize source folders. Match that spelling for short Windows paths and
-  // directory aliases too, or a factory-only cache can be mistaken for user content.
-  for (auto& file : mFactoryLibraryFiles)
-  {
+  // Legacy starter presets can be the only entries in an index from an older version.
+  // Keep recognizing them so that cache still triggers a scan for the user's files.
+  const auto canonicalFolder = [](const std::filesystem::path& folder) {
     std::error_code error;
-    const auto canonical = std::filesystem::weakly_canonical(std::filesystem::u8path(file), error);
-    if (!error) file = nam_library::PathText(canonical);
-  }
-  // Start the background scan only after the bundled files exist.
+    const auto canonical = std::filesystem::weakly_canonical(folder, error);
+    return error ? folder : canonical;
+  };
+  const auto presets = canonicalFolder(user_paths::ContentFolder() / "Presets");
+  const auto examples = canonicalFolder(presets / "Drive Examples");
+  mFactoryLibraryFiles = {nam_library::PathText(presets / "Empty.ngrid")};
+  for (const char* name : {"Drive - Screamer", "Drive - Rodent", "Drive - Bass Edge", "Drive - Parallel OD",
+                          "Drive - Sustain Fuzz", "Drive - Cascaded Preamp", "Drive - Treble Drive", "Drive - Blues OD",
+                          "Drive - Transparent OD", "Drive - Vintage Fuzz", "Drive - Bender Fuzz", "Drive - Octave Fuzz",
+                          "Drive - Gated Fuzz", "Drive - Sub Fuzz", "Boost - Flat", "Boost - Tight", "Boost - Warm",
+                          "Bass - Split Warm", "Bass - Split Edge"})
+    mFactoryLibraryFiles.push_back(nam_library::PathText(examples / (std::string(name) + ".ngrid")));
   SetLibraryFolders(nam_library::FileKind::NAM, librarySettings.namFolders);
 
   static_assert(PLUG_WIDTH == grid_layout::width && PLUG_HEIGHT == grid_layout::height, "config.h and GridLayout.h must agree");
@@ -857,34 +856,6 @@ void NeuralAmpModeler::SetLibraryFolders(nam_library::FileKind kind, std::vector
     _NotifyHostStateChanged();
   }
   _UpdateLibraryControls();
-}
-
-std::string NeuralAmpModeler::InstallExamplePresets(const std::filesystem::path& folder)
-{
-  const auto guard = _LockControls();
-  if (folder.empty())
-    return "Choose a preset folder.";
-  try
-  {
-    auto folders = mPresetFolders;
-    const auto name = nam_library::PathText(folder);
-    const bool known = std::any_of(folders.begin(), folders.end(), [&](const auto& existing) {
-      return nam_library::NormalizeFolders({existing, name}).size() == 1;
-    });
-    if (!known && folders.size() >= 32)
-      return "The library already has 32 preset folders. Remove a folder first.";
-    const auto error = factory_content::Install(folder, mEmptyRig, drive_presets::Make(mEmptyRig));
-    if (!error.empty()) return error;
-    if (known)
-      RescanCaptureFolder();
-    else
-    {
-      folders.push_back(name);
-      SetLibraryFolders(nam_library::FileKind::RigPreset, std::move(folders), true);
-    }
-    return {};
-  }
-  catch (const std::exception& error) { return error.what(); }
 }
 
 void NeuralAmpModeler::_ReloadLibraryFolders()

@@ -1,14 +1,13 @@
 #pragma once
-#include "SlotDefaults.h"
-#include "ParameterLayout.h"
-#include "RigPreset.h"
+#include "../NeuralAmpModeler/SlotDefaults.h"
+#include "../NeuralAmpModeler/ParameterLayout.h"
+#include <json.hpp>
 #include <array>
 #include <string>
 #include <vector>
 
-// Small recipes over the current empty-rig snapshot, so examples acquire every
-// new state's defaults without duplicating complete parameter banks in JSON.
-namespace drive_presets
+// Recreate legacy drive presets over a current state snapshot to exercise preset recall.
+namespace legacy_drive_presets
 {
 inline constexpr std::array boostNames{"Boost - Flat", "Boost - Tight", "Boost - Warm"};
 inline constexpr std::array bassNames{"Bass - Split Warm", "Bass - Split Edge"};
@@ -16,17 +15,6 @@ inline constexpr std::array bassNames{"Bass - Split Warm", "Bass - Split Edge"};
 inline std::string PedalName(int style)
 {
   return std::string("Drive - ") + effect_modes::pedalNames[style];
-}
-
-inline std::vector<std::string> Names()
-{
-  std::vector<std::string> result;
-  result.reserve(effect_modes::pedalCount + boostNames.size() + bassNames.size());
-  for (int style = 0; style < effect_modes::pedalCount; ++style)
-    result.push_back(PedalName(style));
-  result.insert(result.end(), boostNames.begin(), boostNames.end());
-  result.insert(result.end(), bassNames.begin(), bassNames.end());
-  return result;
 }
 
 inline std::vector<nlohmann::json> Make(const nlohmann::json& empty)
@@ -89,4 +77,4 @@ inline std::vector<nlohmann::json> Make(const nlohmann::json& empty)
   return result;
 }
 
-} // namespace drive_presets
+} // namespace legacy_drive_presets

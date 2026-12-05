@@ -1,5 +1,5 @@
 #pragma once
-#include "../NeuralAmpModeler/DrivePresets.h"
+#include "LegacyDrivePresets.h"
 #include "../NeuralAmpModeler/SlotPedalDrive.h"
 
 template <class Save, class Load>
@@ -7,7 +7,7 @@ void TestPedalDriveClap(const clap_plugin* plugin, const json& cleared, Save sav
 {
   const auto* latency = static_cast<const clap_plugin_latency*>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
   assert(latency);
-  for (auto rig : drive_presets::Make(cleared))
+  for (auto rig : legacy_drive_presets::Make(cleared))
   {
     load(rig);
     assert(save().config() == rig);

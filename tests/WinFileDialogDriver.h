@@ -86,6 +86,49 @@ void Choose(const std::filesystem::path& path, Click click, bool dismiss = false
   assert(dismiss || delivered);
 }
 
+// Answer the next native Yes/No message box raised by click(), holding the first box
+// open for a moment first. A completion that runs again from the box's own message
+// loop raises another box during that hold; the returned count shows it.
+inline bool onceYes = false, onceAnswered = false;
+inline UINT onceHold = 0;
+inline int onceBoxes = 0;
+inline LRESULT CALLBACK AnswerOnce(int code, WPARAM w, LPARAM l)
+{
+  if (code == HCBT_ACTIVATE)
+  {
+    const auto box = reinterpret_cast<HWND>(w);
+    wchar_t type[32]{};
+    GetClassNameW(box, type, 32);
+    if (std::wstring(type) == L"#32770" && GetDlgItem(box, IDYES))
+    {
+      SetWindowPos(box, nullptr, -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+      onceAnswered = true;
+      const bool first = onceBoxes++ == 0;
+      if (first && onceHold)
+      {
+        SetTimer(box, 0x4e4751, onceHold, [](HWND window, UINT, UINT_PTR timer, DWORD) {
+          KillTimer(window, timer);
+          PostMessageW(window, WM_COMMAND, onceYes ? IDYES : IDNO, 0);
+        });
+      }
+      else
+        PostMessageW(box, WM_COMMAND, onceYes ? IDYES : IDNO, 0);
+    }
+  }
+  return CallNextHookEx(nullptr, code, w, l);
+}
+template <class Click>
+int ConfirmOnce(bool yes, Click click, UINT hold = 300)
+{
+  onceYes = yes; onceAnswered = false; onceBoxes = 0; onceHold = hold;
+  const auto hook = SetWindowsHookExW(WH_CBT, AnswerOnce, nullptr, GetCurrentThreadId());
+  assert(hook);
+  click();
+  UnhookWindowsHookEx(hook);
+  assert(onceAnswered);
+  return onceBoxes;
+}
+
 // Answer the next native Yes/No message box raised by click().
 inline bool answerYes = false, answered = false;
 inline LRESULT CALLBACK Answer(int code, WPARAM w, LPARAM l)

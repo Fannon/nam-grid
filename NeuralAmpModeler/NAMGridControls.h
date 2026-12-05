@@ -4182,17 +4182,6 @@ public:
     AddChildControl(new HintLabel(IRECT(kLeft, 8, 360, 48), "Settings", Text(23.f),
       "NAM, IR and preset folders are separate lists; each folder is scanned only for its own file type. Add a folder to several lists if it mixes types. Up to 32 folders per type.", Icon::Settings));
     AddChildControl(new Button(IRECT(kRight - 80, 14, kRight, 42), [this](IControl*) { Hide(true); }, "Close", Icon::Close));
-    AddChildControl(new Button(IRECT(kRight - 632, 14, kRight - 444, 42), [this](IControl*) {
-      WDL_String folder;
-      GetUI()->PromptForDirectory(folder, [this, alive = std::weak_ptr<void>(mLifetime)](const WDL_String&, const WDL_String& chosen) {
-        const auto guard = alive.lock();
-        if (!guard) return;
-        if (!chosen.GetLength()) return;
-        const auto error = PLUG()->InstallFactoryContent(std::filesystem::u8path(chosen.Get()));
-        if (!error.empty()) if (auto* ui = GetUI()) grid_ui::ShowNotice(ui, "Cannot install factory content", error.c_str());
-      });
-    }, "Install factory content..."))->SetTooltip(
-      "Choose a library folder for Empty and the drive example rigs. Add your own captures to the NAM Captures folder. Creates NAM Captures and Presets subfolders and indexes them; existing files are preserved.");
     AddChildControl(new Button(IRECT(kRight - 244, 14, kRight - 92, 42), [this](IControl*) {
       PLUG()->OpenLibraryBrowser(nam_library::BrowserContext::Library, nam_library::FileKind::NAM);
     }, "Browse library", Icon::Browse));

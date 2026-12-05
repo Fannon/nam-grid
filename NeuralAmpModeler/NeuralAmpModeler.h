@@ -248,7 +248,6 @@ public:
   void ApplyUserModulePreset(size_t slot, const module_presets::UserPreset& preset);
   std::string SaveRigPreset(const std::filesystem::path& path);
   std::string LoadRigPreset(const std::filesystem::path& path);
-  std::string InstallFactoryContent(const std::filesystem::path& folder);
   void PromptRigPreset(bool save);
   // Saves over the loaded preset file, or prompts Save as when there is none.
   void QuickSaveRigPreset();

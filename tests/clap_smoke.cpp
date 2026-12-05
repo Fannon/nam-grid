@@ -157,7 +157,7 @@ int main(int argc, char** argv)
   assert(std::strcmp(descriptor->vendor, "Simon Heimler") == 0);
   Host host;
   {
-    // A first start creates settings.json, the three default folders and an Empty preset.
+    // A first start creates settings.json, the three default folders and an empty rig.
     auto* first = factory->create_plugin(factory, &host.host, descriptor->id);
     assert(first && first->init(first));
     const auto settings = nam_library::ReadSettings(settingsBackup.file);
@@ -165,37 +165,29 @@ int main(int argc, char** argv)
     assert(settings.namFolders == nam_library::NormalizeFolders({nam_library::PathText(settingsBackup.home / "NAM Captures")}));
     assert(settings.irFolders == nam_library::NormalizeFolders({nam_library::PathText(settingsBackup.home / "IRs")}));
     assert(settings.presetFolders == nam_library::NormalizeFolders({nam_library::PathText(settingsBackup.home / "Presets")}));
-    const auto empty = rig_preset::Read(settingsBackup.home / "Presets" / "Empty.ngrid");
+    for (const auto* folder : {"NAM Captures", "IRs", "Presets"})
+    {
+      const auto directory = settingsBackup.home / folder;
+      assert(std::filesystem::is_directory(directory));
+      for (const auto& entry : std::filesystem::directory_iterator(directory))
+        assert(entry.path().filename() == ".ignore");
+    }
+    const auto* initialState = static_cast<const clap_plugin_state*>(first->get_extension(first, CLAP_EXT_STATE));
+    Stream initial;
+    clap_ostream output{&initial, Stream::write};
+    assert(initialState && initialState->save(first, &output));
+    const auto empty = initial.config();
     for (int slot = 0; slot < 16; ++slot)
       assert(empty["SlotEffects"][slot] == static_cast<int>(SlotEffect::NAM) && empty["SlotPaths"][slot] == "");
-    const auto captures = settingsBackup.home / "NAM Captures";
-    assert(std::filesystem::is_directory(captures));
-    assert(std::none_of(std::filesystem::directory_iterator(captures), std::filesystem::directory_iterator{},
-                        [](const auto& entry) { return entry.path().extension() == ".nam"; }));
-    assert(!std::filesystem::exists(settingsBackup.home / "Presets" / "Clean Default.ngrid"));
-    // Fresh installs include all drive examples, without capture dependencies.
-    for (const auto& example : drive_presets::Make(empty))
-    {
-      const auto file = settingsBackup.home / "Presets" / "Drive Examples"
-                        / (example["PresetName"].get<std::string>() + ".ngrid");
-      assert(rig_preset::Read(file) == example);
-    }
-    // Bundled rigs ship without stored scenes: a stale scene would change modules on recall.
     for (const auto& scene : empty["PerformanceScenes"])
       assert(scene.empty());
-    // The first scan must include installed defaults, without a manual rescan.
     const auto indexFile = settingsBackup.home / "cache" / "library-index.json";
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!std::filesystem::exists(indexFile) && std::chrono::steady_clock::now() < deadline)
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    assert(std::filesystem::exists(indexFile));
-    const auto index = nam_library::ReadIndex(indexFile);
-    const auto emptyFile = settingsBackup.home / "Presets" / "Empty.ngrid";
-    assert(std::any_of(index.begin(), index.end(), [&](const auto& entry) {
-      return std::filesystem::equivalent(entry.second.capture.path, emptyFile);
-    }));
+    assert(std::filesystem::exists(indexFile) && nam_library::ReadIndex(indexFile).empty());
     first->destroy(first);
-    std::cout << "First start: settings folder, empty capture folders, starter presets and first index passed\n";
+    std::cout << "First start: settings, empty library folders, empty rig and first index passed\n";
     if (libraryStartupOnly)
     {
       TestLibraryStartup(factory, host, settingsBackup);

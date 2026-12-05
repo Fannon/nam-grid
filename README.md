@@ -60,7 +60,7 @@ Download the archive for your platform from
 [GitHub Releases](https://github.com/Fannon/nam-grid/releases/latest): Windows x64,
 macOS Apple Silicon (macOS 11 or newer) or Linux x64. Each contains
 both CLAP and VST3. Copy the plugin into your DAW's plugin folder, rescan, and insert
-**NAM Grid** on an audio track. Start with Empty or one of the Drive Examples.
+**NAM Grid** on an audio track. NAM Grid starts with an empty rig.
 Add your own NAM captures and cabinet IRs, or build a rig with the built-in effects.
 
 Both CLAP and VST3 have been tested in Bitwig Studio and REAPER on Windows. macOS and

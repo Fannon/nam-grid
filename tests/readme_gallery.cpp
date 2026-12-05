@@ -388,9 +388,11 @@ static int Run(int argc, char** argv)
       for (int i = 0; i < 17; ++i) rig[std::string("A 4 ") + standard[i]] = defaults[i];
       for (int i = 0; i < kUtilityControls; ++i) rig[std::string("A 4 ") + kEffectParameters[i].name] = defaults[17 + i];
       if (presetSmoke) rig[std::string("A 4 ") + kEffectParameters[uCrushBits].name] = 11.;
+      // Let the test plucks cross the limiter ceiling between quieter sections.
+      if (effect == SlotEffect::Limiter) rig["A 4 Limiter Ceiling"] = -17.5;
       Stream moduleBytes; moduleBytes.string("###nam-grid###"); moduleBytes.string(rig.dump());
       clap_istream moduleInput{&moduleBytes, Stream::read}; assert(state->load(plugin, &moduleInput));
-      select(7); play(1800);
+      select(7); play(effect == SlotEffect::Limiter ? 6400 : 1800);
 #ifdef _WIN32
       if (presetSmoke)
       {

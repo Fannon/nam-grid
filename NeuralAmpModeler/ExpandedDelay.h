@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/ConsoleColour.h"
 #include <bit>
 #include "DelayGrainLaunch.h"
 #include "SpaceTapeTransport.h"
@@ -6,13 +7,11 @@
 #include "SlotPitchShift.h"
 
 // Original NAM Grid MIT delay designs. The tape recorder uses the attributed
-// Airwindows Spiral transfer and the same minimum-phase oversampling as LoFi Tape.
+// soft saturation and the same minimum-phase oversampling as LoFi Tape.
 // See docs/module-implementation.md for design and hardware references.
 namespace expanded_delay
 {
 inline double Blend(double from, double to, double amount) { return from + amount * (to - from); }
-// Spiral, sin(x|x|)/|x|, peaks here (0.851) and then falls until Airwindows' own clamp.
-inline constexpr double kSpiralPeak = 1.0796115888910367;
 inline double LowPass(double x, double& state, double pole)
 { return state = grid_fx::Flush(x + pole * (state - x)); }
 inline double Pole(double hz, double rate)
@@ -531,7 +530,7 @@ public:
             // Clamp at the curve's peak, where its slope is zero: louder playing then
             // saturates smoothly instead of folding back to quieter echoes.
             send = channel.tape.Tick(send, [drive, invDrive](double x) {
-              return AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) * invDrive;
+              return grid_colour::SoftLimit(x * drive, .86) * invDrive;
             });
           }
           if (analog)

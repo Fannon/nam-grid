@@ -196,7 +196,7 @@ void TestLoFiTape()
       for (int i = 0; i < 512; ++i) assert(mL[i] == sL[i]);
     }
   }
-  // LoFi Drive must saturate monotonically (no Spiral wavefolding) and stay gain-bounded.
+  // LoFi Drive must saturate monotonically and stay gain-bounded.
   {
     constexpr double rate = 48000.;
     UtilityControls c; c.lofi = {30., 0., 0., 0., 0., 100., 0.}; c.extra.lofiDrive = 24.;

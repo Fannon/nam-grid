@@ -2,10 +2,9 @@
 #include "SlotTimeEffects.h"
 #include "dsp/HalfbandOversampling.h"
 #include "dsp/MinimumPhaseOversampling.h"
-#include "dsp/airwindows/outboard/CStrip2.h"
+#include "dsp/ChannelStrip.h"
 #include "dsp/ConsoleBands.h"
 #include "dsp/ButterComp.h"
-#include "dsp/airwindows/outboard/BussColors4.h"
 #include <memory>
 
 inline bool IsOutboard(SlotEffect effect)
@@ -58,7 +57,7 @@ public:
     mColour.reset();
     if (effect == SlotEffect::ConsoleEQ || effect == SlotEffect::OutboardChannel)
     {
-      mStrip = std::make_unique<airwindows_outboard::CStrip2::Core>();
+      mStrip = std::make_unique<grid_colour::ChannelStrip>();
       mStrip->Reset(mRate);
       mBands.Reset();
     }
@@ -66,7 +65,7 @@ public:
       mButter = std::make_unique<ButterComp>(mRate);
     if (effect == SlotEffect::ConsoleColour)
     {
-      mColour = std::make_unique<airwindows_outboard::BussColors4::Core>();
+      mColour = std::make_unique<grid_colour::ConsoleColour>();
       mColour->Reset(mRate * mColourFactor);
     }
     mCounter = 0;
@@ -108,8 +107,7 @@ public:
       const double bassLow = mEffect == SlotEffect::ConsoleEQ ? mBassLowControl.Tick()[0] : 120.;
       if (mColour)
       {
-        // Fade to dry, clear the small FIR/sag histories, then restore the new
-        // desk. No allocation or concurrent access to the live core.
+        // Fade to dry while the new desk's filter histories are reset.
         const double step = 1. / (.01 * mRate);
         mVoice = desk == mDesk ? std::min(1., mVoice + step) : std::max(0., mVoice - step);
         if (mVoice == 0. && mDesk != desk)
@@ -126,9 +124,8 @@ public:
         {
           if (mEffect == SlotEffect::ConsoleEQ)
           {
-            // CStrip2 keeps only its native cuts here; console_eq::Bands replaces its EQ.
             if (!mControlSetValid || v[5] != mLastStrip[5] || v[6] != mLastStrip[6])
-              mStrip->Set({.5, .5, .5, .5, .5, v[5] * .01, v[6] * .01, 0., 0., 1. / 3.});
+              mStrip->Set(v[6] * .01, v[5] * .01, 0., 0.);
             if (!mControlSetValid || v[0] != mLastStrip[0] || v[1] != mLastStrip[1] || v[2] != mLastStrip[2]
                 || v[3] != mLastStrip[3] || v[4] != mLastStrip[4] || bassRange != mLastBassRange || bassLow != mLastBassLow)
             {
@@ -139,12 +136,12 @@ public:
           }
           else if (!mControlSetValid || v[0] != mLastStrip[0] || v[1] != mLastStrip[1] || v[2] != mLastStrip[2]
                    || v[3] != mLastStrip[3])
-            mStrip->Set({.5, .5, .5, .5, .5, v[1] * .01, v[0] * .01, v[2] * .01, v[3] * .01, 1. / 3.});
+            mStrip->Set(v[0] * .01, v[1] * .01, v[2] * .01, v[3] * .01);
           mLastStrip = v;
         }
         if (mColour && (!mControlSetValid || mDesk != mLastSetDesk))
         {
-          mColour->Set({mDesk / 7., .5, .5, 1.});
+          mColour->Set(mDesk);
           mLastSetDesk = mDesk;
         }
         mControlSetValid = true;
@@ -164,8 +161,7 @@ public:
       {
         const bool flat = mEffect == SlotEffect::ConsoleEQ && std::abs(v[0]) + std::abs(v[1]) + std::abs(v[2]) < 1.e-8
                           && v[5] >= 100. - 1.e-8 && v[6] < 1.e-8;
-        if (right) mStrip->Tick(wetL, wetR);
-        else mStrip->TickMono(wetL);
+        mStrip->Tick(wetL, right ? &wetR : nullptr);
         if (mEffect == SlotEffect::ConsoleEQ)
         {
           if (mBandsFactor == 2 && mBandsOversampler)
@@ -205,18 +201,17 @@ public:
         }
         if (mEffect == SlotEffect::OutboardChannel)
         {
-          // 2x oversampled loudness-compensated Spiral saturation with phase-matched dry reference
+          // 2x oversampled unity-slope soft saturation with phase-matched dry reference
           // so partial Mix blends stay free of comb notches; 0% Saturate or 0% Mix bypasses bit-identically.
           const double sat = v[4] * .01;
           mix = v[6] * .01;
           output = mOutput(v[5] / 20., [](double x) { return std::pow(10., x); });
-          Monitor(mStrip->Gain(0), right ? mStrip->Gain(1) : 1., mix);
+          Monitor(mStrip->Gain(), mix);
           const double preSatL = wetL, preSatR = wetR;
-          constexpr double kSpiralPeak = 1.0796115888910367;
           const double drive = 1. + 2.5 * sat;
           const double invDrive = 1. / drive;
           const auto shape = [&](double x) {
-            return sat > 0. ? x + sat * (AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) * invDrive - x) : x;
+            return sat > 0. ? x + sat * (grid_colour::SoftLimit(x * drive, 1.2) * invDrive - x) : x;
           };
           if (mStripFactor == 2 && mStripOversampler)
           {
@@ -247,10 +242,7 @@ public:
       if (mColour)
       {
         const double input = mInput(s[0] / 20., [](double x) { return std::pow(10., x); });
-        // Fixed 48 kHz plucked-tone RMS calibration; this preserves each desk's
-        // spectral shape and is deliberately not program-dependent auto gain.
-        constexpr std::array<double, 8> deskMatchDB{.8841, .6937, -1.3250, 1.0910, .5984, .7611, 2.7876, 1.1550};
-        const double trim = mTrim((s[1] + deskMatchDB[mDesk]) / 20., [](double x) { return std::pow(10., x); });
+        const double trim = mTrim(s[1] / 20., [](double x) { return std::pow(10., x); });
         mix = s[2] * .01 * mVoice;
         if (mColourHeadroomGain != targetColourHeadroom)
           mColourHeadroomGain = targetColourHeadroom > mColourHeadroomGain
@@ -299,7 +291,7 @@ public:
         right[i] = (blended ? wetR : (mix == 0. ? dryR : dryR + mix * (wetR - dryR))) * output;
     }
   }
-  // Native detector attenuation, before automatic gain recovery, saturation
+  // Detector attenuation, before automatic gain recovery, saturation
   // and user output. Never infer GR by dividing two nonlinear audio samples.
   double Reduction() const { return -20. * std::log10(std::max(1.e-12, mMinimumGain)); }
 
@@ -334,16 +326,16 @@ private:
   std::unique_ptr<StripOversampler> mStripOversampler;
   grid_oversampling::MixBypass mMixBypass;
   int mColourFactor = 2, mBandsFactor = 2, mStripFactor = 2;
-  void Monitor(double l, double r, double mix)
+  void Monitor(double attenuation, double mix)
   {
-    const double gain = 1. + mix * (std::min({1., l, r}) - 1.);
+    const double gain = 1. + mix * (attenuation - 1.);
     // log is monotonic: keep the minimum gain and convert once per block.
     mMinimumGain = std::min(mMinimumGain, gain);
   }
-  std::unique_ptr<airwindows_outboard::CStrip2::Core> mStrip;
+  std::unique_ptr<grid_colour::ChannelStrip> mStrip;
   console_eq::Bands mBands;
   std::unique_ptr<ButterComp> mButter;
-  std::unique_ptr<airwindows_outboard::BussColors4::Core> mColour;
+  std::unique_ptr<grid_colour::ConsoleColour> mColour;
   grid_fx::SmoothControls<7> mControls;
   grid_fx::SmoothControls<3> mShort;
   grid_fx::SmoothControls<1> mInputControl, mBassLowControl;

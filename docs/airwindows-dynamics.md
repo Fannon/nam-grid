@@ -5,7 +5,7 @@ amount (`1 - (0.9 A)^3`), so at guitar levels most of the knob does nothing and 
 last tenth pumps hard. Butter Comp and Outboard Channel cover that character with
 usable control ranges.
 
-Dark Gate, formerly Digital Black Gate, uses NAM Grid's original [dark-tail processor](../NeuralAmpModeler/dsp/DarkGate.h). Its predecessors adapted Airwindows DigitalBlack and CStrip's gate section. The reference headers and their MIT notices remain available for safety tests.
+Dark Gate, formerly Digital Black Gate, uses NAM Grid's original [dark-tail processor](../NeuralAmpModeler/dsp/DarkGate.h). Its predecessors adapted Airwindows DigitalBlack and CStrip's gate section.
 
 <a id="digital-black-gate"></a>
 

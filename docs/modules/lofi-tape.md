@@ -1,6 +1,6 @@
 # LoFi Tape Machine
 
-Worn tape for lo-fi guitar sounds: tone that darkens with tape speed, wow, flutter, hiss, wear and dropouts. Find it under **Creative > LoFi Tape Machine**. Drive adds oversampled Spiral saturation before the transport; the separate [Tape](distortion.md#tape) module provides the full record/playback path, head bump and subtle Wow/Flutter. Use Output to match loudness as Drive rises.
+Worn tape for lo-fi guitar sounds: tone that darkens with tape speed, wow, flutter, hiss, wear and dropouts. Find it under **Creative > LoFi Tape Machine**. Drive adds oversampled soft saturation before the transport; the separate [Tape](distortion.md#tape) module provides the full record/playback path, head bump and subtle Wow/Flutter. Use Output to match loudness as Drive rises.
 
 ![LoFi Tape Machine editor](../screenshots/modules/lofi-tape-machine.png)
 
@@ -32,4 +32,4 @@ LoFi Tape Machine is an original character effect, not a model of a specific tap
 
 ## Saturation
 
-Drive adds 4x oversampled saturation before the transport, using the Spiral shaper from Airwindows Tape. It leaves head bump and the record/playback softening to the separate Tape module. Drive at zero bypasses saturation and retains the original transport sound. Wear continues to control bandwidth and dropouts independently; Mix leaves the dry path unchanged.
+Drive adds 4x oversampled saturation before the transport, using the same soft limiter as Space Tape Echo. It leaves head bump and the record/playback softening to the separate Tape module. Drive at zero bypasses saturation and retains the original transport sound. Wear continues to control bandwidth and dropouts independently; Mix leaves the dry path unchanged.

@@ -242,7 +242,7 @@ Preserve source pins, licenses and deliberate deviations beside the adapted DSP:
 
 - [Reverb cores](../NeuralAmpModeler/dsp/reverb/README.md) and
   [Cosmic Echo](../NeuralAmpModeler/dsp/reverb/COSMIC.md).
-- [Airwindows outboard mappings](airwindows-outboard.md) and
+- [Console and channel strip](console-outboard.md) and
   [gate/compressor adaptations](airwindows-dynamics.md).
 - [Third-party notices](../ThirdPartyNotices.txt)
   and accompanying license files. Vendor generators live in `scripts/`.

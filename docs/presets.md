@@ -137,8 +137,8 @@ staging, with normal playing peaking around -9 dBFS.
 | Cloud | Chord afterglow, Long ducked cloud, Light moving halo, Percussion mist, Wide synth bed |
 | Spring Reverb | Warm tank slap, Small amp spring, Surf drip, Short bright splash |
 | Shimmer Reverb | Slow octave bloom, Octave on the pick, Bright octave stack, Crystal staircase, Low fifth swell, Dark octave-down pad, Gentle octave halo, Rising fifth cloud |
-| Airwindows Plate | Compact guitar plate, Long dark plate, Clear lead plate |
-| Airwindows Guitar Hall | Close guitar hall, Distant dark hall |
+| Pedal Plate | Compact guitar plate, Long dark plate, Clear lead plate |
+| Guitar Hall | Close guitar hall, Distant dark hall |
 | Dark Gate | Hiss-softened tails, Gentle partial hush; calibrate Threshold for your input |
 | Tape | Light tape rounding, Thick parallel tape, Worn cassette, Studio sheen |
 | Galactic Space | Slow dark space, Wide bright wash, Gentle stereo orbit |

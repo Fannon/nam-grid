@@ -455,12 +455,10 @@ inline const Preset shimmer[]{
   {"Gentle octave halo", {{U(uShimmerDecay), 4.}, {U(uShimmerPitch), 12.}, {U(uShimmerTone), 6500.}, {U(uShimmerAmount), 15.}, {U(uShimmerMod), 20.}, {U(uShimmerMix), 20.}}},
   {"Rising fifth cloud", {{U(uShimmerDecay), 10.}, {U(uShimmerPitch), 7.}, {U(uShimmerTone), 4500.}, {U(uShimmerAmount), 35.}, {U(uShimmerMod), 40.}, {U(uShimmerMix), 32.}}},
 };
-// Resolution changes in steps: 50% crosses a rate step at 44.1/48/96 kHz,
-// whereas 75% can process at the same internal rate as 100%.
 inline const Preset airPlate[]{
   {"Compact guitar plate", {{U(uAirPlateSustain), 25.}, {U(uAirPlateResolution), 100.}, {U(uAirPlatePredelay), 10.},
     {U(uAirPlateLowCut), 150.}, {U(uAirPlateMix), 14.}}},
-  {"Long dark plate", {{U(uAirPlateSustain), 60.}, {U(uAirPlateResolution), 50.}, {U(uAirPlatePredelay), 35.},
+  {"Long dark plate", {{U(uAirPlateSustain), 76.}, {U(uAirPlateResolution), 50.}, {U(uAirPlatePredelay), 35.},
     {U(uAirPlateLowCut), 180.}, {U(uAirPlateMix), 24.}}},
   {"Clear lead plate", {{U(uAirPlateSustain), 42.}, {U(uAirPlateResolution), 100.}, {U(uAirPlatePredelay), 45.}, {U(uAirPlateLowCut), 220.}, {U(uAirPlateMix), 22.}}},
 };

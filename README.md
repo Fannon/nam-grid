@@ -23,7 +23,7 @@ and cabinet IRs. [TONE3000](https://www.tone3000.com) hosts free NAM captures an
 NAM Grid stands on the shoulders of a lot of excellent open-source work. The
 neural amp modeling is [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin)
 by Steven Atkinson, the plugin framework is [iPlug2](https://github.com/iPlug2/iPlug2),
-and many effects are adapted from or informed by Airwindows, the Faust reverb
+and many effects are adapted from or informed by the Faust reverb
 library, Signalsmith Audio, Mutable Instruments and others (see
 [acknowledgments](#acknowledgments)). NAM Grid ties these together into the guitar
 plugin I wanted: several captures, cabinets and effects in one flexible rig.
@@ -127,11 +127,6 @@ NAM Grid is built on the work of many open-source projects:
 - FX algorithms adapted or informed by (all used under permissive licenses; see the
   shipped [third-party notices](ThirdPartyNotices.txt)
   for details and full license texts):
-  - **[Airwindows](https://github.com/airwindows/airwindows)** (Chris Johnson) —
-    [Tape](https://www.airwindows.com/tape/),
-    [kPlate140](https://www.airwindows.com/kplate140/),
-    [kGuitarHall2](https://www.airwindows.com/kguitarhall2/), Galactic3,
-    CStrip2, BussColors4, DigitalBlack and CStrip's gate.
   - **[Faust reverb library](https://faustlibraries.grame.fr/libs/reverbs/)**
     (GRAME) — [JPverb](https://faustlibraries.grame.fr/libs/reverbs/#rejpverb),
     Greyhole, and David Braun's MIT Faust reconstruction of the

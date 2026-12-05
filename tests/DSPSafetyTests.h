@@ -10,18 +10,7 @@
 #include "SlotTimeEffects.h"
 #include "SlotUtility.h"
 #include "StereoUtility.h"
-#include "dsp/airwindows/outboard/ButterComp2.h"
-#include "dsp/airwindows/outboard/CStrip2.h"
-#include "dsp/reverb/CosmicReverb.h"
-#include "dsp/reverb/ReverbPrimitives.h"
-#include <array>
-#include <cassert>
-#include <cmath>
-#include <iostream>
-#include <limits>
-#include <memory>
-#include <type_traits>
-#include <vector>
+#include "dsp/ChannelStrip.h"
 
 namespace dsp_safety_tests
 {
@@ -431,48 +420,19 @@ inline void TestGroup5ScalarFilter(SafetyReport& report)
 
 inline void TestGroup6OutboardDC(SafetyReport& report)
 {
-  // 6a. CStrip2 sustained -1.0 and +1.0 DC at max Compress & Speed (overflows ~42,155 samples on main)
-  for (double dc : {-1.0, 1.0})
+  for (double dc : {-1., 1.})
   {
-    airwindows_outboard::CStrip2::Core core;
+    grid_colour::ChannelStrip core;
     core.Reset(44100.);
-    core.Set({.5, .5, .5, .5, .5, 1., 0., 1., 1., 1. / 3.});
+    core.Set(0., 1., 1., 1.);
     bool finite = true;
-    for (int i = 0; i < 60000; ++i)
+    for (int i = 0; i < 61000 && finite; ++i)
     {
-      double l = dc, r = dc;
-      core.Tick(l, r);
-      if (!std::isfinite(l) || !std::isfinite(r)) { finite = false; break; }
+      double l = i < 60000 ? dc : .5 * std::sin(i * .1), r = l;
+      core.Tick(l, &r);
+      finite = std::isfinite(l) && std::isfinite(r) && core.Gain() > 0.;
     }
-    for (int i = 0; i < 1000 && finite; ++i)
-    {
-      double l = .5 * std::sin(i * .1), r = l;
-      core.Tick(l, r);
-      if (!std::isfinite(l) || !std::isfinite(r)) { finite = false; break; }
-    }
-    report.Check(finite, dc < 0. ? "Group6: CStrip2 sustained -1.0 DC" : "Group6: CStrip2 sustained +1.0 DC");
-  }
-
-  // 6b. ButterComp2 sustained -1.0 and +1.0 DC at A=1.0 (overflows ~3.99M samples on main)
-  for (double dc : {-1.0, 1.0})
-  {
-    airwindows_outboard::ButterComp2::Core core;
-    core.Reset(44100.);
-    core.Set({1., 0., 1.});
-    bool finite = true;
-    for (int i = 0; i < 4200000; ++i)
-    {
-      double l = dc, r = dc;
-      core.Tick(l, r);
-      if (!std::isfinite(l) || !std::isfinite(r)) { finite = false; break; }
-    }
-    for (int i = 0; i < 1000 && finite; ++i)
-    {
-      double l = .5 * std::sin(i * .1), r = l;
-      core.Tick(l, r);
-      if (!std::isfinite(l) || !std::isfinite(r)) { finite = false; break; }
-    }
-    report.Check(finite, dc < 0. ? "Group6: ButterComp2 sustained -1.0 DC" : "Group6: ButterComp2 sustained +1.0 DC");
+    report.Check(finite, "Group6: Channel Strip recovers from sustained DC");
   }
 }
 
@@ -564,55 +524,36 @@ inline void TestGroup7ResetAndBounds(SafetyReport& report, bool includeCrashingO
                  "Envelope Filter processes audio at the guarded rate");
   }
 
-  // Reset a running reverb with an active tail, then compare with a fresh core.
+  // Reset a running reverb with an active tail, then compare with a fresh slot.
+  for (auto effect : {SlotEffect::AirPlate, SlotEffect::AirHall, SlotEffect::GalacticSpace})
   {
-    const auto testReverb = [&](auto tag, const auto& controls, const char* name) {
-      using Core = typename decltype(tag)::type;
-      auto dirty = std::make_unique<Core>();
-      auto clean = std::make_unique<Core>();
-      dirty->Reset(48000.);
-      dirty->Set(controls);
-      for (int i = 0; i < 32768; ++i)
-      {
-        double left = .3 * std::sin(i * .113), right = .2 * std::cos(i * .077);
-        dirty->Tick(left, right);
-      }
-      double tail = 0.;
-      for (int i = 0; i < 512; ++i)
-      {
-        double left = 0., right = 0.;
-        dirty->Tick(left, right);
-        tail = std::max(tail, std::max(std::abs(left), std::abs(right)));
-      }
-      report.Check(tail > 1.e-8, "The running reverb has an active tail before reset");
-
-      dirty->Reset(48000.);
-      clean->Reset(48000.);
-      dirty->Set(controls);
-      clean->Set(controls);
-      bool exact = true;
-      for (int i = 0; i < 32768; ++i)
-      {
-        double dl = .15 * std::sin(i * .13), dr = .15 * std::cos(i * .11);
-        double cl = dl, cr = dr;
-        dirty->Tick(dl, dr);
-        clean->Tick(cl, cr);
-        exact &= std::isfinite(dl) && std::isfinite(dr) && dl == cl && dr == cr;
-      }
-      report.Check(exact, name);
-
-      dirty->Reset(0.);
-      dirty->Set(controls);
-      double zl = .1, zr = -.1;
-      dirty->Tick(zl, zr);
-      report.Check(std::isfinite(zl) && std::isfinite(zr), "Group7: Reverb Core::Reset(0.) finite");
-    };
-    testReverb(std::type_identity<airwindows_reverb::Galactic3::Core>{}, std::array<double, 6>{.5, .5, .5, 1., .7, 1.},
-               "Group7: Galactic3::Core::Reset after processing matches a fresh core");
-    testReverb(std::type_identity<airwindows_reverb::kPlate140::Core>{}, std::array<double, 5>{1., .5, 1., 0., .25},
-               "Group7: kPlate140::Core::Reset after processing matches a fresh core");
-    testReverb(std::type_identity<airwindows_reverb::kGuitarHall2::Core>{}, std::array<double, 6>{.5, .5, .5, .5, .5, .5},
-               "Group7: kGuitarHall2::Core::Reset after processing matches a fresh core");
+    SlotAirReverb dirty, fresh;
+    UtilityControls controls;
+    controls.airPlate = {0., 70., 95., 15., 100., 90., 0.};
+    controls.airHall = {80., 95., 55., 35., 50., 100., 0.};
+    controls.space = {35., 65., 50., 70., 95., 100., 0.};
+    dirty.Reset(48000., effect);
+    fresh.Reset(48000., effect);
+    double peak = 0.;
+    for (int i = 0; i < 32768; ++i)
+    {
+      double l = i < 16384 ? .3 * std::sin(i * .113) : 0.;
+      double r = i < 16384 ? .2 * std::cos(i * .077) : 0.;
+      dirty.Process(&l, &r, 1, controls);
+      if (i >= 16384) peak = std::max({peak, std::abs(l), std::abs(r)});
+    }
+    report.Check(peak > 1.e-8, "Group7: Reverb has an active tail before reset");
+    dirty.Reset(48000., effect);
+    bool exact = true;
+    for (int i = 0; i < 12000; ++i)
+    {
+      double l = .15 * std::sin(i * .13), r = .15 * std::cos(i * .11);
+      double cleanL = l, cleanR = r;
+      dirty.Process(&l, &r, 1, controls);
+      fresh.Process(&cleanL, &cleanR, 1, controls);
+      exact &= std::isfinite(l) && std::isfinite(r) && l == cleanL && r == cleanR;
+    }
+    report.Check(exact, "Group7: Reverb reset matches a fresh slot");
   }
 
   // 7e. StereoUtility unreset Process & bad Reset rates (crashes/OOB on unpatched main)

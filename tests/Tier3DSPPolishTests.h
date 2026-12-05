@@ -7,7 +7,7 @@
 #include "SlotCreativeDelays.h"
 #include "SlotHQEffects.h"
 #include "SlotDefaults.h"
-#include "dsp/airwindows/outboard/BussColors4.h"
+
 
 inline void TestTier3DSPPolish()
 {
@@ -145,28 +145,20 @@ inline void TestTier3DSPPolish()
     }
   }
 
-  // 5. ConsoleColour (BussColors4): post-stage clamps above pi/2 to avoid cosine wavefolding
-  //    in both stereo Tick() and TickMono().
+  // 5. Progressively hotter peaks stay monotonic through the biased console curve.
+  for (int desk = 0; desk < 8; ++desk)
   {
-    airwindows_outboard::BussColors4::Core core, monoCore;
-    core.Reset(44100.);
-    monoCore.Reset(44100.);
-    const std::array<double, 4> ctrl{1. / 7., 1., .5, 1.}; // Rock desk, full Input
-    core.Set(ctrl);
-    monoCore.Set(ctrl);
-    // Align 33 Rock FIR tap signs at t=33 so convolution drives |inputSample| past pi/2 (~2.79).
-    static constexpr const char* signs = "+-+-+-+-+-+-+-+-+-+----------+-+-";
-    for (int i = 0; i < 33; ++i)
+    double previous = 0.;
+    for (double amplitude : {.25, .50, 1., 2., 4., 8., 16.})
     {
-      double l = signs[32 - i] == '+' ? 10. : -10., r = l, m = l;
-      core.Tick(l, r);
-      monoCore.TickMono(m);
-      assert(std::isfinite(l) && l == m);
+      grid_colour::ConsoleColour core;
+      core.Reset(48000.);
+      core.Set(desk);
+      double sample = amplitude;
+      core.TickMono(sample);
+      assert(std::isfinite(sample) && sample > previous);
+      previous = sample;
     }
-    double l = 10., r = 10., m = 10.;
-    core.Tick(l, r);
-    monoCore.TickMono(m);
-    assert(std::isfinite(l) && l == m && l > 2.5);
   }
 
   // 6. Shimmer: mono processing (r == nullptr) matches identical stereo left channel while

@@ -217,8 +217,10 @@ below the ceiling, so parallel blending can change the high-frequency response.
 | **Release** | 10–500 ms | 75 ms | How quickly gain recovers after a loud peak; short settings can sound more aggressive. |
 | **Clip** | 0–100% | 0% | Soft-clips peaks from 3 dB below the ceiling before limiting, so the gain moves less on fast transients. Adds harmonics; 0% is off. |
 
-**Display:** Input and output level history. Red marks show where the driven peak crossed the
-Ceiling, so the limiter or clipper acted there; the amber shade is the gain reduction.
+**Display:** Input and output level history. The red strip marks intervals where
+the oversampled input crossed Ceiling after Input gain. Amber shading shows gain
+reduction. The dashed line shows the current threshold on the input scale.
+Turning Input or Ceiling leaves earlier red marks in place.
 
 **Presets:** Louder, controlled and Rounded clipper. Leave Input at zero for light peak protection.
 

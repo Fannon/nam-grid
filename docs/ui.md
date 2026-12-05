@@ -106,9 +106,9 @@ and Butter Comp histories mark 2, 4, 8 and 12 dB. The numeric GR readout continu
 above 16 dB even when the graph or bar reaches its edge. A red lower edge on a
 history, or a red tip on a bar, marks reduction beyond 16 dB; it indicates heavy
 compression, not digital clipping. Gate attenuation displays
-keep their wider scales. The Peak Limiter history spans the full display, and red
-marks rise from its Ceiling line wherever the peak after Input gain went over it,
-showing when limiting or clipping acted.
+keep their wider scales. The Peak Limiter history spans the full display. A red
+strip along the top marks the intervals where the input crossed Ceiling after
+Input gain. The dashed line shows the current threshold on the input scale.
 
 Use the **level meters** in the display footer to compare tones at similar volume. They read the same scale as the slot meters, -60 to +6 dBFS:
 

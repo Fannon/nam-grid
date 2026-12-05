@@ -53,6 +53,7 @@ struct SlotMeterData
   float pedalPosition = -1.f, pedalGain = 0.f; // Volume Pedal: live position (0..1) and gain.
   // Multiband Dynamics: each band's largest dynamic gain (dB) and detected level (dBFS).
   std::array<float, 3> bandGain{}, bandLevel{-120.f, -120.f, -120.f};
+  bool ceilingCrossed = false; // Peak Limiter or Clipper input crossed Ceiling during this meter bin.
 };
 
 // Effects whose editor overlays a live output spectrum on the response curve: every
@@ -828,7 +829,7 @@ public:
             {
               if (auto* lim = p->GetStereo<grid_roadmap::Limiter>())
               {
-                lim->Process(out, r, frames, utility);
+                lim->Process(out, r, frames, utility, mMonitoring ? &mMeter.ceilingCrossed : nullptr);
                 if (mMonitoring) mMeter.reduction = std::max(mMeter.reduction, static_cast<float>(lim->Reduction() * mMix));
               }
             }

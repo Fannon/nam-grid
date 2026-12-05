@@ -1728,8 +1728,8 @@ int main(int argc, char** argv)
       description["SlotEffects"][0] = static_cast<int>(SlotEffect::Limiter);
       load(description); selectTile(170, 120);
       const auto help = descriptionTooltip(800, grid_layout::plotTop + 30);
-      if (help.find(L"crossed the ceiling") == std::wstring::npos) std::wcerr << L"Unexpected plot help: " << help << L'\n';
-      assert(help.find(L"crossed the ceiling") != std::wstring::npos);
+      if (help.find(L"Red strip") == std::wstring::npos) std::wcerr << L"Unexpected plot help: " << help << L'\n';
+      assert(help.find(L"Red strip") != std::wstring::npos);
       description["SlotEffects"][0] = static_cast<int>(SlotEffect::CosmicEcho);
       for (int style : {0, 2})
       {

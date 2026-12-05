@@ -4,7 +4,7 @@
 inline void TestMeteringTransparency()
 {
   for (const auto effect : {SlotEffect::ToneEQ, SlotEffect::CabinetIR, SlotEffect::SmoothComp, SlotEffect::NoisePrint,
-                            SlotEffect::LoFiTape, SlotEffect::OutboardChannel, SlotEffect::FrequencyShifter})
+                            SlotEffect::LoFiTape, SlotEffect::OutboardChannel, SlotEffect::FrequencyShifter, SlotEffect::Limiter})
   {
     SlotConfig config;
     config.effect = effect;
@@ -50,6 +50,34 @@ inline void TestMeteringTransparency()
     if (ShowsSignalSpectrum(effect)) assert(capture.count == 37);
     hidden.EnableMetering(false);
     assert(hidden.TakeMeter().frames == 0);
+  }
+  // A peak on either channel is compared with the driven ceiling. A quiet
+  // callback cannot clear an earlier crossing before the meter bin is taken.
+  for (int mode : {0, 1})
+  {
+    SlotConfig config;
+    config.effect = SlotEffect::Limiter;
+    NAMStage stage;
+    stage.Publish(std::move(PrepareSlot(config, 48000., 128).dsp));
+    stage.ResetStopped(48000., 128);
+    UtilityControls controls;
+    controls.limiter = {-6., 75.};
+    controls.limiterMode = mode;
+    controls.extra.limiterInput = 6.;
+    const auto feed = [&](double rightPeak, bool enabled = true) {
+      std::array<double, 128> left{}, right{};
+      right.fill(rightPeak);
+      stage.Process(left.data(), 128, enabled, 0., 0., {}, {}, controls, right.data());
+    };
+    feed(.12);
+    assert(!stage.TakeMeter().ceilingCrossed);
+    feed(.37);
+    feed(0.);
+    assert(stage.TakeMeter().ceilingCrossed);
+    feed(0.);
+    assert(!stage.TakeMeter().ceilingCrossed);
+    feed(.8, false);
+    assert(!stage.TakeMeter().ceilingCrossed);
   }
   std::cout << "Editor metering: exact audio, no hidden capture/allocation, clean restart passed\n";
 }

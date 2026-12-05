@@ -32,7 +32,7 @@ public:
   static double SoftClip(double x, double ceiling, double amount = 1.)
   { return ceiling * Shape(x / ceiling, 1. - .29205421562 * std::clamp(amount, 0., 1.)); }
 
-  void Process(double* l, double* r, int n, const UtilityControls& c)
+  void Process(double* l, double* r, int n, const UtilityControls& c, bool* ceilingCrossed = nullptr)
   {
     mControls.Target(c.limiter, uLimiterCeiling);
     mClip.Target({c.limiterClip}, uLimiterClip);
@@ -51,8 +51,8 @@ public:
       const double invCeiling = 1. / ceiling, inScale = input * invCeiling;
       std::array<double, 2> x{l[i] * inScale, r ? r[i] * inScale : 0.};
       double sampleGain = 1.;
-      if (mFactor == 4) ProcessOversampled(mOversampling->four, x, r != nullptr, clip, mode, release, slowRelease, sampleGain);
-      else ProcessOversampled(mOversampling->two, x, r != nullptr, clip, mode, release, slowRelease, sampleGain);
+      if (mFactor == 4) ProcessOversampled(mOversampling->four, x, r != nullptr, clip, mode, release, slowRelease, sampleGain, ceilingCrossed);
+      else ProcessOversampled(mOversampling->two, x, r != nullptr, clip, mode, release, slowRelease, sampleGain, ceilingCrossed);
       // Reconstruction may overshoot a bounded high-rate signal. A shared
       // emergency trim enforces the host-sample ceiling and retains stereo balance.
       const double peak = std::max(std::abs(x[0]), std::abs(x[1]));
@@ -120,11 +120,16 @@ private:
   template <int Factor>
   void ProcessOversampled(std::array<grid_oversampling::IIR<Factor>, 2>& filters,
                           std::array<double, 2>& x, bool stereo, double clip, double mode,
-                          double release, double slowRelease, double& minimum)
+                          double release, double slowRelease, double& minimum, bool* ceilingCrossed)
   {
     auto left = filters[0].Upsample(x[0]);
     std::array<double, Factor> right{};
     if (stereo) right = filters[1].Upsample(x[1]);
+    // Both channels are already scaled by the smoothed Input gain and Ceiling.
+    // Latch the event in the current meter bin before any clipping or gain reduction.
+    if (ceilingCrossed && !*ceilingCrossed)
+      for (int p = 0; p < Factor && !*ceilingCrossed; ++p)
+        *ceilingCrossed = std::abs(left[p]) > 1. || std::abs(right[p]) > 1.;
     for (int p = 0; p < Factor; ++p)
     {
       double pair[]{left[p], right[p]};

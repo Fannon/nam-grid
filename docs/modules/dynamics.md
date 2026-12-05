@@ -205,8 +205,9 @@ Downward and Upward map to ratios exponentially: Downward 50% is about 4.5:1, Up
 Peak control for the end of the rig. The header **Mode** starts on **Limiter**, which uses
 a short attack, peak hold and two recovery times to keep low notes steady. **Clipper**
 shapes peaks directly for a more driven sound. Both modes oversample their nonlinear
-paths. Reconstruction trim keeps output samples under Ceiling. Intersample peaks
-between those samples can still exceed it. The resampling filters shift phase even
+paths. Clipper leaves up to 1.5 dB of headroom on fast transitions to reduce
+intersample overshoot. Reconstruction trim keeps output samples under Ceiling.
+Intersample peaks between those samples can still exceed it. The resampling filters shift phase even
 below the ceiling, so parallel blending can change the high-frequency response.
 
 | Control | Range | Start | What it does |

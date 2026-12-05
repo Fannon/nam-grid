@@ -24,6 +24,8 @@ public:
     for (auto& f : mOversampling->four) f.Reset();
     for (auto& f : mOversampling->two) f.Reset();
     mPreviousClip = {}; mPreviousSafety = {};
+    mClipperSlew = 0.;
+    mSlewRelease = std::exp(-1. / (.001 * mRate * mFactor));
     mControls.Reset(mRate); mClip.Reset(mRate); mInput.Reset(mRate);
     mMode.Reset(mRate);
   }
@@ -101,11 +103,12 @@ private:
     if (std::abs(delta) < 1.e-6 * (1. + std::abs(x))) return Shape(.5 * (x + previous), knee);
     return (Integral(x, knee) - Integral(previous, knee)) / delta;
   }
-  static double ShapeLinked(double* pair, std::array<double, 2>& previous, double knee, double blend, bool stereo)
+  static double ShapeLinked(double* pair, std::array<double, 2>& previous, double knee, double blend, bool stereo,
+                            double ceiling = 1., double inverseCeiling = 1.)
   {
     const double mean[]{.5 * (pair[0] + previous[0]), .5 * (pair[1] + previous[1])};
     const int master = stereo && std::abs(mean[1]) > std::abs(mean[0]) ? 1 : 0;
-    const double shaped = Average(pair[master], previous[master], knee);
+    const double shaped = ceiling * Average(pair[master] * inverseCeiling, previous[master] * inverseCeiling, knee);
     const double gain = std::abs(mean[master]) > 1.e-12 ? std::clamp(shaped / mean[master], 0., 1.) : 1.;
     for (int ch = 0; ch < (stereo ? 2 : 1); ++ch)
     {
@@ -139,7 +142,22 @@ private:
       const double gain = (1. - mode) * std::min(mFast, mSlow) + mode;
       pair[0] *= gain; pair[1] *= gain;
       const double knee = .98 + mode * ((1. - .29205421562 * clip) - .98);
-      const double shapedGain = ShapeLinked(pair, mPreviousSafety, knee, 1., stereo);
+      double shapeCeiling = 1.;
+      if (mode > 0.)
+      {
+        // Fast, hot transitions are most likely to overshoot the
+        // reconstruction filter. Give Clipper a short, stereo-linked
+        // margin there while keeping its slow-signal transfer intact.
+        const double leftSlew = std::abs(pair[0] - mPreviousSafety[0]);
+        const double rightSlew = stereo ? std::abs(pair[1] - mPreviousSafety[1]) : 0.;
+        mClipperSlew = std::max(std::max(leftSlew, rightSlew), mClipperSlew * mSlewRelease);
+        const double risk = std::clamp((mClipperSlew - .08) * 5., 0., 1.);
+        constexpr double kClipperReserve = .8413951416451951; // 1.5 dB
+        shapeCeiling += mode * risk * (kClipperReserve - 1.);
+      }
+      else mClipperSlew = 0.;
+      const double shapedGain = ShapeLinked(pair, mPreviousSafety, knee, 1., stereo,
+                                            shapeCeiling, 1. / shapeCeiling);
       minimum = std::min(minimum, gain * (1. - mode + mode * shapedGain));
       left[p] = pair[0]; right[p] = pair[1];
     }
@@ -152,6 +170,7 @@ private:
   grid_fx::SmoothControls<1> mInput, mClip, mMode;
   grid_fx::Memo mInputGain, mCeiling, mRelease, mSlowRelease;
   double mRate = 48000., mAttack = 0., mSlowAttack = 0., mFast = 1., mSlow = 1., mHeld = 1., mPostGain = 1., mReduction = 0.;
+  double mClipperSlew = 0., mSlewRelease = 0.;
   int mFactor = 4, mHold = 0, mPostHold = 0;
 };
 }

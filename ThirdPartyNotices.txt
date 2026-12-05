@@ -13,8 +13,7 @@ https://github.com/Fannon/nam-grid.
 Expanded delay design references
 --------------------------------
 
-The new delays are original MIT-licensed NAM Grid code. Space Tape Echo uses
-the Airwindows Spiral transfer already licensed below and the shared NAM Grid
+The new delays are original MIT-licensed NAM Grid code. Space Tape Echo shares NAM Grid's
 minimum-phase oversampler and spring. The bucket-brigade compander follows the
 general structure in Raffel and Smith, Practical Modeling of Bucket-Brigade
 Device Circuits (DAFx, 2010). The four-pole pitch filter uses Andrew Simper's TPT
@@ -572,38 +571,6 @@ publicity pertaining to the work without specific, written prior permission.
 Title to copyright in this work will at all times remain with copyright holders.
 
 
-Airwindows Tape
----------------
-SDK-free adaptation of Tape.h and the double-precision path in TapeProc.cpp.
-https://github.com/airwindows/airwindows/tree/b79c7a3f9053f408f38f740bef56ca3291a09ad4/plugins/WinVST/Tape
-Changes: explicit sample rate, deterministic local RNG seeds, mono grid adapter,
-smoothed Drive/Bump and wrapper Mix/Output controls. LoFi Tape Machine also reuses
-the memoryless Spiral stage with NAM Grid's 4x oversampling and a zero-drive bypass.
-No VST2 SDK included.
-
-MIT License
-
-Copyright (c) 2018 Chris Johnson
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-
 trace-tuner MPM detector and tuning-history display (adapted to C++)
 Source revision: 2e1ff89243698b8f4fca33dc4505a2cd749d9e67
 
@@ -710,54 +677,19 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-Airwindows reverb and outboard adaptations
-(kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4, ButterComp2,
-DigitalBlack, CStrip's gate section)
-Source revision: e68f75154ed0520fc5757fec9e7792dd1747e5ee
+Pedal reverbs and console outboard design references
+---------------------------------------------------
+NAM Grid's original Pedal Plate, Guitar Hall and Galactic Space share an
+orthogonal feedback delay network and per-line decay calibration as described by
+Jean-Marc Jot and Antoine Chaigne, Digital Delay Networks for Designing
+Artificial Reverberators (AES, 1991, paper 3030).
+https://aes2.org/publications/elibrary-page/?id=5663
 
-Outboard sources: plugins/LinuxVST/src/{CStrip2,BussColors4,ButterComp2}.
-SDK-free double-precision adaptation with deterministic local PRNG state,
-Capacitor pole rate compensation, detector-gain taps, smoothed wrapper controls
-and conventional dB trims. CStrip2's EQ and dynamics are exposed separately;
-the strip retains its unity-to-Spiral range and omits Density. BussColors4 desk
-gains receive fixed default-level calibration. The port uses a circular
-convolution history with the original tap weights and scales the sag integrator
-for 96–192 kHz. The Console Colour wrapper
-adds local minimum-phase oversampling below 88.2 kHz. The ButterComp2 residue
-generator is replaced to remove shared function-static state and signed integer
-overflow. CStrip2 and ButterComp2 bound the compressor detector's reciprocal
-during sustained DC or sub-bass input. The vendored ButterComp2 header is retained
-for reference tests. The Butter Comp module uses an original NAM Grid gain cell.
-Reverb adaptations fix kGuitarHall2's right-channel bank-4 counter and scale
-Galactic3's predelay, drift, low-pass filter and undersampling clock for
-44.1–192 kHz.
-See docs/airwindows-outboard.md, scripts/vendor-airwindows-outboard.py and
-scripts/vendor-airwindows-reverbs.py.
-Additional dynamics adaptations retain DigitalBlack and CStrip's gate headers
-for reference and safety tests while Dark Gate uses an original NAM Grid
-dark-tail gate (DarkGate.h), using the TPT SVF equations attributed below. See docs/airwindows-dynamics.md.
+The original Outboard Channel uses a feed-forward compressor with a soft knee.
+See Dimitrios Giannoulis, Michael Massberg and Joshua D. Reiss, Digital Dynamic
+Range Compressor Design (JAES, 2012).
+https://aes.org/publications/elibrary/elibrary-page/?id=16354
 
-MIT License
-
-Copyright (c) 2018 Chris Johnson
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 
 FFTConvolver (HiFi-LoFi)

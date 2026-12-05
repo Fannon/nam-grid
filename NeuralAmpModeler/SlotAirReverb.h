@@ -1,112 +1,104 @@
 #pragma once
 #include "SlotTimeEffects.h"
-#include "dsp/airwindows/reverbs/kPlate140.h"
-#include "dsp/airwindows/reverbs/kGuitarHall2.h"
-#include "dsp/airwindows/reverbs/Galactic3.h"
+#include "dsp/reverb/PedalReverb.h"
 #include <memory>
 
 inline bool IsAirReverb(SlotEffect effect)
 { return effect == SlotEffect::AirPlate || effect == SlotEffect::AirHall || effect == SlotEffect::GalacticSpace; }
 
-// Audition modules: retain Airwindows' native sustain/resolution controls rather
-// than presenting an uncalibrated decay in seconds. Only the selected core is
-// allocated, on the preparation thread. Core mixing is wet-only; the outer mix
-// and output follow the same convention as the other grid effects.
 class SlotAirReverb
 {
 public:
   void Reset(double rate, SlotEffect effect)
   {
-    mMixLaw.Reset(rate);
-    mRate = std::max(1., rate); mEffect = effect; mControls.Reset(mRate);
-    mPlate.reset(); mHall.reset(); mSpace.reset();
+    using Voice = grid_reverb::PedalReverb::Voice;
+    mRate = std::max(1., rate);
+    mEffect = effect;
+    mMixLaw.Reset(mRate);
+    mControls.Reset(mRate);
+    mDrain.Reset(mRate);
+    mTank = std::make_unique<grid_reverb::PedalReverb>();
+    mTank->Reset(mRate, effect == SlotEffect::AirPlate ? Voice::Plate
+                       : effect == SlotEffect::AirHall ? Voice::Hall : Voice::Space);
     if (effect == SlotEffect::AirPlate)
-    {
-      mPlate = std::make_unique<airwindows_reverb::kPlate140::Core>(); mPlate->Reset(mRate);
       for (auto& delay : mPredelay) delay.Reset(static_cast<int>(mRate * .201));
-    }
-    if (effect == SlotEffect::AirHall)
-    { mHall = std::make_unique<airwindows_reverb::kGuitarHall2::Core>(); mHall->Reset(mRate); }
-    if (effect == SlotEffect::GalacticSpace)
-    { mSpace = std::make_unique<airwindows_reverb::Galactic3::Core>(); mSpace->Reset(mRate); }
-    mInputLow = {}; mCounter = 0; mOutput = 1.; mDrain.Reset(mRate); mLive = 1.;
-    mSetValid = false; mLastSetLive = -1.; mLastLowCut = -1.; mLastSetValues = {};
+    mInputLow = {};
+    mCounter = 0;
+    mConfigured = false;
   }
+
   void Process(double* left, double* right, int frames, const UtilityControls& controls, bool draining = false)
   {
-    const auto& values = mEffect == SlotEffect::AirPlate ? controls.airPlate
-                         : mEffect == SlotEffect::AirHall ? controls.airHall : controls.space;
-    mControls.Target(values, mEffect == SlotEffect::AirPlate ? uAirPlateInput
-                             : mEffect == SlotEffect::AirHall ? uAirHallSustain : uSpaceReplace);
+    const bool plate = mEffect == SlotEffect::AirPlate, hall = mEffect == SlotEffect::AirHall;
+    mControls.Target(plate ? controls.airPlate : hall ? controls.airHall : controls.space,
+                     plate ? uAirPlateInput : hall ? uAirHallSustain : uSpaceReplace);
     for (int i = 0; i < frames; ++i)
     {
       mMixLaw.Tick(controls.constantDry);
       const auto& v = mControls.Tick();
-      mOutput = mOutputGain(v[6] / 20., [](double x) { return std::pow(10., x); });
-      // Feedback fades over 5 ms when draining starts; follow it every sample while it moves.
-      const double live = mDrain.Tick(draining);
-      if (mCounter == 0 || live != mLive)
+      const std::array<double, 5> tankControls = plate ? std::array<double, 5>{v[1], v[2]}
+                                             : std::array<double, 5>{v[0], v[1], v[2], v[3], v[4]};
+      if (mCounter == 0 && (!mConfigured || tankControls != mLastSet))
       {
-        mLive = live;
-        if (mPlate)
-        {
-          if (!mSetValid || live != mLastSetLive || v[0] != mLastSetValues[0] || v[1] != mLastSetValues[1] || v[2] != mLastSetValues[2])
-            mPlate->Set({std::pow(10., v[0] / 20.), v[1] * .01 * live, v[2] * .01, 0., 1.});
-          if (!mSetValid || v[5] != mLastLowCut)
-          {
-            mLastLowCut = v[5];
-            mLowCoefficient = std::exp(-2. * grid_fx::pi * std::max(1., v[5]) / mRate);
-          }
-        }
-        if (mHall && (!mSetValid || live != mLastSetLive || v[0] != mLastSetValues[0] || v[1] != mLastSetValues[1]
-                      || v[2] != mLastSetValues[2] || v[3] != mLastSetValues[3] || v[4] != mLastSetValues[4]))
-          mHall->Set({v[0] * .01 * live, v[1] * .005, v[2] * .01, v[3] * .01, v[4] * .01, 1.});
-        if (mSpace && (!mSetValid || live != mLastSetLive || v[0] != mLastSetValues[0] || v[1] != mLastSetValues[1]
-                       || v[2] != mLastSetValues[2] || v[3] != mLastSetValues[3] || v[4] != mLastSetValues[4]))
-          mSpace->Set({live == 1. ? v[0] * .01 : 1. - live * (1. - v[0] * .01), v[1] * .01, v[2] * .01, v[4] * .01, v[3] * .01, 1.});
-        mLastSetLive = live;
-        mLastSetValues = v;
-        mSetValid = true;
+        Configure(tankControls);
+        mLastSet = tankControls;
+        mConfigured = true;
       }
       mCounter = (mCounter + 1) % 32;
       const double dryL = left[i], dryR = right ? right[i] : dryL;
-      double wetL = dryL, wetR = dryR;
-      if (mPlate)
+      grid_reverb::Stereo wet{dryL, dryR};
+      if (plate)
       {
-        double* wet[2]{&wetL, &wetR};
+        const double inputGain = mSendGain(v[0], [](double db) { return std::pow(10., db / 20.); });
+        const double pole = mCut(v[5], [&](double hz) { return grid_reverb::Coefficient(std::max(1., hz), mRate); });
+        const double delay = v[3] * .001 * mRate;
         for (int ch = 0; ch < 2; ++ch)
         {
-          mInputLow[ch] = grid_fx::Flush(*wet[ch] + mLowCoefficient * (mInputLow[ch] - *wet[ch]));
-          const double input = *wet[ch] - std::clamp(v[5], 0., 1.) * mInputLow[ch];
-          const double delaySamples = v[3] * .001 * mRate;
-          const double delayed = mPredelay[ch].Read(std::max(1., delaySamples));
+          const double low = grid_reverb::LowPass(wet[ch], mInputLow[ch], pole);
+          const double input = inputGain * (wet[ch] - std::clamp(v[5], 0., 1.) * low);
+          const double delayed = mPredelay[ch].Read(std::max(1., delay));
           mPredelay[ch].Push(input);
-          *wet[ch] = delaySamples < 1. ? input + delaySamples * (delayed - input) : delayed;
+          wet[ch] = delay < 1. ? input + delay * (delayed - input) : delayed;
         }
-        mPlate->Tick(wetL, wetR);
       }
-      if (mHall) mHall->Tick(wetL, wetR);
-      if (mSpace) mSpace->Tick(wetL, wetR);
-      const double mix = v[mPlate ? 4 : 5] * .01;
-      if (!right) wetL = .5 * (wetL + wetR);
-      left[i] = mMixLaw.Apply((dryL + mix * (wetL - dryL)) * mOutput, dryL, mix, mOutput);
-      if (right) right[i] = mMixLaw.Apply((dryR + mix * (wetR - dryR)) * mOutput, dryR, mix, mOutput);
+      const double live = mDrain.Tick(draining);
+      wet = mTank->Tick(wet, live);
+      const double mix = v[plate ? 4 : 5] * .01;
+      const double output = mOutputGain(v[6], [](double db) { return std::pow(10., db / 20.); });
+      if (!right) wet[0] = .5 * (wet[0] + wet[1]);
+      left[i] = mMixLaw.Apply((mix == 0. ? dryL : dryL + mix * (wet[0] - dryL)) * output, dryL, mix, output);
+      if (right)
+        right[i] = mMixLaw.Apply((mix == 0. ? dryR : dryR + mix * (wet[1] - dryR)) * output, dryR, mix, output);
     }
   }
+
 private:
+  void Configure(const std::array<double, 5>& controls)
+  {
+    const auto [a, b, c, d, e] = controls;
+    if (mEffect == SlotEffect::AirPlate)
+      mTank->Configure(b * .01, 1., .42 * std::exp2(.048 * a), 6900., .00011);
+    else if (mEffect == SlotEffect::AirHall)
+      mTank->Configure(b * .01, 1., .72 * std::exp2(.044 * a), 1350. * std::exp2(.028 * c),
+                       .00022, d * .01, e * .01);
+    else
+    {
+      const double replace = a * .01, retain = 1. - replace;
+      mTank->Configure(e * .01, .40 + d * .0105, 1.25 + 27. * retain * retain, 850. * std::exp2(.033 * b),
+                       .0014 * c * .01, 0., .5, replace);
+    }
+  }
+
   grid_fx::MixLaw mMixLaw;
-  std::unique_ptr<airwindows_reverb::kPlate140::Core> mPlate;
-  std::unique_ptr<airwindows_reverb::kGuitarHall2::Core> mHall;
-  std::unique_ptr<airwindows_reverb::Galactic3::Core> mSpace;
+  std::unique_ptr<grid_reverb::PedalReverb> mTank;
   std::array<grid_fx::DelayLine, 2> mPredelay;
   grid_fx::SmoothControls<7> mControls;
-  std::array<double, 2> mInputLow{};
+  grid_reverb::Stereo mInputLow{};
   SlotEffect mEffect = SlotEffect::AirPlate;
-  double mRate = 48000., mOutput = 1., mLowCoefficient = 0.;
-  grid_fx::Memo mOutputGain;
+  double mRate = 48000.;
+  grid_fx::Memo mOutputGain, mSendGain, mCut;
   grid_fx::DrainRamp mDrain;
-  double mLive = 1., mLastSetLive = -1., mLastLowCut = -1.;
-  std::array<double, 7> mLastSetValues{};
+  std::array<double, 5> mLastSet{};
   int mCounter = 0;
-  bool mSetValid = false;
+  bool mConfigured = false;
 };

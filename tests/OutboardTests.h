@@ -241,11 +241,10 @@ void TestOutboard()
       l.fill(.2);
       outboard.Process(l.data(), r.data(), 512, c);
       for (double x : r)
-        assert(std::abs(x) < 1.e-5); // native denormal noise only
+        assert(std::abs(x) < 1.e-5); // no crosstalk
     }
 
-  // Direct CStrip2 filter paths are identical at its 44.1 kHz reference rate;
-  // high cut open / low cut off / flat EQ bypasses bit-exactly in the wrapper.
+  // Open cuts and zero compression/saturation are exact dry.
   SlotOutboard neutral;
   neutral.Reset(48000., SlotEffect::OutboardChannel);
   UtilityControls c;
@@ -255,7 +254,7 @@ void TestOutboard()
   neutral.Process(l.data(), nullptr, 4, c);
   assert(l == dry);
 
-  // PR 5: Mono-lane parity for all 4 SlotOutboard effects + BussColors4 ring buffer across 8 consoles.
+  // Mono-lane parity across both strip paths and all eight consoles.
   for (const auto effect : effects)
     for (double rate : {44100., 48000., 192000.})
     {
@@ -285,63 +284,29 @@ void TestOutboard()
           assert(std::isfinite(mL[i]) && mL[i] == sL[i]);
       }
     }
-  // BussColors4 direct TickMono parity across all 8 consoles & 44.1..192 kHz.
+  // All eight desk voicings are distinct and channel independent.
   for (double rate : {44100., 48000., 192000.})
   {
     std::array<double, 8> consoleSums{};
     for (int desk = 0; desk < 8; ++desk)
     {
-      airwindows_outboard::BussColors4::Core monoCore, stereoCore;
-      monoCore.Reset(rate);
-      stereoCore.Reset(rate);
-      const std::array<double, 4> ctrl{desk / 7., .6, .5, 1.};
-      monoCore.Set(ctrl);
-      stereoCore.Set(ctrl);
-      for (int i = 0; i < 512; ++i)
+      grid_colour::ConsoleColour mono, stereo;
+      mono.Reset(rate); stereo.Reset(rate);
+      mono.Set(desk); stereo.Set(desk);
+      for (int i = 0; i < 2048; ++i)
       {
-        double m = .2 * std::sin(i * .083);
-        double sL = m, sR = -.15 * std::cos(i * .041);
-        monoCore.TickMono(m);
-        stereoCore.Tick(sL, sR);
-        assert(std::isfinite(m) && m == sL);
+        double m = .37 * std::sin(i * .083) + .11 * std::cos(i * .53);
+        double left = m, right = -.15 * std::cos(i * .041);
+        mono.TickMono(m); stereo.Tick(left, right);
+        assert(std::isfinite(m) && m == left);
         consoleSums[desk] += m * m;
       }
       for (int prev = 0; prev < desk; ++prev)
         assert(std::abs(consoleSums[desk] - consoleSums[prev]) > 1.e-5);
     }
   }
-  // BussColors4 slowdyn sag integrator must keep the same real-time decay (~22.7 ms)
-  // across 44.1..192 kHz rather than decaying 4x too fast at 192 kHz.
-  {
-    auto sagDecayRatio = [](double r) {
-      airwindows_outboard::BussColors4::Core primed, quiet;
-      primed.Reset(r); quiet.Reset(r);
-      const std::array<double, 4> ctrl{2. / 7., .5, .5, 1.}; // Lush (Neve)
-      primed.Set(ctrl); quiet.Set(ctrl);
-      const int burst = static_cast<int>(r * .005);
-      const int w1a = burst + static_cast<int>(r * .003), w1b = burst + static_cast<int>(r * .005);
-      const int w2a = burst + static_cast<int>(r * .023), w2b = burst + static_cast<int>(r * .025);
-      double e1 = 0., e2 = 0.;
-      for (int i = 0; i < w2b; ++i)
-      {
-        const double probe = .0003 * std::sin(2. * grid_fx::pi * 1000. * i / r);
-        double pL = i < burst ? .6 * std::sin(2. * grid_fx::pi * 1000. * i / r) : probe, pR = pL;
-        double qL = probe, qR = probe;
-        primed.Tick(pL, pR);
-        quiet.Tick(qL, qR);
-        const double d = pL - qL;
-        if (i >= w1a && i < w1b) e1 += d * d;
-        if (i >= w2a && i < w2b) e2 += d * d;
-      }
-      return std::sqrt((e2 / (w2b - w2a)) / std::max(1.e-30, e1 / (w1b - w1a)));
-    };
-    const double ref = sagDecayRatio(44100.);
-    assert(ref > .3 && ref < .65);
-    for (double r : {48000., 96000., 192000.})
-      assert(std::abs(sagDecayRatio(r) - ref) < .06);
-  }
   // PR D: Guitar headroom calibration (+12 dB pre / -12 dB post) on Tape & Console Colour,
-  // Outboard Channel active compression at 20%, stereo-linked detector, and loudness-compensated 2x Spiral.
+  // Outboard Channel active compression at 20%, stereo-linked detector, and 2x oversampled soft saturation.
   {
     constexpr double rate = 48000., testHz = 437.5; // Exact 56 cycles in 6144 samples -> zero spectral leakage.
     constexpr int frames = 8192, skip = 2048;
@@ -392,7 +357,7 @@ void TestOutboard()
       const double gainRatio = rms(lg) / std::max(1.e-12, rms(ls));
       assert(gainRatio > .75 && gainRatio < 1.15);
     }
-    // Outboard Channel: 20% Compress actively compresses, detector is stereo-linked, and Spiral stays loudness-compensated.
+    // Outboard Channel: 20% Compress actively compresses, detector is stereo-linked, and saturation keeps the quiet gain.
     {
       SlotOutboard strip;
       strip.Reset(rate, SlotEffect::OutboardChannel);
@@ -418,7 +383,7 @@ void TestOutboard()
       soloR.Process(lZero.data(), rSolo.data(), frames, uc);
       assert(rms(rLinked) < .75 * rms(rSolo));
 
-      // Loudness-compensated 2x Spiral: quiet signal stays within +-0.5 dB from 0% to 100% Saturate; hot signal saturates.
+      // Unity-slope saturation: quiet signal stays within +-0.5 dB from 0% to 100% Saturate; hot signal saturates.
       SlotOutboard cleanS, satS;
       cleanS.Reset(rate, SlotEffect::OutboardChannel);
       satS.Reset(rate, SlotEffect::OutboardChannel);
@@ -442,7 +407,7 @@ void TestOutboard()
       assert(harmonicRatio(h100, testHz) > .02 && harmonicRatio(h0, testHz) < 1.e-5);
 
       // Regression (PR #215 P2): Outboard Channel small-signal partial Mix (50%) must stay phase-aligned
-      // with the 2x Spiral oversampler across frequencies and across the 88.2 kHz rate boundary.
+      // with the 2x saturation oversampler across frequencies and across the 88.2 kHz rate boundary.
       for (double testRate : {48000., 88200., 96000.})
         for (double hz : {1000., 3000., 6000., 12000.})
         {

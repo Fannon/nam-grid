@@ -157,7 +157,7 @@ In the header:
 
 ![Console EQ editor](../screenshots/modules/console-eq.png)
 
-A console-style EQ with broad bands and extra harmonic colour on louder notes, after Airwindows CStrip2. Bass and Treble are gentle first-order shelves and Mid is everything between them. Its cuts use relative amounts rather than frequencies.
+A console-style EQ with broad bands and extra harmonic colour on louder notes, with low and high cuts. Bass and Treble are gentle first-order shelves and Mid is everything between them. Its cuts use relative amounts rather than frequencies.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

@@ -261,12 +261,11 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
 
         if name in ('NoisePrint.h', 'AIGate.h', 'SlotPedalComp.h', 'SlotAirDynamics.h',
                     'SlotTransientShaper.h', 'SlotMultiband.h', 'DynamicsTests.h', 'NoisePrintTests.h',
-                    'AIGateTests.h', 'PedalCompTests.h', 'TransientShaperTests.h', 'MultibandTests.h') \
-                or 'airwindows/dynamics/' in p:
+                    'AIGateTests.h', 'PedalCompTests.h', 'TransientShaperTests.h', 'MultibandTests.h'):
             add_domain('dynamics')
             continue
 
-        if name in ('SlotOutboard.h', 'OutboardTests.h') or 'airwindows/outboard/' in p:
+        if name in ('SlotOutboard.h', 'ChannelStrip.h', 'ConsoleColour.h', 'ConsoleBands.h', 'OutboardTests.h'):
             add_domain('dynamics')
             add_domain('drives')
             add_domain('eq')
@@ -276,7 +275,7 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
 
         if name in ('SlotDistortion.h', 'SlotPedalDrive.h', 'SlotPedalDistortion.h', 'SlotLoFiTape.h',
                     'DistortionTests.h', 'PedalDriveTests.h', 'PedalDistortionTests.h', 'LoFiTapeTests.h',
-                    'DriveAntialiasTests.h', 'Antiderivative.h', 'HalfbandOversampling.h', 'AirwindowsTape.h'):
+                    'DriveAntialiasTests.h', 'Antiderivative.h', 'HalfbandOversampling.h'):
             add_domain('drives')
             add_target('nam-aliasing-tests')
             add_ctest('aliasing')

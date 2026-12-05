@@ -155,17 +155,6 @@ void TestDSPReviewFixes()
     assert(std::abs(step[count - 1] - reference) < .025);
   }
 
-  // First use without Reset is deterministic; Reset clears nonlinear histories.
-  AirwindowsTape defaultTape, resetTape;
-  resetTape.Reset(48000.);
-  std::array<double, 256> dry{}, l{}, r{}, expectedL{}, expectedR{};
-  for (int i = 0; i < dry.size(); ++i) dry[i] = .3 * std::sin(i * .13);
-  double* inputs[]{dry.data(), dry.data()}, *outputs[]{l.data(), r.data()}, *expected[]{expectedL.data(), expectedR.data()};
-  defaultTape.Process(inputs, outputs, 256); resetTape.Process(inputs, expected, 256);
-  for (int i = 0; i < dry.size(); ++i)
-    assert(l[i] == expectedL[i] && r[i] == expectedR[i] && std::isfinite(l[i]));
-  defaultTape.Reset(48000.); defaultTape.Process(inputs, outputs, 256);
-  for (int i = 0; i < dry.size(); ++i) assert(l[i] == expectedL[i] && r[i] == expectedR[i]);
 }
 
 void TestCaptureSeams()

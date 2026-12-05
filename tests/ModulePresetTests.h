@@ -38,6 +38,20 @@ void TestModulePresetSharedControls()
 void TestModulePresetCoverage()
 {
   using namespace module_presets;
+  for (auto effect : {SlotEffect::AirPlate, SlotEffect::AirHall, SlotEffect::GalacticSpace,
+                      SlotEffect::OutboardChannel, SlotEffect::ConsoleEQ, SlotEffect::ConsoleColour,
+                      SlotEffect::LoFiTape, SlotEffect::SpaceTapeEcho})
+  {
+    const auto presets = For(effect);
+    assert(presets.size() >= 6);
+    const auto defaults = SlotDefaultValues(effect);
+    for (size_t i = 0; i < presets.size(); ++i)
+    {
+      for (const auto& value : presets[i].values)
+        assert(ModuleControl(effect, value.control));
+      assert(Matching(effect, Apply(effect, presets[i], defaults)) == static_cast<int>(i));
+    }
+  }
   for (int id = 0; id <= static_cast<int>(SlotEffect::Last); ++id)
   {
     const auto effect = static_cast<SlotEffect>(id);

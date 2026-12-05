@@ -25,10 +25,7 @@ history.
 New controls use neutral or original-algorithm defaults when loading older states.
 The conventional compressors expose their original ratios, plus a detector-only
 low cut that leaves audible bass intact. Juno Width scales only the wet side signal;
-Uni-Vibe Spread offsets the right sweep. LoFi Tape Drive uses the attributed Airwindows
-Tape Spiral function (clamped at its peak with square-root makeup so high Drive saturates
-monotonically without wavefolding) inside the shared 4x oversampler, ahead of the transport. Zero Drive
-bypasses saturation exactly; the full record/playback path and head bump remain in Tape.
+Uni-Vibe Spread offsets the right sweep. LoFi Tape Drive uses a soft limiter with square-root makeup inside the shared 4× oversampling stage.
 
 ## Peak, pitch and texture processors
 
@@ -96,15 +93,19 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   back only from the last head through ADAA1 tape saturation and an in-loop 60 Hz high-pass. Diffused Delay sends repeats through rotating allpasses.
 - **Expanded delays** ([ExpandedDelay.h](../NeuralAmpModeler/ExpandedDelay.h)) share
   sample-based control smoothing, fractional delay lines and a bounded feedback return.
-  Space Tape Echo uses the Airwindows Spiral transfer from LoFi Tape Machine at 4×
-  with the minimum-phase FIR and the classic Spring tank in parallel. The record stage clamps
-  at Spiral's peak, so it saturates without folding back. Time follows the measured RE-201 motor time constants
+  Space Tape Echo uses the same smooth, monotonic transfer as LoFi Tape Machine at 4×
+  oversampling. The transfer is `x / sqrt(1 + (x / ceiling)^2)`. Its unity
+  small-signal slope keeps quiet repeats intact, and the bounded peaks let driven
+  repeats run into saturation without folding. Three staggered heads and
+  spring ambience are the sound references behind the short slap, synced
+  repeats and dub presets. [BOSS RE-202](https://www.boss.info/us/products/re-202/)
+  Time follows the measured RE-201 motor time constants
   (1.89 s for a longer delay, 1.07 s for a shorter one). Large slowdowns and modulation
   moves keep every head moving forward. Both channels share periodic wow/flutter and a
   smooth, repeatable low-frequency drift (see [Downing and Terjesen, section 3](https://hajim.rochester.edu/ece/sites/zduan/teaching/ece472/projects/2016/Downing_Terjesen_paper.pdf)).
   Tape speed sets tone, wow rate and a loop low cut (110 Hz at
   420 ms) that also thins the first repeat. Feedback is unchanged up to 60% and then rises to a
-  loop gain of 1.25 at 82%, so the Spiral ceiling bounds self-oscillation. At Spring 0% the tank
+  loop gain of 1.25 at 82%, so the soft limiter bounds self-oscillation. At Spring 0% the tank
   stops listening, rings out in silence for 4 s and then parks, so it costs no CPU and
   resumes from a silent tank. Its three tap
   positions and parallel routing follow the [RE-201 manual](https://cdn.roland.com/assets/media/pdf/RE-201_OM.pdf).
@@ -257,7 +258,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   for its band-pass and body voicing, with 5 ms Position smoothing and zero-linear-delay ADAA1 peak saturation, without third-party code.
 - **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.
   Cream and Snap apply first-order antiderivative antialiasing to the nonlinear
-  part of the gain cell. See the [outboard implementation](airwindows-outboard.md).
+  part of the gain cell. See the [outboard implementation](console-outboard.md).
 - **Smooth Compressor, Punch Compressor, and Noise Gate** ([SlotDynamics.h](../NeuralAmpModeler/SlotDynamics.h))
   use stereo-linked detection with 2nd-order TPT Butterworth sidechain filtering. Smooth
   Compressor tracks a 15 ms true-RMS envelope with a dual-stage optical release; Punch
@@ -269,13 +270,34 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   dynamic low-pass with an automatic gate. Quiet decays deliberately lose treble
   before a cubic fade reaches silence. Strong settled notes are dry; no Learn step,
   lookahead or reported delay is used. See [dark-tail behavior](airwindows-dynamics.md).
-- **Airwindows** modules (kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4)
-  are native ports of MIT Airwindows source reviewed at
-  `b79c7a3f9053f408f38f740bef56ca3291a09ad4`, with licenses beside the code and in shipped
-  notices. Changes remove the VST2 SDK, use an explicit sample rate, seed random state
-  deterministically and add smoothed wrapper Mix/Output controls. Native intensity and size
-  controls are not presented as calibrated units. See [Airwindows outboard](airwindows-outboard.md)
-  and [dynamics](airwindows-dynamics.md).
+- **Pedal Plate, Guitar Hall and Galactic Space** share an eight-line stereo Householder tank.
+  The tank is clocked at up to 48 kHz. Resolution scales its clock continuously, narrows the
+  wet bandwidth and widens reflection spacing. Per-line feedback gain follows the requested
+  mid-band RT60; cascaded bass and treble shelves shorten the tails outside the mid band.
+  The plate has a short, bright tank and a separate pre-delay. Hall adds a level-controlled
+  early reflection bank with moving tap positions. Galactic Space uses longer delays and
+  deeper stereo modulation, with Replace controlling both input and retention.
+  Design references include [Jot and Chaigne's FDN paper](https://aes2.org/publications/elibrary-page/?id=5663),
+  [Signalsmith's reverb walkthrough](https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb/)
+  and the [Dragonfly reverb family](https://github.com/michaelwillis/dragonfly-reverb).
+
+  **Pedal Plate** pairs a short diffusion path with bright damping and a separate pre-delay.
+  The Flint's electronic plate and the RV-6 Plate are references for a bright onset at live
+  guitar mix levels. Samplicity's M7 Bright Plate and Small & Near Hall impulses provided
+  independent decay measurements for the plate and close hall. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
+  [RV-6 modes](https://www.boss.info/global/products/rv-6/support/) · [Samplicity M7](https://samplicity.com/downloads/)
+
+  **Guitar Hall** gives early reflections their own level and spacing. Short, loud taps
+  suggest nearby walls. Wider spacing and less early energy let the tail set the apparent
+  distance. The Flint's rack hall provided a live-rig reference, and ValhallaRoom's early
+  and late sections provided a control reference. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
+  [ValhallaRoom early controls](https://valhalladsp.com/2011/05/18/valhallaroom-the-early-controls/)
+
+  **Galactic Space** uses progressively longer delays and output diffusion to let swells
+  build behind the attack. Two slow modulation rates supply movement. Lower Replace
+  reduces the new send and extends the old tail, which supports slow swells. Higher
+  Replace gives chord changes more definition. RAUM Cosmic was a sound reference for
+  increasing diffusion and modulation as the sound evolves. [RAUM design interview](https://docs.native-instruments.com/ni-tech-manuals/raum-manual/en/interview-about-raum)
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Console Colour runs its core at

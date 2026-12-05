@@ -1,18 +1,21 @@
 # LoFi Tape Machine
 
-Worn tape for lo-fi guitar sounds: tone that darkens with tape speed, wow, flutter, hiss, wear and dropouts. Find it under **Creative > LoFi Tape Machine**. Drive adds oversampled Spiral saturation before the transport; the separate [Tape](distortion.md#tape) module provides the full record/playback path, head bump and subtle Wow/Flutter. Use Output to match loudness as Drive rises.
+Worn tape for lo-fi guitar sounds: tone that darkens with tape speed, wow, flutter, hiss, wear and dropouts. Find it under **Creative > LoFi Tape Machine**. Drive adds oversampled soft saturation before the transport; the separate [Tape](distortion.md#tape) module provides the full record/playback path, head bump and subtle Wow/Flutter. Use Output to match loudness as Drive rises.
 
 ![LoFi Tape Machine editor](../screenshots/modules/lofi-tape-machine.png)
 
 ## Starting points
 
-| Sound | Speed (ips) | Wow | Flutter | Noise | Wear | Mix |
-| --- | --- | --- | --- | --- | --- | --- |
-| Subtle drift | 15 | 10% | 5% | 0% | 10% | 100% |
-| Worn cassette | 3.75 | 35% | 25% | 20% | 50% | 100% |
-| Damaged tape | 1.875 | 70% | 60% | 35% | 90% | 100% |
+| Sound | Speed (ips) | Wow | Flutter | Noise | Wear | Drive | Mix |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Subtle drift | 15 | 10% | 5% | 0% | 10% | 0 dB | 100% |
+| Worn cassette | 3.75 | 35% | 25% | 20% | 50% | 5 dB | 100% |
+| Damaged tape | 1.875 | 70% | 60% | 35% | 90% | 8 dB | 100% |
+| Clean reel colour | 30 | 4% | 6% | 0% | 3% | 7 dB | 100% |
+| Cassette double | 3.75 | 52% | 19% | 0% | 27% | 3 dB | 40% |
+| Driven bedroom reel | 7.5 | 28% | 42% | 10% | 34% | 14 dB | 75% |
 
-These are also the module's factory presets. Match the level with Output when comparing, and try each setting with a sustained clean chord as well as a distorted riff. The controls and their ranges are in the [module guide](creative.md#lofi-tape-machine).
+Try **Clean reel colour** for a little drive at the fastest tape speed, or **Cassette double** to blend a moving copy with the dry guitar. **Damaged tape** is fully wet and deliberately adds hiss and dropouts. The controls and their ranges are in the [module guide](creative.md#lofi-tape-machine).
 
 ## Good to know
 
@@ -32,4 +35,4 @@ LoFi Tape Machine is an original character effect, not a model of a specific tap
 
 ## Saturation
 
-Drive adds 4x oversampled saturation before the transport, using the Spiral shaper from Airwindows Tape. It leaves head bump and the record/playback softening to the separate Tape module. Drive at zero bypasses saturation and retains the original transport sound. Wear continues to control bandwidth and dropouts independently; Mix leaves the dry path unchanged.
+Drive adds 4x oversampled saturation before the transport, using the same soft limiter as Space Tape Echo. It leaves head bump and the record/playback softening to the separate Tape module. Drive at zero bypasses saturation and retains the original transport sound. Wear continues to control bandwidth and dropouts independently; Mix leaves the dry path unchanged.

@@ -214,7 +214,7 @@ In the header:
 
 ![Console Colour editor](../screenshots/modules/console-colour.png)
 
-Eight Airwindows console voices, from subtle density to stronger colour. Each desk has its own level match, and changes fade smoothly. Local 2x minimum-phase oversampling below 176.4 kHz reduces aliasing. Higher host rates process natively. It adds no reported latency, but wet-path phase and transients can differ from older beta versions. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% remains exact dry.
+Eight console voices range from a subtle tilt to stronger harmonics. Desk changes fade through dry. Local 2x minimum-phase oversampling below 176.4 kHz reduces aliasing. Higher host rates process natively. It adds no reported latency, but wet-path phase and transients can differ from older beta versions. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% remains exact dry.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -231,7 +231,7 @@ In the header:
 
 **Tips:**
 
-- Try it last in Post for glue; drive Input harder for more colour, then match with Output.
+- Try **Punch rhythm bus** after the amp and cabinet to round off louder picks. Use **Steel pick detail** for a brighter transient or **Tube lead warmth** for more colour on sustained notes.
 
 ## Bitcrusher
 

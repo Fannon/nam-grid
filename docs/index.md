@@ -95,6 +95,6 @@ Bring your own NAM captures and cabinet IRs. Add their folders to your [library]
 
 ## Credits
 
-NAM Grid is built on [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin) by Steven Atkinson and the [iPlug2](https://github.com/iPlug2/iPlug2) plugin framework. Many effects are adapted from Airwindows, the Faust reverb library, Signalsmith Audio, Mutable Instruments and other projects; the [acknowledgments](https://github.com/Fannon/nam-grid#acknowledgments) list all of them.
+NAM Grid is built on [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin) by Steven Atkinson and the [iPlug2](https://github.com/iPlug2/iPlug2) plugin framework. Many effects are adapted from the Faust reverb library, Signalsmith Audio, Mutable Instruments and other projects; the [acknowledgments](https://github.com/Fannon/nam-grid#acknowledgments) list all of them.
 
 Report bugs and suggest features in [GitHub issues](https://github.com/Fannon/nam-grid/issues). [Troubleshooting](troubleshooting.md) covers common problems.

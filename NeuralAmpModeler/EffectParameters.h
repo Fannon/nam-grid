@@ -421,6 +421,8 @@ enum UtilityParam
   uShiftMode = 404,
   uVibratoRetrigger = 405,
   uPitchMode = 406,
+  uTapeWow = 407,
+  uTapeFlutter = 408,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -654,7 +656,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 43; // 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 44; // 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1080,7 +1082,9 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Harmonic Trem Voicing", "Voicing", 0, 0, 1, 1, "", 0, false, 1., 43},
    {"Shift Mode", "Mode", 0, 0, 3, 1, "", 0, false, 1., 43},
    {"Vibrato Retrigger", "Retrigger", 0, 0, 1, 1, "", 0, false, 1., 43},
-   {"Pitch Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 43}}};
+   {"Pitch Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 43},
+   {"Tape Wow", "Wow", 0, 0, 100, .1, "%", 2, false, 1., 44},
+   {"Tape Flutter", "Flutter", 0, 0, 100, .1, "%", 3, false, 1., 44}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1302,6 +1306,7 @@ inline bool UsesUtility(SlotEffect e, int p)
       case uPedalCompBlend: case uPedalCompLevel: case uPedalCompPickup: return e == SlotEffect::PedalComp;
       case uChorusVoices: return e == SlotEffect::Chorus;
       case uSpringTank: return e == SlotEffect::SpringReverb;
+      case uTapeWow: case uTapeFlutter: return e == SlotEffect::Tape;
       default: return false;
     }
   }
@@ -1464,6 +1469,7 @@ struct UtilityControls
   noise_print::Controls noise;
   ai_gate::Controls aiGate;
   std::array<double, 7> lofi{7.5, 25., 20., 20., 25., 100., 0.};
+  double tapeWow = 0., tapeFlutter = 0.;
   int tapeHeads = 1;
   double delayDiffusion = 50.;
   std::array<double, 7> airPlate{0., 50., 100., 15., 18., 100., 0.};

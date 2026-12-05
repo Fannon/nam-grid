@@ -3,6 +3,7 @@
 #include "SlotDistortion.h"
 #include "SlotGuitarEffects.h"
 #include "dsp/BitQuantizer.h"
+#include "dsp/MagneticTape.h"
 #include "dsp/StateVariableFilter.h"
 #include "TempoSync.h"
 #include "dsp/reverb/CosmicReverb.h"
@@ -15,6 +16,18 @@
 // Settled-control sketches, not measurements of live audio or hidden LFO phase.
 namespace effect_preview
 {
+inline double TapePitchCents(double seconds, double wowPercent, double flutterPercent)
+{
+  const double wowMs = wowPercent * grid_tape::kWowMsPerPercent;
+  const double flutterMs = flutterPercent * grid_tape::kFlutterMsPerPercent;
+  constexpr double step = .00001;
+  const double before = grid_tape::TransportDelayMs(seconds - step, wowMs, flutterMs);
+  const double after = grid_tape::TransportDelayMs(seconds + step, wowMs, flutterMs);
+  // The head reads at t - delay(t). A growing delay lowers playback pitch.
+  const double playbackRate = 1. - .001 * (after - before) / (2. * step);
+  return 1200. * std::log2(playbackRate);
+}
+
 struct CosmicLines { std::array<double, 16> seconds{}; int count=0; };
 inline CosmicLines Cosmic(double milliseconds, double warpPercent, int style, double rate)
 {

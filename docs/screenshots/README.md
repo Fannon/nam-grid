@@ -13,7 +13,7 @@ guitar-like audio plays: on Windows from its OpenGL surface with
 [`MacEditorCapture`](../../tests/MacEditorCapture.mm). Neither reads the desktop. They show the illustrative
 "Ambient pedalboard" rig: Noise Gate, Tube Boost, a NAM capture and a cabinet IR
 in Pre; Juno Chorus, Tape Echo and Room in lane A; a second NAM capture, a cabinet
-IR and Cosmic Echo in lane B; Parametric EQ, Airwindows Tape and Peak Limiter in
+IR and Cosmic Echo in lane B; Parametric EQ, Tape and Peak Limiter in
 Post. This rig is not a bundled preset.
 
 The generated gallery uses a demo library containing:

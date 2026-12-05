@@ -172,6 +172,11 @@ static_assert(IsAlgorithmMode(uFlangerMode) && IsAlgorithmMode(uVibeVoicing) && 
               && IsAlgorithmMode(uHarmonicTremMode) && IsAlgorithmMode(uShiftMode)
               && IsAlgorithmMode(uVibratoRetrigger) && IsAlgorithmMode(uPitchMode));
 
+// Tape Wow and Flutter (schema 44) append two slot controls after the schema-43 segment.
+static_assert(SlotUtilityParam(0, uTapeWow) == 6897 && SlotUtilityParam(15, uTapeFlutter) == 6928);
+static_assert(kEffectParameters[uTapeWow].introducedIn == 44 && kEffectParameters[uTapeFlutter].introducedIn == 44);
+static_assert(!IsAlgorithmMode(uTapeWow) && !IsAlgorithmMode(uTapeFlutter));
+
 int main(int argc, char** argv)
 {
   IsolatedUserHome userHome("nam-grid-parameter-contract"); // Never the user's settings or library.

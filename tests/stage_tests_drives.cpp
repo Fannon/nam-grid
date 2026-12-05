@@ -2,6 +2,7 @@
 #include "DistortionTests.h"
 #include "PedalDistortionTests.h"
 #include "LoFiTapeTests.h"
+#include "TapeTests.h"
 #include "ModuleControlsTests.h"
 #include "PedalDriveTests.h"
 #include "DriveAntialiasTests.h"
@@ -14,6 +15,7 @@ std::vector<StageCase> StageCasesDrives()
     {"distortion-and-mono-meters", "drives", TestDistortionAndMonoMeters},
     {"pedal-distortion", "drives", TestPedalDistortion},
     {"lo-fi-tape", "drives", TestLoFiTape},
+    {"tape", "drives", TestTape},
     {"module-controls", "drives", TestModuleControls},
     {"pedal-drive", "drives", TestPedalDrive},
     {"drive-antialiasing", "drives", TestDriveAntialiasing},

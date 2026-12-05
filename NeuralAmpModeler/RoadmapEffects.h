@@ -27,7 +27,7 @@ public:
   {
     mRate = rate; mPhase = mDrumPhase = 0.; mSpeed = .8; mDrumSpeed = .584;
     mSplit = {}; mShadow = {};
-    mControls.Reset(rate); mBalance.Reset(rate);
+    mControls.Reset(rate); mOutputControls.Reset(rate);
     for (auto& line : mHorn) line.Reset(static_cast<int>(rate * .012));
     for (auto& line : mDrum) line.Reset(static_cast<int>(rate * .012));
     for (auto& filter : mDriveFilters) filter.Reset();
@@ -37,11 +37,12 @@ public:
   void Process(double* l, double* r, int n, const UtilityControls& c)
   {
     mControls.Target(c.rotary, uRotarySlow);
-    mBalance.Target({c.extra.rotaryBalance}, uRotaryBalance);
+    mOutputControls.Target({c.extra.rotaryBalance, c.extra.rotaryWetOutput}, {uRotaryBalance, uRotaryWetOutput});
     for (int i = 0; i < n; ++i)
     {
       const auto& v = mControls.Tick();
-      const double balance = mBalance.Tick()[0] * .01;
+      const auto& output = mOutputControls.Tick();
+      const double balance = output[0] * .01, wetGain = Gain(mWetGain, output[1]);
       const double speed = c.rotary[2] >= .5 ? v[1] : v[0];
       const double inertia = mInertia(v[3], [&](double seconds) { return std::exp(-1. / (seconds * mRate)); });
       const double drumInertia = std::sqrt(inertia);
@@ -67,19 +68,19 @@ public:
         wet[ch] = (1. - std::max(0., balance)) * drum * (.78 + .22 * std::cos(drumAngle))
                   + (1. + std::min(0., balance)) * shaded * (.32 + .68 * facing);
       }
-      l[i] = dry[0] + mix * (wet[0] - dry[0]);
-      if (r) r[i] = dry[1] + mix * (wet[1] - dry[1]);
+      l[i] = dry[0] + mix * (wet[0] * wetGain - dry[0]);
+      if (r) r[i] = dry[1] + mix * (wet[1] * wetGain - dry[1]);
     }
   }
 private:
   grid_fx::SmoothControls<7> mControls;
-  grid_fx::SmoothControls<1> mBalance;
+  grid_fx::SmoothControls<2> mOutputControls;
   std::array<grid_fx::DelayLine, 2> mHorn, mDrum;
   std::array<grid_oversampling::IIR<2>, 2> mDriveFilters;
   std::array<grid_adaa::Average, 2> mDriveShape;
   std::array<grid_filter::StateVariable, 2> mSplit;
   std::array<double, 2> mShadow{};
-  grid_fx::Memo mInertia, mDrive;
+  grid_fx::Memo mInertia, mDrive, mWetGain;
   double mRate = 48000., mPhase = 0., mDrumPhase = 0., mSpeed = .8, mDrumSpeed = .584, mSplitG = 0.;
 };
 

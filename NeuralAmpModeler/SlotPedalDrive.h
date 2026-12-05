@@ -18,6 +18,7 @@ public:
     mRate = std::max(1., rate);
     mAntialiasRodent = antialiasRodent;
     mControls.Reset(mRate);
+    mLevelMatch.Reset(mRate);
     mOversampler.Reset();
     mCoefficients.Reset(4. * mRate);
     mVoices = {};
@@ -32,6 +33,7 @@ public:
     if (frames <= 0)
       return;
     mControls.Target(controls.pedal, uPedalStyle);
+    mLevelMatch.Target({controls.pedalLevelMatch}, uPedalLevelMatch);
     const int style = static_cast<int>(std::clamp(controls.pedal[0], 0., double(effect_modes::pedalCount - 1)));
     if (mFirst)
     {
@@ -84,6 +86,11 @@ public:
           }
         mWeights[style] = 1. - others;
       }
+      const double match = mLevelMatch.Tick()[0];
+      const auto voiceGain = [&](int voice) {
+        return match == 0. ? 1. : std::lerp(1., grid_pedal::LevelMatchGain(voice, c[1]), match);
+      };
+      const double level = voiceGain(style);
       const double input = samples[i];
       mLowState = grid_pedal::Flush(input + mSplitPole * (mLowState - input));
       const double kept = mLowState * c[5] * .01;
@@ -93,11 +100,12 @@ public:
         x += mBody * mBodyState;
         double wet = 0.;
         if (settled)
-          wet = mVoices[style].Tick(x, style, mDrive, mRootDrive, c[1] / 36., mCharacter, mCoefficients, mAntialiasRodent);
+          wet = level * mVoices[style].Tick(x, style, mDrive, mRootDrive, c[1] / 36., mCharacter, mCoefficients, mAntialiasRodent);
         else
           for (int j = 0; j < effect_modes::pedalCount; ++j)
             if (mWeights[j] > 0.)
-              wet += mWeights[j] * mVoices[j].Tick(x, j, mDrive, mRootDrive, c[1] / 36., mCharacter, mCoefficients, mAntialiasRodent);
+              wet += mWeights[j] * (j == style ? level : voiceGain(j))
+                     * mVoices[j].Tick(x, j, mDrive, mRootDrive, c[1] / 36., mCharacter, mCoefficients, mAntialiasRodent);
         mDC = grid_pedal::Flush(wet - mPrevious + mCoefficients.dc * mDC);
         mPrevious = wet;
         mToneState = grid_pedal::Flush(mDC + mTonePole * (mToneState - mDC));
@@ -109,6 +117,7 @@ public:
 
 private:
   grid_fx::SmoothControls<9> mControls;
+  grid_fx::SmoothControls<1> mLevelMatch;
   grid_pedal::Oversampler4x mOversampler;
   grid_pedal::Coefficients mCoefficients;
   grid_pedal::Character mCharacter;

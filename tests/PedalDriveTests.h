@@ -184,6 +184,28 @@ void TestPedalDrive()
     assert(std::abs(grid_pedal::Warm(1.e6) - 1.) < 1.e-6 && std::abs(grid_pedal::Warm(-1.e6) + 1.) < 1.e-6);
   }
 
+  // Level match changes the amplitude of the nonlinear path without changing its shape.
+  // At zero Mix it leaves the exact dry stream, including when a voice is loud.
+  {
+    UtilityControls c;
+    c.pedal[0] = static_cast<int>(effect_modes::PedalStyle::SustainFuzz);
+    c.pedal[1] = 18.;
+    c.pedal[6] = 0.;
+    const auto unmatched = pedal_test::Render(48000., c, false);
+    c.pedalLevelMatch = 1.;
+    const auto matched = pedal_test::Render(48000., c, true);
+    const double gain = grid_pedal::LevelMatchGain(static_cast<int>(c.pedal[0]), c.pedal[1]);
+    assert(gain < .25);
+    assert(unmatched != matched);
+    for (size_t i = 0; i < unmatched.size(); ++i)
+      assert(std::abs(matched[i] - unmatched[i] * gain) < 1.e-10);
+
+    c.pedal[7] = 0.;
+    const auto dry = pedal_test::Render(48000., c, false);
+    c.pedalLevelMatch = 0.;
+    assert(dry == pedal_test::Render(48000., c, true));
+  }
+
   for (double rate : {44100., 48000., 96000., 192000.})
   {
     std::array<std::vector<double>, effect_modes::pedalCount> voices;
@@ -229,6 +251,9 @@ void TestPedalDrive()
     }
     const auto large = pedal_test::Render(rate, {}, false, true);
     const auto tiny = pedal_test::Render(rate, {}, true, true);
+    UtilityControls matched;
+    matched.pedalLevelMatch = 1.;
+    assert(pedal_test::Render(rate, matched, false, true) == pedal_test::Render(rate, matched, true, true));
     for (int i = 0; i < large.size(); ++i)
       assert(std::isfinite(tiny[i]) && std::abs(large[i] - tiny[i]) < 1.e-12);
     UtilityControls noSplit;

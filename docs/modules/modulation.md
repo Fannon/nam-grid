@@ -192,18 +192,23 @@ changes brightness and level. Drive saturates the signal before the horn/drum sp
 | --- | --- | --- | --- |
 | **Slow rate** | 0.1–2 Hz | 0.8 Hz | Target rotation speed; the drum turns at 73 percent of the horn speed. |
 | **Fast rate** | 2–10 Hz | 6 Hz | Target rotation speed; the drum turns at 73 percent of the horn speed. |
-| **Fast** | Off / On | Off | Choose slow or fast target speed. Ramp time controls the transition. |
 | **Ramp time** | 0.1–5 s | 1 s | Time constant for speed changes; larger values accelerate and slow down more gradually. |
 | **Drive** | 0–18 dB | 1.5 dB | Soft saturation before the rotating-speaker modulation. |
 | **Spread** | 0–100% | 80% | Stereo separation of horn/drum motion; zero centers the wet signal. |
 | **Horn / drum** | -100–100% | 0% | Negative favors the low drum, positive the bright horn; center retains the original balance. |
+| **Wet output** | -24 to +12 dB | 0 dB | Trims the rotor signal before Mix. Drive and the dry level stay the same. |
 | **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
+
+In the header:
+
+- **Fast** (Off / On, starts Off) Chooses the target speed. Ramp time controls the transition.
 
 **Display:** The speed ramp and the horn and rotor motion.
 
 **Tips:**
 
-- Automate Fast to switch speeds; Ramp time sets how long the speaker takes to change.
+- Automate Fast to switch speeds. Ramp time sets how long the speaker takes to change.
+- Try **Overdriven cabinet** for fully wet rotation at 9 dB of Drive with Wet output trimmed to suit a clean rig.
 
 ## Uni-Vibe
 

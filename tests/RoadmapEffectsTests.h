@@ -490,6 +490,7 @@ void TestRoadmapEffects()
     stereoRotary.Reset(48000.);
     UtilityControls rc;
     rc.rotary = {.8, 6.5, 1., 1.5, 6., 0., 100.};
+    rc.extra.rotaryWetOutput = -6.;
     std::array<double, 512> mL{}, sL{}, sR{};
     for (int i = 0; i < 512; ++i)
       mL[i] = sL[i] = sR[i] = .25 * std::sin(i * .071);
@@ -501,6 +502,34 @@ void TestRoadmapEffects()
     assert(allocations == 0 && deletions == 0);
     stereoRotary.Process(sL.data(), sR.data(), 512, rc);
     for (int i = 0; i < 512; ++i) assert(mL[i] == sL[i]);
+  }
+  // Trim only the wet branch. A driven cabinet at half Mix must retain its dry gain.
+  {
+    UtilityControls rc;
+    rc.rotary = {.8, 6.5, 1., 1.5, 9., 80., 100.};
+    std::array<double, 1024> dryL{}, dryR{};
+    for (size_t i = 0; i < dryL.size(); ++i)
+    {
+      dryL[i] = .25 * std::sin(i * .071);
+      dryR[i] = .19 * std::cos(i * .043);
+    }
+    auto wetL = dryL, wetR = dryR;
+    grid_roadmap::Rotary rotary;
+    rotary.Reset(48000.);
+    rotary.Process(wetL.data(), wetR.data(), static_cast<int>(wetL.size()), rc);
+    assert(wetL != dryL && wetR != dryR);
+
+    auto mixedL = dryL, mixedR = dryR;
+    rc.rotary[6] = 50.;
+    rc.extra.rotaryWetOutput = -12.;
+    rotary.Reset(48000.);
+    rotary.Process(mixedL.data(), mixedR.data(), static_cast<int>(mixedL.size()), rc);
+    const double wetGain = std::pow(10., -.6);
+    for (size_t i = 0; i < mixedL.size(); ++i)
+    {
+      assert(std::abs(mixedL[i] - .5 * (dryL[i] + wetGain * wetL[i])) < 1.e-12);
+      assert(std::abs(mixedR[i] - .5 * (dryR[i] + wetGain * wetR[i])) < 1.e-12);
+    }
   }
   std::cout << "Roadmap effects: variable partitions, stereo limiter, fractional timing, hold/reset, Rotary mono-lane and octave spectrum passed\n";
 }

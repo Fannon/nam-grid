@@ -174,6 +174,7 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uBlackMode, t.blackMode);
   u(uBlackHold, t.blackHold);
   family(uPedalStyle, t.pedal);
+  u(uPedalLevelMatch, t.pedalLevelMatch);
   family(uPDistStyle, t.pedalDistortion);
   family(uSpaceHeads, t.expandedDelay);
   u(uToneMidFrequency, e.midFrequency);
@@ -195,6 +196,7 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uPhaserStages, t.extra.phaserStages);
   u(uVibratoRise, t.extra.vibratoRise);
   u(uRotaryBalance, t.extra.rotaryBalance);
+  u(uRotaryWetOutput, t.extra.rotaryWetOutput);
   u(uVibeSpread, t.extra.vibeSpread);
   u(uRingShape, t.extra.ringShape);
   u(uOctTrackingFilter, t.extra.octTrackingFilter);

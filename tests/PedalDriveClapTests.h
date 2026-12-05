@@ -73,6 +73,22 @@ void TestPedalDriveClap(const clap_plugin* plugin, const json& cleared, Save sav
   load(previous);
   assert(save().config()["Pre 1 Pedal Character"] == 0.);
   assert(save().config()["Pre 1 Pedal Style"] == 5. && save().config()["Pre 1 Pedal Drive"] == 17.);
+  // Both level controls default to their neutral values in schema 44 projects.
+  auto beforeLevelControls = cleared;
+  beforeLevelControls["schema"] = 44;
+  for (int slot = 0; slot < 16; ++slot)
+    for (int p : {uPedalLevelMatch, uRotaryWetOutput})
+      beforeLevelControls.erase(GridSlotName(slot) + " " + kEffectParameters[p].name);
+  load(beforeLevelControls);
+  assert(save().config() == cleared);
+
+  auto leveled = cleared;
+  leveled["SlotEffects"][0] = static_cast<int>(SlotEffect::PedalDrive);
+  leveled["SlotEffects"][1] = static_cast<int>(SlotEffect::Rotary);
+  leveled["Pre 1 Pedal Level Match"] = 1.;
+  leveled["Pre 2 Rotary Wet Output"] = -9.;
+  load(leveled);
+  assert(save().config() == leveled);
   auto restore = cleared;
   load(restore);
   std::cout << "Pedal Drive CLAP: example rigs, schema 2/3 upgrades, stereo isolation and latency passed\n";

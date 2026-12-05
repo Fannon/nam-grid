@@ -1,6 +1,7 @@
 #pragma once
 #include "Antiderivative.h"
 #include "HalfbandOversampling.h"
+#include "../EffectModes.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -23,6 +24,34 @@ namespace grid_pedal
 inline constexpr double pi = 3.14159265358979323846;
 inline double Flush(double x)
 { return std::abs(x) < 1.e-30 ? 0. : x; }
+
+// Reference trims at Drive 0, 9, 18, 27 and 36 dB, in PedalStyle order. The
+// gains compensate median RMS for picked guitar, strummed guitar, synth and
+// drums at three input levels, with neutral Body and no clean-low return.
+// A fixed curve preserves playing dynamics and avoids a detector chasing notes.
+inline double LevelMatchGain(int style, double driveDb)
+{
+  static constexpr double gains[][5]{
+    {1.37109, 0.56645, 0.24623, 0.12952, 0.08622}, // Screamer
+    {0.66619, 0.25064, 0.12577, 0.08527, 0.07289}, // Rodent
+    {0.48625, 0.22054, 0.12124, 0.09453, 0.08188}, // Bass Edge
+    {1.00927, 0.59362, 0.22851, 0.10764, 0.07007}, // Parallel OD
+    {0.20287, 0.11164, 0.08242, 0.06986, 0.06326}, // Sustain Fuzz
+    {0.89118, 0.33912, 0.14531, 0.08853, 0.07060}, // Cascaded Preamp
+    {1.41254, 0.72558, 0.29566, 0.14560, 0.09332}, // Treble Drive
+    {1.41254, 0.58446, 0.23826, 0.11258, 0.07895}, // Blues OD
+    {1.10163, 0.56348, 0.25225, 0.11784, 0.07288}, // Transparent OD
+    {0.45726, 0.18593, 0.09437, 0.06888, 0.06310}, // Vintage Fuzz
+    {0.33826, 0.15909, 0.10342, 0.08467, 0.06596}, // Bender Fuzz
+    {0.70597, 0.22650, 0.11808, 0.07924, 0.06957}, // Octave Fuzz
+    {0.43200, 0.16787, 0.09318, 0.07928, 0.07396}, // Gated Fuzz
+    {0.34818, 0.15687, 0.09792, 0.07633, 0.06525}, // Sub Fuzz
+  };
+  static_assert(std::size(gains) == effect_modes::pedalCount);
+  const double position = driveDb / 9.;
+  const int left = std::min(static_cast<int>(position), 3);
+  return std::lerp(gains[style][left], gains[style][left + 1], position - left);
+}
 
 // The pedal always runs at four times the host rate. Aligned with the FIR it was
 // released with, so parallel blends keep their sound.

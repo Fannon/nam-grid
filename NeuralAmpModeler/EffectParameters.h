@@ -423,6 +423,8 @@ enum UtilityParam
   uPitchMode = 406,
   uTapeWow = 407,
   uTapeFlutter = 408,
+  uPedalLevelMatch = 409,
+  uRotaryWetOutput = 410,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -656,7 +658,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 44; // 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 45; // 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1084,7 +1086,9 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Vibrato Retrigger", "Retrigger", 0, 0, 1, 1, "", 0, false, 1., 43},
    {"Pitch Mode", "Mode", 0, 0, 2, 1, "", 0, false, 1., 43},
    {"Tape Wow", "Wow", 0, 0, 100, .1, "%", 2, false, 1., 44},
-   {"Tape Flutter", "Flutter", 0, 0, 100, .1, "%", 3, false, 1., 44}}};
+   {"Tape Flutter", "Flutter", 0, 0, 100, .1, "%", 3, false, 1., 44},
+   {"Pedal Level Match", "Level match", 0, 0, 1, 1, "", 0, false, 1., 45},
+   {"Rotary Wet Output", "Wet output", 0, -24, 12, .1, "dB", 6, false, 1., 45}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1281,7 +1285,8 @@ inline bool UsesUtility(SlotEffect e, int p)
       case uHarmonicCrossover: return e == SlotEffect::HarmonicTremolo;
       case uPhaserStages: return e == SlotEffect::Phaser;
       case uVibratoRise: return e == SlotEffect::Vibrato;
-      case uRotaryBalance: return e == SlotEffect::Rotary;
+      case uRotaryBalance: case uRotaryWetOutput: return e == SlotEffect::Rotary;
+      case uPedalLevelMatch: return e == SlotEffect::PedalDrive;
       case uVibeSpread: return e == SlotEffect::UniVibe;
       case uRingShape: return e == SlotEffect::RingMod;
       case uOctTrackingFilter: return e == SlotEffect::Octaver;
@@ -1390,7 +1395,7 @@ struct ModuleExtensions
   double modSpread = 0;
   double phaserStages = 1;
   double vibratoRise = 0;
-  double rotaryBalance = 0;
+  double rotaryBalance = 0, rotaryWetOutput = 0;
   double vibeSpread = 0;
   double ringShape = 0;
   double octTrackingFilter = 450;
@@ -1498,6 +1503,7 @@ struct UtilityControls
   std::array<double, 3> black{-55.,100.,0.};
   int blackMode = 0;
   std::array<double, 9> pedal{0., 9., 5500., 0., 180., 0., -6., 100., 0.};
+  double pedalLevelMatch = 0.;
   // Pedal Distortion Style, Gain, Tight, Bass, Mid, Mid freq, Treble, Level and Mix, in ID order.
   std::array<double, 9> pedalDistortion{0., 50., 0., 0., 0., 800., 0., 0., 100.};
   // Pedal Comp Sustain, Attack (0 Fast, 1 Slow), Focus (Body -100 to Pick +100), Blend and Level, in ID order.

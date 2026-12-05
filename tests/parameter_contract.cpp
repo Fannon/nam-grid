@@ -177,6 +177,10 @@ static_assert(SlotUtilityParam(0, uTapeWow) == 6897 && SlotUtilityParam(15, uTap
 static_assert(kEffectParameters[uTapeWow].introducedIn == 44 && kEffectParameters[uTapeFlutter].introducedIn == 44);
 static_assert(!IsAlgorithmMode(uTapeWow) && !IsAlgorithmMode(uTapeFlutter));
 
+static_assert(SlotUtilityParam(0, uPedalLevelMatch) == 6929 && SlotUtilityParam(15, uRotaryWetOutput) == 6960);
+static_assert(kEffectParameters[uPedalLevelMatch].introducedIn == 45 && kEffectParameters[uRotaryWetOutput].introducedIn == 45);
+static_assert(kEffectParameters[uPedalLevelMatch].initial == 0. && kEffectParameters[uRotaryWetOutput].initial == 0.);
+
 int main(int argc, char** argv)
 {
   IsolatedUserHome userHome("nam-grid-parameter-contract"); // Never the user's settings or library.

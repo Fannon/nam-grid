@@ -4,6 +4,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- **Pedal Drive** adds **Level match** to tame volume jumps as you change Style or Drive. **Rotary** adds **Wet output** to set rotor loudness independently of Drive and Mix. Both factory banks have been retuned. Existing rigs load with neutral values for both controls.
+
 - Expanded the factory banks for guitar, keys, synths and rhythmic effects. Most modules now have at least eight starting points, with larger banks for effects with more modes.
 
 - **Pedal Plate, Guitar Hall and Galactic Space** have new reverb engines. Plate is bright and quick, Guitar Hall gives more control over early reflections, and Galactic Space builds a slower wash.

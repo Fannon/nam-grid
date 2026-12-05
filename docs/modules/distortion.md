@@ -187,18 +187,17 @@ bank, playback loss and a low head bump. The module keeps the saved Tape
 identity and its Drive/Bump/Output/Mix/Headroom parameters, but the engine is no
 longer the Airwindows port, so existing Tape rigs sound different at the same
 settings. Saturation comes from the tape path itself rather than a separate
-waveshaper. Record/playback runs at 4x through minimum-phase filters; Wow and
-Flutter follow at the host rate. No hiss or dropouts are added, keeping the
-module subtler than LoFi Tape Machine.
+waveshaper. Record/playback uses minimum-phase oversampling. Wow and Flutter
+move the wet signal at the host sample rate.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Drive** | -12 to +12 dB | 0 dB | Record level into the magnetic stage. More drive compresses the tape and adds harmonics; Output matches loudness. |
-| **Bump** | 0–100% | 25% | Low-frequency tape head emphasis; more adds body and bass resonance. 25% is the voicing's own bump; 0% removes it. |
+| **Bump** | 0–100% | 25% | Low-frequency tape head emphasis. 0% removes it, 25% uses the default amount, and 100% doubles that amount. |
 | **Wow** | 0–100% | 0% | Slow tape speed drift. Zero is static; higher settings add gentle pitch movement. |
 | **Flutter** | 0–100% | 0% | Fast tape speed vibration. Keep it low for a subtle shimmer, or raise it with Wow for a worn machine. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
-| **Mix** | 0–100% | 100% | Balance between dry sound and effect. Mix 0% returns exact dry audio. |
+| **Mix** | 0–100% | 100% | Balance between dry sound and effect. At 0% only the dry signal and Output trim remain. |
 
 In the header:
 

@@ -764,36 +764,34 @@ private:
 class SlotTape
 {
 public:
-  static int FactorForRate(double) { return 4; }
-  // The factor argument is kept for the offline comparison call sites; the
-  // magnetic path always runs at 4x through the shared minimum-phase FIR.
+  static int FactorForRate(double rate) { return rate < 176400. ? 4 : 2; }
+
   void Reset(double rate, int factor = 0)
   {
     mRate = std::isfinite(rate) ? std::clamp(rate, 1., 1'000'000.) : 48000.;
-    // The explicit factor is the aliasing audit's native-reference hook, not a
-    // saved control: 1 runs the core at the host rate, production always runs 4x.
-    mFactor = factor == 1 ? 1 : 4;
-    mTape.Reset(mRate * mFactor, grid_tape::moduleProfile);
+    // The aliasing audit can run the magnetic core at the native rate.
+    const int oversampling = factor == 1 ? 1 : FactorForRate(mRate);
+    mTape.Reset(mRate * oversampling, grid_tape::moduleProfile);
     mTape.SetDriveGain(1.);
     mTape.SetBump(grid_tape::moduleProfile.bump);
-    if (mFactor > 1)
+    if (oversampling == 4)
     {
-      if (!mFir) mFir = std::make_unique<grid_oversampling::FIR<4, 32>>();
-      if (!mDry) mDry = std::make_unique<grid_oversampling::LinearReference<4>>();
-      mFir->Reset();
-      mDry->Reset();
+      if (!mFilters4) mFilters4 = std::make_unique<Filters<4>>();
+      mFilters4->Reset();
     }
-    else { mFir.reset(); mDry.reset(); }
+    else mFilters4.reset();
+    if (oversampling == 2)
+    {
+      if (!mFilters2) mFilters2 = std::make_unique<Filters<2>>();
+      mFilters2->Reset();
+    }
+    else mFilters2.reset();
     // Size the transport for the widest Wow/Flutter setting up front; changing
     // the depths later only moves the read head.
-    mTransport.Reset(mRate, {kMaxWowMs, kMaxFlutterMs, 0., 0.}, 0);
-    mTransport.SetDepths(0., 0.);
+    mTransport.Reset(mRate, kMaxWowMs, kMaxFlutterMs);
     mControls.Reset(mRate);
     mMotion.Reset(mRate);
     mMixBypass.Reset(mRate);
-    mDryLine.fill(0.);
-    mDryWrite = 0;
-    mMixBypass.Target(false);
     mMakeup = std::pow(10., grid_tape::moduleProfile.makeupDB * .05);
     mHeadroomGain = 1.;
     mHeadroomStep = (kGuitarHeadroom - 1.) / (.005 * mRate);
@@ -817,7 +815,8 @@ public:
       const auto& m = mMotion.Tick();
       const double drive = mDrive(c[0] * .05, [](double x) { return std::pow(10., x); });
       // Bump 25% keeps the voicing's own head bump; 0% removes it and 100% doubles it.
-      const double bump = mBump(c[1] * .04, [](double x) { return x; }) * grid_tape::moduleProfile.bump;
+      const double bump = (c[1] <= 25. ? c[1] / 25. : 1. + (c[1] - 25.) / 75.)
+                        * grid_tape::moduleProfile.bump;
       const double mix = std::clamp(c[2] * .01, 0., 1.);
       const double output = mOutput(c[3] * .05, [](double x) { return std::pow(10., x); });
       const double dry = samples[i];
@@ -829,44 +828,49 @@ public:
 
       mTape.SetDriveGain(drive);
       mTape.SetBump(bump);
-      mTransport.SetDepths(m[0] * kWowMsPerPercent, m[1] * kFlutterMsPerPercent);
-      double wet = mFactor == 1 ? mTape.Tick(dry * headroom)
-                                : mFir->Tick(dry * headroom, [&](double high) { return mTape.Tick(high); });
-      wet = mTransport.Tick(wet) * mMakeup / headroom;
-
-      // The transport always runs a three-sample carrier delay, so align the dry
-      // reference with it before the oversampler's own phase alignment.
-      const double dryReference = mDryLine[(mDryWrite + 5) & 7];
-      mDryLine[mDryWrite] = dry;
-      mDryWrite = (mDryWrite + 1) & 7;
-      double alignedDry = dryReference;
-      if (mFactor > 1)
-      {
-        mDry->Push(dryReference);
-        alignedDry = mDry->Filtered();
-      }
-      double blended = mix == 1. ? wet : alignedDry + mix * (wet - alignedDry);
       mMixBypass.Tick();
-      blended = mMixBypass.Apply(dry, blended);
-      samples[i] = blended * output;
+      const bool partialMix = mix < 1. && !mMixBypass.IsDry();
+      double alignedDry = dry;
+      const auto record = [this](double input) { return mTape.Tick(input); };
+      const double driven = dry * headroom;
+      double wet = mFilters4 ? mFilters4->Tick(driven, record, partialMix, alignedDry)
+                 : mFilters2 ? mFilters2->Tick(driven, record, partialMix, alignedDry)
+                             : record(driven);
+      wet = mTransport.Tick(wet, m[0] * kWowMsPerPercent, m[1] * kFlutterMsPerPercent) * mMakeup / headroom;
+      const double blended = mix == 1. ? wet : alignedDry + mix * (wet - alignedDry);
+      samples[i] = mMixBypass.Apply(dry, blended) * output;
     }
   }
 private:
   static constexpr double kGuitarHeadroom = 3.9810717055349722; // +12 dB pre-drive / -12 dB post-trim.
   static constexpr double kMaxWowMs = 1.2, kMaxFlutterMs = .06;
   static constexpr double kWowMsPerPercent = kMaxWowMs * .01, kFlutterMsPerPercent = kMaxFlutterMs * .01;
+  template <int Factor>
+  struct Filters
+  {
+    void Reset() { wet.Reset(); dry.Reset(); }
+
+    template <typename Record>
+    double Tick(double input, Record record, bool partialMix, double& drySample)
+    {
+      dry.Push(drySample);
+      if (partialMix)
+        drySample = dry.Filtered();
+      return wet.Tick(input, record);
+    }
+
+    grid_oversampling::FIR<Factor, 32> wet;
+    grid_oversampling::LinearReference<Factor> dry;
+  };
   grid_tape::RecordPlayback mTape;
   grid_tape::PlaybackTransport mTransport;
-  std::unique_ptr<grid_oversampling::FIR<4, 32>> mFir;
-  std::unique_ptr<grid_oversampling::LinearReference<4>> mDry;
+  std::unique_ptr<Filters<4>> mFilters4;
+  std::unique_ptr<Filters<2>> mFilters2;
   grid_oversampling::MixBypass mMixBypass;
   grid_fx::SmoothControls<4> mControls;
   grid_fx::SmoothControls<2> mMotion;
-  grid_fx::Memo mDrive, mBump, mOutput;
-  std::array<double, 8> mDryLine{};
-  int mDryWrite = 0;
+  grid_fx::Memo mDrive, mOutput;
   double mMakeup = 1., mHeadroomGain = 1., mHeadroomStep = 0.;
   double mRate = 48000.;
-  int mFactor = 4;
   bool mHeadroomInit = false;
 };

@@ -249,9 +249,13 @@ void TestHighRateTapeAndColour(E effect, const std::filesystem::path& capture)
   controls.utility.tapeHeadroom = controls.utility.colourHeadroom = 0; // Studio
   if (effect == E::ConsoleColour)
     controls.utility.colourDesk = 6; // Steel
-  for (const double rate : {88200., 96000.})
+  const std::array rates{88200., 96000., 176400., 192000.};
+  const size_t rateCount = effect == E::Tape ? rates.size() : 2;
+  for (size_t i = 0; i < rateCount; ++i)
   {
-    const int bin = static_cast<int>(std::round(10000. * count / rate)) | 1;
+    const double rate = rates[i];
+    const double tone = rate < 176400. ? 10000. : 19500.;
+    const int bin = static_cast<int>(std::round(tone * count / rate)) | 1;
     const auto production = Render(effect, controls, rate, bin, .8, capture);
     const auto native = Render(effect, controls, rate, bin, .8, capture, false, 1, 1);
     const auto a = spectral_test::Measure(production.audio[0], bin);

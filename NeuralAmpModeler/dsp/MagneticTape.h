@@ -9,22 +9,11 @@
 
 #include "SlotTimeEffects.h"
 #include <array>
-#include <cstdint>
-#include <string_view>
 
 namespace grid_tape
 {
-struct Transport
-{
-  double wowMs;
-  double flutterMs;
-  double hiss;
-  double dropout;
-};
-
 struct Profile
 {
-  std::string_view name;
   double recordGain;
   double memory;
   double emphasis;
@@ -32,14 +21,13 @@ struct Profile
   double bumpHz;
   double bump;
   double makeupDB; // Static playback trim so Drive 0 dB stays near bypass level.
-  Transport transport;
 };
 
 // The Tape module's single voicing: a clean machine with enough record
 // sensitivity and head bump to colour guitar, while Wow/Flutter and Bump stay
 // under the player's control. Static makeup keeps Drive 0 dB at bypass level.
 inline constexpr Profile moduleProfile{
-  "Tape", 1.0, .52, .40, 18000., 62., .20, 1.26, {0., 0., 0., 0.}};
+  1.0, .52, .40, 18000., 62., .20, 1.26};
 
 // A weighted bank of play operators approximates magnetic memory. The state
 // stays within a bounded distance of the input and leaks over time at rest.
@@ -64,13 +52,6 @@ public:
       field += mMemory * weights[i] * (mDomains[i] - input);
     }
     return field;
-  }
-
-  // The drive-only experiment continues to use this curve directly.
-  double Tick(double input)
-  {
-    const double field = Field(input);
-    return field / std::sqrt(1. + field * field);
   }
 
 private:
@@ -148,103 +129,42 @@ private:
 class PlaybackTransport
 {
 public:
-  // Identical transport clocks share motion and dropouts. The noise seeds are
-  // independent so the cassette hiss is not tied to the stereo center.
-  void Reset(double rate, Transport settings, int channel = 0)
+  void Reset(double rate, double maxWowMs, double maxFlutterMs)
   {
-    mRate = rate;
-    const double excursion = .002 * (settings.wowMs + settings.flutterMs) * rate;
-    mDelay.Reset(static_cast<int>(std::ceil(excursion)) + 8);
-    Configure(rate, settings, channel);
-  }
-
-  // Retune without touching the delay storage, so a voicing change on the audio
-  // thread never allocates. Callers pre-size the line with the widest profile.
-  void Configure(double rate, Transport settings, int channel = 0)
-  {
-    mRate = rate;
-    mSettings = settings;
-    mHissHighPassPole = std::exp(-2. * grid_fx::pi * 1200. / rate);
-    mHissLowPassPole = std::exp(-2. * grid_fx::pi * 7300. / rate);
-    mHissLow = mHissBand = 0.;
+    mSamplesPerMs = .001 * rate;
+    mPhaseStep = 1. / rate;
     mPhase = 0.;
-    mUntilDropout = static_cast<int>(.31 * rate);
-    mDropoutRemaining = 0;
-    mDropoutLength = 1;
-    mDropoutDepth = 0.;
-    mNoiseSeed = channel == 0 ? 0x7f4a7c15u : 0x517cc1b7u;
-    mDropoutSeed = 0x6d2b79f5u;
-    mDelay.Clear();
+    const double maxDelay = 2. * mSamplesPerMs * (maxWowMs + maxFlutterMs);
+    mDelay.Reset(static_cast<int>(std::ceil(maxDelay)) + 4);
   }
 
-  // Update the modulation depths without clearing the transport clocks.
-  void SetDepths(double wowMs, double flutterMs)
+  double Tick(double input, double wowMs, double flutterMs)
   {
-    mSettings.wowMs = std::max(0., wowMs);
-    mSettings.flutterMs = std::max(0., flutterMs);
-  }
+    // Keep the clock and history running when motion is off so automation can
+    // bring the read head in continuously from the current sample.
+    mDelay.Push(input);
+    const double t = mPhase;
+    mPhase += mPhaseStep;
+    if (mPhase >= 100.) mPhase -= 100.;
+    if (wowMs == 0. && flutterMs == 0.)
+      return input;
 
-  double Tick(double input, bool hissEnabled = true)
-  {
-    // Always pass through the carrier delay, even with zero depth: switching the
-    // delay into the path when Wow first moves would step the read head and click.
+    double travelMs = 0.;
+    if (wowMs > 0.)
     {
-      // The three cyclic components share a 100-second repeat period.
-      const double t = mPhase;
-      mPhase += 1. / mRate;
-      if (mPhase >= 100.) mPhase -= 100.;
       const double wow = .75 * std::sin(2. * grid_fx::pi * .49 * t)
                        + .25 * std::sin(2. * grid_fx::pi * .67 * t + .8);
-      const double flutter = std::sin(2. * grid_fx::pi * 7.1 * t + .3);
-      const double range = mSettings.wowMs + mSettings.flutterMs;
-      const double travel = range + mSettings.wowMs * wow + mSettings.flutterMs * flutter;
-      mDelay.Push(input);
-      input = mDelay.ReadCubic(3. + .001 * mRate * travel);
+      travelMs = wowMs * (1. + wow);
     }
+    if (flutterMs > 0.)
+      travelMs += flutterMs * (1. + std::sin(2. * grid_fx::pi * 7.1 * t + .3));
 
-    if (mSettings.dropout > 0.)
-    {
-      if (mDropoutRemaining == 0 && --mUntilDropout <= 0)
-      {
-        mDropoutLength = static_cast<int>(mRate * (.030 + .075 * Random(mDropoutSeed)));
-        mDropoutRemaining = mDropoutLength;
-        mDropoutDepth = mSettings.dropout * (.60 + .40 * Random(mDropoutSeed));
-        mUntilDropout = static_cast<int>(mRate * (.18 + .55 * Random(mDropoutSeed)));
-      }
-      if (mDropoutRemaining > 0)
-      {
-        const double phase = 1. - static_cast<double>(mDropoutRemaining) / mDropoutLength;
-        input *= 1. - mDropoutDepth * (.5 - .5 * std::cos(2. * grid_fx::pi * phase));
-        --mDropoutRemaining;
-      }
-    }
-
-    if (mSettings.hiss > 0. && hissEnabled)
-    {
-      const double noise = 2. * Random(mNoiseSeed) - 1.;
-      mHissLow = noise + mHissHighPassPole * (mHissLow - noise);
-      const double high = noise - mHissLow;
-      mHissBand = high + mHissLowPassPole * (mHissBand - high);
-      input += mSettings.hiss * mHissBand;
-    }
-    return input;
+    // DelayLine's most recently written sample is at an offset of one.
+    return mDelay.ReadSmooth(1. + mSamplesPerMs * travelMs);
   }
 
 private:
-  static double Random(uint32_t& seed)
-  {
-    seed ^= seed << 13;
-    seed ^= seed >> 17;
-    seed ^= seed << 5;
-    return (seed >> 8) * (1. / 16777216.);
-  }
-
-  Transport mSettings{};
   grid_fx::DelayLine mDelay;
-  double mRate = 48000., mPhase = 0.;
-  double mHissHighPassPole = 0., mHissLowPassPole = 0., mHissLow = 0., mHissBand = 0.;
-  int mUntilDropout = 0, mDropoutLength = 1, mDropoutRemaining = 0;
-  double mDropoutDepth = 0.;
-  uint32_t mNoiseSeed = 0, mDropoutSeed = 0;
+  double mSamplesPerMs = 48., mPhaseStep = 1. / 48000., mPhase = 0.;
 };
 } // namespace grid_tape

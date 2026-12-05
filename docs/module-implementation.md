@@ -417,15 +417,14 @@ engine behind the same module. The layout follows
 record emphasis, a bounded magnetisation bank, playback loss and a low head bump.
 The magnetisation bank, voicing and transport are original NAM Grid code.
 
-Record/playback runs at a fixed 4x through the shared minimum-phase FIR; Wow and
-Flutter follow at the host rate, so pitch motion is not oversampled. Bump scales
-the voicing's own head bump; Drive sets the record level and therefore the
-saturation. A static playback trim keeps Drive 0 dB near bypass level. The
-transport always runs a three-sample carrier delay, so moving Wow from zero does
-not step the read head or click; the dry reference is delayed to match it.
-Drive, Bump, Mix and Output smooth per sample, Mix follows the rig's constant-dry
-law, and Mix 0% is exact dry. No reported latency or lookahead. The module adds
-no hiss or dropouts, keeping it simpler than LoFi Tape Machine.
+Record/playback runs at 4x through the shared minimum-phase FIR, dropping to 2x
+at 176.4 kHz and up. Wow and
+Flutter move the wet read head at the host rate. With both depths at zero, playback
+uses the current sample. Drive sets the record level, and the static playback trim
+keeps Drive 0 dB near bypass level. Bump 25% uses the voicing's head-bump gain,
+and 100% doubles that gain. The controls smooth per sample. Partial Mix blends
+linearly using the dry reference through matching FIR filters. Mix 0% at unity
+Output is exact dry. The effect uses no lookahead and reports zero latency.
 
 ## LoFi Tape Machine
 

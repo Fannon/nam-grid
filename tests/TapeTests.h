@@ -77,7 +77,7 @@ void TestTape()
 {
   using namespace tape_test;
   constexpr double rate = 48000.;
-  constexpr double reference = .125; // -18 dBFS RMS sine.
+  constexpr double reference = .125; // -18 dBFS peak sine.
 
   // Drive 0 dB with the insertion defaults stays at bypass level.
   {
@@ -93,6 +93,8 @@ void TestTape()
     const double more = Amplitude(rate, Patch(0., 100.), 60., .05);
     std::cerr << "Tape bump 0/25/100% at 60 Hz: " << DB(none) << ' ' << DB(some) << ' ' << DB(more) << " dB\n";
     assert(DB(some) > DB(none) + .2 && DB(more) > DB(some) + .2);
+    const double bumpRatio = (more - none) / (some - none);
+    assert(bumpRatio > 1.8 && bumpRatio < 2.2);
 
     const auto clean = Render(rate, Patch(0.), 1., .125, 1000.);
     const auto driven = Render(rate, Patch(12.), 1., .125, 1000.);
@@ -111,6 +113,19 @@ void TestTape()
     for (size_t i = moving.size() / 2; i < moving.size(); ++i) difference += std::abs(moving[i] - still[i]);
     assert(difference > 1.);
     assert(std::abs(DB(RMS(moving) / RMS(still))) < .5);
+  }
+
+  // With motion off, neither the wet signal nor partial Mix incurs a transport delay.
+  for (const double mix : {50., 100.})
+  {
+    SlotTape tape;
+    tape.Reset(rate, 1); // Use the native reference to isolate the transport from FIR phase.
+    const auto controls = Patch(0., 25., mix);
+    std::array<double, 2048> silence{};
+    tape.Process(silence.data(), static_cast<int>(silence.size()), controls);
+    double impulse = .1;
+    tape.Process(&impulse, 1, controls);
+    assert(impulse > .001);
   }
 
   // Mix 0 is exactly dry even with hot Drive and Bump.

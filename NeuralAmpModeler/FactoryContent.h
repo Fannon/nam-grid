@@ -7,7 +7,7 @@ namespace factory_content
 {
 // The startup installer and explicit Settings action share the same recipes.
 // Missing files are added; existing files, including user edits, are preserved.
-inline std::string Install(const std::filesystem::path& namFolder, const std::filesystem::path& presetFolder,
+inline std::string Install(const std::filesystem::path& presetFolder,
                            const nlohmann::json& empty, const std::vector<nlohmann::json>& examples)
 {
   std::string errors;
@@ -19,7 +19,6 @@ inline std::string Install(const std::filesystem::path& namFolder, const std::fi
       errors += error.what();
     }
   };
-  if (!namFolder.empty()) attempt([&] { std::filesystem::create_directories(namFolder); });
   if (presetFolder.empty()) return errors;
   attempt([&] { std::filesystem::create_directories(presetFolder); });
   attempt([&] {

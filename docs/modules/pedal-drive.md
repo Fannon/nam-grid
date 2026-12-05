@@ -163,9 +163,8 @@ in mono and leave Lane timing at zero unless you deliberately want a timing offs
 ## Example rigs
 
 Fresh installations include **Drive Examples** in the preset library. Existing users can
-choose **Settings > Install factory content...** and select a library folder.
-The installer adds the drive examples alongside the other bundled content and
-indexes it, preserving existing files.
+choose **Settings > Install example presets...** and select a preset folder.
+NAM Grid adds Empty and the Drive Examples while preserving existing files.
 Loading an example replaces the current rig.
 
 The examples contain effects without external capture or IR dependencies:

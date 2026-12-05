@@ -4,6 +4,9 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- New plugin instances open faster once the example presets are installed. **Settings > Install example presets...** now adds Empty and the Drive Examples directly to the chosen preset folder.
+- The installed macOS plugins are smaller. The Lanczos resampler generates the same tables at runtime.
+
 - IR slots have A and B selectors with load indicators. Loading a new impulse response picks Cabinet or Long IR based on its tail, and the slot badge shows the chosen length. Existing rigs keep their saved setting.
 - The library browser gives NAM and IR profile graphs more room, shows artwork directly below the details heading, and lets you collapse or expand folders with a double-click.
 - Linear NAM models clear their previous signal when prewarmed.

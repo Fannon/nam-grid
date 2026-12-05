@@ -196,13 +196,12 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
   mIrFolders = librarySettings.irFolders;
   mPresetFolders = librarySettings.presetFolders;
   mEmptyRig = _CurrentRig(); // A fresh instance is the empty grid New returns to.
-  factory_content::Install(prepared.newNamFolder, prepared.newPresetFolder, mEmptyRig, drive_presets::Make(mEmptyRig));
+  if (!prepared.newPresetFolder.empty())
+    factory_content::Install(prepared.newPresetFolder, mEmptyRig, drive_presets::Make(mEmptyRig));
   const auto content = user_paths::ContentFolder();
   mFactoryLibraryFiles = {nam_library::PathText(content / "Presets" / "Empty.ngrid")};
-  // Only names are needed here; avoid copying the complete parameter bank for every recipe.
-  for (const auto& example : drive_presets::Make(nlohmann::json::object()))
-    mFactoryLibraryFiles.push_back(nam_library::PathText(content / "Presets" / "Drive Examples"
-      / (example.at("PresetName").get<std::string>() + ".ngrid")));
+  for (const auto& name : drive_presets::Names())
+    mFactoryLibraryFiles.push_back(nam_library::PathText(content / "Presets" / "Drive Examples" / (name + ".ngrid")));
   // Scans canonicalize source folders. Match that spelling for short Windows paths and
   // directory aliases too, or a factory-only cache can be mistaken for user content.
   for (auto& file : mFactoryLibraryFiles)
@@ -860,30 +859,29 @@ void NeuralAmpModeler::SetLibraryFolders(nam_library::FileKind kind, std::vector
   _UpdateLibraryControls();
 }
 
-std::string NeuralAmpModeler::InstallFactoryContent(const std::filesystem::path& folder)
+std::string NeuralAmpModeler::InstallExamplePresets(const std::filesystem::path& folder)
 {
-  const auto nam = folder / "NAM Captures", presets = folder / "Presets";
-  // Check the limit before writing files, preserving existing library order.
-  const auto add = [&](nam_library::FileKind kind, const std::filesystem::path& path) {
-    auto folders = GetLibraryFolders(kind);
-    const auto name = nam_library::PathText(path);
+  const auto guard = _LockControls();
+  if (folder.empty())
+    return "Choose a preset folder.";
+  try
+  {
+    auto folders = mPresetFolders;
+    const auto name = nam_library::PathText(folder);
     const bool known = std::any_of(folders.begin(), folders.end(), [&](const auto& existing) {
       return nam_library::NormalizeFolders({existing, name}).size() == 1;
     });
     if (!known && folders.size() >= 32)
-      throw std::runtime_error("The library already has 32 folders of this type. Remove a folder before installing factory content.");
-    if (!known) folders.push_back(name);
-    return nam_library::NormalizeFolders(folders);
-  };
-  try
-  {
-    const auto namFolders = add(nam_library::FileKind::NAM, nam);
-    const auto presetFolders = add(nam_library::FileKind::RigPreset, presets);
-    const auto error = factory_content::Install(nam, presets, mEmptyRig, drive_presets::Make(mEmptyRig));
+      return "The library already has 32 preset folders. Remove a folder first.";
+    const auto error = factory_content::Install(folder, mEmptyRig, drive_presets::Make(mEmptyRig));
     if (!error.empty()) return error;
-    SetLibraryFolders(nam_library::FileKind::NAM, namFolders, true);
-    SetLibraryFolders(nam_library::FileKind::RigPreset, presetFolders, true);
-    RescanCaptureFolder();
+    if (known)
+      RescanCaptureFolder();
+    else
+    {
+      folders.push_back(name);
+      SetLibraryFolders(nam_library::FileKind::RigPreset, std::move(folders), true);
+    }
     return {};
   }
   catch (const std::exception& error) { return error.what(); }

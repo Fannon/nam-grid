@@ -2,12 +2,33 @@
 #include "SlotDefaults.h"
 #include "ParameterLayout.h"
 #include "RigPreset.h"
+#include <array>
+#include <string>
 #include <vector>
 
 // Small recipes over the current empty-rig snapshot, so examples acquire every
 // new state's defaults without duplicating complete parameter banks in JSON.
 namespace drive_presets
 {
+inline constexpr std::array boostNames{"Boost - Flat", "Boost - Tight", "Boost - Warm"};
+inline constexpr std::array bassNames{"Bass - Split Warm", "Bass - Split Edge"};
+
+inline std::string PedalName(int style)
+{
+  return std::string("Drive - ") + effect_modes::pedalNames[style];
+}
+
+inline std::vector<std::string> Names()
+{
+  std::vector<std::string> result;
+  result.reserve(effect_modes::pedalCount + boostNames.size() + bassNames.size());
+  for (int style = 0; style < effect_modes::pedalCount; ++style)
+    result.push_back(PedalName(style));
+  result.insert(result.end(), boostNames.begin(), boostNames.end());
+  result.insert(result.end(), bassNames.begin(), bassNames.end());
+  return result;
+}
+
 inline std::vector<nlohmann::json> Make(const nlohmann::json& empty)
 {
   std::vector<nlohmann::json> result;
@@ -20,7 +41,7 @@ inline std::vector<nlohmann::json> Make(const nlohmann::json& empty)
   for (int style = 0; style < effect_modes::pedalCount; ++style)
   {
     auto rig = empty;
-    rig["PresetName"] = std::string("Drive - ") + effect_modes::pedalNames[style];
+    rig["PresetName"] = PedalName(style);
     slot(rig, 0, SlotEffect::PedalDrive);
     rig["Pre 1 Pedal Style"] = style;
     if (style == static_cast<int>(effect_modes::PedalStyle::BassEdge))
@@ -42,7 +63,7 @@ inline std::vector<nlohmann::json> Make(const nlohmann::json& empty)
   {
     auto rig = empty;
     slot(rig, 0, SlotEffect::Boost);
-    rig["PresetName"] = voice == 0 ? "Boost - Flat" : voice == 1 ? "Boost - Tight" : "Boost - Warm";
+    rig["PresetName"] = boostNames[voice];
     rig["Pre 1 Boost Gain"] = 6.;
     rig["Pre 1 Boost Tilt"] = voice == 0 ? 0. : voice == 1 ? 3. : -2.;
     rig["Pre 1 EQ Low Cut"] = voice == 1 ? 90. : 0.;
@@ -52,7 +73,7 @@ inline std::vector<nlohmann::json> Make(const nlohmann::json& empty)
   {
     auto rig = empty;
     slot(rig, 8, SlotEffect::PedalDrive);
-    rig["PresetName"] = edge ? "Bass - Split Edge" : "Bass - Split Warm";
+    rig["PresetName"] = bassNames[edge];
     rig["Frequency Split"] = 1.;
     rig["Lane Mode"] = grid_performance::Parallel;
     rig["Split Frequency"] = 180.;

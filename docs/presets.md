@@ -14,13 +14,11 @@ Click the preset name in the header to open the [preset browser](browser.md). Se
 The default `Documents/NAM Grid/Presets` folder contains **Empty** and a **Drive Examples**
 subfolder with a starting rig for each Pedal Drive style, Flat/Tight/Warm clean boosts,
 and two split-band bass rigs. Add other preset folders in **Settings**.
-Choose **Settings > Install factory content...**, then select a library folder,
-to add Empty and the drive examples.
-NAM Grid creates **NAM Captures** and **Presets** subfolders, adds them to their
-library lists and indexes them. Existing files, including edited presets, are
-preserved; missing factory files are restored. The **+ NAM / IR / Preset folder**
-buttons instead index content you already have. The drive examples contain effects only; add your amp and cabinet captures where
-needed. Loading one replaces the current rig. See [Pedal Drive](modules/pedal-drive.md).
+Choose **Settings > Install example presets...** and select a preset folder to
+add or restore Empty and the Drive Examples. NAM Grid adds the selected folder to
+your preset library and preserves existing files, including edited presets. Use
+**+ NAM / IR / Preset folder** to index content you already have. The drive examples
+contain effects only. Add your amp and cabinet captures where needed. Loading one replaces the current rig. See [Pedal Drive](modules/pedal-drive.md).
 
 Presets use `.ngrid` files. They reference NAM and IR files by path rather than embedding them, so keep those files in place when moving or sharing a rig. If a referenced file is missing, relink it through the module browser; NAM Grid will not silently substitute another file.
 

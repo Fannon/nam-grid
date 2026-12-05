@@ -352,6 +352,9 @@ foreach(format IN LISTS NAM_FORMATS)
         COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:nam-grid-${suffix}>"
         COMMENT "Ad-hoc signing nam-grid.${suffix}"
         VERBATIM)
+      add_test(NAME macos-lanczos-storage-${suffix}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/macos_table_storage.py"
+          "$<TARGET_FILE:nam-grid-${suffix}>")
     endif()
     if(WIN32)
       target_sources(nam-grid-${suffix} PRIVATE resources/main.rc)

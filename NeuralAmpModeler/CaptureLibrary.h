@@ -52,7 +52,7 @@ struct UserSettings
 {
   Settings settings;
   // The default NAM Captures and Presets folders, when they were just adopted.
-  std::filesystem::path newNamFolder, newPresetFolder;
+  std::filesystem::path newPresetFolder;
   bool saved = true;
 };
 // Loads the per-user settings. On first use it migrates a legacy file, then gives every list

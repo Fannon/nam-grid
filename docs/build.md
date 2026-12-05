@@ -42,7 +42,7 @@ source of these changes.
 | Submodule | Upstream and pin | Patches | Remove when |
 | --- | --- | --- | --- |
 | `NeuralAmpModelerCore` | [sdatkinson/NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) `v0.6.0` | `nam-core-a2-planar`: planar NEON A2 kernels from [Core PR #313](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/313). `nam-core-linear-prewarm`: clear Linear model history, from [Core PR #352](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/352). | Each PR is in the pinned release |
-| `AudioDSPTools` | [sdatkinson/AudioDSPTools](https://github.com/sdatkinson/AudioDSPTools) `v0.1.2` | `audio-dsp-001` WAV decoding safety, polarity and extensible files without a `fact` chunk, `002` resampler warm-up, `003` GCC build, `004` stereo IR loading | `v0.2.0` covers `004` with a different stereo API ([#28](https://github.com/sdatkinson/AudioDSPTools/pull/28)) and the alias half of `003` ([#26](https://github.com/sdatkinson/AudioDSPTools/pull/26)); `001`/`002` are local |
+| `AudioDSPTools` | [sdatkinson/AudioDSPTools](https://github.com/sdatkinson/AudioDSPTools) `v0.1.2` | `audio-dsp-001` WAV decoding safety, polarity and extensible files without a `fact` chunk, `002` resampler warm-up, `003` GCC build, `004` stereo IR loading, `005` macOS Lanczos table storage | `v0.2.0` covers `004` with a different stereo API ([#28](https://github.com/sdatkinson/AudioDSPTools/pull/28)) and the alias half of `003` ([#26](https://github.com/sdatkinson/AudioDSPTools/pull/26)); `001`/`002`/`005` are local |
 | `iPlug2` | [iPlug2/iPlug2](https://github.com/iPlug2/iPlug2) `d54f690` | `iplug2-clap-enum-metadata`, `iplug2-clap-host-contract`, `iplug2-clap-latency-reporting` (CLAP adapter fixes), `iplug2-process-denormals` (scoped FTZ/DAZ guard around `IPlugCLAP::process` float32 conversion), `iplug2-text-entry-keyboard`, `iplug2-macos-layer-ownership` (macOS layer/device lifetime fix from [upstream `7c4340e`](https://github.com/iPlug2/iPlug2/commit/7c4340e30)), `iplug2-macos-metal-prefix` (format-specific Metal class names from [upstream `96870c7`](https://github.com/iPlug2/iPlug2/commit/96870c713)), and on Linux only `iplug2-linux-support` from [iPlug2 PR #1336](https://github.com/iPlug2/iPlug2/pull/1336) | Each fix is upstream |
 | `eigen` | [libeigen/eigen](https://gitlab.com/libeigen/eigen) `ed8cda3` | None | |
 
@@ -168,6 +168,8 @@ guarantee. To compare the portable path, add
 `-DCMAKE_CXX_FLAGS=-DNAM_DISABLE_A2_PLANAR` when configuring a separate build.
 
 macOS uses AudioFFT's Apple Accelerate backend for cabinet IR convolution.
+The Lanczos resampler reserves its runtime-generated tables in Mach-O zero-fill storage.
+This reduces installed size while preserving their coefficients, alignment and runtime memory use.
 `-DNAM_USE_ACCELERATE_FFT=OFF` selects the portable FFT backend for comparisons.
 FFT rounding can differ between backends; convolution tests check the direct
 reference, variable blocks, silence/tails and processing allocations.
@@ -353,7 +355,8 @@ preferably in CI.
 | `library-startup` | Background library startup, index recovery and library availability after plugin initialization |
 | `ir-profile` | Offline WAV profiling, stereo magnitudes, energy timing and sidecar filenames |
 | `wav-decoder` | WAV decoding and malformed-file rejection |
-| `default-content` | Factory rig installation and preservation of existing library files |
+| `default-content` | Example preset installation and preservation of existing library files |
+| `macos-lanczos-storage-clap`, `macos-lanczos-storage-vst3` | macOS only: Lanczos tables reserve zero-filled memory in the plugin executable |
 | `resampling` | Resampler warm-up with exact WDL allocations |
 | `aliasing` | Every module through stereo slot DSP, coherent spectral analysis, zero reported built-in latency and pedal alias rejection; [extended audit](dsp-aliasing.md) |
 | `stages-<domain>` | Parallel DSP domain buckets (`core`, `dynamics`, `drives`, `eq`, `delays`, `reverbs`, `mod-pitch`, `clicks-trails`) covering every DSP module, slot stages, grid routing, realtime allocation checks, cross-module invariants (cross-rate delay capacity, 8.0 s synced tempo window, float32 denormal timing, low-E gate stability, +18 dB saturation monotonicity), click/pop & trails sweeps, and ARM planar/portable A2 bit identity |

@@ -180,11 +180,8 @@ public:
     mInPower = mOutPower = {};
     mGain = {kIncoherent, kIncoherent};
     mGainCounter = {};
-    mPhaseCounter = {};
-    mStepPhase.fill(0.);
-    mStepCos.fill(1.);
-    mStepSin.fill(0.);
-    for (int ch = 0; ch < 2; ++ch) AnchorWindow(ch);
+    mGrainWindow = {};
+    for (int ch = 0; ch < 2; ++ch) mGrainWindow[ch].Anchor(mPhase[ch]);
   }
   // Moves both channels' grain phases by `offset` of a window, for several shifters side by side.
   void Stagger(double offset)
@@ -193,7 +190,7 @@ public:
     {
       mPhase[ch] += offset;
       mPhase[ch] -= std::floor(mPhase[ch]);
-      AnchorWindow(ch);
+      mGrainWindow[ch].Anchor(mPhase[ch]);
       for (int g = 0; g < kGrains; ++g) mLast[ch][g] = GrainPhase(ch, g);
     }
   }
@@ -210,23 +207,15 @@ public:
     if (std::abs(ratio - 1.) < 1.e-5)
       return input;
     const double movement = (1. - ratio) / mWindow;
-    mPhase[ch] += movement;
-    const double wrap = std::floor(mPhase[ch]);
-    mPhase[ch] -= wrap;
-    if (movement != mStepPhase[ch])
-    {
-      mStepPhase[ch] = movement;
-      mStepSin[ch] = std::sin(grid_fx::pi * movement);
-      mStepCos[ch] = std::cos(grid_fx::pi * movement);
-    }
-    const double orientation = wrap == 0. ? 1. : -1.;
-    const double advanceSin = mWindowSin[ch] * mStepCos[ch] + mWindowCos[ch] * mStepSin[ch];
-    mWindowCos[ch] = orientation * (mWindowCos[ch] * mStepCos[ch] - mWindowSin[ch] * mStepSin[ch]);
-    mWindowSin[ch] = orientation * advanceSin;
-    if ((++mPhaseCounter[ch] & 255) == 0) AnchorWindow(ch);
+    auto& phase = mPhase[ch];
+    phase += movement;
+    const bool wrapped = phase < 0. || phase >= 1.;
+    if (wrapped) phase -= std::floor(phase);
+    auto& grainWindow = mGrainWindow[ch];
+    grainWindow.Advance(phase, movement, wrapped);
     // The four sin^2 windows share one sine/cosine pair. Rotating that pair
     // saves a trigonometric evaluation on each settled sample.
-    const double s = mWindowSin[ch], c = mWindowCos[ch];
+    const double s = grainWindow.sine, c = grainWindow.cosine;
     const std::array<double, kGrains> window{s * s, .5 * (s + c) * (s + c), c * c, .5 * (c - s) * (c - s)};
     double sum = 0.;
     for (int g = 0; g < kGrains; ++g)
@@ -251,12 +240,51 @@ public:
   }
 
 private:
-  void AnchorWindow(int ch)
+  struct GrainWindow
   {
-    const double angle = grid_fx::pi * mPhase[ch];
-    mWindowSin[ch] = std::sin(angle);
-    mWindowCos[ch] = std::cos(angle);
-  }
+    double sine = 0., cosine = 1.;
+    double step = 0., stepSine = 0., stepCosine = 1.;
+    unsigned rotations = 0;
+
+    void Anchor(double phase)
+    {
+      const double angle = grid_fx::pi * phase;
+      sine = std::sin(angle);
+      cosine = std::cos(angle);
+      rotations = 0;
+    }
+
+    void Advance(double phase, double movement, bool wrapped)
+    {
+      if (wrapped || rotations == 255)
+      {
+        Anchor(phase);
+        return;
+      }
+      if (movement != step)
+      {
+        step = movement;
+        const double angle = grid_fx::pi * step;
+        const double squared = angle * angle;
+        if (squared <= .0001)
+        {
+          // At |angle| <= .01 the omitted terms are below 2e-18 for sine
+          // and 3e-21 for cosine. Re-anchoring bounds accumulated rounding.
+          stepSine = angle * (1. + squared * (-1. / 6. + squared / 120.));
+          stepCosine = 1. + squared * (-.5 + squared * (1. / 24. - squared / 720.));
+        }
+        else
+        {
+          stepSine = std::sin(angle);
+          stepCosine = std::cos(angle);
+        }
+      }
+      const double nextSine = sine * stepCosine + cosine * stepSine;
+      cosine = cosine * stepCosine - sine * stepSine;
+      sine = nextSine;
+      ++rotations;
+    }
+  };
 
   double GrainPhase(int ch, int g) const
   {
@@ -276,8 +304,8 @@ private:
   // 1/sqrt(1.5): unity power for incoherent grains.
   static constexpr double kIncoherent = .816496580927726;
   std::array<double, 2> mRatio{1., 1.}, mInPower{}, mOutPower{}, mGain{kIncoherent, kIncoherent};
-  std::array<double, 2> mWindowSin{}, mWindowCos{}, mStepPhase{}, mStepCos{}, mStepSin{};
-  std::array<uint32_t, 2> mGainCounter{}, mPhaseCounter{};
+  std::array<GrainWindow, 2> mGrainWindow{};
+  std::array<uint32_t, 2> mGainCounter{};
   double mPowerSmoothing = 0.;
   std::array<uint32_t, 2> mSeed{0x2545f491u, 0x9e3779b9u};
   int mWindow = 4800;

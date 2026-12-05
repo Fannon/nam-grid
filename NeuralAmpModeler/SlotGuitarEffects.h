@@ -1,7 +1,9 @@
 #pragma once
 #include "SlotTimeEffects.h"
 #include "dsp/Antiderivative.h"
-#if defined(_M_ARM64) && defined(_MSC_VER)
+#if defined(_M_X64) || defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(_M_ARM64) && defined(_MSC_VER)
 #include <arm64_neon.h>
 #elif defined(__aarch64__)
 #include <arm_neon.h>
@@ -219,8 +221,29 @@ public:
     const double fb1 = -kSin * mDamp[0] + kCos * mDamp[1];
     SpringPair dispersed{input[0] + mGain[0] * live * fb0, input[1] + mGain[1] * live * fb1};
     auto* slots = mCascade.data() + mIndex * kStages;
+#if defined(_M_X64) || defined(__SSE2__)
+    const auto fraction = _mm_set1_pd(mFracC), coefficient = _mm_set1_pd(mA1);
+    const auto feedthrough = _mm_set1_pd(1. - mA1 * mA1);
+    const auto sign = _mm_set1_pd(-0.), limit = _mm_set1_pd(1.e-30);
+    const auto flush = [&](const __m128d value) {
+      return _mm_andnot_pd(_mm_cmplt_pd(_mm_andnot_pd(sign, value), limit), value);
+    };
+    auto signal = _mm_loadu_pd(dispersed.data());
+    for (int stage = 0; stage < kStages; ++stage)
+    {
+      auto* slot = slots[stage].data();
+      auto* state = mFracState[stage].data();
+      const auto old = _mm_loadu_pd(slot);
+      const auto delayed = _mm_add_pd(_mm_mul_pd(fraction, old), _mm_loadu_pd(state));
+      _mm_storeu_pd(state, flush(_mm_sub_pd(old, _mm_mul_pd(fraction, delayed))));
+      const auto next = flush(_mm_sub_pd(signal, _mm_mul_pd(coefficient, delayed)));
+      // Advance the cascade independently of the flushed state store.
+      signal = _mm_add_pd(_mm_mul_pd(coefficient, signal), _mm_mul_pd(feedthrough, delayed));
+      _mm_storeu_pd(slot, next);
+    }
+    _mm_storeu_pd(dispersed.data(), signal);
+#elif defined(__aarch64__) || defined(_M_ARM64)
     const double feedthrough = 1. - mA1 * mA1;
-#if defined(__aarch64__) || defined(_M_ARM64)
     const auto limit = vdupq_n_f64(1.e-30), zero = vdupq_n_f64(0.);
     const auto flush = [&](float64x2_t value) {
       return vbslq_f64(vcltq_f64(vabsq_f64(value), limit), zero, value);
@@ -252,7 +275,7 @@ public:
         const double old = slot[spring], delayed = mFracC * old + state[spring];
         state[spring] = grid_fx::Flush(old - mFracC * delayed);
         const double next = grid_fx::Flush(dispersed[spring] - mA1 * delayed);
-        dispersed[spring] = mA1 * dispersed[spring] + feedthrough * delayed;
+        dispersed[spring] = mA1 * next + delayed;
         slot[spring] = next;
       }
     }

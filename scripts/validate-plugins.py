@@ -122,7 +122,9 @@ def run_clap_validator(validator: Path, plugin: Path) -> None:
     with TemporaryDirectory(prefix="nam-clap-validate-") as home:
         env = dict(os.environ, NAM_GRID_HOME=home)
         proc = subprocess.run(
-            [str(validator), "validate", "--json", str(plugin)],
+            # The denormal test times two runs end to end. Keep other validator
+            # workers from competing with either timed window.
+            [str(validator), "validate", "--json", "--jobs", "1", str(plugin)],
             env=env,
             capture_output=True,
             text=True,

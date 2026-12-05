@@ -19,6 +19,7 @@ The player guides are published at **[fannon.github.io/nam-grid](https://fannon.
 | [Library browser](browser.md) | Finding and auditioning modules, captures, IRs and rigs; library folders |
 | [Offline capture profiling](capture-profiling.md) | Measure a capture's frequency profile, gain and harmonic distortion |
 | [Rig and module presets](presets.md) | Saving, sharing and switching rigs, plus factory recipes for individual effects |
+| [Factory presets](factory-presets.md) | Every module bank, with guitar, synth and rhythmic starting points |
 | [Tuner](tuner.md) | Tuning without leaving your rig |
 | [Modulation & scenes](performance.md) | LFO, envelope, sequencer, macros, the matrix and performance scenes |
 

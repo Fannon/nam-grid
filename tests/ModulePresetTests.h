@@ -38,20 +38,6 @@ void TestModulePresetSharedControls()
 void TestModulePresetCoverage()
 {
   using namespace module_presets;
-  for (auto effect : {SlotEffect::AirPlate, SlotEffect::AirHall, SlotEffect::GalacticSpace,
-                      SlotEffect::OutboardChannel, SlotEffect::ConsoleEQ, SlotEffect::ConsoleColour,
-                      SlotEffect::LoFiTape, SlotEffect::SpaceTapeEcho})
-  {
-    const auto presets = For(effect);
-    assert(presets.size() >= 6);
-    const auto defaults = SlotDefaultValues(effect);
-    for (size_t i = 0; i < presets.size(); ++i)
-    {
-      for (const auto& value : presets[i].values)
-        assert(ModuleControl(effect, value.control));
-      assert(Matching(effect, Apply(effect, presets[i], defaults)) == static_cast<int>(i));
-    }
-  }
   for (int id = 0; id <= static_cast<int>(SlotEffect::Last); ++id)
   {
     const auto effect = static_cast<SlotEffect>(id);
@@ -67,10 +53,17 @@ void TestModulePresetCoverage()
                             || effect == SlotEffect::Utility;
     const auto presets = For(effect);
     assert(!calibrated || presets.empty());
-    // Cosmic Echo covers both echo patterns and a range of room, hall and ambient decays.
-    assert(presets.size() <= (effect == SlotEffect::CosmicEcho ? 27u : 16u));
-    // Digital Delay also carries the Rack and Lo-fi voice recipes.
-    if (IsDelay(effect)) assert(presets.size() >= 4u && presets.size() <= (effect == SlotEffect::DigitalDelay ? 10u : 8u));
+    const bool setup = calibrated || effect == SlotEffect::DigitalBlack || effect == SlotEffect::Limiter
+                       || effect == SlotEffect::NAM || effect == SlotEffect::CabinetIR;
+    const bool broad = effect == SlotEffect::CosmicEcho || effect == SlotEffect::Granulator
+                       || effect == SlotEffect::GranularDelay || effect == SlotEffect::PitchDelay
+                       || effect == SlotEffect::DigitalDelay || effect == SlotEffect::SpaceTapeEcho
+                       || effect == SlotEffect::Distortion || effect == SlotEffect::PedalDrive
+                       || effect == SlotEffect::PedalDistortion || effect == SlotEffect::ShimmerReverb;
+    assert(presets.size() <= 16);
+    if (supported && !setup) assert(presets.size() >= (broad ? 12 : 8));
+    for (size_t i = 0; i < presets.size(); ++i)
+      assert(Matching(effect, Apply(effect, presets[i], SlotDefaultValues(effect))) == static_cast<int>(i));
     for (const auto& preset : presets)
     {
       std::vector<int> seen;
@@ -79,6 +72,7 @@ void TestModulePresetCoverage()
         assert(v.control >= 0 && v.control < static_cast<int>(SlotValues{}.size()));
         assert(std::find(seen.begin(), seen.end(), v.control) == seen.end());
         seen.push_back(v.control);
+        assert(ModuleControl(effect, v.control));
         const auto range = RangeOf(v.control);
         assert(std::isfinite(v.value) && v.value >= range.minimum && v.value <= range.maximum);
       }

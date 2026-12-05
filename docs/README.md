@@ -18,7 +18,8 @@ The player guides are published at **[fannon.github.io/nam-grid](https://fannon.
 | [Grid & routing](grid.md) | Signal flow, typical placement, parallel lanes, blend and the Routing page |
 | [Library browser](browser.md) | Finding and auditioning modules, captures, IRs and rigs; library folders |
 | [Offline capture profiling](capture-profiling.md) | Measure a capture's frequency profile, gain and harmonic distortion |
-| [Rig presets](presets.md) | Saving, loading and sharing rigs; switching while you play |
+| [Rig and module presets](presets.md) | Saving, sharing and switching rigs, plus factory recipes for individual effects |
+| [Factory presets](factory-presets.md) | Every module bank, with guitar, synth and rhythmic starting points |
 | [Tuner](tuner.md) | Tuning without leaving your rig |
 | [Modulation & scenes](performance.md) | LFO, envelope, sequencer, macros, the matrix and performance scenes |
 
@@ -34,6 +35,6 @@ These pages are for developers; you do not need them to use the plugin.
 
 - [Build and test](build.md), [development and compatibility](development.md), [module implementation](module-implementation.md) and the [release checklist](release-checklist.md).
 - [On-demand FX benchmarks](fx-performance.md), the [DSP aliasing checks](dsp-aliasing.md) and the [IR convolution experiment](ir-convolution-comparison.md); the engine rules are in `AdaptiveIR.h`.
-- [Airwindows outboard](airwindows-outboard.md) and [Dark Gate](airwindows-dynamics.md) implementation notes.
+- [Console and channel strip](console-outboard.md) and [Dark Gate](airwindows-dynamics.md) implementation notes.
 - [Screenshots](screenshots/README.md): how the gallery and module images are generated.
 - [Third-party notices](../ThirdPartyNotices.txt) and [contribution guidelines](../CONTRIBUTING.md).

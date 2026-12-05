@@ -1,0 +1,173 @@
+#pragma once
+#include "ReverbPrimitives.h"
+
+namespace grid_reverb
+{
+// Original stereo reverb voicings. The normalized Householder scattering
+// and per-line RT60 law follow Jot's feedback delay network design.
+class PedalReverb
+{
+public:
+  enum class Voice { Plate, Hall, Space };
+
+  void Reset(double rate, Voice voice)
+  {
+    mRate = rate;
+    mBaseClock = std::min(rate, 48000.);
+    mVoice = voice;
+    mTime = times[static_cast<int>(voice)];
+    for (int i = 0; i < 8; ++i) mLines[i].Reset(mBaseClock, 1.65 * mTime[i] + .006);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+      mDiffusers[ch][0].Reset(mBaseClock, .017);
+      mDiffusers[ch][1].Reset(mBaseClock, .025);
+      if (voice == Voice::Space) mSpaceDiffusion[ch].Reset(mBaseClock, .042);
+      if (voice == Voice::Hall)
+        for (auto& tap : mEarly[ch]) tap.Reset(mBaseClock, .085);
+    }
+    mCut = mInput = mOutput = mPrevious = {};
+    mLow = mHigh = {};
+    mPhase = mSlow = mFast = 0.;
+    mStarted = false;
+  }
+
+  void Configure(double resolution, double size, double decay, double brightness, double motion,
+                 double early = 0., double position = .5, double replace = 1.)
+  {
+    const double clock = mBaseClock * resolution;
+    mStep = clock / mRate;
+    const double spacing = size * (1. + .55 * (1. - resolution));
+    const double tone = std::min(brightness, .29 * clock);
+    mInputPole = Coefficient(.33 * clock, mRate);
+    mTonePole = Coefficient(tone, clock);
+    mBassPole = Coefficient(175., clock);
+    mCutPole = Coefficient(mVoice == Voice::Space ? 92. : 58., clock);
+    mMotion = motion * clock;
+    mSpaceDiffusionSamples = clock * .016 * spacing;
+    mSlowStep = 2. * grid_fx::pi * .23 / clock;
+    mFastStep = 2. * grid_fx::pi * .37 / clock;
+    mEarlyGain = .30 * early;
+    mSend = mVoice == Voice::Space ? .24 + .38 * replace : .46;
+    mReturn = mVoice == Voice::Space ? .75 : 1.;
+    for (int i = 0; i < 8; ++i)
+    {
+      const double seconds = mTime[i] * spacing;
+      mDelay[i] = std::round(seconds * clock);
+      mGain[i] = std::pow(.001, seconds / decay);
+      // Shorten the bass and treble independently of the mid-band tail.
+      mBassLoss[i] = 1. - std::pow(mGain[i], mVoice == Voice::Plate ? .70 : .35);
+      mHighLoss[i] = 1. - std::pow(mGain[i], mVoice == Voice::Space ? 1.60 : 1.20);
+    }
+    for (int ch = 0; ch < 2; ++ch)
+    {
+      mDiffusionTime[ch][0] = std::round((.0029 + ch * .0016) * spacing * clock);
+      mDiffusionTime[ch][1] = std::round((.0067 + ch * .0024) * spacing * clock);
+      if (mVoice == Voice::Hall)
+      {
+        const double depth = .65 + .85 * position;
+        mEarlyTime[ch] = {clock * (.011 + .003 * ch) * depth,
+                          clock * (.022 + .004 * (1 - ch)) * depth,
+                          clock * (.037 + .008 * ch) * depth};
+      }
+    }
+  }
+
+  Stereo Tick(Stereo in, double live)
+  {
+    if (!mStarted)
+    {
+      mPhase = 1. - mStep;
+      mStarted = true;
+    }
+    for (int ch = 0; ch < 2; ++ch) LowPass(in[ch], mInput[ch], mInputPole);
+    mPhase += mStep;
+    if (mPhase >= 1.)
+    {
+      mPhase -= 1.;
+      mPrevious = mOutput;
+      mOutput = ProcessTank(mInput, live);
+    }
+    // At full host rate there is no reconstruction or extra wet delay.
+    if (mStep == 1.) return mOutput;
+    return {mPrevious[0] + mPhase * (mOutput[0] - mPrevious[0]),
+            mPrevious[1] + mPhase * (mOutput[1] - mPrevious[1])};
+  }
+
+private:
+  Stereo ProcessTank(Stereo input, double live)
+  {
+    Stereo early{};
+    for (int ch = 0; ch < 2; ++ch) input[ch] -= LowPass(input[ch], mCut[ch], mCutPole);
+    if (mVoice == Voice::Hall)
+      for (int ch = 0; ch < 2; ++ch)
+      {
+        auto& taps = mEarly[ch];
+        const auto& time = mEarlyTime[ch];
+        early[ch] = mEarlyGain * (.57 * taps[0].Read(time[0]) + .29 * taps[1].Read(time[1])
+                               - .19 * taps[2].Read(time[2]));
+        taps[0].Push(input[ch]);
+        taps[1].Push(input[1 - ch]);
+        taps[2].Push(input[ch]);
+      }
+
+    for (int ch = 0; ch < 2; ++ch)
+      for (int i = 0; i < 2; ++i)
+        input[ch] = mDiffusers[ch][i].Tick(input[ch], mDiffusionTime[ch][i], i == 0 ? .68 : -.57);
+
+    const double a = mMotion * std::sin(mSlow), b = mMotion * std::sin(mFast);
+    const Field wobble{a, b, -a, -b, .61 * b, -.73 * a, -.61 * b, .73 * a};
+    Advance(mSlow, mSlowStep); Advance(mFast, mFastStep);
+    Field feedback{};
+    Stereo out = early;
+    double sum = 0.;
+    for (int i = 0; i < 8; ++i)
+    {
+      const double delayed = mLines[i].Read(mDelay[i], wobble[i]);
+      feedback[i] = delayed;
+      sum += delayed;
+      out[i % 2] += mReturn * (i & 2 ? -.43 : .43) * delayed;
+    }
+    // Balanced injection and readout signs keep the field wide. The
+    // Householder transform is orthogonal before the two damping shelves.
+    for (int i = 0; i < 8; ++i)
+    {
+      double x = feedback[i] - .25 * sum;
+      x -= mBassLoss[i] * LowPass(x, mLow[i], mBassPole);
+      x += mHighLoss[i] * (LowPass(x, mHigh[i], mTonePole) - x);
+      const int source = (i >> 1) & 1;
+      const double send = (i & 4 ? -mSend : mSend) * input[source];
+      mLines[i].Push(send + live * mGain[i] * x);
+    }
+    if (mVoice == Voice::Space)
+      for (int ch = 0; ch < 2; ++ch)
+        out[ch] = mSpaceDiffusion[ch].Tick(out[ch], mSpaceDiffusionSamples * (1. + .37 * ch), .52);
+    return out;
+  }
+
+  static void Advance(double& phase, double step)
+  {
+    phase += step;
+    if (phase >= 2. * grid_fx::pi) phase -= 2. * grid_fx::pi;
+  }
+
+  inline static constexpr std::array<Field, 3> times{{
+    {.0137, .0173, .0221, .0259, .0301, .0329, .0371, .0419},
+    {.0311, .0389, .0473, .0539, .0647, .0731, .0839, .0973},
+    {.0863, .1031, .1217, .1429, .1643, .1891, .2197, .2519},
+  }};
+  Voice mVoice = Voice::Plate;
+  Field mTime{}, mDelay{}, mGain{}, mBassLoss{}, mHighLoss{}, mLow{}, mHigh{};
+  std::array<MovingDelay, 8> mLines;
+  std::array<std::array<Allpass, 2>, 2> mDiffusers;
+  std::array<Allpass, 2> mSpaceDiffusion;
+  std::array<std::array<MovingDelay, 3>, 2> mEarly;
+  std::array<std::array<double, 3>, 2> mEarlyTime{};
+  std::array<Stereo, 2> mDiffusionTime{};
+  Stereo mCut{}, mInput{}, mOutput{}, mPrevious{};
+  double mRate = 48000., mBaseClock = 48000., mStep = 1., mPhase = 0.;
+  double mInputPole = 0., mTonePole = 0., mBassPole = 0., mCutPole = 0.;
+  double mMotion = 0., mSlow = 0., mFast = 0., mSlowStep = 0., mFastStep = 0.;
+  double mEarlyGain = 0., mSend = 0., mReturn = 0., mSpaceDiffusionSamples = 0.;
+  bool mStarted = false;
+};
+} // namespace grid_reverb

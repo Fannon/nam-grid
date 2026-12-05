@@ -133,26 +133,6 @@ void TestDriveAntialiasing()
   reference.operator()<2, 32>(); reference.operator()<4, 32>();
   reference.operator()<2, 64>(); reference.operator()<4, 64>(); reference.operator()<8, 64>();
 
-  // Mono Tape computes the same L output as the original stereo algorithm,
-  // including silence/denormals, while the discarded R input is independent.
-  for (double rate : {44100., 48000., 88200., 96000., 192000.})
-  {
-    AirwindowsTape stereo, mono; stereo.Reset(rate); mono.Reset(rate);
-    std::array<double, 128> l{}, r{}, expected{}, actual{};
-    for (int block = 0; block < 48; ++block)
-    {
-      const int n = std::array<int, 4>{1, 3, 37, 128}[block % 4];
-      stereo.Set((block % 4 - 1) * 6., 25.); mono.Set((block % 4 - 1) * 6., 25.);
-      for (int i = 0; i < n; ++i)
-      {
-        l[i] = actual[i] = block % 7 == 0 ? 0. : .7 * std::sin((block * 128 + i) * .017);
-        r[i] = .5 * std::cos(i * .031);
-      }
-      double* in[]{l.data(), r.data()}; double* out[]{expected.data(), r.data()};
-      stereo.Process(in, out, n); mono.ProcessMono(actual.data(), n);
-      for (int i = 0; i < n; ++i) assert(expected[i] == actual[i]);
-    }
-  }
   // Independent midpoint quadrature validates fixed-curve interval averages.
   for (const auto [a, b] : {std::pair{-3., 3.}, std::pair{-.3, 2.}, std::pair{-2., -.1}, std::pair{.1, .100000001}})
     for (bool clip : {false, true})

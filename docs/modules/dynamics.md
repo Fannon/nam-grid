@@ -119,7 +119,7 @@ so raise Output to match bypass loudness when needed.
 
 ![Outboard Channel editor](../screenshots/modules/outboard-channel.png)
 
-A channel strip after Airwindows CStrip2: low and high cuts into a stereo-linked compressor and 2× oversampled, loudness-compensated Spiral saturation. The cuts and compressor use relative amounts rather than Hz or milliseconds.
+Low and high cuts feed a stereo-linked soft-knee compressor, followed by soft saturation. The cuts and compressor use relative amounts rather than Hz or milliseconds.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -128,7 +128,7 @@ A channel strip after Airwindows CStrip2: low and high cuts into a stereo-linked
 | **High cut** | 0–100% | 100% | Removes highs; 100% is open, lower is darker. A relative amount, not a frequency. |
 | **Compress** | 0–100% | 20% | Compression amount; a relative intensity rather than a threshold or ratio. |
 | **Comp speed** | 0–100% | 25% | Recovery speed; higher recovers faster. A relative amount, not a time. |
-| **Saturate** | 0–100% | 15% | 2× oversampled loudness-compensated Spiral saturation; 0% bypasses saturation bit-identically. |
+| **Saturate** | 0–100% | 15% | Soft saturation after compression. At 0% the saturation is off. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume before judging compression. |
 | **Mix** | 0–100% | 100% | Parallel blend of dry and compressed sound. |
 

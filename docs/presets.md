@@ -78,8 +78,8 @@ For everyday guitar sounds, start with **Small amp room**, **Warm rhythm plate**
 clearer lead, try **Singing lead plate** or **Clear lead plate**. **Gentle octave
 halo** introduces shimmer without a large pitched wash; **Gentle stereo orbit**
 is the restrained Galactic Space option. Cosmic Echo's **Compact Gemini room**
-and **Photon lead plate** are its most immediate starting points; **Soft ambient
-bed** adds moderate, gently moving sustain for picked chords.
+and **Photon lead plate** are its most immediate starting points. **Solstice
+afterglow** lets picked chords open into a longer tail.
 
 For delays, **Quiet ducked support**, **Rock lead echo** and **Gentle pad echoes**
 keep the guitar in front. **Bright dotted echoes**, **Clean dotted tape** and
@@ -91,85 +91,8 @@ The longer swells and washes are deliberate ambient choices. Leave space between
 phrases and set Mix against your dry guitar. Use the module's Reset action to
 return to its insertion sound.
 
-Factory presets are established starting points. Delay banks deliberately offer
-some of the same rhythmic roles across types: replacing the module should not
-mean losing a favorite beat division. Each bank voices those roles for its own
-character, from clear rhythmic repeats to dark echoes and smeared clouds.
-Other modules keep a shorter selection where their insertion default already
-covers the usual starting point. Recipes use the module's own ranges;
-similarly named controls in other plugins do not imply identical processing or
-knob values. Threshold, drive and output trims assume ordinary interface gain
-staging, with normal playing peaking around -9 dBFS.
-
-| Modules | Factory starting points |
-| --- | --- |
-| Butter Comp | Silk leveling, Cream sustain, Snap rhythm, Thick parallel |
-| Pedal Comp | Light always-on, Snappy clean picking, Long lead notes, Acoustic strumming, Parallel keys |
-| Smooth / Punch Compressor, Peak Limiter | Clean guitar leveling, Even bass notes; Tight picking, Parallel punch; Louder, controlled, Rounded clipper |
-| Outboard Channel | Tight rhythm bus, Clean parallel glue, Pushed lead |
-| Console EQ | Warm, Bright and open, Fat, Smooth top, Lean for the mix |
-| Guitar EQ, Cut EQ, Parametric EQ | Scooped mids, Mid-forward lead, Dark jazz clean; Tight high gain, Bass cleanup, Telephone band; Low-mid mud cut, Harshness cut |
-| Multiband Dynamics | Gentle glue, Over the top, Fast and tight, Clean sparkle, Pad detail; factory recipes restore Threshold and band splits |
-| Transient Shaper | Defined picking, Soft acoustic, Tight palm mutes, Gentle note sustain, Shorten the room |
-| Graphic EQ | Broad mid scoop, Lead mid boost, Tight into amp, Bass clarity, Acoustic air, Warm keys; each selects its voicing |
-| Dynamic EQ | Broad low-mid control, Palm-mute control (after amp), Tight into amp, Harsh pick tamer (after amp), Bass boom control, Resonant synth tamer, Palm-mute low shelf, Cab fizz high shelf |
-| Filter, Wah, Auto Swell | Touch wah, Bass envelope, Funk quack, Slow vowel, Down sweep, Ladder bass, Vocal formant, Moving notch; Cocked wah, throaty and lead bite; Slow chord bloom, Long ambient fade |
-| Volume Pedal | Rhythm to lead boost, Slow swells, Linear pedal |
-| Boost, Tube Boost, Distortion | Tight amp push, Warm push, Mid push; Warm tube edge, Hot preamp grit; Clean lows, warm grit, Hard rhythm, Octave-up fuzz, Sputtering gated fuzz, Parallel drum grit |
-| Pedal Drive | Screamer boost, Blues breakup, Rodent distortion, Sustaining fuzz, Bass drive, clean lows, Pick edge |
-| Pedal Distortion | Classic rock distortion, British crunch, Scooped metal rhythm, Raw garage grit, Singing lead, Parallel chainsaw |
-| Digital Delay | Clear quarter-note lead, Slapback, Dotted eighth, Ducked lead, Quarter-note ping-pong, Quiet ducked support, Clear eighth-note rhythm, Half-note space, Modulated rack lead, Lo-fi echoes |
-| Analog Echo | Warm lead repeats, Dark modulated wash, Dark slapback, Bright dotted echoes, Warm quarter notes, Soft eighth-note pulse, Dark dotted lead, Modulated half-note bed |
-| Tape Echo | Tape slapback, Worn tape repeats, Rock lead echo, Clean dotted tape, Warm quarter-note tape, Eighth-note tape bounce, Dotted-quarter tape drift, Half-note tape haze |
-| Multi-head Tape | Rolling three heads, Stereo cascade, All-head wash, Sparse stereo heads, Eighth and quarter heads, Dotted and quarter heads, Synced rolling heads, Half-note head cloud |
-| Reverse Delay | Reverse half notes, Reversed solo, Short reverse texture, Eighth-note reverse flicker, Quarter-note reverse bloom, Dotted-quarter reverse wash |
-| Dual Delay | Quarter and dotted eighth, Wide ping-pong, Tight stereo double, Eighth and dotted eighth, Quarter and eighth, Quarter and triplet, Synced dotted ping-pong, Half and dotted quarter |
-| Diffused Delay | Echo into cloud, Oil can echo, Gentle pad echoes, Soft dotted-eighth rhythm, Quarter-note echo halo, Triplet echo clusters, Dotted-quarter dream, Half-note cloud |
-| Space Tape Echo | Slap and spring, Three-head dub, Clean long head, Dark spring wash, Runaway dub, Short and long heads, Worn twin-head trail |
-| Bucket Brigade | Compact slap, Chorused dotted eighth, Vibrato trails, Clear analog lead, Driven repeats, Short chorus double |
-| Pitch Delay | Octave halo, Climbing fifths, Backwards octave, Wide octaves, Descending fourths, Detuned double |
-| Feedback FX Delay | Swept dotted echoes, Slow phaser trail, Pulsing quarter notes, Metallic fragments, Tremolo slap, Low ring flutter |
-| Pattern Delay | Even stereo heads, Accelerating taps, Spreading swell, Four-line halo, Drum echo, Dotted-eighth reply |
-| Granular Delay | Scattered chords, Reverse shards, Broken repeats, Subtle grain double, Quarter-note reverse swells, Low-octave stutter, Shimmer trails, Quarter-note shimmer wash |
-| Room | Live room, Small amp room, Bright ambience, Big live room |
-| Dense Plate | Long silver plate, Short bright plate, Singing lead plate, Warm rhythm plate |
-| Hall | Big dark hall, Ducked lead hall, Small recital hall |
-| Cloud | Chord afterglow, Long ducked cloud, Light moving halo, Percussion mist, Wide synth bed |
-| Spring Reverb | Warm tank slap, Small amp spring, Surf drip, Short bright splash |
-| Shimmer Reverb | Slow octave bloom, Octave on the pick, Bright octave stack, Crystal staircase, Low fifth swell, Dark octave-down pad, Gentle octave halo, Rising fifth cloud |
-| Airwindows Plate | Compact guitar plate, Long dark plate, Clear lead plate |
-| Airwindows Guitar Hall | Close guitar hall, Distant dark hall |
-| Dark Gate | Hiss-softened tails, Gentle partial hush; calibrate Threshold for your input |
-| Tape | Light tape rounding, Thick parallel tape, Worn cassette, Studio sheen |
-| Galactic Space | Slow dark space, Wide bright wash, Gentle stereo orbit |
-| Cosmic Echo | Echoes, swells, dense spaces and plate ambience across its styles; see the [factory preset guide](modules/cosmic-echo.md#factory-presets) |
-| Chorus, Juno Chorus, Flanger, Phaser | Subtle clean width, Lush 80s chorus, Deep watery chorus; Wide two voices, Mode II sweep, Fast vintage shimmer; Slow jet sweep, Light comb motion, Parked metallic comb; Slow vintage phase, Deep stereo phase, Resonant vintage phase |
-| Harmonic Tremolo | Brown-panel amp, Slow swirl, Synced throb, Subtle shimmer, Slow stereo pad |
-| Auto Tremolo, Vibrato, Uni-Vibe, Rotary | Amp tremolo, Hard eighth-note chop, Stereo auto-pan; Seasick warble, Delayed lead vibrato, Vintage amp vibrato, Slow tape drift; Vibrato mode swirl, Fast chorus churn; Slow chorale, Fast tremolo, Overdriven cabinet, Drum rotor only |
-| Mono Octaver, Stereo Doubler, Stutter, Bitcrusher | Octave-down blend, Synth bass, Two-octave blend; Wide loose double, Tight rhythm double, Thick lead double; Sixteenth-note chops, Eighth-note gate, Triplet chop; Broken small sampler, 12-bit sampler, Low-bit guitar, Vintage DAC |
-| Pitch Shift | Fifth underneath, Shifted fifth only, Octave above, Octave below, Subtle detuned blend |
-| Ring Modulator | Square chopper, Robot growl, Metallic bells, Sci-fi sweep, Synced warble |
-| Frequency Shifter | Barberpole sweep, Spiraling echoes |
-| Granulator | Grain cloud, Ambient haze, Octave shimmer, Low drone tunnel, Phrase mosaic, Reverse swells, Rhythmic blocks, Glitch interrupt, Fifths arpeggio, Dark frozen bed, Pick triplet, Frozen chord keys, Close double, Reverse pickup, Half-time staircase, Broken sixteenths |
-| LoFi Tape Machine | Subtle drift, Worn cassette, Damaged tape (the [guide's starting points](modules/lofi-tape.md#starting-points); the last two include tape hiss) |
-
-User presets only:
-
-- **Noise Gate, Noise Gate (Smart):** set the threshold to your noise floor and quiet notes; learn the Smart Gate's profile from your own input.
-- **Noise Gate (AI):** adapts to the input by itself; Reduction and Sensitivity are a matter of taste.
-- **Utility:** balance, polarity, channel choice and alignment depend on the rig.
-
-The on-demand [Signal Monitor](modules/utility-volume.md#signal-monitor) has no sound settings or presets.
-- **Console Colour, Freeze / Hold:** choosing the desk is the whole setting, or the sound depends on a live trigger.
-
-Synced recipes select both Tempo sync and Division. Unsynced recipes restore
-free time/rate; switching recipes cannot accidentally inherit sync, feedback,
-mode, hold or output edits from the previous sound. Mix assumes ordinary insert
-use. Set Mix for your routing, especially with **Keep dry level** or on a send.
-Recipes play at about the loudness of the module's insertion default, so
-switching between them compares tone rather than volume. Boost recipes, Peak
-Limiter's **Louder, controlled** and Volume Pedal's **Rhythm to lead boost**
-deliberately add level. Drives and compressors get quieter on hard strumming
-than on light picking, so their recipes are matched between the two.
-Mono Octaver expects single notes. The Uni-Vibe vibrato recipe explicitly sets
-its hidden Mix to 100% so only the phase-shifted signal is heard.
+See the [complete factory preset catalog](factory-presets.md) for all module
+banks, instrument starting points and effects that need input calibration.
+Synced recipes set both Tempo sync and Division. Time, feedback, mode and
+output settings return to the recipe's values when you change presets.
+Mix assumes ordinary insert routing. Revisit it on a send or with **Keep dry level**.

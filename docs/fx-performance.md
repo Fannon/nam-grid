@@ -186,7 +186,7 @@ mono/stereo reverb, ping-pong, rotary speed, vibrato, hold/freeze, and tempo syn
 Every tempo division is also tested with other mode controls at insertion defaults;
 divisions are not multiplied through every other mode combination.
 
-Airwindows reverb processing-resolution minimum, default and maximum are sampled.
+Pedal reverb processing-resolution minimum, default and maximum are sampled.
 Other continuous knobs use their module's insertion defaults, so these figures
 are representative costs rather than an exhaustive worst case over all settings.
 Smart Gate covers untrained, trained and learning operation. Freeze Hold and
@@ -310,10 +310,7 @@ to put changing destinations after the independent input stages. Use
 slot 1 and output slot 1. The normal audit targets the first input slot and checks
 the conservative fallback. Check all paths when changing control scheduling.
 
-Batching can slightly alter block-dependent control transitions. Airwindows
-Tape samples its smoothed drive/head-bump controls in short internal spans;
-keep its transition error budget separate from inference and convolution
-rounding. At higher sample rates, the time-based matrix interval also
+Batching can slightly alter block-dependent control transitions. At higher sample rates, the time-based matrix interval also
 changes control timing relative to the previous fixed 16-frame schedule. Fast
 modulation and gain transitions may sound slightly different; destination
 smoothing times, parameter identities and saved-state formats are unchanged.

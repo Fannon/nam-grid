@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/ConsoleColour.h"
 #include <cstdint>
 #include <memory>
 #include "SlotTimeEffects.h"
@@ -13,9 +14,7 @@ struct LoFiTapeHistory
   uint64_t sequence = 0;
 };
 
-// Original NAM Grid transport/degradation with the attributed Airwindows Tape
-// Spiral shaper and the shared Pedal Drive 4x antialiasing stage. The complete
-// Airwindows tape core is not used: head bump/softening remain a separate module.
+// Lo-fi transport and degradation with 4x oversampled soft saturation.
 // A shared transport and dropout envelope preserve stereo placement; audio and
 // hiss have independent channel histories. All memory is allocated in Reset.
 class SlotLoFiTape
@@ -125,11 +124,9 @@ public:
         // change channel layouts. Draining must not regenerate hiss.
         const double noise = Random(mNoiseSeed[ch]);
         mNoiseLow[ch] = grid_fx::Flush(noise + mNoiseCoefficient * (mNoiseLow[ch] - noise));
-        // Clamp at Spiral's peak so louder playing saturates monotonically without wavefolding,
-        // and apply square-root makeup so Drive adds warmth instead of a +15 dB loudness jump.
-        constexpr double kSpiralPeak = 1.0796115888910367;
+        // Square-root makeup keeps the added drive in a playable range.
         const double saturated = driveDB == 0. ? dry : mSaturator[ch]->Tick(dry, [&](double x) {
-          return AirwindowsTape::Spiral(std::clamp(x * drive, -kSpiralPeak, kSpiralPeak)) * driveMakeup;
+          return grid_colour::SoftLimit(x * drive, .95) * driveMakeup;
         });
         const double input = saturationMix == 0. ? dry : dry + saturationMix * (saturated - dry);
         mDC[ch] = grid_fx::Flush(input + mDCCoefficient * (mDC[ch] - input));

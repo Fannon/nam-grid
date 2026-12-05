@@ -417,7 +417,7 @@ void TestFollowupQuality(const std::filesystem::path& capture, int only = -1)
         auto c = Defaults(effect); Stress(c, effect);
         if (effect == E::Boost) c.utility.boostVoicing = 2; // Rangemaster: strongest Boost nonlinearity.
         if (effect == E::PedalDrive) c.utility.pedal[0] = 1.;
-        if (effect == E::OutboardChannel) c.utility.strip[2] = 0.; // Isolate Spiral saturator from CStrip2 compressor.
+        if (effect == E::OutboardChannel) c.utility.strip[2] = 0.; // Isolate saturation from compression.
         if (effect == E::Tape) c.utility.tapeHeadroom = headroom;
         if (effect == E::ConsoleColour) c.utility.colourHeadroom = headroom;
         // Studio headroom tests a full-scale 0.8 sine; Guitar headroom (+12 dB pre / -12 dB post)

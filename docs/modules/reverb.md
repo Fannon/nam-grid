@@ -14,9 +14,9 @@ Settings' **Keep dry level** toggle applies to every delay and reverb in the rig
 | [Hall](#hall) | Wide reflection spacing and a long tail; Pre-delay adds separation. |
 | [Spring Reverb](#spring-reverb) | Dwell excites the spring; Drip adds splash, Damping tames treble. |
 | [Shimmer Reverb](#shimmer-reverb) | Pitch and Amount build rising/falling tails; Freeze sustains them. |
-| [Airwindows Plate](#airwindows-plate) | Airwindows kPlate140: dense plate character; Sustain sets the length. |
-| [Airwindows Guitar Hall](#airwindows-guitar-hall) | Airwindows kGuitarHall2: colored hall with selectable early-reflection positions. |
-| [Galactic Space](#galactic-space) | Airwindows Galactic3: huge stereo space; Replace controls how new notes enter the wash. |
+| [Pedal Plate](#pedal-plate) | A quick, bright pedal plate with pre-delay to keep pick attack clear. |
+| [Guitar Hall](#guitar-hall) | A rack-style hall with adjustable early reflections and brightness. |
+| [Galactic Space](#galactic-space) | A slowly moving wash. Replace controls how new notes move into the tail. |
 | [Cosmic Echo](#cosmic-echo) | Valhalla Supermassive-inspired; Warp spreads echoes into a wash, Density then thickens it. |
 
 ## Room
@@ -174,17 +174,15 @@ Try **Bright octave stack** for a prominent octave in a dense tail. Raise Amount
 
 **Display:** The decay with the pitch steps each pass adds. With Bloom up, the start of the fill rises over the swell, and the footer gives the swell time.
 
-## Airwindows Plate
+## Pedal Plate
 
-![Airwindows Plate editor](../screenshots/modules/airwindows-plate.png)
-
-Airwindows kPlate140 plate ambience, with its original Sustain and Resolution character.
+A compact, bright plate for rhythm depth or lead sustain. Try **Compact guitar plate** with a low Mix for a live rig. **Clear lead plate** leaves a longer gap after each pick. [Dense Plate](#dense-plate) offers direct control over decay, damping and modulation.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Input** | -18 to 0 dB | 0 dB | Lowers the level into the plate, which reacts to how hard it is driven. 0 dB sends the original level. |
-| **Sustain** | 0–100% | 50% | Tail length and blur. A relative amount, not a decay time. |
-| **Resolution** | 25–100% | 100% | Lower settings make the space larger and darker. It changes in steps, which can be audible when automated. |
+| **Input** | -18 to 0 dB | 0 dB | Sets the plate send level. At 0 dB the send is at unity. |
+| **Sustain** | 0–100% | 50% | Turn up for a longer tail. |
+| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. |
 | **Pre-delay** | 0–200 ms | 15 ms | Gap before the plate send, in milliseconds. Separates the attack without changing the tank size. |
 | **Low cut** | 0–500 Hz | 100 Hz | Remove bass from the plate send. Zero is off; higher values keep driven guitar from making the tank boomy. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
@@ -192,20 +190,18 @@ Airwindows kPlate140 plate ambience, with its original Sustain and Resolution ch
 
 **Display:** How full the reverb is over time.
 
-## Airwindows Guitar Hall
+## Guitar Hall
 
-![Airwindows Guitar Hall editor](../screenshots/modules/airwindows-guitar-hall.png)
-
-Airwindows kGuitarHall2 ambience, with selectable early-reflection positions for different room shapes.
+A rack-style hall for chords and lead lines. Try **Close guitar hall** for a little space around a live guitar. Turn Position up and Early level down to move the guitar farther back. [Hall](#hall) provides explicit decay, size and damping controls.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Sustain** | 0–95% | 50% | Hall length. A relative amount, not a decay time. |
-| **Resolution** | 25–100% | 100% | Lower settings make the space larger and darker. It changes in steps, which can be audible when automated. |
+| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. |
 | **Brightness** | 0–100% | 50% | Brightness of the hall. Lower is darker and softer, higher keeps more pick detail. |
 | **Early level** | 0–100% | 50% | Level of the hall's early reflections; adds a closer, more defined room around the long tail. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
-| **Position** | 0–100% | 50% | Chooses a different early-reflection pattern. It changes in steps, so moving it can be audible. |
+| **Position** | 0–100% | 50% | Moves the early reflections from near to far. The late tail keeps its size. |
 | **Mix** | 0–100% | 20% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 **Display:** How full the reverb is over time, with the early reflections.
@@ -214,16 +210,16 @@ Airwindows kGuitarHall2 ambience, with selectable early-reflection positions for
 
 ![Galactic Space editor](../screenshots/modules/galactic-space.png)
 
-Airwindows Galactic3's huge, slowly evolving stereo space. Replace sets how quickly new notes enter the wash.
+A slowly evolving stereo wash for volume swells and sustained notes. Set Replace low for a long bed under the next chord, or higher for cleaner chord changes. [Cosmic Echo](#cosmic-echo) offers rhythmic repeats and more ways to shape the space.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Replace** | 5–100% | 50% | How quickly new notes replace the existing space. Lower settings keep a longer wash. |
 | **Brightness** | 5–100% | 50% | Treble entering and leaving the space. Lower settings make a darker ambient bed. |
 | **Detune** | 0–100% | 35% | Stereo pitch motion within the space; higher values make a wider, more obviously moving wash. |
-| **Size** | 5–100% | 60% | Size of the space, together with Resolution. Changing it while the tail sounds can cause pitch and noise artifacts. |
+| **Size** | 5–100% | 60% | Size of the space, together with Resolution. Changes fade between delay lengths. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
-| **Resolution** | 25–100% | 100% | Lower settings make the space larger and darker. It changes in steps, which can be audible when automated. |
+| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 **Display:** How full the reverb is over time.

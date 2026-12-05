@@ -1,0 +1,97 @@
+#pragma once
+#include "ConsoleColour.h"
+
+namespace grid_colour
+{
+// Stereo-linked feed-forward gain with a quadratic soft knee, following
+// Giannoulis, Massberg and Reiss (JAES, 2012). The cut endpoints are exact bypass.
+class ChannelStrip
+{
+public:
+  void Reset(double rate)
+  {
+    *this = ChannelStrip{};
+    mRate = rate;
+    mDetectorStep = Pole(90., rate);
+    mGainStep = -std::expm1(-1. / (.002 * rate));
+  }
+  void Set(double low, double high, double amount, double speed)
+  {
+    const std::array<double, 4> cuts{std::min(1., 8. * low), std::min(1., 8. * (1. - high)),
+                                     Pole(22. * std::pow(32., low), mRate),
+                                     Pole(850. * std::pow(21., high), mRate)};
+    if (!mCutsReady)
+    {
+      mCuts = cuts;
+      mCutsReady = true;
+    }
+    mCutTarget = cuts;
+    for (int i = 0; i < 4; ++i) mCutDelta[i] = (mCutTarget[i] - mCuts[i]) / cutInterval;
+    mCutRemaining = cutInterval;
+    mAmount = amount;
+    mThreshold = -10. - 38. * std::sqrt(amount);
+    mSlope = 1. - 1. / (1.5 + 4.5 * amount);
+    const double time = std::exp2(2. - 4. * speed);
+    mAttack = -std::expm1(-1. / (.003 * time * mRate));
+    mRelease = -std::expm1(-1. / (.10 * time * mRate));
+    mMakeupDB = std::min(5., .65 * ReductionDB(-20.)) * std::min(1., 5. * amount);
+  }
+  void Tick(double& left, double* right)
+  {
+    if (mCutRemaining > 0)
+    {
+      if (--mCutRemaining == 0) mCuts = mCutTarget;
+      else for (int i = 0; i < 4; ++i) mCuts[i] += mCutDelta[i];
+    }
+    left = Cut(left, 0);
+    if (right) *right = Cut(*right, 1);
+    if (mAmount == 0. && mGain == 1. && mWetGain == 1.) return;
+    const double peakL = std::abs(left - LowPass(left, mDetector[0], mDetectorStep));
+    const double peakR = right ? std::abs(*right - LowPass(*right, mDetector[1], mDetectorStep)) : peakL;
+    const double peak = std::max(peakL, peakR);
+    mEnvelope += (peak > mEnvelope ? mAttack : mRelease) * (peak - mEnvelope);
+    if (++mPhase == 8)
+    {
+      mPhase = 0;
+      const double db = 20. * std::log10(std::max(1.e-12, mEnvelope));
+      const double reduction = std::min(1., 5. * mAmount) * ReductionDB(db);
+      const double makeup = mMakeupDB * std::clamp((db + 68.) / 12., 0., 1.);
+      mTarget = std::pow(10., -.05 * reduction);
+      mWetTarget = std::pow(10., .05 * (makeup - reduction));
+    }
+    mGain += mGainStep * (mTarget - mGain);
+    mWetGain += mGainStep * (mWetTarget - mWetGain);
+    if (std::abs(mGain - mTarget) < 1.e-12) mGain = mTarget;
+    if (std::abs(mWetGain - mWetTarget) < 1.e-12) mWetGain = mWetTarget;
+    left *= mWetGain;
+    if (right) *right *= mWetGain;
+  }
+  double Gain() const { return mGain; }
+
+private:
+  double Cut(double x, int ch)
+  {
+    const auto [lowMix, highMix, lowStep, highStep] = mCuts;
+    const double low = LowPass(x, mLowState[ch], lowStep);
+    x -= lowMix * low;
+    const double high = LowPass(x, mHighState[ch], highStep);
+    return x + highMix * (high - x);
+  }
+  double ReductionDB(double db) const
+  {
+    const double over = db - mThreshold;
+    if (over <= -6.) return 0.;
+    return mSlope * (over >= 6. ? over : (over + 6.) * (over + 6.) / 24.);
+  }
+
+  std::array<double, 2> mLowState{}, mHighState{}, mDetector{};
+  static constexpr int cutInterval = 32;
+  std::array<double, 4> mCuts{}, mCutTarget{}, mCutDelta{};
+  int mPhase = 7, mCutRemaining = 0;
+  bool mCutsReady = false;
+  double mRate = 48000., mAmount = 0., mThreshold = 0., mSlope = 0.;
+  double mDetectorStep = 0., mGainStep = 0.;
+  double mAttack = 0., mRelease = 0., mEnvelope = 0., mMakeupDB = 0.;
+  double mGain = 1., mWetGain = 1., mTarget = 1., mWetTarget = 1.;
+};
+} // namespace grid_colour

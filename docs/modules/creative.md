@@ -121,7 +121,7 @@ Tape transport character: speed-dependent bandwidth, wow, flutter, hiss, wear an
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Speed** | 1.875–30 ips | 7.5 ips | Tape speed in inches per second. Slower is darker and changes transport character without retuning the guitar. |
-| **Drive** | 0–24 dB | 0 dB | Oversampled Spiral saturation before the tape transport; zero bypasses saturation exactly. |
+| **Drive** | 0–24 dB | 0 dB | Oversampled soft saturation before the tape transport; zero bypasses saturation exactly. |
 | **Wow** | 0–100% | 50% | Slow pitch drift; the green trace shows measured wow motion in cents. |
 | **Flutter** | 0–100% | 28% | Fast pitch vibration; the amber trace uses the same cents scale as wow. |
 | **Noise** | 0–100% | 0% | Independent stereo tape hiss, including between notes. Zero turns hiss off. |

@@ -132,7 +132,7 @@ export default defineConfig({
           { text: 'FX benchmarks', link: '/fx-performance' },
           { text: 'DSP aliasing checks', link: '/dsp-aliasing' },
           { text: 'IR convolution experiment', link: '/ir-convolution-comparison' },
-          { text: 'Airwindows outboard', link: '/airwindows-outboard' },
+          { text: 'Console and channel strip', link: '/console-outboard' },
           { text: 'Dark Gate', link: '/airwindows-dynamics' },
           { text: 'Screenshots', link: '/screenshots/README' },
         ],

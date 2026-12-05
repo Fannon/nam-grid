@@ -759,7 +759,6 @@ private:
   bool mFirstVoices = true, mFirstPhaser = true, mFirstMode = true;
 };
 
-#include "dsp/airwindows/AirwindowsTape.h"
 #include "dsp/MagneticTape.h"
 class SlotTape
 {

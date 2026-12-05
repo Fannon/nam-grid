@@ -50,8 +50,6 @@ Try these starting points, then adjust Mix against your dry guitar:
 | Sound | Time | Warp | Feedback | Density | High cut | Modulation | Mix |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Guitar hall (insertion/reset default) | 225 ms | 65% | 65% | 85% | 7500 Hz | 30% | 20% |
-| Soft ambient bed | Gemini | Moderate, gently moving sustain for picked chords |
-| Clustered echoes | 350 ms | 15% | 65% | 10% | 6500 Hz | 5% | 20% |
 | Long ambient wash | 500 ms | 80% | 94% | 100% | 4500 Hz | 30% | 30% |
 
 Aurora Hall and the guitar-hall row are the insertion/reset defaults for Cosmic Echo. Existing saved rigs keep their stored style and settings. The other rows are optional recipes. Low Density leaves separate repeats; raise it for more scattering and reflections within each loop. Use Time around 100–250 ms for a hall, or longer times to hear the network as echoes. Feedback sets regeneration rather than a calibrated decay time; high settings can ring beyond the host's reported 60-second tail.
@@ -82,20 +80,15 @@ recipes also restore controls omitted from the recipe to insertion defaults, so
 switching from a long wash to a short echo clears the previous sound's settings.
 Adjust Mix for your rig; the recipes assume an insert after the amp.
 
-Try **Open stereo hall** for a smooth space behind leads and arpeggios. Lower
-Feedback to shorten the tail while keeping the same reflection spacing.
-**Warm rhythm hall** uses a shorter, softer tail for busy chord parts.
-**Dark lead hall** leaves a longer gap before the first reflection and rolls
-off more treble behind sustained notes. **Bright ambient hall** opens into a
-long, moving space for clean guitar and synths. **Still cavern** uses a darker
-tail with Modulation at zero for swells and pads. Try **Close studio room** on
-muted rhythm parts and **Deep field** for slow chords and swells. In Deep field,
-Binary Bloom's short tank gives the first reflections and high Density feeds the
-longer tail even at low Warp.
+Try **Close studio room** on muted rhythm parts and **Aurora studio hall**
+for more sustain behind clean chords. **Solstice afterglow** gives lead lines
+more space before the reflections. **Deep field** suits slow chords and swells.
+Binary Bloom's short tank supplies the first reflections, and high Density feeds
+the longer tail even at low Warp.
 
-Try **Tile room** for brighter reflections or **Photon lead plate** for a fast, dense lead reverb. **Soft ambient bed** adds moderate sustain for
-picked chords. **Clear distant repeats** is the simple echo starting point.
-The other recipes explore more movement, slower swells and long ambient tails.
+Try **Tile room** for brighter reflections or **Photon lead plate** for a fast,
+dense lead reverb. **Clear distant repeats** is the simple echo starting point.
+**Flooded nave** and **Enveloping swells** fill more of the space between phrases.
 The selection combines useful playing roles with each style's different response.
 **Reset** returns to the Aurora Hall guitar-hall insertion sound.
 
@@ -106,28 +99,17 @@ The selection combines useful playing roles with each style's different response
 | Solstice afterglow | Solstice Hall | More space before the reflections for sustained lead lines |
 | Close studio room | Aurora Hall | Tight, stationary ambience for muted rhythm guitar |
 | Aurora studio hall | Aurora Hall | Earlier reflections and a sustained tail for clean chords |
-| Open stereo hall | Solstice Hall | Quick onset and a gently moving tail for clean arpeggios and leads |
-| Warm rhythm hall | Solstice Hall | A short, soft hall behind strummed chords |
-| Dark lead hall | Solstice Hall | A darker, more distant wash behind sustained notes |
-| Bright ambient hall | Solstice Hall | A bright, gently moving wash for clean guitar and synths |
-| Still cavern | Solstice Hall | A long, dark decay for guitar swells and synth pads |
 | Deep field | Binary Bloom | A longer, warmer tail for sustained chords and swells |
 | Flooded nave | Sunken Cathedral | A prominent, bright cathedral wash for ringing chords and swells |
-| Distant stone | Sunken Cathedral | A distant wall answers the pick, then clears for the next phrase |
 | Compact Gemini room | Gemini | Short, lightly mixed space for rhythm parts |
 | Photon lead plate | Photon Plate | Fast, dense ambience behind lead playing |
 | Aurora Hall Medium | Aurora Hall | High-Warp hall ambience at a restrained mix, imported from the author's user preset |
-| Clustered echoes | Aurora Hall | Separate reflections around picked lines |
 | Pointillist echoes | Virgo | Sparse reflections that darken as they repeat |
 | Clear distant repeats | Lyra | Sparse repeats with no pitch modulation |
 | Stereo echo groups | Pulsar Echo | Repeating four-tap groups around a riff |
 | Diffusing echo trail | Great Annihilator | Echoes that spread into a moderate reverb tail |
-| Soft ambient bed | Gemini | Moderate, gently moving sustain for picked chords |
 | Enveloping swells | Centaurus | Earlier, softer build-up around held phrases |
 | Slow swell | Sagittarius | Leave gaps for the slow attack to develop |
-| Chord bloom | Binary Bloom | Broad, developing tails behind held chords |
-| Velvet constellation | Gemini | Dense, modulated space for slow arpeggios |
-| Dark orbit | Aurora Hall | Dark, sustained wash under volume swells |
 
 Similar tail lengths do not mean the same response. Compare **Pointillist echoes**
 (Virgo's feedback damping) with **Clear distant repeats** (Lyra's clearer echoes).
@@ -138,10 +120,7 @@ Annihilator's shared delay/diffusion loop to connect echoes to a reverb tail.
 The dense, high-Warp recipes follow the principles in Valhalla DSP's
 [Controls](https://valhalladsp.com/2020/05/06/valhallasupermassive-the-controls/)
 and [Modes](https://valhalladsp.com/2020/05/07/valhallasupermassive-the-modes/)
-guides. Velvet constellation and Dark orbit also take inspiration from personal
-Supermassive settings for dense, modulated spaces. They are NAM Grid recipes:
-Supermassive's normalized preset fields, extra modes, modulation rate and EQ
-controls do not map directly onto Cosmic Echo.
+guides. The settings use Cosmic Echo's own control ranges and delay networks.
 
 ## The display
 

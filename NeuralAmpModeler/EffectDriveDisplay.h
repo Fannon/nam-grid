@@ -3,6 +3,7 @@
 #include "EQResponse.h"
 #include "SlotDistortion.h"
 #include "dsp/airwindows/AirwindowsTape.h"
+#include "dsp/MagneticTape.h"
 
 namespace grid_ui
 {
@@ -27,14 +28,19 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const auto transfer = [&](double x) {
     if (clean) return SlotBoost::Transfer(x, boostVoicing, boostGain);
     if (tube) return SlotTubeBoost::Transfer(x, tubeDrive, tubeBias);
-    if (tape) return AirwindowsTape::Spiral(x * tapeDrive * tapeHeadroom) / tapeHeadroom;
+    if (tape)
+    {
+      const double gain = tapeDrive * tapeHeadroom * grid_tape::moduleProfile.recordGain;
+      const double field = gain * x;
+      return field / (std::sqrt(1. + field * field) * gain);
+    }
     return SlotDistortion::Transfer(x, style, drive, bias);
   };
   const double yScale = clean ? (boostVoicing == 0 ? 8. : 2.5) : 2.;
   const auto xPos = [&](double x) { return shape.MW() + shape.W() * .5f * static_cast<float>(x); };
   const auto yPos = [&](double y) { return shape.MH() - shape.H() * .5f * static_cast<float>(std::clamp(y / yScale, -1., 1.)); };
   const char* caption = clean ? (boostVoicing == 1 ? "JFET preamp / EQ" : boostVoicing == 2 ? "Rangemaster / EQ" : "Gain / EQ response")
-                      : tube ? "Tube shape / EQ + mix" : tape ? "Spiral stage / tape setup" : "Clip / tone + mix";
+                      : tube ? "Tube shape / EQ + mix" : tape ? "Record stage / tape setup" : "Clip / tone + mix";
   PlotTitle(g,plot,color,caption);
   // Tube Boost's Tilt / High pass run before its saturator: they set how hard
   // each frequency hits the curve. Distortion's High cut runs after it.

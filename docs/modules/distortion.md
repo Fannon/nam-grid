@@ -9,7 +9,7 @@ Drives, boosts and saturation.
 | [Pedal Distortion](#pedal-distortion) | Six distortion-pedal voices, from classic to metal; Bass, Mid and Treble shape the result. |
 | [Boost](#boost) | Clean boost into the next module; Tilt balances body and bite. |
 | [Tube Boost](#tube-boost) | Softer clipping with asymmetric harmonics; Output matches loudness. |
-| [Airwindows Tape](#airwindows-tape) | Drive adds tape saturation; Bump adds low-end body. |
+| [Tape](#tape) | Drive adds magnetic tape saturation; Bump adds low-end body; Wow/Flutter move pitch. |
 | [Console Colour](#console-colour) | Eight nonlinear console voices; Input drives the colour, Output matches loudness. |
 | [Bitcrusher](#bitcrusher) | Bits add grain; Sample rate adds aliasing, High cut softens the result. |
 
@@ -178,28 +178,38 @@ Tube-inspired soft saturation with adjustable asymmetry, plus Tilt and Low cut f
 
 - Use Output to match bypass loudness before judging the tone.
 
-## Airwindows Tape
+## Tape
 
-![Airwindows Tape editor](../screenshots/modules/airwindows-tape.png)
+![Tape editor](../screenshots/modules/airwindows-tape.png)
 
-A port of Airwindows Tape: tape saturation and head bump, with no wow or flutter (that lives in Tape Echo and LoFi Tape Machine). The core runs at 2x below 176.4 kHz and natively at higher host rates. Minimum-phase filters reduce aliasing without reported latency; wet-path phase and transient response can change. A partial Mix uses a dry reference aligned with the resampler phase. Crossing Mix zero uses a 20 ms bypass fade; settled Mix 0% returns exact dry audio. Running the core at 2x moves the upstream head bump up: with Bump at 50% expect about +0.5 to +0.8 dB from 20-160 Hz at typical levels, and larger changes in the sub-bass at low levels.
+An original record/playback tape path: record emphasis, a bounded magnetisation
+bank, playback loss and a low head bump. The module keeps the saved Tape
+identity and its Drive/Bump/Output/Mix/Headroom parameters, but the engine is no
+longer the Airwindows port, so existing Tape rigs sound different at the same
+settings. Saturation comes from the tape path itself rather than a separate
+waveshaper. Record/playback runs at 4x through minimum-phase filters; Wow and
+Flutter follow at the host rate. No hiss or dropouts are added, keeping the
+module subtler than LoFi Tape Machine.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Drive** | -12 to +12 dB | 0 dB | Drive the Airwindows tape saturation harder. Use Output to match loudness. |
-| **Bump** | 0–100% | 25% | Low-frequency tape head emphasis; more adds body and bass resonance. |
+| **Drive** | -12 to +12 dB | 0 dB | Record level into the magnetic stage. More drive compresses the tape and adds harmonics; Output matches loudness. |
+| **Bump** | 0–100% | 25% | Low-frequency tape head emphasis; more adds body and bass resonance. 25% is the voicing's own bump; 0% removes it. |
+| **Wow** | 0–100% | 0% | Slow tape speed drift. Zero is static; higher settings add gentle pitch movement. |
+| **Flutter** | 0–100% | 0% | Fast tape speed vibration. Keep it low for a subtle shimmer, or raise it with Wow for a worn machine. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
-| **Mix** | 0–100% | 100% | Balance between dry sound and effect. |
+| **Mix** | 0–100% | 100% | Balance between dry sound and effect. Mix 0% returns exact dry audio. |
 
 In the header:
 
 - **Headroom** (Studio, Guitar; starts at Guitar) Studio preserves original line-level calibration (0 dB); Guitar applies +12 dB pre-drive into the tape stage and −12 dB post-trim so instrument-level guitar reaches musical tape saturation near bypass loudness. Older saved rigs load in Studio mode.
 
-**Display:** The saturation curve and the head-bump amount.
+**Display:** The record-stage transfer curve and the head-bump amount.
 
 **Tips:**
 
 - Small Drive settings add density without obvious distortion; Bump adds body on thin captures.
+- Keep Wow and Flutter under about 20% for a clean machine; raise both for a worn cassette without LoFi Tape Machine's heavier degradation.
 
 ## Console Colour
 

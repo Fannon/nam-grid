@@ -28,7 +28,7 @@ low cut that leaves audible bass intact. Juno Width scales only the wet side sig
 Uni-Vibe Spread offsets the right sweep. LoFi Tape Drive uses the attributed Airwindows
 Tape Spiral function (clamped at its peak with square-root makeup so high Drive saturates
 monotonically without wavefolding) inside the shared 4x oversampler, ahead of the transport. Zero Drive
-bypasses saturation exactly; the full tape core, head bump and softening remain in Airwindows Tape.
+bypasses saturation exactly; the full record/playback path and head bump remain in Tape.
 
 ## Peak, pitch and texture processors
 
@@ -269,7 +269,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   dynamic low-pass with an automatic gate. Quiet decays deliberately lose treble
   before a cubic fade reaches silence. Strong settled notes are dry; no Learn step,
   lookahead or reported delay is used. See [dark-tail behavior](airwindows-dynamics.md).
-- **Airwindows** modules (Tape, kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4)
+- **Airwindows** modules (kPlate140, kGuitarHall2, Galactic3, CStrip2, BussColors4)
   are native ports of MIT Airwindows source reviewed at
   `b79c7a3f9053f408f38f740bef56ca3291a09ad4`, with licenses beside the code and in shipped
   notices. Changes remove the VST2 SDK, use an explicit sample rate, seed random state
@@ -278,8 +278,8 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   and [dynamics](airwindows-dynamics.md).
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
-Distortion and Tube Boost oversample their driven paths; Tape and Console Colour
-run their cores at 2x below 176.4 kHz. Peak Limiter and Rotary use the rates described
+Distortion and Tube Boost oversample their driven paths; Console Colour runs its core at
+2x below 176.4 kHz, and Tape runs its record/playback path at 4x. Peak Limiter and Rotary use the rates described
 above. Built-in
 effects keep independent left/right histories. A mono NAM stage downmixes once and broadcasts
 its result, so stereo effects belong after the last mono capture. With neutral settings, one
@@ -408,6 +408,24 @@ snapshots survive project recall, rig-preset save/load and Copy/Move/Swap; Learn
 suppressed on rig-preset load and excluded from scenes. Reset preserves the completed print but
 clears envelopes and histories. Profiles from older builds that this version cannot read are
 rejected without affecting the current sound.
+
+## Tape
+
+An original record/playback tape path that replaces the former Airwindows Tape
+engine behind the same module. The layout follows
+[Chowdhury's DAFx 2019 paper](https://www.dafx.de/paper-archive/2019/DAFx2019_paper_3.pdf):
+record emphasis, a bounded magnetisation bank, playback loss and a low head bump.
+The magnetisation bank, voicing and transport are original NAM Grid code.
+
+Record/playback runs at a fixed 4x through the shared minimum-phase FIR; Wow and
+Flutter follow at the host rate, so pitch motion is not oversampled. Bump scales
+the voicing's own head bump; Drive sets the record level and therefore the
+saturation. A static playback trim keeps Drive 0 dB near bypass level. The
+transport always runs a three-sample carrier delay, so moving Wow from zero does
+not step the read head or click; the dry reference is delayed to match it.
+Drive, Bump, Mix and Output smooth per sample, Mix follows the rig's constant-dry
+law, and Mix 0% is exact dry. No reported latency or lookahead. The module adds
+no hiss or dropouts, keeping it simpler than LoFi Tape Machine.
 
 ## LoFi Tape Machine
 

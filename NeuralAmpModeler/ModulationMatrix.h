@@ -132,6 +132,8 @@ void VisitSlotControls(C& c, Visit&& visit)
   family(uDistStyle, t.distortion);
   u(uDistLowPreserve, t.distortionLowPreserve);
   family(uLoFiSpeed, t.lofi);
+  u(uTapeWow, t.tapeWow);
+  u(uTapeFlutter, t.tapeFlutter);
   u(uTapeHeads, t.tapeHeads);
   u(uDelayDiffusion, t.delayDiffusion);
   family(uAirPlateInput, t.airPlate);

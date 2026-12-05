@@ -126,15 +126,32 @@ private:
   double mBumpA = 0., mBumpG = 0., mBumpLow = 0., mBumpBand = 0., mBumpGain = 0.;
 };
 
+inline constexpr double kMaxWowMs = 1.2, kMaxFlutterMs = .06;
+inline constexpr double kWowMsPerPercent = kMaxWowMs * .01, kFlutterMsPerPercent = kMaxFlutterMs * .01;
+
+inline double TransportDelayMs(double seconds, double wowMs, double flutterMs)
+{
+  double travelMs = 0.;
+  if (wowMs > 0.)
+  {
+    const double wow = .75 * std::sin(2. * grid_fx::pi * .49 * seconds)
+                     + .25 * std::sin(2. * grid_fx::pi * .67 * seconds + .8);
+    travelMs = wowMs * (1. + wow);
+  }
+  if (flutterMs > 0.)
+    travelMs += flutterMs * (1. + std::sin(2. * grid_fx::pi * 7.1 * seconds + .3));
+  return travelMs;
+}
+
 class PlaybackTransport
 {
 public:
-  void Reset(double rate, double maxWowMs, double maxFlutterMs)
+  void Reset(double rate)
   {
     mSamplesPerMs = .001 * rate;
     mPhaseStep = 1. / rate;
     mPhase = 0.;
-    const double maxDelay = 2. * mSamplesPerMs * (maxWowMs + maxFlutterMs);
+    const double maxDelay = 2. * mSamplesPerMs * (kMaxWowMs + kMaxFlutterMs);
     mDelay.Reset(static_cast<int>(std::ceil(maxDelay)) + 4);
   }
 
@@ -149,18 +166,8 @@ public:
     if (wowMs == 0. && flutterMs == 0.)
       return input;
 
-    double travelMs = 0.;
-    if (wowMs > 0.)
-    {
-      const double wow = .75 * std::sin(2. * grid_fx::pi * .49 * t)
-                       + .25 * std::sin(2. * grid_fx::pi * .67 * t + .8);
-      travelMs = wowMs * (1. + wow);
-    }
-    if (flutterMs > 0.)
-      travelMs += flutterMs * (1. + std::sin(2. * grid_fx::pi * 7.1 * t + .3));
-
     // DelayLine's most recently written sample is at an offset of one.
-    return mDelay.ReadSmooth(1. + mSamplesPerMs * travelMs);
+    return mDelay.ReadSmooth(1. + mSamplesPerMs * TransportDelayMs(t, wowMs, flutterMs));
   }
 
 private:

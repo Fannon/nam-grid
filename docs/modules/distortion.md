@@ -203,7 +203,7 @@ In the header:
 
 - **Headroom** (Studio, Guitar; starts at Guitar) Studio preserves original line-level calibration (0 dB); Guitar applies +12 dB pre-drive into the tape stage and −12 dB post-trim so instrument-level guitar reaches musical tape saturation near bypass loudness. Older saved rigs load in Studio mode.
 
-**Display:** The record-stage transfer curve and the head-bump amount.
+**Display:** The record-stage transfer curve and a two-second preview of the pitch variation from Wow and Flutter, in cents.
 
 **Tips:**
 

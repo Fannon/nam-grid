@@ -2,11 +2,27 @@
 #include "EffectPreview.h"
 #include "EQResponse.h"
 #include "SlotDistortion.h"
-#include "dsp/airwindows/AirwindowsTape.h"
-#include "dsp/MagneticTape.h"
 
 namespace grid_ui
 {
+inline void DrawTapePitch(IGraphics& g, const IRECT& panel, IColor color, double wow, double flutter)
+{
+  PlotTitle(g, panel, color, "Tape pitch (cents)");
+  const IRECT chart(panel.L, panel.T + 7.f, panel.R - 26.f, panel.B);
+  for (const auto& [y, label] : {std::pair{chart.T, "+12"}, std::pair{chart.MH(), "0"}, std::pair{chart.B, "-12"}})
+  {
+    g.DrawLine(border, chart.L, y, chart.R, y);
+    g.DrawText(Text(11.f, muted, EAlign::Far), label, IRECT(chart.R + 3.f, y - 7.f, panel.R, y + 7.f));
+  }
+  const float axisTop = chart.B + grid_layout::timeLabelGap;
+  for (const auto& [x, label] : {std::pair{chart.L, "0 s"}, std::pair{chart.MW(), "1 s"}, std::pair{chart.R, "2 s"}})
+    DrawTimeLabel(g, IRECT(x - 15.f, axisTop, x + 15.f, axisTop + grid_layout::timeLabelHeight), label);
+  g.DrawDottedLine(muted.WithOpacity(.35f), chart.MW(), chart.T, chart.MW(), chart.B);
+  PlotCurve(g, chart, [&](double x) { return effect_preview::TapePitchCents(2. * x, wow, flutter); },
+            -12., 12., color, 1.5f, 160);
+  PlotRegionDetail(g, panel, "Preview of the wet signal's pitch change from Wow and Flutter at the current settings.");
+}
+
 // The transfer curve is a stage preview; the second panel shows linear shaping
 // or the stateful tape controls. Reuse each sampled endpoint on the next segment.
 template <class Value>
@@ -40,14 +56,14 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const auto xPos = [&](double x) { return shape.MW() + shape.W() * .5f * static_cast<float>(x); };
   const auto yPos = [&](double y) { return shape.MH() - shape.H() * .5f * static_cast<float>(std::clamp(y / yScale, -1., 1.)); };
   const char* caption = clean ? (boostVoicing == 1 ? "JFET preamp / EQ" : boostVoicing == 2 ? "Rangemaster / EQ" : "Gain / EQ response")
-                      : tube ? "Tube shape / EQ + mix" : tape ? "Record stage / tape setup" : "Clip / tone + mix";
-  PlotTitle(g,plot,color,caption);
+                      : tube ? "Tube shape / EQ + mix" : tape ? "Record stage" : "Clip / tone + mix";
+  PlotTitle(g, tape ? shape : plot, color, caption);
   // Tube Boost's Tilt / High pass run before its saturator: they set how hard
   // each frequency hits the curve. Distortion's High cut runs after it.
   const grid_eq_response::Boost preEQ(rate, 0., value(uBoostTilt), lowCut, clean ? value(uBoostMidGain) : 0.);
   const bool voiced = tube && (std::abs(value(uBoostTilt)) > .05 || lowCut > 0.);
   PlotDetail(g,plot,clean ? (boostVoicing == 0 ? "Input +/-1 | gain +/-8 | EQ +/-36 dB" : "Input +/-1 | stage +/-2.5 | small-signal EQ")
-                    : tape ? "Input +/-1 | stage +/-2 | bump setup"
+                    : tape ? "Record stage transfer curve. Playback also has magnetic memory."
                     : voiced ? "Pre-clip tilt: amber 100 Hz | white 3 kHz" : tube ? "Input +/-1 | stage +/-2 | EQ +/-36 dB"
                     : "Low preserve + shaped highs > mix | EQ +/-36 dB");
   g.DrawLine(border, shape.L, shape.MH(), shape.R, shape.MH());
@@ -104,11 +120,7 @@ bool DrawDriveSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
     }
   if (tape)
   {
-    g.DrawText(Text(13.f, muted), "Head bump", IRECT(tonePlot.L, tonePlot.T, tonePlot.R, tonePlot.T + 22));
-    const IRECT amount(tonePlot.L, tonePlot.T + 34, tonePlot.R, tonePlot.T + 46);
-    g.FillRect(border.WithOpacity(.35f), amount);
-    g.FillRect(color, IRECT(amount.L, amount.T, amount.L + amount.W() * value(uTapeBump) * .01, amount.B));
-    PlotFooter(g,plot,"Stage only; tape has memory");
+    DrawTapePitch(g, tonePlot, color, value(uTapeWow), value(uTapeFlutter));
   }
   else
   {

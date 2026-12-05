@@ -788,7 +788,7 @@ public:
     else mFilters2.reset();
     // Size the transport for the widest Wow/Flutter setting up front; changing
     // the depths later only moves the read head.
-    mTransport.Reset(mRate, kMaxWowMs, kMaxFlutterMs);
+    mTransport.Reset(mRate);
     mControls.Reset(mRate);
     mMotion.Reset(mRate);
     mMixBypass.Reset(mRate);
@@ -836,15 +836,14 @@ public:
       double wet = mFilters4 ? mFilters4->Tick(driven, record, partialMix, alignedDry)
                  : mFilters2 ? mFilters2->Tick(driven, record, partialMix, alignedDry)
                              : record(driven);
-      wet = mTransport.Tick(wet, m[0] * kWowMsPerPercent, m[1] * kFlutterMsPerPercent) * mMakeup / headroom;
+      wet = mTransport.Tick(wet, m[0] * grid_tape::kWowMsPerPercent,
+                            m[1] * grid_tape::kFlutterMsPerPercent) * mMakeup / headroom;
       const double blended = mix == 1. ? wet : alignedDry + mix * (wet - alignedDry);
       samples[i] = mMixBypass.Apply(dry, blended) * output;
     }
   }
 private:
   static constexpr double kGuitarHeadroom = 3.9810717055349722; // +12 dB pre-drive / -12 dB post-trim.
-  static constexpr double kMaxWowMs = 1.2, kMaxFlutterMs = .06;
-  static constexpr double kWowMsPerPercent = kMaxWowMs * .01, kFlutterMsPerPercent = kMaxFlutterMs * .01;
   template <int Factor>
   struct Filters
   {

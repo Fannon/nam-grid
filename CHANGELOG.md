@@ -4,7 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
-- **Tape** now uses an original magnetic record/playback engine with new **Wow** and **Flutter** controls, both starting at 0%. Existing rigs retain their saved settings and get a different saturation response, gentler bass emphasis and more high-frequency roll-off at the default Studio settings.
+- **Tape** now uses an original magnetic record/playback engine with new **Wow** and **Flutter** controls, both starting at 0%. The pitch preview shows how these controls move the wet signal. Existing rigs retain their saved settings and get a different saturation response, gentler bass emphasis and more high-frequency roll-off at the default Studio settings.
 - Fresh installations start with an empty preset library and skip generating sample rigs. The Settings installer is gone. Previously installed presets stay in your library.
 - The installed macOS plugins are smaller. The Lanczos resampler generates the same tables at runtime.
 

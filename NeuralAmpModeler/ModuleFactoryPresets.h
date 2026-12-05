@@ -82,11 +82,17 @@ inline const Preset butterComp[]{
 // Low cut 8/10/13% is about 45/70/120 Hz; High cut 85/75% about 9/5.5 kHz.
 inline const Preset outboardChannel[]{
   {"Tight rhythm bus", {{U(uStripInput), 3.}, {U(uStripLowCut), 10.}, {U(uStripHighCut), 85.}, {U(uStripCompress), 45.},
-    {U(uStripSpeed), 35.}, {U(uStripSaturate), 20.}, {U(uStripOutput), 0.}}},
+    {U(uStripSpeed), 35.}, {U(uStripSaturate), 20.}, {U(uStripOutput), 4.5}}},
   {"Clean parallel glue", {{U(uStripInput), 6.}, {U(uStripLowCut), 8.}, {U(uStripCompress), 60.}, {U(uStripSpeed), 60.},
-    {U(uStripSaturate), 10.}, {U(uStripOutput), -.5}, {U(uStripMix), 65.}}},
+    {U(uStripSaturate), 10.}, {U(uStripOutput), 1.3}, {U(uStripMix), 65.}}},
   {"Pushed lead", {{U(uStripInput), 3.}, {U(uStripLowCut), 13.}, {U(uStripHighCut), 75.}, {U(uStripCompress), 52.},
-    {U(uStripSpeed), 20.}, {U(uStripSaturate), 35.}, {U(uStripOutput), 2.}}},
+    {U(uStripSpeed), 20.}, {U(uStripSaturate), 35.}, {U(uStripOutput), 6.}}},
+  {"Open arpeggios", {{U(uStripLowCut), 5.}, {U(uStripCompress), 24.}, {U(uStripSpeed), 18.},
+    {U(uStripSaturate), 5.}, {U(uStripMix), 75.}, {U(uStripOutput), -1.}}},
+  {"Fast pick control", {{U(uStripInput), 2.}, {U(uStripLowCut), 12.}, {U(uStripCompress), 58.},
+    {U(uStripSpeed), 78.}, {U(uStripSaturate), 4.}, {U(uStripMix), 90.}, {U(uStripOutput), 5.7}}},
+  {"Dark parallel crush", {{U(uStripInput), 9.}, {U(uStripLowCut), 20.}, {U(uStripHighCut), 58.},
+    {U(uStripCompress), 80.}, {U(uStripSpeed), 58.}, {U(uStripSaturate), 42.}, {U(uStripMix), 69.}, {U(uStripOutput), 3.3}}},
 };
 inline const Preset limiter[]{
   {"Rounded clipper", {{U(uLimiterMode), 1.}, {U(uLimiterInput), 6.}, {U(uLimiterCeiling), -1.},
@@ -151,7 +157,20 @@ inline const Preset consoleEQ[]{
   {"Smooth top", {{U(uConsoleTreble), -4.}, {U(uConsoleTrebleFreq), 3000.}, {U(uConsoleHighCut), 95.}}},
   // Less low end and a little presence so a guitar sits in a band mix.
   {"Lean for the mix", {{U(uConsoleBass), -4.}, {U(uConsoleBassRange), 1.}, {U(uConsoleBassLowFreq), 220.},
-    {U(uConsoleTreble), 1.5}, {U(uConsoleLowCut), 10.}, {U(uEQOutput), 4.}}},
+    {U(uConsoleTreble), 1.5}, {U(uConsoleLowCut), 10.}, {U(uEQOutput), 2.}}},
+  {"Forward lead mids", {{U(uConsoleBassRange), 1.}, {U(uConsoleBassLowFreq), 220.}, {U(uConsoleBass), -2.},
+    {U(uConsoleMid), 3.5}, {U(uConsoleTrebleFreq), 2450.}, {U(uConsoleTreble), -1.5}, {U(uConsoleLowCut), 6.}}},
+};
+// One recipe per voice. Input and Mix vary the harmonic drive independently of the wet trim.
+inline const Preset consoleColour[]{
+  {"Dark rhythm", {{U(uColourDesk), 0.}, {U(uColourInput), 3.}, {U(uColourMix), 70.}, {U(uColourOutput), -3.1}}},
+  {"Rock edge", {{U(uColourDesk), 1.}, {U(uColourInput), 5.}, {U(uColourMix), 78.}, {U(uColourOutput), -2.3}}},
+  {"Lush clean body", {{U(uColourDesk), 2.}, {U(uColourInput), 2.}, {U(uColourMix), 60.}, {U(uColourOutput), -2.9}}},
+  {"Vibe grit in parallel", {{U(uColourDesk), 3.}, {U(uColourInput), 9.}, {U(uColourMix), 45.}, {U(uColourOutput), -4.3}}},
+  {"Holo air", {{U(uColourDesk), 4.}, {U(uColourInput), 0.}, {U(uColourMix), 80.}}},
+  {"Punch rhythm bus", {{U(uColourDesk), 5.}, {U(uColourInput), 4.}, {U(uColourMix), 72.}, {U(uColourOutput), -3.1}}},
+  {"Steel pick detail", {{U(uColourDesk), 6.}, {U(uColourInput), 1.5}, {U(uColourMix), 65.}}},
+  {"Tube lead warmth", {{U(uColourDesk), 7.}, {U(uColourInput), 6.}, {U(uColourMix), 70.}, {U(uColourOutput), -3.6}}},
 };
 inline const Preset cutEQ[]{
   {"Tight high gain", {{parameter_layout::kSlotEQHighPass, 110.}, {parameter_layout::kSlotEQLowPass, 7000.}}},
@@ -461,12 +480,26 @@ inline const Preset airPlate[]{
   {"Long dark plate", {{U(uAirPlateSustain), 76.}, {U(uAirPlateResolution), 50.}, {U(uAirPlatePredelay), 35.},
     {U(uAirPlateLowCut), 180.}, {U(uAirPlateMix), 24.}}},
   {"Clear lead plate", {{U(uAirPlateSustain), 42.}, {U(uAirPlateResolution), 100.}, {U(uAirPlatePredelay), 45.}, {U(uAirPlateLowCut), 220.}, {U(uAirPlateMix), 22.}}},
+  {"Immediate plate sheen", {{U(uAirPlateSustain), 36.}, {U(uAirPlatePredelay), 0.},
+    {U(uAirPlateLowCut), 55.}, {U(uAirPlateMix), 16.}}},
+  {"Soft-focus arpeggios", {{U(uAirPlateSustain), 55.}, {U(uAirPlateResolution), 65.}, {U(uAirPlatePredelay), 8.},
+    {U(uAirPlateLowCut), 95.}, {U(uAirPlateMix), 24.}}},
+  {"Big bright plate", {{U(uAirPlateSustain), 84.}, {U(uAirPlatePredelay), 64.},
+    {U(uAirPlateLowCut), 265.}, {U(uAirPlateMix), 32.}, {U(uAirPlateOutput), 1.2}}},
 };
 inline const Preset airHall[]{
   {"Close guitar hall", {{U(uAirHallSustain), 30.}, {U(uAirHallResolution), 100.}, {U(uAirHallTone), 65.},
     {U(uAirHallEarly), 80.}, {U(uAirHallPosition), 35.}, {U(uAirHallMix), 15.}}},
   {"Distant dark hall", {{U(uAirHallSustain), 60.}, {U(uAirHallResolution), 50.}, {U(uAirHallTone), 30.},
     {U(uAirHallEarly), 20.}, {U(uAirHallPosition), 75.}, {U(uAirHallMix), 25.}}},
+  {"Near walls", {{U(uAirHallSustain), 12.}, {U(uAirHallTone), 70.}, {U(uAirHallEarly), 94.},
+    {U(uAirHallPosition), 12.}, {U(uAirHallMix), 16.}}},
+  {"Rack lead hall", {{U(uAirHallSustain), 57.}, {U(uAirHallTone), 72.}, {U(uAirHallEarly), 35.},
+    {U(uAirHallPosition), 58.}, {U(uAirHallMix), 21.}}},
+  {"Wide clean hall", {{U(uAirHallSustain), 46.}, {U(uAirHallTone), 80.}, {U(uAirHallEarly), 58.},
+    {U(uAirHallPosition), 88.}, {U(uAirHallMix), 24.}}},
+  {"Hall behind swells", {{U(uAirHallSustain), 86.}, {U(uAirHallResolution), 76.}, {U(uAirHallTone), 51.},
+    {U(uAirHallEarly), 8.}, {U(uAirHallPosition), 70.}, {U(uAirHallMix), 36.}}},
 };
 inline const Preset tape[]{
   {"Light tape rounding", {{U(uTapeDrive), 9.}, {U(uTapeBump), 15.}, {U(uTapeMix), 100.}, {U(uTapeOutput), -9.}}},
@@ -476,8 +509,14 @@ inline const Preset tape[]{
 };
 inline const Preset space[]{
   {"Slow dark space", {{U(uSpaceReplace), 20.}, {U(uSpaceBrightness), 30.}, {U(uSpaceDetune), 20.}, {U(uSpaceSize), 75.}, {U(uSpaceMix), 28.}}},
-  {"Wide bright wash", {{U(uSpaceReplace), 8.}, {U(uSpaceBrightness), 45.}, {U(uSpaceDetune), 50.}, {U(uSpaceSize), 95.}, {U(uSpaceMix), 35.}}},
+  {"Wide bright wash", {{U(uSpaceReplace), 8.}, {U(uSpaceBrightness), 75.}, {U(uSpaceDetune), 50.}, {U(uSpaceSize), 95.}, {U(uSpaceMix), 35.}, {U(uSpaceOutput), 1.}}},
   {"Gentle stereo orbit", {{U(uSpaceReplace), 55.}, {U(uSpaceBrightness), 60.}, {U(uSpaceDetune), 15.}, {U(uSpaceSize), 45.}, {U(uSpaceResolution), 100.}, {U(uSpaceMix), 18.}}},
+  {"Clear chord changes", {{U(uSpaceReplace), 82.}, {U(uSpaceBrightness), 69.}, {U(uSpaceDetune), 12.},
+    {U(uSpaceSize), 32.}, {U(uSpaceMix), 21.}}},
+  {"Detuned bloom", {{U(uSpaceReplace), 38.}, {U(uSpaceBrightness), 55.}, {U(uSpaceDetune), 86.},
+    {U(uSpaceSize), 68.}, {U(uSpaceResolution), 82.}, {U(uSpaceMix), 33.}}},
+  {"Soft-focus swell bed", {{U(uSpaceReplace), 25.}, {U(uSpaceBrightness), 40.}, {U(uSpaceDetune), 37.},
+    {U(uSpaceSize), 88.}, {U(uSpaceResolution), 42.}, {U(uSpaceMix), 44.}, {U(uSpaceOutput), 2.3}}},
 };
 // Lead with practical ambience, then demonstrate distinct mode behavior: feedback-
 // damped Virgo versus clear Lyra, Centaurus versus slower Sagittarius build-up,
@@ -643,9 +682,15 @@ inline const Preset crusher[]{
 };
 // The LoFi Tape Machine guide's starting points.
 inline const Preset lofi[]{
-  {"Subtle drift", {{U(uLoFiSpeed), 15.}, {U(uLoFiWow), 10.}, {U(uLoFiFlutter), 5.}, {U(uLoFiWear), 10.}}},
-  {"Worn cassette", {{U(uLoFiSpeed), 3.75}, {U(uLoFiWow), 35.}, {U(uLoFiFlutter), 25.}, {U(uLoFiNoise), 20.}, {U(uLoFiWear), 50.}}},
-  {"Damaged tape", {{U(uLoFiSpeed), 1.875}, {U(uLoFiWow), 70.}, {U(uLoFiFlutter), 60.}, {U(uLoFiNoise), 35.}, {U(uLoFiWear), 90.}}},
+  {"Subtle drift", {{U(uLoFiSpeed), 15.}, {U(uLoFiWow), 10.}, {U(uLoFiFlutter), 5.}, {U(uLoFiNoise), 0.}, {U(uLoFiWear), 10.}}},
+  {"Worn cassette", {{U(uLoFiSpeed), 3.75}, {U(uLoFiWow), 35.}, {U(uLoFiFlutter), 25.}, {U(uLoFiNoise), 20.}, {U(uLoFiWear), 50.}, {U(uLoFiDrive), 5.}, {U(uLoFiOutput), -1.7}}},
+  {"Damaged tape", {{U(uLoFiSpeed), 1.875}, {U(uLoFiWow), 70.}, {U(uLoFiFlutter), 60.}, {U(uLoFiNoise), 35.}, {U(uLoFiWear), 90.}, {U(uLoFiDrive), 8.}, {U(uLoFiOutput), -2.}}},
+  {"Clean reel colour", {{U(uLoFiSpeed), 30.}, {U(uLoFiWow), 4.}, {U(uLoFiFlutter), 6.},
+    {U(uLoFiNoise), 0.}, {U(uLoFiWear), 3.}, {U(uLoFiDrive), 7.}, {U(uLoFiOutput), -2.6}}},
+  {"Cassette double", {{U(uLoFiSpeed), 3.75}, {U(uLoFiWow), 52.}, {U(uLoFiFlutter), 19.},
+    {U(uLoFiNoise), 0.}, {U(uLoFiWear), 27.}, {U(uLoFiDrive), 3.}, {U(uLoFiMix), 40.}, {U(uLoFiOutput), 3.}}},
+  {"Driven bedroom reel", {{U(uLoFiSpeed), 7.5}, {U(uLoFiWow), 28.}, {U(uLoFiFlutter), 42.},
+    {U(uLoFiNoise), 10.}, {U(uLoFiWear), 34.}, {U(uLoFiDrive), 14.}, {U(uLoFiMix), 75.}, {U(uLoFiOutput), -1.7}}},
 };
 inline const Preset swell[]{
   {"Slow chord bloom", {{U(uSwellRise), 800.}, {U(uSwellRelease), 300.}, {U(uSwellCurve), 1.5}, {U(uSwellHold), 100.}}},
@@ -673,10 +718,12 @@ inline const Preset frequencyShifter[]{
 };
 
 inline const Preset spaceTapeEcho[]{
-  {"Slap and spring", {{U(uSpaceHeads), 0}, {U(uDelayTime), 280}, {U(uDelayFeedback), 17}, {U(uEchoSpring), 36}}},
+  {"Slap and spring", {{U(uSpaceHeads), 0}, {U(uDelayTime), 280}, {U(uDelayFeedback), 17},
+    {U(uDelayMotion), 7}, {U(uDelayCharacter), 12}, {U(uEchoSpring), 36}, {U(uDelayMix), 19}}},
   {"Three-head dub", {{U(uSpaceHeads), 6}, {U(uTempoSync), 1}, {U(uTempoDivision), 5}, {U(uDelayFeedback), 54},
     {U(uDelayMotion), 12}, {U(uDelayCharacter), 35}, {U(uEchoSpring), 24}, {U(uDelayMix), 31}}},
-  {"Clean long head", {{U(uSpaceHeads), 2}, {U(uDelayTone), 9000}, {U(uDelayMotion), 8}, {U(uDelayCharacter), 5}, {U(uEchoSpring), 0}}},
+  {"Clean long head", {{U(uSpaceHeads), 2}, {U(uDelayTime), 320}, {U(uDelayFeedback), 24}, {U(uDelayTone), 9000},
+    {U(uDelayMotion), 8}, {U(uDelayCharacter), 5}, {U(uEchoSpring), 0}}},
   {"Dark spring wash", {{U(uSpaceHeads), 6}, {U(uDelayTime), 260}, {U(uDelayFeedback), 50}, {U(uDelayTone), 3200},
     {U(uDelayMotion), 45}, {U(uDelayCharacter), 40}, {U(uEchoSpring), 40}, {U(uDelayMix), 30}}},
   // Just past the self-oscillation point: repeats keep building; lower Feedback to let them fall.
@@ -686,6 +733,9 @@ inline const Preset spaceTapeEcho[]{
     {U(uDelayTone), 7200}, {U(uDelayMotion), 8}, {U(uDelayCharacter), 12}, {U(uEchoSpring), 8}, {U(uDelayMix), 23}}},
   {"Worn twin-head trail", {{U(uSpaceHeads), 5}, {U(uTempoSync), 1}, {U(uTempoDivision), 6}, {U(uDelayFeedback), 57},
     {U(uDelayTone), 3600}, {U(uDelayMotion), 48}, {U(uDelayCharacter), 52}, {U(uEchoSpring), 32}, {U(uDelayMix), 30}}},
+  {"Dotted eighth lead", {{U(uSpaceHeads), 2}, {U(uTempoSync), 1}, {U(uTempoDivision), 4},
+    {U(uDelayFeedback), 33}, {U(uDelayTone), 6300}, {U(uDelayMotion), 10},
+    {U(uDelayCharacter), 24}, {U(uEchoSpring), 12}, {U(uDelayMix), 24}}},
 };
 inline const Preset bucketBrigade[]{
   {"Compact slap", {{U(uBBDVoice), 0}, {U(uDelayTime), 123}, {U(uDelayMotion), 0}, {U(uDelayFeedback), 18}, {U(uDelayMix), 18}}},
@@ -858,6 +908,7 @@ inline std::span<const Preset> For(SlotEffect effect)
     case SlotEffect::Stutter: return stutter;
     case SlotEffect::RingMod: return ringMod;
     case SlotEffect::ConsoleEQ: return consoleEQ;
+    case SlotEffect::ConsoleColour: return consoleColour;
     case SlotEffect::Granulator: return granulator;
     case SlotEffect::Bitcrusher: return crusher;
     case SlotEffect::TubeBoost: return tube;

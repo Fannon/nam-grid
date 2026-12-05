@@ -6,13 +6,16 @@ Worn tape for lo-fi guitar sounds: tone that darkens with tape speed, wow, flutt
 
 ## Starting points
 
-| Sound | Speed (ips) | Wow | Flutter | Noise | Wear | Mix |
-| --- | --- | --- | --- | --- | --- | --- |
-| Subtle drift | 15 | 10% | 5% | 0% | 10% | 100% |
-| Worn cassette | 3.75 | 35% | 25% | 20% | 50% | 100% |
-| Damaged tape | 1.875 | 70% | 60% | 35% | 90% | 100% |
+| Sound | Speed (ips) | Wow | Flutter | Noise | Wear | Drive | Mix |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Subtle drift | 15 | 10% | 5% | 0% | 10% | 0 dB | 100% |
+| Worn cassette | 3.75 | 35% | 25% | 20% | 50% | 5 dB | 100% |
+| Damaged tape | 1.875 | 70% | 60% | 35% | 90% | 8 dB | 100% |
+| Clean reel colour | 30 | 4% | 6% | 0% | 3% | 7 dB | 100% |
+| Cassette double | 3.75 | 52% | 19% | 0% | 27% | 3 dB | 40% |
+| Driven bedroom reel | 7.5 | 28% | 42% | 10% | 34% | 14 dB | 75% |
 
-These are also the module's factory presets. Match the level with Output when comparing, and try each setting with a sustained clean chord as well as a distorted riff. The controls and their ranges are in the [module guide](creative.md#lofi-tape-machine).
+Try **Clean reel colour** for a little drive at the fastest tape speed, or **Cassette double** to blend a moving copy with the dry guitar. **Damaged tape** is fully wet and deliberately adds hiss and dropouts. The controls and their ranges are in the [module guide](creative.md#lofi-tape-machine).
 
 ## Good to know
 

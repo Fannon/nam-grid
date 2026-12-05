@@ -106,8 +106,9 @@ staging, with normal playing peaking around -9 dBFS.
 | Butter Comp | Silk leveling, Cream sustain, Snap rhythm, Thick parallel |
 | Pedal Comp | Light always-on, Snappy clean picking, Long lead notes, Acoustic strumming, Parallel keys |
 | Smooth / Punch Compressor, Peak Limiter | Clean guitar leveling, Even bass notes; Tight picking, Parallel punch; Louder, controlled, Rounded clipper |
-| Outboard Channel | Tight rhythm bus, Clean parallel glue, Pushed lead |
-| Console EQ | Warm, Bright and open, Fat, Smooth top, Lean for the mix |
+| Outboard Channel | Tight rhythm bus, Clean parallel glue, Pushed lead, Open arpeggios, Fast pick control, Dark parallel crush |
+| Console EQ | Warm, Bright and open, Fat, Smooth top, Lean for the mix, Forward lead mids |
+| Console Colour | Dark rhythm, Rock edge, Lush clean body, Vibe grit in parallel, Holo air, Punch rhythm bus, Steel pick detail, Tube lead warmth |
 | Guitar EQ, Cut EQ, Parametric EQ | Scooped mids, Mid-forward lead, Dark jazz clean; Tight high gain, Bass cleanup, Telephone band; Low-mid mud cut, Harshness cut |
 | Multiband Dynamics | Gentle glue, Over the top, Fast and tight, Clean sparkle, Pad detail; factory recipes restore Threshold and band splits |
 | Transient Shaper | Defined picking, Soft acoustic, Tight palm mutes, Gentle note sustain, Shorten the room |
@@ -125,7 +126,7 @@ staging, with normal playing peaking around -9 dBFS.
 | Reverse Delay | Reverse half notes, Reversed solo, Short reverse texture, Eighth-note reverse flicker, Quarter-note reverse bloom, Dotted-quarter reverse wash |
 | Dual Delay | Quarter and dotted eighth, Wide ping-pong, Tight stereo double, Eighth and dotted eighth, Quarter and eighth, Quarter and triplet, Synced dotted ping-pong, Half and dotted quarter |
 | Diffused Delay | Echo into cloud, Oil can echo, Gentle pad echoes, Soft dotted-eighth rhythm, Quarter-note echo halo, Triplet echo clusters, Dotted-quarter dream, Half-note cloud |
-| Space Tape Echo | Slap and spring, Three-head dub, Clean long head, Dark spring wash, Runaway dub, Short and long heads, Worn twin-head trail |
+| Space Tape Echo | Slap and spring, Three-head dub, Clean long head, Dark spring wash, Runaway dub, Short and long heads, Worn twin-head trail, Dotted eighth lead |
 | Bucket Brigade | Compact slap, Chorused dotted eighth, Vibrato trails, Clear analog lead, Driven repeats, Short chorus double |
 | Pitch Delay | Octave halo, Climbing fifths, Backwards octave, Wide octaves, Descending fourths, Detuned double |
 | Feedback FX Delay | Swept dotted echoes, Slow phaser trail, Pulsing quarter notes, Metallic fragments, Tremolo slap, Low ring flutter |
@@ -137,11 +138,11 @@ staging, with normal playing peaking around -9 dBFS.
 | Cloud | Chord afterglow, Long ducked cloud, Light moving halo, Percussion mist, Wide synth bed |
 | Spring Reverb | Warm tank slap, Small amp spring, Surf drip, Short bright splash |
 | Shimmer Reverb | Slow octave bloom, Octave on the pick, Bright octave stack, Crystal staircase, Low fifth swell, Dark octave-down pad, Gentle octave halo, Rising fifth cloud |
-| Pedal Plate | Compact guitar plate, Long dark plate, Clear lead plate |
-| Guitar Hall | Close guitar hall, Distant dark hall |
+| Pedal Plate | Compact guitar plate, Long dark plate, Clear lead plate, Immediate plate sheen, Soft-focus arpeggios, Big bright plate |
+| Guitar Hall | Close guitar hall, Distant dark hall, Near walls, Rack lead hall, Wide clean hall, Hall behind swells |
 | Dark Gate | Hiss-softened tails, Gentle partial hush; calibrate Threshold for your input |
 | Tape | Light tape rounding, Thick parallel tape, Worn cassette, Studio sheen |
-| Galactic Space | Slow dark space, Wide bright wash, Gentle stereo orbit |
+| Galactic Space | Slow dark space, Wide bright wash, Gentle stereo orbit, Clear chord changes, Detuned bloom, Soft-focus swell bed |
 | Cosmic Echo | Echoes, swells, dense spaces and plate ambience across its styles; see the [factory preset guide](modules/cosmic-echo.md#factory-presets) |
 | Chorus, Juno Chorus, Flanger, Phaser | Subtle clean width, Lush 80s chorus, Deep watery chorus; Wide two voices, Mode II sweep, Fast vintage shimmer; Slow jet sweep, Light comb motion, Parked metallic comb; Slow vintage phase, Deep stereo phase, Resonant vintage phase |
 | Harmonic Tremolo | Brown-panel amp, Slow swirl, Synced throb, Subtle shimmer, Slow stereo pad |
@@ -151,7 +152,7 @@ staging, with normal playing peaking around -9 dBFS.
 | Ring Modulator | Square chopper, Robot growl, Metallic bells, Sci-fi sweep, Synced warble |
 | Frequency Shifter | Barberpole sweep, Spiraling echoes |
 | Granulator | Grain cloud, Ambient haze, Octave shimmer, Low drone tunnel, Phrase mosaic, Reverse swells, Rhythmic blocks, Glitch interrupt, Fifths arpeggio, Dark frozen bed, Pick triplet, Frozen chord keys, Close double, Reverse pickup, Half-time staircase, Broken sixteenths |
-| LoFi Tape Machine | Subtle drift, Worn cassette, Damaged tape (the [guide's starting points](modules/lofi-tape.md#starting-points); the last two include tape hiss) |
+| LoFi Tape Machine | Subtle drift, Worn cassette, Damaged tape, Clean reel colour, Cassette double, Driven bedroom reel. See the [settings and hiss levels](modules/lofi-tape.md#starting-points). |
 
 User presets only:
 
@@ -160,7 +161,7 @@ User presets only:
 - **Utility:** balance, polarity, channel choice and alignment depend on the rig.
 
 The on-demand [Signal Monitor](modules/utility-volume.md#signal-monitor) has no sound settings or presets.
-- **Console Colour, Freeze / Hold:** choosing the desk is the whole setting, or the sound depends on a live trigger.
+- **Freeze / Hold:** the sound depends on a live trigger.
 
 Synced recipes select both Tempo sync and Division. Unsynced recipes restore
 free time/rate; switching recipes cannot accidentally inherit sync, feedback,

@@ -4,6 +4,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Expanded the factory presets for Pedal Plate, Guitar Hall, Galactic Space, Outboard Channel, Console EQ, Console Colour, LoFi Tape Machine and Space Tape Echo. Each has at least six starting points.
+
 - **Pedal Plate, Guitar Hall and Galactic Space** have new reverb engines. Plate is bright and quick, Guitar Hall gives more control over early reflections, and Galactic Space builds a slower wash.
 - **Outboard Channel** gets a new stereo compressor. **Console EQ** shares its smoother cuts, and **Console Colour** has eight new voicings. LoFi Tape Machine and Space Tape Echo use a smoother saturation curve. Existing rigs and presets still load, and the affected modules sound different at the same settings.
 

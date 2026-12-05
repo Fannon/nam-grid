@@ -231,7 +231,7 @@ In the header:
 
 **Tips:**
 
-- Try it last in Post for glue; drive Input harder for more colour, then match with Output.
+- Try **Punch rhythm bus** after the amp and cabinet to round off louder picks. Use **Steel pick detail** for a brighter transient or **Tube lead warmth** for more colour on sustained notes.
 
 ## Bitcrusher
 

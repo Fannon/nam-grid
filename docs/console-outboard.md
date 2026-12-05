@@ -19,7 +19,12 @@ on peaks. Each voice's shaper has unity small-signal slope, with a DC blocker
 on the nonlinear residual. Studio and Guitar stay 12 dB apart in drive, with
 compensating wet trim in Guitar headroom. The published
 [SDRR documentation](https://klanghelm.com/docs/SDRR2-manual.pdf) informed the
-use of distinct harmonic balances and sensitivity to input level.
+use of distinct harmonic balances and sensitivity to input level. Each NAM Grid
+voice has a subtle linear tilt and a biased soft shaper. The tilt sets the
+quiet tone. Shaper bias adds even harmonics as peaks get larger, and the
+subtracted DC term keeps repeated asymmetrical peaks from shifting the centre.
+The bright Steel voice keeps the upper tilt with gentler drive. The Tube
+voice uses stronger asymmetry for sustained leads.
 
 The nonlinear paths retain minimum-phase oversampling. Partial dry/wet blend
 uses the corresponding dry phase reference where the nonlinear path is

@@ -50,6 +50,7 @@ changes and tested the results, supported by an extensive automated test suite.
   buffers with no allocation on the audio thread.
 - **[Browse while you listen](https://fannon.github.io/nam-grid/browser):** audition modules, captures and IRs in
   a slot before keeping them, and save complete rigs as `.ngrid` presets.
+  Use [factory module presets](docs/presets.md#module-presets) to find starting points for individual effects.
 - **[Performance controls](https://fannon.github.io/nam-grid/performance):** tuner, tempo sync, an eight-row
   modulation matrix with an LFO, envelope follower, step sequencer and four macros,
   lane routing and three one-click scenes.

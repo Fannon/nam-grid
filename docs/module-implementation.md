@@ -94,7 +94,12 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 - **Expanded delays** ([ExpandedDelay.h](../NeuralAmpModeler/ExpandedDelay.h)) share
   sample-based control smoothing, fractional delay lines and a bounded feedback return.
   Space Tape Echo uses the same smooth, monotonic transfer as LoFi Tape Machine at 4×
-  oversampling. Its unity small-signal slope keeps quiet repeats intact. Time follows the measured RE-201 motor time constants
+  oversampling. The transfer is `x / sqrt(1 + (x / ceiling)^2)`. Its unity
+  small-signal slope keeps quiet repeats intact, and the bounded peaks let driven
+  repeats run into saturation without folding. Three staggered heads and
+  spring ambience are the sound references behind the short slap, synced
+  repeats and dub presets. [BOSS RE-202](https://www.boss.info/us/products/re-202/)
+  Time follows the measured RE-201 motor time constants
   (1.89 s for a longer delay, 1.07 s for a shorter one). Large slowdowns and modulation
   moves keep every head moving forward. Both channels share periodic wow/flutter and a
   smooth, repeatable low-frequency drift (see [Downing and Terjesen, section 3](https://hajim.rochester.edu/ece/sites/zduan/teaching/ece472/projects/2016/Downing_Terjesen_paper.pdf)).
@@ -275,6 +280,24 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   Design references include [Jot and Chaigne's FDN paper](https://aes2.org/publications/elibrary-page/?id=5663),
   [Signalsmith's reverb walkthrough](https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb/)
   and the [Dragonfly reverb family](https://github.com/michaelwillis/dragonfly-reverb).
+
+  **Pedal Plate** pairs a short diffusion path with bright damping and a separate pre-delay.
+  The Flint's electronic plate and the RV-6 Plate are references for a bright onset at live
+  guitar mix levels. Samplicity's M7 Bright Plate and Small & Near Hall impulses provided
+  independent decay measurements for the plate and close hall. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
+  [RV-6 modes](https://www.boss.info/global/products/rv-6/support/) · [Samplicity M7](https://samplicity.com/downloads/)
+
+  **Guitar Hall** gives early reflections their own level and spacing. Short, loud taps
+  suggest nearby walls. Wider spacing and less early energy let the tail set the apparent
+  distance. The Flint's rack hall provided a live-rig reference, and ValhallaRoom's early
+  and late sections provided a control reference. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
+  [ValhallaRoom early controls](https://valhalladsp.com/2011/05/18/valhallaroom-the-early-controls/)
+
+  **Galactic Space** uses progressively longer delays and output diffusion to let swells
+  build behind the attack. Two slow modulation rates supply movement. Lower Replace
+  reduces the new send and extends the old tail, which supports slow swells. Higher
+  Replace gives chord changes more definition. RAUM Cosmic was a sound reference for
+  increasing diffusion and modulation as the sound evolves. [RAUM design interview](https://docs.native-instruments.com/ni-tech-manuals/raum-manual/en/interview-about-raum)
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Console Colour runs its core at

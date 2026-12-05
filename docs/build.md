@@ -43,7 +43,7 @@ source of these changes.
 | --- | --- | --- | --- |
 | `NeuralAmpModelerCore` | [sdatkinson/NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) `v0.6.0` | `nam-core-a2-planar`: planar NEON A2 kernels from [Core PR #313](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/313). `nam-core-linear-prewarm`: clear Linear model history, from [Core PR #352](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/352). | Each PR is in the pinned release |
 | `AudioDSPTools` | [sdatkinson/AudioDSPTools](https://github.com/sdatkinson/AudioDSPTools) `v0.1.2` | `audio-dsp-001` WAV decoding safety, polarity and extensible files without a `fact` chunk, `002` resampler warm-up, `003` GCC build, `004` stereo IR loading, `005` macOS Lanczos table storage | `v0.2.0` covers `004` with a different stereo API ([#28](https://github.com/sdatkinson/AudioDSPTools/pull/28)) and the alias half of `003` ([#26](https://github.com/sdatkinson/AudioDSPTools/pull/26)); `001`/`002`/`005` are local |
-| `iPlug2` | [iPlug2/iPlug2](https://github.com/iPlug2/iPlug2) `d54f690` | `iplug2-clap-enum-metadata`, `iplug2-clap-host-contract`, `iplug2-clap-latency-reporting` (CLAP adapter fixes), `iplug2-process-denormals` (scoped FTZ/DAZ guard around `IPlugCLAP::process` float32 conversion), `iplug2-text-entry-keyboard`, `iplug2-macos-layer-ownership` (macOS layer/device lifetime fix from [upstream `7c4340e`](https://github.com/iPlug2/iPlug2/commit/7c4340e30)), `iplug2-macos-metal-prefix` (format-specific Metal class names from [upstream `96870c7`](https://github.com/iPlug2/iPlug2/commit/96870c713)), and on Linux only `iplug2-linux-support` from [iPlug2 PR #1336](https://github.com/iPlug2/iPlug2/pull/1336) | Each fix is upstream |
+| `iPlug2` | [iPlug2/iPlug2](https://github.com/iPlug2/iPlug2) `d54f690` | `iplug2-clap-enum-metadata`, `iplug2-clap-host-contract`, `iplug2-clap-latency-reporting` (CLAP adapter fixes), `iplug2-process-denormals` (scoped FTZ/DAZ guard around `IPlugCLAP::process` float32 conversion), `iplug2-text-entry-keyboard`, `iplug2-text-entry-commit-once` (Windows text entry finishes before its completion handler runs, so a confirmation dialog cannot reopen from the display timer), `iplug2-macos-layer-ownership` (macOS layer/device lifetime fix from [upstream `7c4340e`](https://github.com/iPlug2/iPlug2/commit/7c4340e30)), `iplug2-macos-metal-prefix` (format-specific Metal class names from [upstream `96870c7`](https://github.com/iPlug2/iPlug2/commit/96870c713)), and on Linux only `iplug2-linux-support` from [iPlug2 PR #1336](https://github.com/iPlug2/iPlug2/pull/1336) | Each fix is upstream |
 | `eigen` | [libeigen/eigen](https://gitlab.com/libeigen/eigen) `ed8cda3` | None | |
 
 Core's own nested `Dependencies/eigen` and `Dependencies/AudioDSPTools` are not used;
@@ -159,6 +159,13 @@ not use stay in the queue for the host.
 The native editor host checks foreground ownership and counts keys forwarded to its
 host window. These checks cover CLAP and VST3; real DAWs can also intercept keys
 before delivering them to a plugin and require separate acceptance testing.
+
+The `iplug2-text-entry-commit-once.patch` patch finishes a Windows text edit before
+running its completion handler. The handler can open a modal dialog, whose own message
+loop delivers the display timer again: an unfinished edit then commits again inside the
+first dialog, stacking another confirmation box, save or error notice per timer tick.
+The CLAP smoke test keeps a replace-module-preset box open across timer ticks and
+asserts that only one appears.
 
 Supported ARM targets select the backported planar NEON A2 kernels automatically;
 other targets retain the portable implementation. Release stage tests compare

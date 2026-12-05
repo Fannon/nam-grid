@@ -2432,8 +2432,9 @@ private:
     const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
     const int style = std::clamp(static_cast<int>(value(uPedalStyle)), 0, effect_modes::pedalCount - 1);
     const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
-    const std::array<double, 10> key{rate, value(uPedalStyle), value(uPedalDrive), value(uPedalTone),
-      value(uPedalBody), value(uPedalSplit), value(uPedalLowKeep), value(uPedalOutput), value(uPedalMix), value(uPedalCharacter)};
+    const std::array<double, 11> key{rate, value(uPedalStyle), value(uPedalDrive), value(uPedalTone),
+      value(uPedalBody), value(uPedalSplit), value(uPedalLowKeep), value(uPedalOutput), value(uPedalMix),
+      value(uPedalCharacter), value(uPedalLevelMatch)};
     PlotFrequency(g, IRECT(plot.MW() + 8.f, plot.T, plot.R, plot.B), 20., std::min(20000., .49 * rate));
     // Audio meters repaint continuously; regenerate synthetic curves only when their
     // controls, sample rate or graphics scale change. The live meters draw afterward.
@@ -2446,6 +2447,7 @@ private:
     g.StartLayer(this, bounds);
     VisualizationBackground(g, bounds);
     const double driveDb = value(uPedalDrive), characterValue = value(uPedalCharacter);
+    const double level = value(uPedalLevelMatch) > 0. ? grid_pedal::LevelMatchGain(style, driveDb) : 1.;
     const double body = value(uPedalBody), highCut = value(uPedalTone), split = value(uPedalSplit);
     const double keep = value(uPedalLowKeep) * .01, mix = value(uPedalMix) * .01;
     const double output = std::pow(10., value(uPedalOutput) * .05);
@@ -2473,7 +2475,7 @@ private:
       for (int i = 0; i < warm + samples; ++i)
       {
         const double x = amplitude * std::sin(2. * grid_pedal::pi * hz * i / rate);
-        const double y = voice.Tick(x, style, gain, std::sqrt(gain), driveDb / 36., voicing, coefficients);
+        const double y = level * voice.Tick(x, style, gain, std::sqrt(gain), driveDb / 36., voicing, coefficients);
         if (i < warm) continue;
         result.input[i - warm] = static_cast<float>(x);
         result.shaped[i - warm] = static_cast<float>(y);
@@ -2509,7 +2511,7 @@ private:
       const auto lowBand = lowPass(splitPole, hzValue, rate);
       const std::complex<double> z = std::polar(1., -2. * pi * hzValue / oversampled);
       const auto dc = (1. - z) / (1. - dcPole * z);
-      const auto driven = (1. + bodyGain * lowPass(bodyPole, hzValue, oversampled))
+      const auto driven = level * (1. + bodyGain * lowPass(bodyPole, hzValue, oversampled))
                           * lowPass(cutPole, hzValue, oversampled) * dc;
       return std::abs(1. - mix + mix * (driven * (1. - keep * lowBand) + keep * lowBand)) * output;
     };
@@ -4084,7 +4086,7 @@ private:
   SlotEffect mSavePresetEffect = SlotEffect::NAM;
   std::filesystem::path mSavePresetFolder;
   ILayerPtr mPedalPreview;
-  std::array<double, 10> mPedalPreviewKey{};
+  std::array<double, 11> mPedalPreviewKey{};
   ILayerPtr mPedalDistortionPreview;
   std::array<double, 10> mPedalDistortionPreviewKey{};
   SlotEffect mPlotEffect = SlotEffect::NAM;

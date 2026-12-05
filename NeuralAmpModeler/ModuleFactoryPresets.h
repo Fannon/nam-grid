@@ -382,28 +382,28 @@ inline const Preset distortion[]{
   {"Low-gain overdrive", {{U(uDistStyle), 6}, {U(uDistDrive), 8}, {U(uDistTone), 8000}, {U(uDistMix), 68},
     {U(uDistOutput), -4}}},
 };
-// High-gain trims leave typical notes near bypass loudness on a guitar DI.
+// Level match trims the driven voice. Use Output for the final balance and amp pushes.
 inline const Preset pedalDrive[]{
   // Drive low, Level high: a mid-focused push that tightens a driven amp.
-  {"Screamer boost", {{U(uPedalStyle), 0.}, {U(uPedalDrive), 1.}, {U(uPedalTone), 6000.}, {U(uPedalOutput), -1.5}}},
-  {"Blues breakup", {{U(uPedalStyle), 7.}, {U(uPedalDrive), 14.}, {U(uPedalOutput), -9.5}}},
-  {"Rodent distortion", {{U(uPedalStyle), 1.}, {U(uPedalDrive), 15.}, {U(uPedalTone), 4500.}, {U(uPedalOutput), -15.}}},
-  {"Sustaining fuzz", {{U(uPedalStyle), 4.}, {U(uPedalDrive), 18.}, {U(uPedalTone), 3500.}, {U(uPedalOutput), -18.5}}},
+  {"Screamer boost", {{U(uPedalStyle), 0.}, {U(uPedalDrive), 1.}, {U(uPedalTone), 6000.}, {U(uPedalOutput), 1.5}, {U(uPedalLevelMatch), 1.}}},
+  {"Blues breakup", {{U(uPedalStyle), 7.}, {U(uPedalDrive), 14.}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.}}},
+  {"Rodent distortion", {{U(uPedalStyle), 1.}, {U(uPedalDrive), 15.}, {U(uPedalTone), 4500.}, {U(uPedalOutput), 0.}, {U(uPedalLevelMatch), 1.}}},
+  {"Sustaining fuzz", {{U(uPedalStyle), 4.}, {U(uPedalDrive), 18.}, {U(uPedalTone), 3500.}, {U(uPedalMix), 92.}, {U(uPedalOutput), .5}, {U(uPedalLevelMatch), 1.}}},
   {"Bass drive, clean lows",
-   {{U(uPedalStyle), 2.}, {U(uPedalDrive), 15.}, {U(uPedalLowKeep), 100.}, {U(uPedalSplit), 180.}, {U(uPedalOutput), -13.5}}},
+   {{U(uPedalStyle), 2.}, {U(uPedalDrive), 15.}, {U(uPedalLowKeep), 100.}, {U(uPedalSplit), 180.}, {U(uPedalOutput), -1.}, {U(uPedalLevelMatch), 1.}}},
   {"Pick edge", {{U(uPedalStyle), 8.}, {U(uPedalDrive), 8.}, {U(uPedalTone), 7500.},
-    {U(uPedalMix), 55.}, {U(uPedalOutput), -3.}}},
-  {"Lower-gain rhythm", {{U(uPedalStyle), 0}, {U(uPedalDrive), 14}, {U(uPedalTone), 6350}, {U(uPedalOutput), -9},
+    {U(uPedalMix), 55.}, {U(uPedalOutput), .5}, {U(uPedalLevelMatch), 1.}}},
+  {"Lower-gain rhythm", {{U(uPedalStyle), 0}, {U(uPedalDrive), 14}, {U(uPedalTone), 6350}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.},
     {U(uPedalMix), 90}}},
-  {"Round keys overdrive", {{U(uPedalStyle), 1}, {U(uPedalDrive), 19}, {U(uPedalTone), 4200}, {U(uPedalOutput), -14},
+  {"Round keys overdrive", {{U(uPedalStyle), 1}, {U(uPedalDrive), 19}, {U(uPedalTone), 4200}, {U(uPedalOutput), -1.}, {U(uPedalLevelMatch), 1.},
     {U(uPedalMix), 62}}},
-  {"Bright amp push", {{U(uPedalStyle), 0}, {U(uPedalDrive), 8}, {U(uPedalTone), 8100}, {U(uPedalOutput), -3.5}}},
-  {"Mid-drive parallel drums", {{U(uPedalStyle), 2}, {U(uPedalDrive), 24}, {U(uPedalTone), 4900}, {U(uPedalOutput), -11},
+  {"Bright amp push", {{U(uPedalStyle), 0}, {U(uPedalDrive), 8}, {U(uPedalTone), 8100}, {U(uPedalOutput), 1.5}, {U(uPedalLevelMatch), 1.}}},
+  {"Mid-drive parallel drums", {{U(uPedalStyle), 2}, {U(uPedalDrive), 24}, {U(uPedalTone), 4900}, {U(uPedalOutput), 1.}, {U(uPedalLevelMatch), 1.},
     {U(uPedalMix), 38}}},
-  {"Soft sustain with clean bass", {{U(uPedalStyle), 3}, {U(uPedalDrive), 26}, {U(uPedalTone), 4800}, {U(uPedalOutput), -14},
+  {"Soft sustain with clean bass", {{U(uPedalStyle), 3}, {U(uPedalDrive), 26}, {U(uPedalTone), 4800}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.},
     {U(uPedalMix), 68}, {U(uPedalLowKeep), 55}}},
-  {"Tight rodent lead", {{U(uPedalStyle), 2}, {U(uPedalDrive), 26}, {U(uPedalTone), 6700}, {U(uPedalOutput), -17},
-    {U(uPedalLowKeep), 20}}},
+  {"Tight rodent lead", {{U(uPedalStyle), 1}, {U(uPedalDrive), 26}, {U(uPedalTone), 6700}, {U(uPedalOutput), .5}, {U(uPedalLevelMatch), 1.},
+    {U(uPedalLowKeep), 20}, {U(uPedalMix), 90.}}},
 };
 // Levels leave a guitar DI about 1.5 dB above bypass RMS; the clipped signal's lower crest
 // factor already sounds louder. Metal settings follow common scooped, tightened rhythm setups.
@@ -860,21 +860,21 @@ inline const Preset vibe[]{
 };
 // Leslie speeds: about 0.8 Hz chorale and 6.7 Hz tremolo for the horn.
 inline const Preset rotary[]{
-  {"Slow chorale", {{U(uRotarySpeed), 0.}, {U(uRotarySlow), .8}, {U(uRotaryDrive), 1.}, {U(uRotarySpread), 60.}}},
-  {"Fast tremolo", {{U(uRotarySpeed), 1.}, {U(uRotaryFast), 6.7}, {U(uRotaryDrive), 3.}, {U(uRotaryAccel), 1.5}}},
-  {"Overdriven cabinet", {{U(uRotarySpeed), 1.}, {U(uRotaryFast), 6.}, {U(uRotaryDrive), 5.5}, {U(uRotaryAccel), 1.2},
-    {U(uRotarySpread), 90.}, {U(uRotaryMix), 66}}},
+  {"Slow chorale", {{U(uRotarySpeed), 0.}, {U(uRotarySlow), .8}, {U(uRotaryDrive), 1.}, {U(uRotarySpread), 60.}, {U(uRotaryWetOutput), 1.}}},
+  {"Fast tremolo", {{U(uRotarySpeed), 1.}, {U(uRotaryFast), 6.7}, {U(uRotaryDrive), 3.}, {U(uRotaryAccel), 1.5}, {U(uRotaryWetOutput), -1.}}},
+  {"Overdriven cabinet", {{U(uRotarySpeed), 1.}, {U(uRotaryFast), 6.}, {U(uRotaryDrive), 9.}, {U(uRotaryAccel), 1.2},
+    {U(uRotarySpread), 90.}, {U(uRotaryWetOutput), -6.5}}},
   // Guitar rotary cabinets turn only a drum rotor; the drum runs at 73% of Fast rate, so about 6 Hz.
   {"Drum rotor only", {{U(uRotarySpeed), 1.}, {U(uRotaryFast), 8.5}, {U(uRotaryDrive), 3.}, {U(uRotaryBalance), -100.},
-    {U(uRotarySpread), 70.}}},
+    {U(uRotarySpread), 70.}, {U(uRotaryWetOutput), -.5}}},
   {"Slow guitar rotor", {{U(uRotarySpeed), 0}, {U(uRotarySlow), .65}, {U(uRotaryBalance), -14}, {U(uRotarySpread), 54},
-    {U(uRotaryMix), 73}}},
+    {U(uRotaryMix), 73}, {U(uRotaryWetOutput), 3.}}},
   {"Bass rotor shadow", {{U(uRotarySpeed), 0}, {U(uRotarySlow), .48}, {U(uRotaryBalance), -62}, {U(uRotaryDrive), 2},
-    {U(uRotarySpread), 38}, {U(uRotaryMix), 56}}},
+    {U(uRotarySpread), 38}, {U(uRotaryMix), 56}, {U(uRotaryWetOutput), 3.5}}},
   {"Fast organ cabinet", {{U(uRotarySpeed), 1}, {U(uRotaryFast), 7.4}, {U(uRotaryAccel), .62}, {U(uRotaryDrive), 3},
-    {U(uRotarySpread), 83}}},
+    {U(uRotarySpread), 83}, {U(uRotaryWetOutput), -1.}}},
   {"Parallel rotating lead", {{U(uRotarySpeed), 1}, {U(uRotaryFast), 5.9}, {U(uRotaryBalance), 35}, {U(uRotaryDrive), 1.5},
-    {U(uRotaryMix), 46}}},
+    {U(uRotaryMix), 46}, {U(uRotaryWetOutput), 4.}}},
 };
 
 // Insertion already supplies a modest fifth harmony. These add distinct roles.

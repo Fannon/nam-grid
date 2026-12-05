@@ -72,9 +72,10 @@ inspired by pedal families, rather than calibrated replicas.
 In the header:
 
 - **Style** (starts at Screamer) Selects the voice and its filtering and gain structure.
+- **Level match** (Off / On, starts Off) Applies a fixed trim to the driven signal based on Style and Drive. Use Output to match your rig or push the next stage.
 - **Enable/bypass circle** Matches the grid node and leaves all eight dial positions free.
 
-**Display:** The Body/drive/High cut path and the clean low return.
+**Display:** The driven waveform and the Body, High cut and clean-low response, including Level match.
 
 **Latency:** none. The antialiasing filters need no lookahead, so your DAW needs no
 extra delay compensation and stacking pedals does not add up. Dry Mix, bypass and

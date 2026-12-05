@@ -114,7 +114,7 @@ inline bool HeaderControl(int p)
 {
   return p == uTempoSync || p == uDelayPingPong || p == uReverbStereo || p == uNoiseLearn || p == uEchoRateSync
          || p == uGranulatorFreeze || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold
-         || p == uIRPhaseInvert || p == uVolumeInvert || IsAlgorithmMode(p);
+         || p == uIRPhaseInvert || p == uVolumeInvert || p == uPedalLevelMatch || p == uRotarySpeed || IsAlgorithmMode(p);
 }
 // Saved, automatable controls edited by dragging in the module display rather than with a
 // knob. They take no place in the knob grid and are documented as prose.
@@ -207,7 +207,7 @@ inline HeaderArea HeaderBounds(SlotEffect e, int p)
   // Spring's Tank selector owns the right side; keep Stereo wet accessible
   // on the free left side instead of placing both controls on top of each other.
   if (p == uTempoSync || p == uEQMode || p == uNoiseLearn || p == uFilterDown || p == uShimmerFreeze || p == uFreezeHold
-      || p == uColourHeadroom
+      || p == uColourHeadroom || p == uPedalLevelMatch
       || (e == SlotEffect::SpringReverb && p == uReverbStereo))
     return {tempoLeft, tempoLeft + 110.f};
   return {modeLeft, parameterRight};
@@ -263,7 +263,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int TremoloOrder[]{uModRate, uModDepth, uModCharacter, uModSpread, uModMix};
   static constexpr int HarmonicTremoloOrder[]{uModRate, uModDepth, uModCharacter, uHarmonicCrossover, uModSpread, uModMix};
   static constexpr int VibratoOrder[]{uModRate, uModDepth, uModCharacter, uVibratoRise};
-  static constexpr int RotaryOrder[]{uRotarySlow, uRotaryFast, uRotarySpeed, uRotaryAccel, uRotaryDrive, uRotarySpread, uRotaryBalance, uRotaryMix};
+  static constexpr int RotaryOrder[]{uRotarySlow, uRotaryFast, uRotaryAccel, uRotaryDrive, uRotarySpread, uRotaryBalance, uRotaryWetOutput, uRotaryMix};
   static constexpr int UniVibeOrder[]{uModRate, uModDepth, uModCharacter, uVibeSpread, uModMix};
   static constexpr int RingModOrder[]{uRingFrequency, uRingDepth, uRingTone, uRingLfoRate, uRingSweep, uRingOutput, uRingMix};
   static constexpr int SynthFilterOrder[]{uFilterCutoff, uFilterResonance, uFilterEnvelope, uFilterSensitivity,
@@ -536,7 +536,8 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uPedalSplit: return "Local low-preservation frequency. Low keep at zero disables its effect; this does not change the grid's A/B split.";
     case uPedalLowKeep: return "Remove this share of the low band before distortion and restore it clean afterward. 100% preserves clean lows; the split is gentle.";
     case uPedalOutput: return "Final level after dry/wet blending, including preserved lows. Match bypass loudness before judging the drive.";
-    case uPedalMix: return "Blend the complete pedal sound, including Low keep, with latency-aligned dry input. Output follows the blend.";
+    case uPedalMix: return "Blend the complete pedal sound, including Low keep, with dry input. Output follows the blend.";
+    case uPedalLevelMatch: return "Compensate the driven signal for Style and Drive. Low keep and dry retain their level; Output sets the final level.";
     case uPDistStyle: return effect_modes::pedalDistortionHelp[std::clamp(mode, 0, effect_modes::pedalDistortionCount - 1)];
     case uPDistGain: return "Distortion amount. Each style maps 0-100% to its own gain range; Level keeps typical playing near bypass loudness at 50%.";
     case uPDistTight: return "Moves the style's bass cut before clipping. Positive tightens palm mutes and low strings; negative lets more bass into the distortion. Center is the base voice.";
@@ -728,6 +729,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uRotarySpeed: return "Choose slow or fast target speed. Ramp time controls the transition.";
     case uRotaryAccel: return "Time constant for speed changes; larger values accelerate and slow down more gradually.";
     case uRotaryDrive: return "Soft saturation before the rotating-speaker modulation.";
+    case uRotaryWetOutput: return "Trim the rotating-speaker signal before Mix. The dry signal and amount of saturation stay the same.";
     case uRotarySpread: return "Stereo separation of horn/drum motion; zero centers the wet signal.";
     case uVibeMode: return "Vibrato uses only the phase-shifted signal; chorus mode retains the selected dry/wet blend.";
     case uLimiterCeiling: return "Peak target. This zero-lookahead limiter cannot guarantee an intersample true-peak ceiling.";

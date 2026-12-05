@@ -37,9 +37,16 @@ respective owners. NAM Grid is independent and is not affiliated with or endorse
 those manufacturers. Style selection changes a combination of filters and gain stages. High cut is
 always an output low-pass frequency in Hz; it does not become a reversed pedal tone knob.
 
-Match loudness with Output when comparing styles. Drive is gain into the stages, so its
-audible effect depends on the instrument's level and the chosen voice. Start lower with a
-hot active bass or an already loud signal.
+Turn on **Level match** to compare styles or sweep Drive with smaller changes in volume.
+It applies a fixed trim to the driven path based on Style and Drive. The calibration uses
+picked and strummed guitar, synth chords and drums at several input levels. Picking dynamics
+and sustain still come from the selected voice. Low keep and the dry share of Mix bypass
+the trim. **Output** sets the level of the complete result and can still push a following amp.
+
+Factory presets use Level match with Output set for each sound. On a manually configured slot,
+turn on Level match, try Output near 0 dB, then adjust by ear for your instrument and amp.
+Start with less Drive for a hot active bass or a loud signal upstream. Existing projects
+load with Level match off.
 
 ## Character: start in the center
 
@@ -94,10 +101,10 @@ then restores that share after High cut. **Split** sets this local low-band freq
 At Low keep zero, Split has no effect on the sound.
 
 ```text
-              +-- Body -> drive stages -> High cut --+
-Input -> split+                                     +-> Mix -> Output
-              +-- clean low return -----------------+    ^
-Input ---------------- aligned full-range dry ----------+
+              +-- Body -> drive stages -> Level match -> High cut --+
+Input -> split+                                                     +-> Mix -> Output
+              +-- clean low return ---------------------------------+    ^
+Input ---------------- aligned full-range dry ---------------------------+
 ```
 
 At Low keep 100%, the entire extracted low band follows the clean return. The split is

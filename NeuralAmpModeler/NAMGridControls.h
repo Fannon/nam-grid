@@ -4164,7 +4164,7 @@ public:
   {
     using namespace grid_ui;
     g.FillRect(background, mRECT);
-    g.DrawText(Text(13.f, muted), "LIBRARY FOLDERS", IRECT(kLeft, 124, 400, 152));
+    g.DrawText(Text(13.f, muted), "LIBRARY FOLDERS", IRECT(kLeft, 106, 400, 134));
     const auto rows = Rows();
     mScroll = std::min(mScroll, std::max(0, static_cast<int>(rows.size()) - kRows));
     for (int row = 0; row < kRows && mScroll + row < static_cast<int>(rows.size()); ++row)
@@ -4186,9 +4186,9 @@ public:
                  IRECT(kLeft + 12, kListTop, kRight - 12, kListTop + kRowHeight));
     g.DrawText(Text(14.f, muted), PLUG()->GetCaptureStatus().c_str(),
                IRECT(kLeft, kListTop + kRows * kRowPitch + 4, kRight, kListTop + kRows * kRowPitch + 28));
-    g.DrawText(Text(13.f, muted), "RIG BEHAVIOUR · saved with the rig and scenes", IRECT(kLeft, 480, kRight, 504));
+    g.DrawText(Text(13.f, muted), "RIG BEHAVIOUR · saved with the rig and scenes", IRECT(kLeft, 498, kRight, 522));
     g.DrawText(Text(13.f, muted), "Trails keeps bypassed echoes ringing. Keep dry level adds ambience without reducing the dry signal.",
-               IRECT(kLeft, 556, kRight, 580));
+               IRECT(kLeft, 572, kRight, 596));
     g.DrawText(Text(14.f), "NAM Grid " PLUG_VERSION_STR,
                IRECT(kLeft, kFooterTop - 4, 440, kFooterTop + 16));
     g.DrawText(Text(13.f, muted), "Free and open source",
@@ -4197,14 +4197,14 @@ public:
   void OnAttached() override
   {
     using namespace grid_ui;
-    AddChildControl(new HintLabel(IRECT(kLeft, 8, 360, 48), "Settings", Text(23.f),
+    AddChildControl(new HintLabel(IRECT(kLeft, 4, 360, 44), "Settings", Text(23.f),
       "NAM, IR and preset folders are separate lists; each folder is scanned only for its own file type. Add a folder to several lists if it mixes types. Up to 32 folders per type.", Icon::Settings));
-    AddChildControl(new Button(IRECT(kRight - 80, 14, kRight, 42), [this](IControl*) { Hide(true); }, "Close", Icon::Close));
-    AddChildControl(new Button(IRECT(kRight - 244, 14, kRight - 92, 42), [this](IControl*) {
+    AddChildControl(new Button(IRECT(kRight - 80, grid_layout::pageHeaderTop, kRight, grid_layout::pageHeaderBottom), [this](IControl*) { Hide(true); }, "Close", Icon::Close));
+    AddChildControl(new Button(IRECT(kRight - 242, grid_layout::pageHeaderTop, kRight - 90, grid_layout::pageHeaderBottom), [this](IControl*) {
       PLUG()->OpenLibraryBrowser(nam_library::BrowserContext::Library, nam_library::FileKind::NAM);
     }, "Browse library", Icon::Browse));
     // settings.json lives in the platform's per-user config folder (see UserPaths.h).
-    AddChildControl(new Button(IRECT(kRight - 432, 14, kRight - 256, 42), [this](IControl*) {
+    AddChildControl(new Button(IRECT(kRight - 428, grid_layout::pageHeaderTop, kRight - 252, grid_layout::pageHeaderBottom), [this](IControl*) {
       Reveal(nam_library::PathText(user_paths::ConfigFolder()));
     }, "Settings folder", Icon::Folder))->SetTooltip(("Open the folder that holds settings.json: "
                                         + nam_library::PathText(user_paths::ConfigFolder())).c_str());
@@ -4251,12 +4251,12 @@ public:
     mPresetSwitch->SetTooltip("How rig presets change while audio plays. Short fade dips the output for about 25 ms "
                               "and runs one rig at a time. Crossfade blends both rigs over 40 ms for a seamless change, "
                               "briefly using about twice the CPU.");
-    mTrails = new Button(IRECT(kLeft, 516, kLeft + 212, 548), [this](IControl*) {
+    mTrails = new Button(IRECT(kLeft, 532, kLeft + 212, 564), [this](IControl*) {
       const int id = PerformanceParam(grid_performance::Trails);
       PLUG()->SetParameterFromUI(id, PLUG()->GetParam(id)->Bool() ? 0. : 1.);
     }, "Trails: OFF");
     AddChildControl(mTrails)->SetTooltip("Let bypassed delays and reverbs ring out. New playing no longer reaches their tails. Saved with this rig, not as a user preference.");
-    mKeepDry = new Button(IRECT(kLeft + 224, 516, kLeft + 468, 548), [this](IControl*) {
+    mKeepDry = new Button(IRECT(kLeft + 222, 532, kLeft + 466, 564), [this](IControl*) {
       const int id = PerformanceParam(grid_performance::MixLaw);
       PLUG()->SetParameterFromUI(id, PLUG()->GetParam(id)->Bool() ? 0. : 1.);
     }, "Keep dry level: OFF");
@@ -4265,8 +4265,8 @@ public:
       AddChildControl(new Button(IRECT(left, kFooterTop, right, kFooterTop + kFooterHeight),
         [url](IControl* control) { control->GetUI()->OpenURL(url); }, label))->SetTooltip(help);
     };
-    link(kRight - 496, kRight - 336, "Documentation", CLAP_MANUAL_URL, "Open the NAM Grid documentation site.");
-    link(kRight - 324, kRight - 180, "Source code", PLUG_URL_STR, "Open the NAM Grid source repository.");
+    link(kRight - 492, kRight - 332, "Documentation", CLAP_MANUAL_URL, "Open the NAM Grid documentation site.");
+    link(kRight - 322, kRight - 178, "Source code", PLUG_URL_STR, "Open the NAM Grid source repository.");
     link(kRight - 168, kRight, "Report an issue", CLAP_SUPPORT_URL, "Report a problem or suggest an improvement.");
   }
   void Hide(bool hide) override
@@ -4340,16 +4340,17 @@ private:
   static constexpr std::array<nam_library::FileKind, 3> kKinds{
     nam_library::FileKind::NAM, nam_library::FileKind::IR, nam_library::FileKind::RigPreset};
   static constexpr float kLeft = grid_layout::pageLeft, kRight = grid_layout::pageRight;
-  inline static const std::array<IRECT, 3> kAddRects{IRECT(kRight - 428, 124, kRight - 290, 152), IRECT(kRight - 278, 124, kRight - 140, 152), IRECT(kRight - 128, 124, kRight, 152)};
-  static constexpr float kListTop = 164.f, kRowPitch = 38.f, kRowHeight = 32.f;
+  inline static const std::array<IRECT, 3> kAddRects{IRECT(kRight - 424, 106, kRight - 286, 134), IRECT(kRight - 276, 106, kRight - 138, 134), IRECT(kRight - 128, 106, kRight, 134)};
+  static constexpr float kListTop = 146.f, kRowPitch = 38.f, kRowHeight = 32.f;
   static constexpr float kOpenL = kRight - 156.f, kOpenR = kRight - 86.f, kRemoveL = kRight - 80.f, kRemoveR = kRight - 8.f;
   // Footer uses the same button height and spacing as the page options.
-  static constexpr float kFooterTop = grid_layout::height - 60.f, kFooterHeight = 32.f;
+  static constexpr float kFooterTop = grid_layout::height - 44.f, kFooterHeight = 32.f;
   // Five equal option buttons across the page.
   static IRECT OptionRect(int index)
   {
-    const float width = (kRight - kLeft - 4 * 12.f) / 5.f, left = kLeft + index * (width + 12.f);
-    return IRECT(left, 72, left + width, 104);
+    const float gap = grid_layout::pageGap;
+    const float width = (kRight - kLeft - 4 * gap) / 5.f, left = kLeft + index * (width + gap);
+    return IRECT(left, 54, left + width, 86);
   }
   // Explorer on Windows, Finder on macOS. A missing folder is created first, so opening never fails silently.
   void Reveal(const std::string& folder)
@@ -4359,7 +4360,7 @@ private:
     WDL_String path(folder.c_str());
     GetUI()->RevealPathInExplorerOrFinder(path, false);
   }
-  static constexpr int kRows = 7;
+  static constexpr int kRows = 8;
   struct Row { nam_library::FileKind kind; size_t index; std::string path; };
   std::vector<Row> Rows()
   {

@@ -4,6 +4,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Tightened margins and pane spacing on the library browser (modules, NAM captures, IR files and rig presets), Modulation and Settings pages, giving more space to folders, search results, details, modulation destinations and library folder lists.
+
 - Auto Swell’s **Legato chord retrigger** and **Round synth pluck** presets respond to quieter signals. Filter’s **Funk quack** retains more dry attack through hard strums.
 
 - **Pedal Drive** adds **Level match** to tame volume jumps as you change Style or Drive. **Rotary** adds **Wet output** to set rotor loudness independently of Drive and Mix. Both factory banks have been retuned. Existing rigs load with neutral values for both controls.

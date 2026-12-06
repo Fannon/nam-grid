@@ -929,7 +929,7 @@ private:
     g.PathClipRegion();
   }
   using ProfileCurve = std::vector<nam_library::CaptureProfilePoint>;
-  static constexpr int kProfileResponseHeight = 42, kProfileGainHeight = 48, kProfileAxisHeight = 14, kProfileSummaryHeight = 14;
+  static constexpr int kProfileResponseHeight = 54, kProfileGainHeight = 48, kProfileAxisHeight = 14, kProfileGap = 8;
   static constexpr double kProfileGainLowDb = -12., kProfileGainHighDb = 36.;
 
   static bool HasProfileSamples(const ProfileCurve& curve)
@@ -943,20 +943,14 @@ private:
                                     [](const auto& value) { return value.has_value(); });
   }
 
-  static bool HasCharacterRating(const std::optional<nam_library::CaptureCharacter>& character)
-  {
-    return character && (!character->gain.empty() || !character->pickResponse.empty() || !character->compression.empty());
-  }
-
   static int CaptureProfileHeight(const nam_library::CaptureProfile& profile,
                                   const std::optional<nam_library::CaptureCharacter>& character)
   {
     const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
     const bool dynamics = HasProfileSamples(profile.gainSweep) || HasPickDistortion(character);
     if (!frequency && !dynamics) return 0;
-    const bool rating = dynamics && HasCharacterRating(character);
     return 26 + (frequency ? kProfileResponseHeight + kProfileAxisHeight : 0)
-      + (rating ? kProfileSummaryHeight : 0) + (dynamics ? kProfileGainHeight + kProfileAxisHeight : 0);
+      + (frequency && dynamics ? kProfileGap : 0) + (dynamics ? kProfileGainHeight + kProfileAxisHeight : 0);
   }
 
   static float ProfileLevelX(float left, float right, double inputDbfs)
@@ -1149,7 +1143,6 @@ private:
     const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
     const bool gain = HasProfileSamples(profile.gainSweep);
     const bool dynamics = gain || pickDistortion;
-    const bool rating = dynamics && HasCharacterRating(character);
     g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 2.f, right, y + CaptureProfileHeight(profile, character) - 4.f), 4.f);
     y += 8.f;
     // The curves take the width their y-axis labels do not need, leaving only a
@@ -1161,32 +1154,9 @@ private:
     {
       DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
                       ProfileAxis::Frequency, 20000., profile.lowLevelBandHz);
-      y += kProfileResponseHeight + kProfileAxisHeight;
+      y += kProfileResponseHeight + kProfileAxisHeight + (dynamics ? kProfileGap : 0);
     }
     const auto style = Text(11.f, muted);
-    if (rating)
-    {
-      // Embed derived gain, pick-response and compression ratings directly above the dynamics diagram.
-      float rx = kDetailsTextL + 1.f;
-      if (!character->gain.empty())
-      {
-        const auto gainStyle = Text(11.f, ampColor);
-        g.DrawText(gainStyle, character->gain.c_str(), IRECT(rx, y - 1.f, plotRight, y + kProfileSummaryHeight - 1.f));
-        IRECT measured;
-        g.MeasureText(gainStyle, character->gain.c_str(), measured);
-        rx += measured.W();
-      }
-      std::string extra;
-      for (const std::string* part : {&character->pickResponse, &character->compression})
-        if (!part->empty())
-        {
-          if (!extra.empty() || !character->gain.empty()) extra += " | ";
-          extra += *part;
-        }
-      if (!extra.empty() && rx < plotRight - 10.f)
-        FittedText(g, style, extra.c_str(), IRECT(rx, y - 1.f, plotRight, y + kProfileSummaryHeight - 1.f));
-      y += kProfileSummaryHeight;
-    }
     if (dynamics)
     {
       const IRECT plot(left, y, plotRight, y + kProfileGainHeight);
@@ -1266,7 +1236,7 @@ private:
   static int IRProfileHeight(const nam_library::IRProfile& profile)
   {
     return 36 + kProfileGainHeight + kProfileAxisHeight
-      + (profile.response[0].empty() ? 0 : kProfileResponseHeight + kProfileAxisHeight);
+      + (profile.response[0].empty() ? 0 : kProfileResponseHeight + kProfileAxisHeight + kProfileGap);
   }
 
   static void DrawIRProfile(IGraphics& g, const nam_library::IRProfile& profile, float y, float right)
@@ -1282,7 +1252,7 @@ private:
     {
       DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
                       ProfileAxis::IRFrequency, std::min(20000., profile.rate / 2.));
-      y += kProfileResponseHeight + kProfileAxisHeight;
+      y += kProfileResponseHeight + kProfileAxisHeight + kProfileGap;
     }
     DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.decay, 1}, ProfileAxis::Decay, profile.duration);
     y += kProfileGainHeight + kProfileAxisHeight;

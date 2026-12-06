@@ -1859,17 +1859,39 @@ int main(int argc, char** argv)
         presetKey(cancel ? VK_ESCAPE : VK_RETURN);
         pumpFor(50);
       };
-      win_edit_menu::SelectNamedItem(editor, presetX, grid_layout::moduleButtonY, L"Snappy clean picking");
-      pumpFor(50);
-      auto chosen = save().config();
-      assert(chosen["Pre 1 Pedal Comp Sustain"] == 60. && chosen["Pre 1 Pedal Comp Attack"] == 0.);
-      assert(chosen["Pre 1 Pedal Comp Focus"] == -30. && chosen["Pre 1 Pedal Comp Level"] == 3.);
-      assert(chosen["Pre 1 Pedal Comp Blend"] == 100.);
-      assert(chosen["Pre 1 Pedal Comp Pickup"] == 1. && chosen["Pre 1 Enabled"] == 0. && chosen["Pre 2 Boost Gain"] == 5.);
-      win_edit_menu::SelectNamedItem(editor, presetX, grid_layout::moduleButtonY, L"Acoustic strumming");
-      pumpFor(50);
-      chosen = save().config();
-      assert(chosen["Pre 1 Pedal Comp Pickup"] == 2. && chosen["Pre 1 Pedal Comp Blend"] == 85.);
+      const auto assertCompRecall = [&](json expected) {
+        const auto actual = save().config();
+        for (int c = 0; c < static_cast<int>(SlotValues{}.size()); ++c)
+          if (module_presets::ModuleControl(SlotEffect::PedalComp, c))
+          {
+            const std::string key = std::string("Pre 1 ") + module_presets::ControlName(c);
+            const double wanted = expected.at(key).get<double>();
+            // Host normalization can introduce roundoff when the menu applies a value.
+            assert(std::abs(actual.at(key).get<double>() - wanted) <= 1.e-12 * std::max(1., std::abs(wanted)));
+            expected[key] = actual.at(key);
+          }
+        assert(actual == expected); // The menu must leave bypass and other slots alone.
+        return actual;
+      };
+      const auto selectFactoryComp = [&](std::string_view name) {
+        const auto presets = module_presets::For(SlotEffect::PedalComp);
+        const auto recipe = std::find_if(presets.begin(), presets.end(), [&](const auto& preset) { return name == preset.name; });
+        assert(recipe != presets.end());
+        auto expected = save().config();
+        const auto key = [](int control) { return std::string("Pre 1 ") + module_presets::ControlName(control); };
+        auto current = SlotDefaultValues(SlotEffect::PedalComp);
+        for (int c = 0; c < static_cast<int>(current.size()); ++c)
+          if (module_presets::ModuleControl(SlotEffect::PedalComp, c)) current[c] = expected.at(key(c)).get<double>();
+        const auto applied = module_presets::Apply(SlotEffect::PedalComp, *recipe, current);
+        for (int c = 0; c < static_cast<int>(applied.size()); ++c)
+          if (module_presets::ModuleControl(SlotEffect::PedalComp, c)) expected[key(c)] = applied[c];
+        const std::wstring menuLabel(name.begin(), name.end());
+        win_edit_menu::SelectNamedItem(editor, presetX, grid_layout::moduleButtonY, menuLabel.c_str());
+        pumpFor(50);
+        return assertCompRecall(std::move(expected));
+      };
+      selectFactoryComp("Snappy clean picking");
+      auto chosen = selectFactoryComp("Acoustic strumming");
       // User presets: Save current as... writes one JSON file under the first preset folder's
       // Module Presets; the menu lists it after the factory presets and applies it.
       const auto userFile = module_presets::UserFolder(presetRoot, SlotEffect::PedalComp) / "A Smoke squash.json";
@@ -1911,9 +1933,7 @@ int main(int argc, char** argv)
       load(changed); selectTile(170, 120);
       win_edit_menu::SelectNamedItem(editor, presetX, grid_layout::moduleButtonY, L"A Smoke squash");
       pumpFor(50);
-      chosen = save().config();
-      assert(chosen["Pre 1 Pedal Comp Sustain"] == 35. && chosen["Pre 1 Pedal Comp Pickup"] == 2.);
-      assert(chosen["Pre 1 Pedal Comp Blend"] == 85. && chosen["Pre 1 Enabled"] == 0.);
+      assertCompRecall(beforeName);
       // Smart Gate user presets include the learned profile, independent of slot.
       const auto assertGateRecall = [&](json expected, int slot) {
         const auto actual = save().config();

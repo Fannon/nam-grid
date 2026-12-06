@@ -1,7 +1,7 @@
 #pragma once
 
 // Modulation page (sources, macros and the matrix), the routing panel below the
-// grid, and the header scene buttons. Pages use the main editor's 24 px margins.
+// grid, and the header scene buttons. Pages share GridLayout.h's page margins.
 namespace grid_ui
 {
 inline void DrawFlowIcon(IGraphics& g, float x, float y, bool serial)
@@ -46,7 +46,7 @@ public:
   }
 };
 
-inline constexpr float pageLeft = grid_layout::pageLeft, pageRight = grid_layout::pageRight, pageTop = 72.f;
+inline constexpr float pageLeft = grid_layout::pageLeft, pageRight = grid_layout::pageRight, pageTop = 54.f;
 
 // Segmented page or source selector; the selected segment is raised.
 class Tabs : public IControl
@@ -980,13 +980,13 @@ public:
   void OnAttached() override
   {
     using namespace grid_ui; using namespace grid_performance;
-    AddChildControl(new Button(IRECT(pageRight - 80, 14, pageRight, 42), [this](IControl*) { Hide(true); }, "Close", Icon::Close))
+    AddChildControl(new Button(IRECT(pageRight - 80, grid_layout::pageHeaderTop, pageRight, grid_layout::pageHeaderBottom), [this](IControl*) { Hide(true); }, "Close", Icon::Close))
       ->SetTooltip("Close Modulation (Escape).");
     mSources = new Tabs(IRECT(pageLeft, pageTop, 452, pageTop + 26), {"LFO 1", "LFO 2", "Env 1", "Env 2", "Seq 1", "Seq 2"},
                         [this](int) { Show(); }, {SourceColor(SourceLFO1), SourceColor(SourceLFO2), SourceColor(SourceEnv1), SourceColor(SourceEnv2),
                                                SourceColor(SourceSeq1), SourceColor(SourceSeq2)});
     Add(mSources);
-    const IRECT display(pageLeft, 106, 452, 300);
+    const IRECT display(pageLeft, 90, 452, 294);
     for (int instance = 0; instance < sourceInstances; ++instance)
     {
       AddSource(instance ? SourceLFO2 : SourceLFO1, new LFODisplay(display, instance));
@@ -994,8 +994,8 @@ public:
       AddSource(instance ? SourceSeq2 : SourceSeq1, new StepEditor(display, instance));
     }
     const auto cell = [](int column, int row) {
-      const float x = pageLeft + 107.f * column, y = 310.f + grid_layout::knobRowPitch * row;
-      return IRECT(x, y, x + 107.f, y + grid_layout::knobBottom - grid_layout::knobTop);
+      const float x = pageLeft + 110.f * column, y = 304.f + grid_layout::knobRowPitch * row;
+      return IRECT(x, y, x + 110.f, y + grid_layout::knobBottom - grid_layout::knobTop);
     };
     const auto tip = [](IControl* control, const char* text) {
       if (text) control->SetTooltip(text);
@@ -1041,7 +1041,7 @@ public:
     }
     for (int i = 0; i < 4; ++i)
     {
-      auto* knob = new MacroKnob(IRECT(kIndexL + kMacroPitch * i, 492, kIndexL + kMacroPitch * (i + 1), 570), i, true);
+      auto* knob = new MacroKnob(IRECT(kIndexL + kMacroPitch * i, 486, kIndexL + kMacroPitch * (i + 1), 564), i, true);
       Add(knob);
       Add(new MacroLabel(knob->NameBounds(), i, true));
     }
@@ -1061,7 +1061,7 @@ public:
   {
     using namespace grid_ui; using namespace grid_performance;
     g.FillRect(background, mRECT);
-    IconLabel(g, Icon::Modulation, "Modulation", IRECT(pageLeft, 8, 300, 48), Text(23.f));
+    IconLabel(g, Icon::Modulation, "Modulation", IRECT(pageLeft, 4, 300, 44), Text(23.f));
     const auto columnLabel = [&](const char* label, float l, float r, EAlign align = EAlign::Near) {
       g.DrawText(Text(13.f, muted, align), label, IRECT(l, pageTop, r, pageTop + 26));
     };
@@ -1074,9 +1074,9 @@ public:
       WDL_String index; index.SetFormatted(8, "%d", row + 1);
       g.DrawText(Text(13.f, muted, EAlign::Center), index.Get(), IRECT(kIndexL, RowTop(row), kSourceL - 4, RowTop(row) + 32));
     }
-    g.DrawText(Text(17.f, accent), "Macros", IRECT(kIndexL, 464, pageRight, 488));
+    g.DrawText(Text(17.f, accent), "Macros", IRECT(kIndexL, 456, pageRight, 480));
     g.DrawText(Text(13.f, muted), "Right-click any module knob to modulate it. Alt-drag a modulated knob to change its depth.",
-               IRECT(pageLeft, grid_layout::visualizationBottom - 40, pageRight, grid_layout::visualizationBottom - 16));
+               IRECT(pageLeft, grid_layout::height - 34, pageRight, grid_layout::height - 12));
   }
   bool IsDirty() override
   {
@@ -1104,10 +1104,10 @@ public:
   }
 private:
   // Matrix columns: Destination takes the spare width; Depth, Via and Clear pin to the right margin.
-  static constexpr float kIndexL = 484.f, kSourceL = 504.f, kSourceR = 594.f;
-  static constexpr float kViaR = grid_layout::pageRight - 44.f, kViaL = kViaR - 34.f, kDepthR = kViaL - 6.f, kDepthL = kDepthR - 100.f;
-  static constexpr float kMacroPitch = (grid_layout::pageRight - 20.f - kIndexL) / 4.f;
-  static float RowTop(int row) { return 106.f + 44.f * row; }
+  static constexpr float kIndexL = 472.f, kSourceL = 492.f, kSourceR = 584.f;
+  static constexpr float kViaR = grid_layout::pageRight - 36.f, kViaL = kViaR - 34.f, kDepthR = kViaL - 6.f, kDepthL = kDepthR - 100.f;
+  static constexpr float kMacroPitch = (grid_layout::pageRight - kIndexL) / 4.f;
+  static float RowTop(int row) { return 90.f + 44.f * row; }
   IControl* Add(IControl* control) { AddChildControl(control); mControls.push_back(control); return control; }
   // Source controls are shown for their source tab only.
   IControl* AddSource(int source, IControl* control)

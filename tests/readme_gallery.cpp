@@ -290,7 +290,7 @@ static int Run(int argc, char** argv)
   if (browserTextSmoke)
   {
     select(2); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(500);
-    click(100,144); click(100,75);
+    click(100,130); click(100,64);
     for (char c : std::string("Very long capture"))
     {
       const auto mapped = VkKeyScanW(c); BYTE previous[256]{}, pressed[256]{};
@@ -301,8 +301,8 @@ static int Run(int argc, char** argv)
       SendMessage(editor, WM_KEYUP, LOBYTE(mapped), 0); SetKeyboardState(previous);
     }
     SendMessage(editor, WM_KEYDOWN, VK_RETURN, 0); play(150);
-    click(400,144); shot("browser-long-details");
-    mouse(400,144,false); SendMessage(editor, WM_MOUSEHOVER, 0, MAKELPARAM(400,144));
+    click(400,130); shot("browser-long-details");
+    mouse(400,130,false); SendMessage(editor, WM_MOUSEHOVER, 0, MAKELPARAM(400,130));
     HWND tooltip = nullptr;
     std::pair<HWND,HWND*> match{editor,&tooltip};
     EnumThreadWindows(GetCurrentThreadId(), [](HWND window, LPARAM data)->BOOL {
@@ -332,12 +332,12 @@ static int Run(int argc, char** argv)
   if (browserTextSmoke)
   {
     select(2); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(1500);
-    click(218, 448); play(2500); // Refresh the generated metadata fixture.
-    click(100, 144); // All folders, independent of the selected capture's context folder.
-    click(100, 75); MacEditorKey(editor, 0, "a", true);
+    click(190, 450); play(2500); // Refresh the generated metadata fixture.
+    click(100, 130); // All folders, independent of the selected capture's context folder.
+    click(100, 64); MacEditorKey(editor, 0, "a", true);
     for (const char c : std::string("Very long capture")) { const char key[]{c, 0}; MacEditorKey(editor, 0, key); }
     MacEditorKey(editor, 36, "\r"); play(300);
-    click(400, 144); play(500);
+    click(400, 130); play(500);
     shot("browser-long-details");
     plugin->stop_processing(plugin); plugin->deactivate(plugin);
     CloseMacEditor(editor, plugin, gui); plugin->destroy(plugin); entry->deinit(); dlclose(library);
@@ -348,9 +348,18 @@ static int Run(int argc, char** argv)
 
   if (pagesOnly)
   {
-    click(settingsX, 28); play(800); shot("settings"); click(grid_layout::pageCloseX, 28);
+    select(2); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(800);
+    shot("browser-nam"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
+    select(3); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(800);
+    shot("browser-ir"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
+    { const auto [x, y] = tile(4); click(x, y); } play(800);
+    shot("browser-modules"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
+    click(470, 28); play(500);
+    click(80, 130); click(190, 690); play(1500);
+    shot("browser-presets"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
+    click(settingsX, 28); play(800); shot("settings"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
     click((grid_layout::modulationLeft + grid_layout::modulationRight) / 2, grid_layout::headerY);
-    play(2000); shot("control"); click(grid_layout::pageCloseX, 28);
+    play(2000); shot("control"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
   }
   else if (filter.empty())
   {
@@ -362,14 +371,14 @@ static int Run(int argc, char** argv)
     select(12); play(3000); shot("eq");
     click(grid_layout::modeLeft + 82, grid_layout::optionsY); play(1000); shot("eq-shelf");
     click(grid_layout::modeLeft + 82, grid_layout::optionsY);
-    { const auto [x, y] = tile(4); click(x, y); } play(800); shot("browser-modules"); click(grid_layout::pageRight - 192, 448); // Cancel
+    { const auto [x, y] = tile(4); click(x, y); } play(800); shot("browser-modules"); click(grid_layout::pageRight - 202, 450); // Cancel
     click(470, 28); play(500);
     // The startup scan can finish before the demo presets above are written.
     // Rescan and select All folders so a recalled empty folder cannot hide them.
-    click(80, 144); click(190, 688); play(1500);
-    shot("browser-presets"); click(grid_layout::pageRight - 133, 688); // Close
-    click(settingsX, 28); play(800); shot("settings"); click(grid_layout::pageCloseX, 28);
-    click((grid_layout::modulationLeft + grid_layout::modulationRight) / 2, grid_layout::headerY); play(2000); shot("control"); click(grid_layout::pageCloseX, 28);
+    click(80, 130); click(190, 690); play(1500);
+    shot("browser-presets"); click(grid_layout::pageRight - 136, 690); // Close
+    click(settingsX, 28); play(800); shot("settings"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
+    click((grid_layout::modulationLeft + grid_layout::modulationRight) / 2, grid_layout::headerY); play(2000); shot("control"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
     constexpr int tunerX = (grid_layout::tunerLeft + grid_layout::tunerRight) / 2;
     sustained = true; play(500); click(tunerX, grid_layout::headerY); play(3000); shot("tuner"); click(tunerX, grid_layout::headerY);
     sustained = false;

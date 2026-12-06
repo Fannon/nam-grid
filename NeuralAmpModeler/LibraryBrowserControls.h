@@ -190,7 +190,7 @@ public:
   {
     using namespace grid_ui;
     // The title names the target, so the tabs share its row.
-    mTitle = new HintLabel(IRECT(24, 8, 240, 48), "Library browser", Text(24.f),
+    mTitle = new HintLabel(IRECT(kFolderL, 4, kListL - 8, 44), "Library browser", Text(24.f),
       "Select to inspect. Double-click or Enter to load. Up/Down and Page Up/Down browse; Ctrl/Cmd+F searches; Escape closes.", Icon::Browse);
     AddChildControl(mTitle);
     mDetailsHeading = new HintLabel(IRECT(kDetailsTextL, kPanelTop, kDetailsRight, kListTop), "", Text(), "");
@@ -214,7 +214,7 @@ public:
         modules->captures.push_back(std::move(item));
       }
     mModules = modules;
-    for (int row = 0; row < (grid_layout::height - 12 - kListTop) / kRowHeight; ++row)
+    for (int row = 0; row < (grid_layout::height - grid_layout::pageGap - static_cast<int>(kListTop)) / static_cast<int>(kRowHeight); ++row)
     {
       auto* hint = new NAMBrowserResultHoverControl(
         [this](float x, float y, const IMouseMod& mod) { OnMouseDown(x, y, mod); },
@@ -224,10 +224,10 @@ public:
     }
     // "..." marks the actions that open a file dialog. Save as is a rig action, top right;
     // Open file is the alternative to searching, so it sits beside the search field.
-    mSave = new Button(IRECT(grid_layout::width - 224, 14, grid_layout::width - 112, 42), [this](IControl*) { PLUG()->PromptRigPreset(true); }, "Save as...", Icon::Save);
+    mSave = new Button(IRECT(kDetailsR - 200, grid_layout::pageHeaderTop, kDetailsR - 88, grid_layout::pageHeaderBottom), [this](IControl*) { PLUG()->PromptRigPreset(true); }, "Save as...", Icon::Save);
     mSave->SetTooltip("Save the current rig as a new preset file.");
     AddChildControl(mSave);
-    mFile = new Button(IRECT(grid_layout::width - 136, 58, grid_layout::width - 24, 92), [this](IControl*) { ChooseFile(); }, "Open file...");
+    mFile = new Button(IRECT(kDetailsR - 112, kSearchTop, kDetailsR, kSearchBottom), [this](IControl*) { ChooseFile(); }, "Open file...");
     mFile->SetTooltip("Choose a file outside the library folders.");
     AddChildControl(mFile);
     for (int i = 0; i < 4; ++i)
@@ -237,7 +237,7 @@ public:
       }, i == 0 ? "Modules" : i == 1 ? "NAM captures" : i == 2 ? "IR files" : "Presets");
       AddChildControl(mTabs[i]);
     }
-    mSearch = new NAMBrowserSearchControl(IRECT(24, 58, grid_layout::width - 24, 92), [this](const std::string& text) {
+    mSearch = new NAMBrowserSearchControl(IRECT(kFolderL, kSearchTop, kDetailsR, kSearchBottom), [this](const std::string& text) {
       if (View().query != text) { View().selected.clear(); View().scroll = 0; }
       View().query = text; Rebuild();
     }, [this] { Hide(true); });
@@ -274,7 +274,7 @@ public:
     mCancel = new Button(IRECT(), [this](IControl*) { Hide(true); }, "Cancel");
     AddChildControl(mCancel);
     // The same action top right, where every full page has its Close.
-    mTopCancel = new Button(IRECT(grid_layout::width - 104, 14, grid_layout::width - 24, 42), [this](IControl*) { Hide(true); }, "Cancel", Icon::Close);
+    mTopCancel = new Button(IRECT(kDetailsR - 80, grid_layout::pageHeaderTop, kDetailsR, grid_layout::pageHeaderBottom), [this](IControl*) { Hide(true); }, "Cancel", Icon::Close);
     AddChildControl(mTopCancel);
     mApply = new Button(IRECT(), [this](IControl*) { LoadSelected(); }, "Apply");
     AddChildControl(mApply);
@@ -395,28 +395,28 @@ public:
     g.FillRect(background, mRECT);
     for (int i = 0; i < 4; ++i)
       if (mKind == kTabs[i] && !mTabs[i]->IsHidden())
-      { const auto r = mTabs[i]->GetRECT(); g.FillRect(accent, IRECT(r.L, r.B + 3, r.R, r.B + 5)); }
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(24, kPanelTop, 234, ListBottom()), 4);
+      { const auto r = mTabs[i]->GetRECT(); g.FillRect(accent, IRECT(r.L, r.B + 2, r.R, r.B + 4)); }
+    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kFolderL, kPanelTop, kFolderR, ListBottom()), 4);
     g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kListL, kPanelTop, kListR, ListBottom()), 4);
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, grid_layout::pageRight, ListBottom()), 4);
+    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, kDetailsR, ListBottom()), 4);
     const char* folders = mKind == nam_library::FileKind::Module ? "FX CATEGORIES"
                         : mKind == nam_library::FileKind::RigPreset ? "PRESET FOLDERS"
                         : mKind == nam_library::FileKind::IR ? "IR FOLDERS" : "NAM FOLDERS";
-    g.DrawText(Text(13.f, muted), folders, IRECT(36, kPanelTop, 224, kListTop));
+    g.DrawText(Text(13.f, muted), folders, IRECT(kFolderTextL, kPanelTop, kFolderR - 10.f, kListTop));
     const auto count = std::to_string(mResults.size()) + (mResults.size() == 1 ? " RESULT" : " RESULTS");
-    g.DrawText(Text(13.f, muted), PLUG()->IsLibraryScanning() ? "SCANNING..." : count.c_str(), IRECT(262, kPanelTop, 470, kListTop));
-    if (HasSources()) g.DrawLine(border.WithOpacity(.6f), 36, FolderBottom() + 2, 222, FolderBottom() + 2);
+    g.DrawText(Text(13.f, muted), PLUG()->IsLibraryScanning() ? "SCANNING..." : count.c_str(), IRECT(kListL + 12.f, kPanelTop, kListR - 246.f, kListTop));
+    if (HasSources()) g.DrawLine(border.WithOpacity(.6f), kFolderTextL, FolderBottom() + 2, kFolderR - 12.f, FolderBottom() + 2);
     for (int row = 0; row < FolderRows() && View().folderScroll + row < mFolders.size(); ++row)
     {
       const auto& folder = mFolders[View().folderScroll + row];
       const float y = kListTop + row * kRowHeight;
       const bool selected = nam_library::SamePath(folder.path, View().folder);
-      if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(26, y, 225, y + kRowHeight));
+      if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kFolderL + 2.f, y, kFolderScrollL, y + kRowHeight));
       if (!folder.path.empty() && mExpandableFolders.count(folder.path))
       {
         // Open folders point down, folded folders point at their hidden children.
         const bool open = !mCollapsedFolders.count(folder.path);
-        const float cx = 36.f + std::min(folder.depth, 7) * 12 - 9.f, cy = y + kRowHeight * .5f;
+        const float cx = kFolderTextL + std::min(folder.depth, 7) * 12.f - 9.f, cy = y + kRowHeight * .5f;
         g.PathMoveTo(cx + (open ? -3.5f : -2.5f), cy + (open ? -2.5f : -3.5f));
         g.PathLineTo(cx + (open ? 3.5f : 2.5f), cy + (open ? -2.5f : 0.f));
         g.PathLineTo(cx + (open ? 0.f : -2.5f), cy + (open ? 2.5f : 3.5f));
@@ -424,7 +424,7 @@ public:
         g.PathFill(muted);
       }
       FittedText(g, Text(14.f, selected ? accent : text), folder.label.c_str(),
-                 IRECT(36.f + std::min(folder.depth, 7) * 12, y, 218, y + kRowHeight));
+                 IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR, y + kRowHeight));
     }
     for (int row = 0; row < Rows() && View().scroll + row < mResults.size(); ++row)
     {
@@ -440,7 +440,7 @@ public:
       FittedText(g, Text(14.f, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, module ? kListR - 130 : kNameR, y + kRowHeight));
       if (module) FittedText(g, Text(12.f, muted, EAlign::Far), nam_library::PathText(file.relative.parent_path()).c_str(), IRECT(kListR - 122, y, kNameR, y + kRowHeight));
     }
-    Scrollbar(g, 225, FolderBottom(), View().folderScroll, mFolders.size(), FolderRows());
+    Scrollbar(g, kFolderScrollL, FolderBottom(), View().folderScroll, mFolders.size(), FolderRows());
     Scrollbar(g, kListScrollL, ListBottom(), View().scroll, mResults.size(), Rows());
     DrawDetails(g);
     if (mResults.empty())
@@ -479,8 +479,8 @@ public:
             { View().folderScroll = std::max(0, i - FolderRows() + 1); break; }
         mSearch->Focus(); return;
       }
-    const bool folderColumn = x >= 24 && x <= 234 && y < FolderBottom();
-    if (folderColumn && x >= 225) { mDrag = 1; DragScroll(y); return; }
+    const bool folderColumn = x >= kFolderL && x <= kFolderR && y < FolderBottom();
+    if (folderColumn && x >= kFolderScrollL) { mDrag = 1; DragScroll(y); return; }
     if (x >= kListScrollL && x <= kListR) { mDrag = 2; DragScroll(y); return; }
     if (folderColumn)
     {
@@ -503,7 +503,7 @@ public:
   }
   void OnMouseDblClick(float x, float y, const IMouseMod& mod) override
   {
-    if (y >= kListTop && y < FolderBottom() && x >= 24 && x <= 225)
+    if (y >= kListTop && y < FolderBottom() && x >= kFolderL && x <= kFolderScrollL)
     {
       // Double-click folds a folder row, hiding or restoring its descendants.
       const int index = View().folderScroll + static_cast<int>((y - kListTop) / kRowHeight);
@@ -570,24 +570,36 @@ public:
 private:
   // Panels share one header row; lists start below it. Footer buttons pin to the panel bottom,
   // which moves with the page height (audition above the editor, or full-height presets).
-  static constexpr float kRowHeight = 25.f, kPanelTop = 104.f, kListTop = 132.f;
-  // Columns: folders, results and details. The results take the spare width, for long filenames.
-  static constexpr float kListL = 250.f, kDetailsL = grid_layout::pageRight - 264.f, kListR = kDetailsL - 16.f;
-  static constexpr float kListScrollL = kListR - 9.f, kNameL = 286.f, kNameR = kListR - 20.f;
+  static constexpr float kRowHeight = 25.f;
+  static constexpr float kSearchTop = grid_layout::pageHeaderBottom + grid_layout::pageGap;
+  static constexpr float kSearchBottom = kSearchTop + 32.f;
+  static constexpr float kPanelTop = kSearchBottom + grid_layout::pageGap;
+  static constexpr float kListTop = kPanelTop + 28.f;
+  // Columns: folders, results and details. Outer margins match full pages; pane gaps use pageGap.
+  static constexpr float kFolderL = grid_layout::pageLeft, kFolderR = kFolderL + 220.f;
+  static constexpr float kFolderScrollL = kFolderR - 9.f, kFolderTextL = kFolderL + 12.f, kFolderTextR = kFolderR - 16.f;
+  static constexpr float kListL = kFolderR + grid_layout::pageGap;
+  static constexpr float kDetailsR = grid_layout::pageRight, kDetailsL = kDetailsR - 272.f;
+  static constexpr float kListR = kDetailsL - grid_layout::pageGap;
+  static constexpr float kListScrollL = kListR - 9.f, kNameL = kListL + 36.f, kNameR = kListR - 20.f;
   static constexpr float kDetailsTextL = kDetailsL + 12.f, kDetailsValueL = kDetailsL + 84.f;
   // Details content keeps the same inset on both sides; the scrollbar sits inside
   // the right inset, level with the footer actions.
-  static constexpr float kDetailsRight = grid_layout::pageRight - 12.f;
-  static constexpr float kDetailsScrollX = grid_layout::pageRight - 9.f;
+  static constexpr float kDetailsRight = kDetailsR - 12.f;
+  static constexpr float kDetailsScrollX = kDetailsR - 9.f;
   // The star sits in the row's left margin, clear of the name text.
-  static constexpr float kStarCenter = 270.f, kStarLeft = 256.f, kStarRight = 284.f;
+  static constexpr float kStarLeft = kListL + 6.f, kStarCenter = kListL + 20.f, kStarRight = kListL + 34.f;
   int Rows() const { return static_cast<int>((ListBottom() - kListTop) / kRowHeight); }
   int FolderRows() const { return static_cast<int>((FolderBottom() - kListTop) / kRowHeight); }
-  float ListBottom() const { return mRECT.B - 12.f; }
+  float ListBottom() const { return mRECT.B - grid_layout::pageGap; }
   float FooterTop() const { return ListBottom() - 40.f; }
   bool HasSources() const { return mKind != nam_library::FileKind::Module; }
   float FolderBottom() const { return HasSources() ? FooterTop() - 6.f : ListBottom(); }
-  static IRECT TabBounds(int position) { return IRECT(256.f + position * 124, 14, 372.f + position * 124, 42); }
+  static IRECT TabBounds(int position)
+  {
+    return IRECT(kListL + position * 124.f, grid_layout::pageHeaderTop,
+                 kListL + 116.f + position * 124.f, grid_layout::pageHeaderBottom);
+  }
   void Layout()
   {
     const bool preset = mKind == nam_library::FileKind::RigPreset;
@@ -615,13 +627,16 @@ private:
     mFoldersButton->Hide(!HasSources());
     mRescan->Hide(!HasSources());
     const float top = FooterTop() + 6.f, bottom = ListBottom() - 6.f;
-    mFoldersButton->SetTargetAndDrawRECTs(IRECT(32, top, 148, bottom));
-    mRescan->SetTargetAndDrawRECTs(IRECT(156, top, 226, bottom));
-    mSearch->SetTargetAndDrawRECTs(IRECT(24, 58, HasSources() ? grid_layout::width - 144 : grid_layout::width - 24, 92));
+    mFoldersButton->SetTargetAndDrawRECTs(IRECT(kFolderL + 8.f, top, kFolderR - 90.f, bottom));
+    mRescan->SetTargetAndDrawRECTs(IRECT(kFolderR - 82.f, top, kFolderR - 8.f, bottom));
+    mSearch->SetTargetAndDrawRECTs(IRECT(kFolderL, kSearchTop, HasSources() ? kDetailsR - 120.f : kDetailsR, kSearchBottom));
     // Presets add Delete to the footer actions, left of Close and Load.
-    mDelete->SetTargetAndDrawRECTs(IRECT(kDetailsL + 8, top, kDetailsL + 78, bottom));
-    mCancel->SetTargetAndDrawRECTs(preset ? IRECT(kDetailsL + 86, top, grid_layout::width - 112, bottom) : IRECT(kDetailsL + 8, top, grid_layout::width - 152, bottom));
-    mApply->SetTargetAndDrawRECTs(preset ? IRECT(grid_layout::width - 104, top, grid_layout::width - 32, bottom) : IRECT(grid_layout::width - 144, top, grid_layout::width - 32, bottom));
+    const float detailsMid = (kDetailsL + kDetailsR) * .5f;
+    mDelete->SetTargetAndDrawRECTs(IRECT(kDetailsL + 8.f, top, kDetailsL + 88.f, bottom));
+    mCancel->SetTargetAndDrawRECTs(preset ? IRECT(kDetailsL + 96.f, top, kDetailsR - 96.f, bottom)
+                                          : IRECT(kDetailsL + 8.f, top, detailsMid - 4.f, bottom));
+    mApply->SetTargetAndDrawRECTs(preset ? IRECT(kDetailsR - 88.f, top, kDetailsR - 8.f, bottom)
+                                         : IRECT(detailsMid + 4.f, top, kDetailsR - 8.f, bottom));
     SyncResultHints();
   }
   void SyncResultHints()

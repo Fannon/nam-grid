@@ -26,9 +26,11 @@ inline constexpr int modulationRight = tunerLeft - 6, modulationLeft = modulatio
 inline constexpr int presetLeft = 269, presetRight = modulationLeft - 164;
 inline constexpr int previousLeft = presetRight + 6, nextLeft = previousLeft + 32, arrowWidth = 28;
 inline constexpr int newLeft = nextLeft + 40, saveLeft = newLeft + 34, fileButtonWidth = 28;
-// Full pages (Settings, Modulation, the library browser) share these margins and a Close button
-// at the top right.
-inline constexpr int pageLeft = 24, pageRight = width - 24, pageCloseX = pageRight - 40;
+// Full pages (Settings, Modulation, the library browser) share these margins, a 28 px header
+// row and a Close/Cancel button at the top right.
+inline constexpr int pageLeft = 12, pageRight = width - 12, pageCloseX = pageRight - 40;
+inline constexpr int pageHeaderTop = 10, pageHeaderBottom = 38, pageHeaderY = (pageHeaderTop + pageHeaderBottom) / 2;
+inline constexpr int pageGap = 10;
 inline constexpr int SceneX(int scene) { return sceneLeft + scenePitch * scene + sceneWidth / 2; }
 inline constexpr int cardTop = 64, rowPitch = 104, cardHeight = 80;
 inline constexpr int editorTop = 480, editorBottom = height - 24;

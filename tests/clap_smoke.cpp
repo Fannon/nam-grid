@@ -52,7 +52,7 @@ constexpr int kToggleX = grid_layout::cardLeft + 20;
 constexpr int kRoutingCenterX = (grid_layout::visualizationLeft + grid_layout::visualizationRight) / 2;
 constexpr int kLaneMuteX = kRoutingCenterX + 75, kLaneSoloX = kRoutingCenterX + 98;
 // Delete is the first footer action under the rig preset browser's details panel.
-constexpr int kPresetDeleteX = grid_layout::pageRight - 221;
+constexpr int kPresetDeleteX = grid_layout::pageRight - 224;
 int main(int argc, char** argv)
 {
   std::cout << std::unitbuf;
@@ -1654,11 +1654,11 @@ int main(int argc, char** argv)
     hover(800,630); capture("routing-split-hover.bmp");
     click((grid_layout::settingsLeft + grid_layout::settingsRight)/2, grid_layout::headerY);
     capture("settings-rig-behaviour.bmp");
-    click(130,532); click(370,532);
+    click(130, 548); click(370, 548);
     assert(save().config()["Trails"] == 1. && save().config()["Mix Law"] == 1.);
     capture("settings-rig-behaviour-on.bmp");
     assert(save().config()["Trails"] == 1. && save().config()["Mix Law"] == 1.);
-    click(kCloseX, 28);
+    click(kCloseX, grid_layout::pageHeaderY);
     for (const auto effect : {SlotEffect::ToneEQ, SlotEffect::Multiband, SlotEffect::PedalDrive,
                               SlotEffect::Wah, SlotEffect::RingMod, SlotEffect::OutboardChannel})
     {
@@ -2114,7 +2114,7 @@ int main(int argc, char** argv)
   }
   if (browserOnly)
   {
-    click(kSettingsX, 28); click(138, 88); click(kCloseX, 28);
+    click(kSettingsX, 28); click(138, 70); click(kCloseX, grid_layout::pageHeaderY);
     pumpFor(250); // Exercise configured sources even when the user's startup rescan is off.
   }
   if (!browserOnly)
@@ -2198,7 +2198,7 @@ int main(int argc, char** argv)
         }
     load(browserState);
     std::cout << "Slot edit menus passed; checking module menus\n";
-    click(kSettingsX, 28); click(138, 88); click(kCloseX, 28); // Rescan all from library settings.
+    click(kSettingsX, 28); click(138, 70); click(kCloseX, grid_layout::pageHeaderY); // Rescan all from library settings.
     pumpFor(250);
     // Recall follows the saved content even when the old filename disappeared or
     // now points at another model. Both loader types resolve through the index.
@@ -2353,7 +2353,7 @@ int main(int argc, char** argv)
     InvalidateRect(editor, nullptr, FALSE); UpdateWindow(editor);
   };
   const auto enterBrowserSearch = [&](const std::string& query) {
-    click(200, 75);
+    click(200, 64);
     typeBrowserSearch(query);
   };
   const auto chooseBrowserItem = [&](const std::string& query) {
@@ -2390,7 +2390,7 @@ int main(int argc, char** argv)
   click(170, 120);
   typeBrowserSearch("ZZNOSUCHMODULE"); keyAtEditor(VK_RETURN);
   // Clearing a committed query must leave search ready for immediate typing.
-  click(grid_layout::width - 43, 75);
+  click(grid_layout::pageRight - 19, 64);
   typeBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN); keyAtEditor(VK_RETURN);
   assert(save().config()["SlotEffects"][0] == static_cast<int>(SlotEffect::ConsoleEQ));
   auto browserCurrent = browserState;
@@ -2410,8 +2410,8 @@ int main(int argc, char** argv)
   keyAtEditor(VK_RETURN); keyAtEditor(VK_RETURN);
   assert(std::filesystem::path(save().config()["SlotPaths"][0].get<std::string>()) == librarySecond);
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
-  click(560, 28); // Cell context allows IR, but offers no complete rig presets.
-  click(680, 28); // A hidden preset tab must not accept input.
+  click(548, grid_layout::pageHeaderY); // Cell context allows IR, but offers no complete rig presets.
+  click(672, grid_layout::pageHeaderY); // A hidden preset tab must not accept input.
   typeBrowserSearch("CABINET"); keyAtEditor(VK_RETURN); keyAtEditor(VK_RETURN); // Type immediately after switching tabs.
   assert(save().config()["SlotEffects"][0] == static_cast<int>(SlotEffect::CabinetIR));
   assert(std::filesystem::path(save().config()["SlotPaths"][0].get<std::string>()) == libraryIR);
@@ -2545,7 +2545,7 @@ int main(int argc, char** argv)
   dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
   const auto editedBass = liveValue("Pre 1 EQ Bass");
   enterBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN);
-  click(grid_layout::width - 43, 75); // The Modules search cross follows the window width.
+  click(grid_layout::pageRight - 19, 64); // The Modules search cross follows the window width.
   enterBrowserSearch("GUITAR EQ"); keyAtEditor(VK_RETURN);
   assert(std::abs(liveValue("Pre 1 EQ Bass") - editedBass) < .01);
   keyAtEditor(VK_ESCAPE);
@@ -2562,25 +2562,25 @@ int main(int argc, char** argv)
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
   enterBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN);
   assert(save().config()["SlotEffects"][0] != static_cast<int>(SlotEffect::ConsoleEQ)); // Auditioned, not saved.
-  click(kCloseX, 28);
+  click(kCloseX, grid_layout::pageHeaderY);
   assert(save().config()["Pre 1 EQ Bass"] == 6.);
   dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0)); // The browser closed: the editor takes gestures again.
   assert(save().config()["Pre 1 EQ Bass"] != 6.);
   load(moduleBrowser); selectTile(170, 120);
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
   enterBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN);
-  SendMessage(editor, WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(400, 144));
-  SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(400, 144)); pumpFor(100);
+  SendMessage(editor, WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(400, 130));
+  SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(400, 130)); pumpFor(100);
   assert(save().config()["SlotEffects"][0] == static_cast<int>(SlotEffect::ConsoleEQ));
   load(moduleBrowser); selectTile(170, 120);
   const auto beforeLibraryAudition = save().config();
   click(kSettingsX, 28); // Browse from settings must audition the selected slot too.
-  click(grid_layout::pageRight - 168, 28);
-  click(310, 28); // Modules tab
+  click(grid_layout::pageRight - 166, grid_layout::pageHeaderY);
+  click(300, grid_layout::pageHeaderY); // Modules tab
   enterBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN);
   dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
   assert(save().config() == beforeLibraryAudition);
-  click(680, 28); // Switching to complete rigs cancels the slot audition.
+  click(672, grid_layout::pageHeaderY); // Switching to complete rigs cancels the slot audition.
   assert(save().config() == beforeLibraryAudition);
   assert(std::abs(liveValue("Pre 1 EQ Bass") - 6.) < .01);
   keyAtEditor(VK_ESCAPE);
@@ -2747,11 +2747,11 @@ int main(int argc, char** argv)
   // Preset folders are added in Library & settings; the browser links there.
   click(470, 28);
   click(430, 28); // Preset context shows no tabs, so no NAM tab here.
-  click(100, 688); // Manage folders opens settings.
-  win_file_dialog::Choose(presetDirectory, [&] { click(grid_layout::pageRight - 64, 138); }, false, true);
+  click(100, 690); // Manage folders opens settings.
+  win_file_dialog::Choose(presetDirectory, [&] { click(grid_layout::pageRight - 64, 120); }, false, true);
   pumpFor(250);
   assert(userFolders().presetFolders == pathTexts({presetDirectory})); // Saved for this user, not the project.
-  click(kCloseX, 28); click(470, 28);
+  click(kCloseX, grid_layout::pageHeaderY); click(470, 28);
   if (argc == 4) CaptureEditor(editor, std::filesystem::path(argv[3]) / "browser-presets.bmp");
   chooseBrowserItem("SECOND RIG");
   assert(save().config()["Output"] == -10. && userFolders().presetFolders.size() == 1);
@@ -2762,7 +2762,7 @@ int main(int argc, char** argv)
   if (save().config()["PresetName"] != "Clean rig" || save().config()["Output"] != -8.)
     std::cerr << "Previous preset: " << save().config()["PresetName"] << ", output=" << save().config()["Output"] << '\n';
   assert(save().config()["PresetName"] == "Clean rig" && save().config()["Output"] == -8.);
-  click(470, 28); enterBrowserSearch("SECOND RIG"); keyAtEditor(VK_RETURN); click(grid_layout::width - 68, 688); // Load button.
+  click(470, 28); enterBrowserSearch("SECOND RIG"); keyAtEditor(VK_RETURN); click(grid_layout::pageRight - 48, 690); // Load button.
   assert(save().config()["PresetName"] == "Second rig");
   click(kPreviousX, grid_layout::headerY);
   if (argc == 4) CaptureEditor(editor, std::filesystem::path(argv[3]) / "preset-gains.bmp");
@@ -2845,14 +2845,14 @@ int main(int argc, char** argv)
   switchB["SlotEffects"][0] = static_cast<int>(SlotEffect::TubeBoost); switchB["Output"] = -6.;
   rig_preset::Write(switchDirectory / "Switch A.ngrid", switchA);
   rig_preset::Write(switchDirectory / "Switch B.ngrid", switchB);
-  click(470, 28); click(218, 688); // Rescan, beside Manage folders, picks up the new folder.
+  click(470, 28); click(190, 690); // Rescan, beside Manage folders, picks up the new folder.
   pumpFor(500);
   chooseBrowserItem("SWITCH A");
   assert(save().config()["PresetName"] == "Switch A");
   measureSwitch(false);
-  click(kSettingsX, 28); click(grid_layout::pageRight - 100, 88); click(kCloseX, 28); // Library & settings: Preset switch -> Crossfade.
+  click(kSettingsX, 28); click(grid_layout::pageRight - 100, 70); click(kCloseX, grid_layout::pageHeaderY); // Library & settings: Preset switch -> Crossfade.
   measureSwitch(true);
-  click(470, 28); click(100, 144); chooseBrowserItem("CLEAN RIG"); // All folders, then search.
+  click(470, 28); click(100, 130); chooseBrowserItem("CLEAN RIG"); // All folders, then search.
   assert(save().config()["PresetName"] == "Clean rig");
   std::cout << "Preset switch short fade and crossfade passed\n";
   // Shift-click on header Save writes over the loaded preset file without a dialog.
@@ -3372,17 +3372,17 @@ int main(int argc, char** argv)
     CaptureEditor(editor, std::filesystem::path(argv[3]) / "grid.bmp");
   const auto beforeSettings = save().config();
   click(kSettingsX, 36);
-  click(510, 88); // Global visualizations off.
+  click(510, 70); // Global visualizations off.
   assert(save().config() == beforeSettings); // Editor preference is outside the rig.
-  click(510, 88); // Restore preference for subsequent tests/previews.
+  click(510, 70); // Restore preference for subsequent tests/previews.
   if (argc == 4)
     CaptureEditor(editor, std::filesystem::path(argv[3]) / "settings.bmp");
   dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0)); // NAM Input underneath; the settings reference dial starts below this point.
   assert(save().config() == beforeSettings);
-  click(kCloseX, 28);
+  click(kCloseX, grid_layout::pageHeaderY);
   click(kSettingsX, 36);
   // Escape closes settings so the selected module becomes editable again.
-  SendMessage(editor, WM_MOUSEMOVE, 0, MAKELPARAM(kCloseX, 28));
+  SendMessage(editor, WM_MOUSEMOVE, 0, MAKELPARAM(kCloseX, grid_layout::pageHeaderY));
   SendMessage(editor, WM_KEYDOWN, VK_ESCAPE, static_cast<LPARAM>(MapVirtualKey(VK_ESCAPE, MAPVK_VK_TO_VSC)) << 16);
   pumpFor(100);
   dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
@@ -3584,20 +3584,20 @@ int main(int argc, char** argv)
   click(kModulationX, grid_layout::headerY); // Modulation
   {
     const auto before = save().config();
-    click(131, 84); // LFO 2
-    dragAt(185, 355);
+    click(122, 67); // LFO 2
+    dragAt(177, 347);
     assert(save().config()["LFO 2 Rate"] != before["LFO 2 Rate"]);
     assert(save().config()["LFO Rate"] == before["LFO Rate"]);
-    click(274, 84); // Env 2
-    dragAt(185, 355);
+    click(269, 67); // Env 2
+    dragAt(177, 347);
     assert(save().config()["Envelope 2 Sensitivity"] != before["Envelope 2 Sensitivity"]);
     assert(save().config()["Envelope Sensitivity"] == before["Envelope Sensitivity"]);
-    click(416, 84); // Seq 2
-    dragAt(410, 230);
+    click(415, 67); // Seq 2
+    dragAt(410, 220);
     assert(save().config()["Sequencer 2 Step 8"] != before["Sequencer 2 Step 8"]);
     assert(save().config()["Sequencer Step 8"] == before["Sequencer Step 8"]);
     if (argc == 4) CaptureEditor(editor, std::filesystem::path(argv[3]) / "modulation-seq2.bmp");
-    click(60, 84); // LFO 1
+    click(49, 67); // LFO 1
   }
   {
     using namespace grid_performance;
@@ -3614,23 +3614,23 @@ int main(int argc, char** argv)
     const auto position = [&](int source) {
       return static_cast<int>(std::find(sourceMenuOrder.begin(), sourceMenuOrder.end(), source) - sourceMenuOrder.begin());
     };
-    win_edit_menu::SelectChoice(editor, 550, 121, choices, position(SourceLFO2), position(named["Mod 1 Source"].get<int>()));
+    win_edit_menu::SelectChoice(editor, 538, 106, choices, position(SourceLFO2), position(named["Mod 1 Source"].get<int>()));
     pumpFor(30);
     assert(save().config()["Mod 1 Source"] == SourceLFO2);
-    win_edit_menu::SelectChoice(editor, grid_layout::pageRight - 61, 121, choices, position(SourceEnv2), position(named["Mod 1 Via"].get<int>()));
+    win_edit_menu::SelectChoice(editor, grid_layout::pageRight - 53, 106, choices, position(SourceEnv2), position(named["Mod 1 Via"].get<int>()));
     pumpFor(30);
     assert(save().config()["Mod 1 Via"] == SourceEnv2); // Compact second-bank label must draw safely.
-    win_edit_menu::SelectChoice(editor, 550, 121, choices, position(SourceMacro1), position(SourceLFO2));
+    win_edit_menu::SelectChoice(editor, 538, 106, choices, position(SourceMacro1), position(SourceLFO2));
     pumpFor(30);
     assert(save().config()["Mod 1 Source"] == SourceMacro1);
     const bool sync = save().config()["LFO Sync"].get<double>() >= .5;
-    click(291, 350);
+    click(287, 344);
     assert((save().config()["LFO Sync"].get<double>() >= .5) != sync);
     load(before);
   }
-  dragAt(grid_layout::pageRight - 134, 121); // Matrix row 1 depth
+  dragAt(grid_layout::pageRight - 126, 106); // Matrix row 1 depth
   assert(save().config()["Mod 1 Depth"] > 0.);
-  click(kCloseX, 28); // Close overlay
+  click(kCloseX, grid_layout::pageHeaderY); // Close overlay
   // Right-click a knob to modulate it: the routing panel (still open) has Lane A level, which
   // takes the first free row.
   win_edit_menu::SelectNamedItem(editor, grid_layout::KnobX(0), grid_layout::KnobGestureY(0), L"Modulate with Macro 1", true);
@@ -3700,7 +3700,7 @@ int main(int argc, char** argv)
   unequal["SlotPaths"][4] = libraryFirst.string();
   unequal["SlotPaths"][5] = libraryFirst.string();
   load(unequal);
-  click(kSettingsX, 28); click(138, 88); click(kCloseX, 28); pumpFor(250);
+  click(kSettingsX, 28); click(138, 70); click(kCloseX, grid_layout::pageHeaderY); pumpFor(250);
   assert(plugin->activate(plugin, 44100., 1, 512));
   assert(plugin->start_processing(plugin));
   process.frames_count = 512;

@@ -56,9 +56,10 @@ void TestExpandedDelayPreview()
     assert(first != audio[0].end() && std::abs(preview.first * rate - (first - audio[0].begin())) < 3.);
   }
   const auto plain = GrainFragments(0, 400., 80., .5, 0., 0., 0., 2.);
-  assert(plain.firstPass >= 2 && plain.first >= .35 && plain.last <= .7 && std::abs(plain.hop - .5 * plain.length) < 1.e-12);
+  assert(plain.firstPass >= 2 && plain.first >= .35 && plain.last <= .7
+         && std::abs(plain.overlap - 4.) < 1.e-12 && std::abs(plain.hop - plain.length / 4.) < 1.e-12);
   const auto dense = GrainFragments(0, 400., 80., 1., 0., 0., 0., 2.);
-  assert(dense.firstPass > plain.firstPass && dense.length < plain.length);
+  assert(dense.firstPass > plain.firstPass && std::abs(dense.length - plain.length) < 1.e-12 && dense.hop < plain.hop);
   const auto repeated = GrainFragments(0, 400., 80., .5, 0., 0., .6, 2.);
   bool second = false;
   for (int i = 0; i < repeated.count; ++i) second |= repeated.fragments[i].pass == 2 && repeated.fragments[i].start > .7;
@@ -68,7 +69,7 @@ void TestExpandedDelayPreview()
   for (int i = 0; i < glitch.count; ++i) latched |= glitch.fragments[i].latched;
   assert(latched);
   const auto longGrains = GrainFragments(1, 4000., 1000., 0., 1., 12., .6, 10.);
-  assert(longGrains.count <= static_cast<int>(longGrains.fragments.size()) && longGrains.length == 1.25);
+  assert(longGrains.count <= static_cast<int>(longGrains.fragments.size()) && std::abs(longGrains.length - 1.) < 1.e-12);
 
   const auto pitch = PitchVoices(.5, .5);
   assert(pitch[1].weights[0] == .125 && pitch[1].weights[1] == .25 && pitch[1].weights[2] == .125);

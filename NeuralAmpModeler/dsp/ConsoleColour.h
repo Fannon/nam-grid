@@ -52,6 +52,33 @@ public:
   }
   void TickMono(double& left) { left = Channel(left, 0); }
 
+  // Exact static stage transfer and small-signal voicing response for the editor display.
+  static double StaticTransfer(int desk, double x)
+  {
+    const auto& v = voices[std::clamp(desk, 0, 7)];
+    const double b = v.bias, scale = 1. + b * b;
+    const double biasOut = SoftLimit(b, 1.);
+    const double normal = scale * std::sqrt(scale) / v.drive;
+    const double residual = (SoftLimit(v.drive * x + b, 1.) - biasOut) * normal - x;
+    return x + v.colour * residual;
+  }
+  static double VoicingMagnitude(int desk, double hz, double rate)
+  {
+    const auto& v = voices[std::clamp(desk, 0, 7)];
+    const double w = 6.283185307179586 * hz / std::max(1., rate);
+    const auto lp = [&](double cutoff) {
+      const double a = Pole(cutoff, rate), p = 1. - a;
+      const double c = std::cos(w), s = std::sin(w);
+      const double dr = 1. - p * c, di = p * s, den = dr * dr + di * di;
+      return std::pair{a * dr / den, -a * di / den};
+    };
+    const auto [br, bi] = lp(140.);
+    const auto [ar, ai] = lp(4000.);
+    const double rr = 1. + v.bass * br + v.air * (1. - ar);
+    const double ri = v.bass * bi - v.air * ai;
+    return std::hypot(rr, ri);
+  }
+
 private:
   struct Voice { double bass, air, drive, bias, colour; };
   inline static constexpr std::array<Voice, 8> voices{{

@@ -141,7 +141,7 @@ struct GrainPicture
 {
   std::array<GrainFragment, 96> fragments{};
   int count = 0, firstPass = 0;
-  double first = 0., last = 0., hop = 0., length = 0.;
+  double first = 0., last = 0., hop = 0., length = 0., overlap = 2.;
 };
 inline GrainPicture GrainFragments(int mode, double timeMs, double grainMs, double density, double scatter,
                                    double interval, double feedback, double horizon, double rate = 48000.)
@@ -149,26 +149,31 @@ inline GrainPicture GrainFragments(int mode, double timeMs, double grainMs, doub
   GrainPicture picture;
   const double time = timeMs * .001, speed = std::exp2(interval / 12.);
   const bool reverse = mode == 1, glitch = mode == 2;
-  const double duration = grainMs * (1.25 - .75 * density);
-  const double frames = expanded_delay::GrainLauncher::Frames(duration, rate);
+  // Matches expanded_delay::Slices::Read: Grain keeps its exact duration while Density
+  // scales steady-state overlap from 2 to 6 grains (spawn interval = frames / overlap).
+  const double overlap = 2. + 4. * std::clamp(density, 0., 1.);
+  const double frames = expanded_delay::GrainLauncher::Frames(grainMs, rate);
+  const double intervalFrames = std::max(4., frames / overlap);
   picture.length = frames / rate;
-  picture.hop = .5 * picture.length;
+  picture.overlap = overlap;
+  picture.hop = intervalFrames / rate;
   const double length = picture.length, slope = reverse ? -speed : speed;
   expanded_delay::GrainLauncher launcher;
   std::array<GrainFragment, 97> sources{};
   sources[0] = {0., .2, 1., 0, false};
   int sourceCount = 1;
   picture.first = horizon;
-  // At startup both heads launch at frame zero. The first starts midway through its Hann window.
+  // At startup slots 0 and 1 launch at frame zero (slot 0 starts midway through its Hann window);
+  // subsequent launches occur every `intervalFrames`.
   for (int index = 0; picture.count < static_cast<int>(picture.fragments.size()); ++index)
   {
-    const double position = std::max(0, index - 1) * std::ceil(.5 * frames);
+    const double position = index <= 1 ? 0. : (index - 1) * intervalFrames;
     const double launch = position / rate;
     if (launch >= horizon) break;
     const auto grain = launcher.Launch(rate, position, std::ceil(11. * rate) + 1., time * rate,
-                                       duration, speed, scatter, reverse, glitch);
+                                       grainMs, speed, scatter, reverse, glitch);
     const double origin = launch - grain.age / rate;
-    const double elapsed = index == 0 ? picture.hop : 0.;
+    const double elapsed = index == 0 ? .5 * length : 0.;
     const double remaining = std::min(length - elapsed, horizon - launch);
     for (int i = 0; i < sourceCount && picture.count < static_cast<int>(picture.fragments.size()); ++i)
     {

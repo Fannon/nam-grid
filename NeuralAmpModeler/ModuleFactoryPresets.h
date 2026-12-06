@@ -60,16 +60,19 @@ inline const Preset smoothComp[]{
    {{kSlotCompThreshold, -22.}, {kSlotCompRelease, 150.}, {kSlotCompMakeup, 6.}, {U(uCompAttack), 8.},
     {U(uSmoothRatio), 3.5}}},
   {"Even bass notes",
-   {{kSlotCompThreshold, -22.}, {kSlotCompRelease, 200.}, {kSlotCompMakeup, 6.}, {U(uCompAttack), 15.},
-    {U(uSmoothRatio), 4.}}},
-  {"Slow chord glue", {{kSlotCompThreshold, -22}, {kSlotCompRelease, 220}, {U(uCompAttack), 40}, {U(uSmoothRatio), 2}}},
-  {"Fast synth leveling", {{kSlotCompThreshold, -20}, {kSlotCompRelease, 85}, {U(uCompAttack), 6}, {U(uSmoothRatio), 3}}},
-  {"Warm long sustain", {{kSlotCompThreshold, -28}, {kSlotCompRelease, 420}, {U(uCompAttack), 22}, {U(uSmoothRatio), 3.5}}},
-  {"Transient-friendly bus", {{kSlotCompThreshold, -18}, {kSlotCompRelease, 150}, {U(uCompAttack), 32},
-    {U(uSmoothRatio), 2}}},
-  {"Parallel arpeggios", {{kSlotCompThreshold, -32}, {kSlotCompRelease, 175}, {U(uCompAttack), 12}, {U(uSmoothRatio), 5},
-    {U(uCompMix), 46}}},
-  {"Pad dynamics control", {{kSlotCompThreshold, -24}, {kSlotCompRelease, 575}, {U(uCompAttack), 46},
+   {{kSlotCompThreshold, -22.}, {kSlotCompRelease, 200.}, {kSlotCompMakeup, 5.5}, {U(uCompAttack), 15.},
+    {U(uSmoothRatio), 4.}, {U(uCompDetectorCut), 110.}}},
+  {"Slow chord glue", {{kSlotCompThreshold, -22.}, {kSlotCompRelease, 220.}, {kSlotCompMakeup, 2.5}, {U(uCompAttack), 40.},
+    {U(uSmoothRatio), 2.}}},
+  {"Fast synth leveling", {{kSlotCompThreshold, -20.}, {kSlotCompRelease, 85.}, {kSlotCompMakeup, 3.5}, {U(uCompAttack), 6.},
+    {U(uSmoothRatio), 3.}}},
+  {"Warm long sustain", {{kSlotCompThreshold, -28.}, {kSlotCompRelease, 420.}, {kSlotCompMakeup, 6.5}, {U(uCompAttack), 22.},
+    {U(uSmoothRatio), 3.5}}},
+  {"Transient-friendly bus", {{kSlotCompThreshold, -18.}, {kSlotCompRelease, 150.}, {kSlotCompMakeup, 2.}, {U(uCompAttack), 32.},
+    {U(uSmoothRatio), 2.}, {U(uCompDetectorCut), 95.}}},
+  {"Parallel arpeggios", {{kSlotCompThreshold, -32.}, {kSlotCompRelease, 175.}, {kSlotCompMakeup, 7.}, {U(uCompAttack), 12.},
+    {U(uSmoothRatio), 5.}, {U(uCompMix), 46.}}},
+  {"Pad dynamics control", {{kSlotCompThreshold, -24.}, {kSlotCompRelease, 575.}, {kSlotCompMakeup, 3.5}, {U(uCompAttack), 46.},
     {U(uSmoothRatio), 2.5}}},
 };
 inline const Preset punchComp[]{
@@ -80,17 +83,18 @@ inline const Preset punchComp[]{
   {"Parallel punch",
    {{kSlotCompThreshold, -28.}, {kSlotCompRelease, 100.}, {kSlotCompMakeup, 7.}, {U(uPunchAttack), 20.},
     {U(uPunchRatio), 6.}, {U(uCompMix), 50.}}},
-  {"Muted rhythm accents", {{kSlotCompThreshold, -24}, {kSlotCompRelease, 73}, {U(uPunchAttack), 14}, {U(uPunchRatio), 4},
-    {U(uCompMix), 82}}},
-  {"Bass peak control", {{kSlotCompThreshold, -20}, {kSlotCompRelease, 155}, {U(uPunchAttack), 4}, {U(uPunchRatio), 4}}},
-  {"Drum snap blend", {{kSlotCompThreshold, -28}, {kSlotCompRelease, 98}, {U(uPunchAttack), 23}, {U(uPunchRatio), 6},
-    {U(uCompMix), 50}}},
-  {"Softened synth pluck", {{kSlotCompThreshold, -22}, {kSlotCompRelease, 100}, {U(uPunchAttack), 2}, {U(uPunchRatio), 3},
-    {U(uCompMix), 76}}},
-  {"Held lead peaks", {{kSlotCompThreshold, -26}, {kSlotCompRelease, 285}, {U(uPunchAttack), 8}, {U(uPunchRatio), 3.5},
-    {U(uCompMix), 75}}},
-  {"Short room crush", {{kSlotCompThreshold, -36}, {kSlotCompRelease, 65}, {U(uPunchAttack), 6}, {U(uPunchRatio), 8},
-    {U(uCompMix), 27}}},
+  {"Muted rhythm accents", {{kSlotCompThreshold, -24.}, {kSlotCompRelease, 73.}, {kSlotCompMakeup, 4.5}, {U(uPunchAttack), 14.},
+    {U(uPunchRatio), 4.}, {U(uCompMix), 82.}}},
+  {"Bass peak control", {{kSlotCompThreshold, -20.}, {kSlotCompRelease, 155.}, {kSlotCompMakeup, 4.}, {U(uPunchAttack), 4.},
+    {U(uPunchRatio), 4.}, {U(uCompDetectorCut), 100.}}},
+  {"Drum snap blend", {{kSlotCompThreshold, -26.}, {kSlotCompRelease, 80.}, {kSlotCompMakeup, 6.}, {U(uPunchAttack), 10.},
+    {U(uPunchRatio), 5.}, {U(uCompDetectorCut), 120.}, {U(uCompMix), 42.}}},
+  {"Softened synth pluck", {{kSlotCompThreshold, -22.}, {kSlotCompRelease, 100.}, {kSlotCompMakeup, 3.5}, {U(uPunchAttack), 2.},
+    {U(uPunchRatio), 3.}, {U(uCompMix), 76.}}},
+  {"Held lead peaks", {{kSlotCompThreshold, -26.}, {kSlotCompRelease, 285.}, {kSlotCompMakeup, 5.}, {U(uPunchAttack), 8.},
+    {U(uPunchRatio), 3.5}, {U(uCompMix), 75.}}},
+  {"Short room crush", {{kSlotCompThreshold, -36.}, {kSlotCompRelease, 65.}, {kSlotCompMakeup, 10.}, {U(uPunchAttack), 6.},
+    {U(uPunchRatio), 8.}, {U(uCompMix), 27.}}},
 };
 inline const Preset butterComp[]{
   {"Silk leveling", {{U(uButterCompress), 35.}, {U(uButterStyle), 0.}, {U(uButterSpeed), 45.},
@@ -104,7 +108,7 @@ inline const Preset butterComp[]{
   {"Silk on pads", {{U(uButterStyle), 0}, {U(uButterCompress), 30}, {U(uButterSpeed), 23}, {U(uButterMix), 78}}},
   {"Cream for bass", {{U(uButterStyle), 1}, {U(uButterCompress), 48}, {U(uButterSpeed), 42}, {U(uButterMix), 80},
     {U(uButterOutput), -1}}},
-  {"Snap on plucks", {{U(uButterStyle), 2}, {U(uButterCompress), 48}, {U(uButterSpeed), 80}, {U(uButterMix), 80}}},
+  {"Snap on plucks", {{U(uButterStyle), 2}, {U(uButterCompress), 36}, {U(uButterSpeed), 95}, {U(uButterMix), 60}}},
   {"Cream parallel keys", {{U(uButterStyle), 1}, {U(uButterCompress), 76}, {U(uButterSpeed), 30}, {U(uButterMix), 44}}},
 };
 // Outboard Channel sits after the amp and cab. Its Compress works relative to full scale,
@@ -134,6 +138,12 @@ inline const Preset limiter[]{
     {U(uLimiterClip), 70.}}},
   {"Louder, controlled",
    {{U(uLimiterInput), 6.}, {U(uLimiterCeiling), -1.}, {U(uLimiterRelease), 100.}, {U(uLimiterClip), 30.}}},
+  {"Transparent safety ceiling",
+   {{U(uLimiterMode), 0.}, {U(uLimiterInput), 0.}, {U(uLimiterCeiling), -.5}, {U(uLimiterRelease), 120.}, {U(uLimiterClip), 0.}}},
+  {"Hard peak clipper",
+   {{U(uLimiterMode), 1.}, {U(uLimiterInput), 4.}, {U(uLimiterCeiling), -1.}, {U(uLimiterClip), 15.}}},
+  {"Synth transient tamer",
+   {{U(uLimiterMode), 0.}, {U(uLimiterInput), 3.}, {U(uLimiterCeiling), -1.5}, {U(uLimiterRelease), 45.}, {U(uLimiterClip), 40.}}},
 };
 
 // Transient Shaper compares envelopes, so presets work at any input level. Output trims
@@ -215,8 +225,10 @@ inline const Preset consoleEQ[]{
     {U(uConsoleMid), -.5}, {U(uConsoleTrebleFreq), 5500}, {U(uConsoleTreble), 2}}},
   {"Boxy rhythm cleanup", {{U(uConsoleBassRange), 1}, {U(uConsoleBassLowFreq), 250}, {U(uConsoleMid), -2.5},
     {U(uConsoleTrebleFreq), 1500}, {U(uConsoleTreble), 1}, {U(uConsoleLowCut), 6}}},
+  {"Warm bass and synth body", {{U(uConsoleBassRange), 1.}, {U(uConsoleBassLowFreq), 80.}, {U(uConsoleBass), 3.},
+    {U(uConsoleMid), -.5}, {U(uConsoleTrebleFreq), 4500.}, {U(uConsoleTreble), -1.5}, {U(uEQOutput), -1.5}}},
 };
-// One recipe per voice. Input and Mix vary the harmonic drive independently of the wet trim.
+// One recipe per voice plus studio-headroom synth/bus starting points.
 inline const Preset consoleColour[]{
   {"Dark rhythm", {{U(uColourDesk), 0.}, {U(uColourInput), 3.}, {U(uColourMix), 70.}, {U(uColourOutput), -3.1}}},
   {"Rock edge", {{U(uColourDesk), 1.}, {U(uColourInput), 5.}, {U(uColourMix), 78.}, {U(uColourOutput), -2.3}}},
@@ -226,6 +238,8 @@ inline const Preset consoleColour[]{
   {"Punch rhythm bus", {{U(uColourDesk), 5.}, {U(uColourInput), 4.}, {U(uColourMix), 72.}, {U(uColourOutput), -3.1}}},
   {"Steel pick detail", {{U(uColourDesk), 6.}, {U(uColourInput), 1.5}, {U(uColourMix), 65.}}},
   {"Tube lead warmth", {{U(uColourDesk), 7.}, {U(uColourInput), 6.}, {U(uColourMix), 70.}, {U(uColourOutput), -3.6}}},
+  {"Studio synth sheen", {{U(uColourDesk), 4.}, {U(uColourHeadroom), 0.}, {U(uColourInput), 2.}, {U(uColourMix), 75.}, {U(uColourOutput), -1.}}},
+  {"Studio bus warmth", {{U(uColourDesk), 7.}, {U(uColourHeadroom), 0.}, {U(uColourInput), 4.}, {U(uColourMix), 65.}, {U(uColourOutput), -2.}}},
 };
 inline const Preset cutEQ[]{
   {"Tight high gain", {{parameter_layout::kSlotEQHighPass, 110.}, {parameter_layout::kSlotEQLowPass, 7000.}}},
@@ -240,7 +254,7 @@ inline const Preset cutEQ[]{
   {"Open synth bass", {{parameter_layout::kSlotEQHighPass, 26}, {parameter_layout::kSlotEQLowPass, 11000},
     {U(uCutSlope), 1}}},
   {"Band-limited parallel return", {{parameter_layout::kSlotEQHighPass, 250}, {parameter_layout::kSlotEQLowPass, 4800},
-    {U(uCutSlope), 1}}},
+    {U(uCutSlope), 2}}},
 };
 // Graphic EQ: Voicing is part of each recipe. Lead mid boost is meant to be about 2-3 dB
 // louder for solos and Tight into amp drives the next stage. Other trims are starting
@@ -265,16 +279,21 @@ inline const Preset graphicEQ[]{
 inline const Preset darkGate[]{
   {"Hiss-softened tails", {{U(uBlackThreshold), -50.}, {U(uBlackHold), 20.}, {U(uBlackMix), 100.}, {U(uBlackOutput), 0.}}},
   {"Gentle partial hush", {{U(uBlackThreshold), -58.}, {U(uBlackHold), 60.}, {U(uBlackMix), 75.}, {U(uBlackOutput), 0.}}},
+  {"Tight staccato hush", {{U(uBlackThreshold), -42.}, {U(uBlackHold), 12.}, {U(uBlackMix), 100.}, {U(uBlackOutput), 0.}}},
+  {"Heavy high-gain clamp", {{U(uBlackThreshold), -34.}, {U(uBlackHold), 25.}, {U(uBlackMix), 100.}, {U(uBlackOutput), 0.}}},
 };
 inline const Preset parametricEQ[]{
   {"Low-mid mud cut", {{U(uFrequency), 300.}, {U(uGain), -3.}, {U(uQ), .8}, {parameter_layout::kSlotEQHighPass, 60.}}},
   {"Harshness cut", {{U(uFrequency), 3500.}, {U(uGain), -3.}, {U(uQ), 1.5}}},
-  {"Narrow ring cut", {{U(uFrequency), 1350}, {U(uGain), -4}, {U(uQ), 6}}},
-  {"Broad bass definition", {{U(uFrequency), 185}, {U(uGain), 2}, {U(uQ), .82}}},
+  {"Narrow ring notch", {{U(uEQMode), 1.}, {U(uFrequency), 1350.}, {U(uQ), 8.}}},
+  {"Low-shelf bass weight", {{U(uParamLowMode), 1.}, {parameter_layout::kSlotEQHighPass, 120.}, {U(uParamShelfGain), 3.5},
+    {U(uParamLowQ), .8}, {U(uFrequency), 240.}, {U(uGain), -1.5}, {U(uQ), 1.2}}},
   {"Remove boxiness", {{U(uFrequency), 440}, {U(uGain), -3}, {U(uQ), 1.25}}},
   {"Lead presence", {{U(uFrequency), 1900}, {U(uGain), 2.5}, {U(uQ), .9}}},
   {"Reduce brittle synth highs", {{U(uFrequency), 7600}, {U(uGain), -3}, {U(uQ), 1.1}}},
   {"Hollow rhythm mids", {{U(uFrequency), 780}, {U(uGain), -3.5}, {U(uQ), .8}}},
+  {"Resonant synth band", {{parameter_layout::kSlotEQHighPass, 110.}, {U(uParamLowQ), 1.8},
+    {parameter_layout::kSlotEQLowPass, 4200.}, {U(uParamHighQ), 2.2}, {U(uFrequency), 950.}, {U(uGain), 2.}, {U(uQ), 1.4}}},
 };
 // Dynamic EQ thresholds are absolute, so each preset names where it sits. They were set so the
 // band is cut on about a quarter to a third of played audio and rests between peaks: guitar DI
@@ -314,20 +333,25 @@ inline const Preset filter[]{
   // Bright at rest; each attack darkens the note and it opens again as it fades.
   {"Down sweep", {{U(uFilterCutoff), 3000.}, {U(uFilterResonance), 2.5}, {U(uFilterEnvelope), 3.}, {U(uFilterDown), 1.},
     {U(uFilterDecay), 150.}, {U(uFilterOutput), -1.5}}},
+  {"High-pass funk snap", {{U(uFilterMode), 1.}, {U(uFilterCutoff), 260.}, {U(uFilterResonance), 2.2},
+    {U(uFilterEnvelope), 2.4}, {U(uFilterDecay), 110.}, {U(uFilterMix), 80.}}},
+  {"Static ladder synth pad", {{U(uFilterMode), 3.}, {U(uFilterCutoff), 1400.}, {U(uFilterResonance), 2.4},
+    {U(uFilterEnvelope), 0.}, {U(uFilterOutput), 1.}}},
 };
 // A parked ("cocked") wah used as a fixed tone filter.
 inline const Preset wah[]{
   {"Cocked wah, throaty", {{U(uWahPosition), 30.}, {U(uWahResonance), 2.5}, {U(uWahRange), 40.}, {U(uWahOutput), 3.}}},
   {"Cocked wah, lead bite",
-   {{U(uWahPosition), 70.}, {U(uWahResonance), 3.5}, {U(uWahRange), 60.}, {U(uWahMix), 70.}, {U(uWahOutput), 5.}}},
+   {{U(uWahPosition), 70.}, {U(uWahResonance), 3.5}, {U(uWahRange), 60.}, {U(uWahMix), 70.}, {U(uWahOutput), 3.5}}},
   {"Crybaby expression", {{U(uWahVoicing), 1.}, {U(uWahCC), 11.}, {U(uWahResonance), 3.2}, {U(uWahOutput), 4.}}},
   {"Vox vintage sweep", {{U(uWahVoicing), 2.}, {U(uWahCC), 11.}, {U(uWahResonance), 2.8}, {U(uWahOutput), 4.}}},
-  {"Narrow funk treadle", {{U(uWahRange), 55}, {U(uWahResonance), 2.8}, {U(uWahPosition), 45}}},
-  {"Dark vowel lead", {{U(uWahVoicing), 1}, {U(uWahRange), 42}, {U(uWahResonance), 4.7}, {U(uWahPosition), 31},
-    {U(uWahMix), 70}}},
-  {"Upper mid cocked boost", {{U(uWahRange), 85}, {U(uWahResonance), 3.5}, {U(uWahPosition), 68}, {U(uWahMix), 62}}},
-  {"Parallel synth vowel", {{U(uWahVoicing), 1}, {U(uWahPosition), 56}, {U(uWahRange), 68}, {U(uWahResonance), 4.4},
-    {U(uWahMix), 46}}},
+  {"Narrow funk treadle", {{U(uWahRange), 55.}, {U(uWahResonance), 2.8}, {U(uWahPosition), 45.}, {U(uWahOutput), 4.}}},
+  {"Dark vowel lead", {{U(uWahVoicing), 1.}, {U(uWahRange), 42.}, {U(uWahResonance), 4.7}, {U(uWahPosition), 31.},
+    {U(uWahMix), 70.}, {U(uWahOutput), 3.}}},
+  {"Bass wah groove", {{U(uWahVoicing), 0.}, {U(uWahRange), 18.}, {U(uWahResonance), 3.2}, {U(uWahPosition), 38.},
+    {U(uWahMix), 80.}, {U(uWahOutput), 2.5}}},
+  {"Parallel synth vowel", {{U(uWahVoicing), 1.}, {U(uWahPosition), 56.}, {U(uWahRange), 68.}, {U(uWahResonance), 4.4},
+    {U(uWahMix), 46.}, {U(uWahOutput), 2.}}},
 };
 
 inline const Preset boost[]{
@@ -392,17 +416,26 @@ inline const Preset pedalDrive[]{
    {{U(uPedalStyle), 2.}, {U(uPedalDrive), 15.}, {U(uPedalLowKeep), 100.}, {U(uPedalSplit), 180.}, {U(uPedalOutput), -1.}, {U(uPedalLevelMatch), 1.}}},
   {"Pick edge", {{U(uPedalStyle), 8.}, {U(uPedalDrive), 8.}, {U(uPedalTone), 7500.},
     {U(uPedalMix), 55.}, {U(uPedalOutput), .5}, {U(uPedalLevelMatch), 1.}}},
-  {"Lower-gain rhythm", {{U(uPedalStyle), 0}, {U(uPedalDrive), 14}, {U(uPedalTone), 6350}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.},
-    {U(uPedalMix), 90}}},
-  {"Round keys overdrive", {{U(uPedalStyle), 1}, {U(uPedalDrive), 19}, {U(uPedalTone), 4200}, {U(uPedalOutput), -1.}, {U(uPedalLevelMatch), 1.},
-    {U(uPedalMix), 62}}},
-  {"Bright amp push", {{U(uPedalStyle), 0}, {U(uPedalDrive), 8}, {U(uPedalTone), 8100}, {U(uPedalOutput), 1.5}, {U(uPedalLevelMatch), 1.}}},
-  {"Mid-drive parallel drums", {{U(uPedalStyle), 2}, {U(uPedalDrive), 24}, {U(uPedalTone), 4900}, {U(uPedalOutput), 1.}, {U(uPedalLevelMatch), 1.},
-    {U(uPedalMix), 38}}},
-  {"Soft sustain with clean bass", {{U(uPedalStyle), 3}, {U(uPedalDrive), 26}, {U(uPedalTone), 4800}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.},
-    {U(uPedalMix), 68}, {U(uPedalLowKeep), 55}}},
-  {"Tight rodent lead", {{U(uPedalStyle), 1}, {U(uPedalDrive), 26}, {U(uPedalTone), 6700}, {U(uPedalOutput), .5}, {U(uPedalLevelMatch), 1.},
-    {U(uPedalLowKeep), 20}, {U(uPedalMix), 90.}}},
+  {"Lower-gain rhythm", {{U(uPedalStyle), 0.}, {U(uPedalDrive), 14.}, {U(uPedalTone), 6350.}, {U(uPedalCharacter), 25.},
+    {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.}, {U(uPedalMix), 90.}}},
+  {"Round keys overdrive", {{U(uPedalStyle), 5.}, {U(uPedalDrive), 14.}, {U(uPedalTone), 4600.}, {U(uPedalBody), 1.5},
+    {U(uPedalCharacter), 30.}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.}, {U(uPedalMix), 68.}}},
+  {"Treble booster push", {{U(uPedalStyle), 6.}, {U(uPedalDrive), 12.}, {U(uPedalTone), 7800.}, {U(uPedalCharacter), 35.},
+    {U(uPedalOutput), 1.5}, {U(uPedalLevelMatch), 1.}}},
+  {"Mid-drive parallel drums", {{U(uPedalStyle), 2.}, {U(uPedalDrive), 24.}, {U(uPedalTone), 4900.}, {U(uPedalCharacter), 40.},
+    {U(uPedalOutput), 1.}, {U(uPedalLevelMatch), 1.}, {U(uPedalMix), 38.}}},
+  {"Soft sustain with clean bass", {{U(uPedalStyle), 3.}, {U(uPedalDrive), 26.}, {U(uPedalTone), 4800.}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.},
+    {U(uPedalMix), 68.}, {U(uPedalLowKeep), 55.}}},
+  {"Vintage face fuzz", {{U(uPedalStyle), 9.}, {U(uPedalDrive), 22.}, {U(uPedalTone), 4200.}, {U(uPedalBody), 1.5},
+    {U(uPedalCharacter), -20.}, {U(uPedalOutput), 0.}, {U(uPedalLevelMatch), 1.}}},
+  {"Raspy bender lead", {{U(uPedalStyle), 10.}, {U(uPedalDrive), 24.}, {U(uPedalTone), 5400.}, {U(uPedalCharacter), 30.},
+    {U(uPedalOutput), 0.}, {U(uPedalLevelMatch), 1.}}},
+  {"Ringing octave fuzz", {{U(uPedalStyle), 11.}, {U(uPedalDrive), 20.}, {U(uPedalTone), 5200.}, {U(uPedalCharacter), 45.},
+    {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.}}},
+  {"Velcro gated fuzz", {{U(uPedalStyle), 12.}, {U(uPedalDrive), 26.}, {U(uPedalTone), 4400.}, {U(uPedalCharacter), 35.},
+    {U(uPedalOutput), 0.}, {U(uPedalLevelMatch), 1.}}},
+  {"Synth sub-octave fuzz", {{U(uPedalStyle), 13.}, {U(uPedalDrive), 18.}, {U(uPedalTone), 3400.}, {U(uPedalBody), 2.},
+    {U(uPedalCharacter), 40.}, {U(uPedalMix), 85.}, {U(uPedalOutput), -.5}, {U(uPedalLevelMatch), 1.}}},
 };
 // Levels leave a guitar DI about 1.5 dB above bypass RMS; the clipped signal's lower crest
 // factor already sounds louder. Metal settings follow common scooped, tightened rhythm setups.
@@ -430,6 +463,8 @@ inline const Preset pedalDistortion[]{
     {U(uPDistTreble), -2}, {U(uPDistLevel), -1}}},
   {"Rough parallel plucks", {{U(uPDistStyle), 5.}, {U(uPDistGain), 72}, {U(uPDistMid), -1}, {U(uPDistTreble), 2},
     {U(uPDistMix), 32}, {U(uPDistLevel), -3}}},
+  {"Bass crunch, clean weight", {{U(uPDistStyle), 2.}, {U(uPDistGain), 48.}, {U(uPDistTight), 20.}, {U(uPDistBass), 3.},
+    {U(uPDistMid), 1.5}, {U(uPDistTreble), -2.}, {U(uPDistMix), 55.}, {U(uPDistLevel), -2.}}},
 };
 
 // Delay levels: one loud repeat for slapback, two to four repeats for rhythmic and lead echoes.
@@ -481,7 +516,7 @@ inline const Preset analogDelay[]{
   {"Dark modulated wash", {{U(uDelayTime), 600.}, {U(uDelayFeedback), 55.}, {U(uDelayTone), 2400.}, {U(uDelayCharacter), 50.}, {U(uDelayMotion), 40.}, {U(uDelayMix), 30.}}},
   // Single dark, saturated repeat, as with analog slapback pedals.
   {"Dark slapback", {{U(uDelayTime), 120.}, {U(uDelayFeedback), 5.}, {U(uDelayTone), 2800.}, {U(uDelayCharacter), 45.}, {U(uDelayMotion), 5.}, {U(uDelayMix), 40.}}},
-  {"Bright dotted echoes", {{U(uTempoSync), 1.}, {U(uTempoDivision), 4.}, {U(uDelayFeedback), 30.},
+  {"Bright dotted echoes", {{U(uTempoSync), 1.}, {U(uTempoDivision), 4.}, {U(uDelayPingPong), 1.}, {U(uDelayFeedback), 30.},
     {U(uDelayTone), 6500.}, {U(uDelayCharacter), 15.}, {U(uDelayMotion), 5.}, {U(uDelayMix), 22.}}},
   {"Warm quarter notes", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uDelayFeedback), 32.0}, {U(uDelayTone), 3800.0}, {U(uDelayCharacter), 35.0}, {U(uDelayMotion), 10.0}, {U(uDelayMix), 24.0}}},
   {"Soft eighth-note pulse", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 3.0}, {U(uDelayFeedback), 24.0}, {U(uDelayTone), 4200.0}, {U(uDelayCharacter), 25.0}, {U(uDelayMotion), 5.0}, {U(uDelayMix), 22.0}}},
@@ -493,7 +528,7 @@ inline const Preset tapeDelay[]{
   {"Worn tape repeats", {{U(uDelayTime), 430.}, {U(uDelayFeedback), 38.}, {U(uDelayTone), 3000.}, {U(uDelayCharacter), 55.}, {U(uDelayMotion), 35.}, {U(uDelayMix), 30.}}},
   // About one quiet 300 ms repeat: the classic rock lead echo of an EP-3.
   {"Rock lead echo", {{U(uDelayTime), 300.}, {U(uDelayFeedback), 8.}, {U(uDelayTone), 4500.}, {U(uDelayCharacter), 30.}, {U(uDelayMotion), 12.}, {U(uDelayMix), 25.}}},
-  {"Clean dotted tape", {{U(uTempoSync), 1.}, {U(uTempoDivision), 4.}, {U(uDelayFeedback), 28.},
+  {"Clean dotted tape", {{U(uTempoSync), 1.}, {U(uTempoDivision), 4.}, {U(uDelayPingPong), 1.}, {U(uDelayFeedback), 28.},
     {U(uDelayTone), 6000.}, {U(uDelayCharacter), 12.}, {U(uDelayMotion), 5.}, {U(uDelayMix), 22.}}},
   {"Warm quarter-note tape", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uDelayFeedback), 34.0}, {U(uDelayTone), 4800.0}, {U(uDelayCharacter), 32.0}, {U(uDelayMotion), 12.0}, {U(uDelayMix), 25.0}}},
   {"Eighth-note tape bounce", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 3.0}, {U(uDelayFeedback), 25.0}, {U(uDelayTone), 5500.0}, {U(uDelayCharacter), 22.0}, {U(uDelayMotion), 6.0}, {U(uDelayMix), 24.0}}},
@@ -508,8 +543,10 @@ inline const Preset multiHead[]{
     {U(uDelayFeedback), 22.}, {U(uDelayTone), 6000.}, {U(uDelayCharacter), 15.}, {U(uDelayMotion), 5.}, {U(uDelayMix), 20.}}},
   {"Eighth and quarter heads", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uTapeHeads), 1.0}, {U(uDelayFeedback), 26.0}, {U(uDelayTone), 5500.0}, {U(uDelayCharacter), 25.0}, {U(uDelayMotion), 7.0}, {U(uDelayMix), 26.0}}},
   {"Dotted and quarter heads", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uTapeHeads), 5.0}, {U(uDelayFeedback), 30.0}, {U(uDelayTone), 6000.0}, {U(uDelayCharacter), 20.0}, {U(uDelayMotion), 5.0}, {U(uDelayMix), 28.0}}},
-  {"Synced rolling heads", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uTapeHeads), 2.0}, {U(uDelayFeedback), 25.0}, {U(uDelayTone), 5000.0}, {U(uDelayCharacter), 28.0}, {U(uDelayMotion), 8.0}, {U(uDelayMix), 27.0}}},
+  {"Early-pair bounce", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uTapeHeads), 4.0}, {U(uDelayFeedback), 28.0}, {U(uDelayTone), 5200.0}, {U(uDelayCharacter), 26.0}, {U(uDelayMotion), 10.0}, {U(uDelayMix), 26.0}}},
   {"Half-note head cloud", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 7.0}, {U(uTapeHeads), 3.0}, {U(uDelayFeedback), 48.0}, {U(uDelayTone), 3200.0}, {U(uDelayCharacter), 42.0}, {U(uDelayMotion), 22.0}, {U(uDelayMix), 30.0}}},
+  {"Single head tape echo", {{U(uTapeHeads), 0.}, {U(uDelayTime), 380.}, {U(uDelayFeedback), 34.}, {U(uDelayTone), 4600.},
+    {U(uDelayCharacter), 30.}, {U(uDelayMotion), 14.}, {U(uDelayMix), 24.}}},
 };
 inline const Preset reverseDelay[]{
   {"Reverse half notes", {{U(uTempoSync), 1.}, {U(uTempoDivision), 7.}, {U(uReverseFeedback), 25.}, {U(uDelayTone), 4500.}, {U(uDelayMix), 35.}}},
@@ -531,9 +568,9 @@ inline const Preset dualDelay[]{
     {U(uDelayFeedback), 0.}, {U(uDelayTone), 8000.}, {U(uDelayPingPong), 0.}, {U(uDelayMix), 15.}}},
   {"Eighth and dotted eighth", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 3.0}, {U(uDualRatio), 1.5}, {U(uDualBalance), 50.0}, {U(uDelayFeedback), 26.0}, {U(uDelayTone), 7500.0}, {U(uDelayPingPong), 0.0}, {U(uDelayMix), 28.0}}},
   {"Quarter and eighth", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uDualRatio), 0.5}, {U(uDualBalance), 50.0}, {U(uDelayFeedback), 25.0}, {U(uDelayTone), 7000.0}, {U(uDelayPingPong), 0.0}, {U(uDelayMix), 26.0}}},
-  {"Quarter and triplet", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uDualRatio), 2. / 3.}, {U(uDualBalance), 50.0}, {U(uDelayFeedback), 28.0}, {U(uDelayTone), 6500.0}, {U(uDelayPingPong), 0.0}, {U(uDelayMix), 27.0}}},
+  {"Quarter and triplet", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uDualRatio), 2. / 3.}, {U(uDualBalance), 35.0}, {U(uDelayFeedback), 28.0}, {U(uDelayTone), 6500.0}, {U(uDelayMotion), 22.0}, {U(uDelayPingPong), 0.0}, {U(uDelayMix), 27.0}}},
   {"Synced dotted ping-pong", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 5.0}, {U(uDualRatio), 0.75}, {U(uDualBalance), 50.0}, {U(uDelayFeedback), 36.0}, {U(uDelayTone), 6500.0}, {U(uDelayPingPong), 1.0}, {U(uDelayMix), 28.0}}},
-  {"Half and dotted quarter", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 7.0}, {U(uDualRatio), 0.75}, {U(uDualBalance), 50.0}, {U(uDelayFeedback), 44.0}, {U(uDelayTone), 5000.0}, {U(uDelayPingPong), 0.0}, {U(uDelayMix), 28.0}}},
+  {"Half and dotted quarter", {{U(uTempoSync), 1.0}, {U(uTempoDivision), 7.0}, {U(uDualRatio), 0.75}, {U(uDualBalance), 50.0}, {U(uDelayFeedback), 44.0}, {U(uDelayTone), 5000.0}, {U(uDelayMotion), 32.0}, {U(uDelayPingPong), 0.0}, {U(uDelayMix), 28.0}}},
 };
 inline const Preset diffusedDelay[]{
   {"Echo into cloud", {{U(uDelayTime), 650.}, {U(uDelayFeedback), 60.}, {U(uDelayDiffusion), 85.}, {U(uDelayTone), 4500.}, {U(uDelayMotion), 25.}, {U(uDelayMix), 32.}}},
@@ -615,15 +652,15 @@ inline const Preset cloud[]{
     {U(uReverbMix), 13}}},
 };
 inline const Preset spring[]{
-  {"Warm tank slap", {{U(uSpringPredelay), 82.}, {U(uSpringDecay), .55}, {U(uSpringDwell), 2.},
+  {"Warm tank slap", {{U(uSpringTank), 0.}, {U(uSpringPredelay), 82.}, {U(uSpringDecay), .55}, {U(uSpringDwell), 2.},
     {U(uReverbTone), 3200.}, {U(uSpringDrip), 18.}, {U(uSpringMix), 19.}}},
-  {"Small amp spring", {{U(uSpringDecay), 1.2}, {U(uSpringDwell), 1.5}, {U(uSpringDrip), 35.}, {U(uSpringMix), 14.}}},
+  {"Small amp spring", {{U(uSpringTank), 0.}, {U(uReverbStereo), 0.}, {U(uSpringDecay), 1.2}, {U(uSpringDwell), 1.5}, {U(uSpringDrip), 35.}, {U(uSpringMix), 14.}}},
   // The Dispersive tank's chirp provides the surf "drip"; Dwell drives the tank harder.
   {"Surf drip", {{U(uSpringTank), 1.}, {U(uSpringDecay), 2.5}, {U(uSpringDwell), 7.}, {U(uSpringDrip), 90.}, {U(uReverbTone), 6500.}, {U(uSpringMix), 35.}}},
   {"Short bright splash", {{U(uSpringTank), 1.}, {U(uSpringDecay), .7}, {U(uSpringDwell), 3.}, {U(uSpringDrip), 75.}, {U(uReverbTone), 7000.}, {U(uSpringMix), 22.}}},
   {"Bright dub spring", {{U(uSpringDecay), 3.5}, {U(uSpringDwell), 7.4}, {U(uSpringDrip), 48}, {U(uReverbTone), 5100},
     {U(uSpringMix), 25}}},
-  {"Gentle keys spring", {{U(uSpringDecay), 1.3}, {U(uSpringDwell), 2.8}, {U(uSpringDrip), 12}, {U(uReverbTone), 3900},
+  {"Gentle keys spring", {{U(uSpringTank), 0.}, {U(uSpringDecay), 1.3}, {U(uSpringDwell), 2.8}, {U(uSpringDrip), 12}, {U(uReverbTone), 3900},
     {U(uSpringMix), 14}}},
   {"Wide dispersive tail", {{U(uSpringTank), 1}, {U(uSpringDecay), 3.3}, {U(uSpringDwell), 5.6}, {U(uSpringDrip), 35},
     {U(uSpringMix), 26}}},
@@ -649,8 +686,8 @@ inline const Preset shimmer[]{
   {"Rising fifth cloud", {{U(uShimmerDecay), 10.}, {U(uShimmerPitch), 7.}, {U(uShimmerTone), 4500.}, {U(uShimmerAmount), 35.}, {U(uShimmerMod), 40.}, {U(uShimmerMix), 32.}}},
   {"Unpitched shimmer space", {{U(uShimmerAmount), 0}, {U(uShimmerDecay), 3.2}, {U(uShimmerDensity), 66},
     {U(uShimmerMod), 24}, {U(uShimmerMix), 20}}},
-  {"Dreamy down fifth", {{U(uShimmerPitch), -7}, {U(uShimmerAmount), 32}, {U(uShimmerDecay), 6.5}, {U(uShimmerTone), 3500},
-    {U(uShimmerDensity), 70}, {U(uShimmerMix), 27}}},
+  {"Blooming fourth cloud", {{U(uShimmerPitch), 5.}, {U(uShimmerAmount), 36.}, {U(uShimmerBloom), 75.}, {U(uShimmerDecay), 7.5},
+    {U(uShimmerTone), 4800.}, {U(uShimmerDensity), 30.}, {U(uShimmerMix), 26.}}},
   {"Bright double octave", {{U(uShimmerPitch), 24}, {U(uShimmerAmount), 13}, {U(uShimmerDecay), 4}, {U(uShimmerTone), 7200},
     {U(uShimmerDensity), 73}, {U(uShimmerMix), 21}}},
   {"Octave up behind synth", {{U(uShimmerPitch), 12}, {U(uShimmerAmount), 34}, {U(uShimmerBloom), 60},
@@ -693,14 +730,14 @@ inline const Preset airHall[]{
 };
 inline const Preset tape[]{
   {"Light tape rounding", {{U(uTapeDrive), 9.}, {U(uTapeBump), 15.}, {U(uTapeMix), 100.}, {U(uTapeOutput), -9.}}},
-  {"Thick parallel tape", {{U(uTapeDrive), 12.}, {U(uTapeBump), 40.}, {U(uTapeMix), 50.}, {U(uTapeOutput), -7.5}}},
-  {"Worn cassette", {{U(uTapeDrive), 3.}, {U(uTapeBump), 35.}, {U(uTapeWow), 55.}, {U(uTapeFlutter), 30.}}},
-  {"Studio sheen", {{U(uTapeDrive), 5.}, {U(uTapeBump), 10.}, {U(uTapeOutput), -3.}}},
-  {"Quiet two-track warmth", {{U(uTapeDrive), 4}, {U(uTapeBump), 30}, {U(uTapeMix), 70}, {U(uTapeOutput), -2}}},
-  {"Dark synth rounding", {{U(uTapeDrive), 10}, {U(uTapeBump), 20}, {U(uTapeMix), 72}, {U(uTapeOutput), -5}}},
+  {"Thick parallel tape", {{U(uTapeDrive), 12.}, {U(uTapeBump), 40.}, {U(uTapeMix), 50.}, {U(uTapeOutput), -4.}}},
+  {"Worn cassette", {{U(uTapeDrive), 3.}, {U(uTapeBump), 35.}, {U(uTapeWow), 55.}, {U(uTapeFlutter), 30.}, {U(uTapeOutput), -1.5}}},
+  {"Studio sheen", {{U(uTapeHeadroom), 0.}, {U(uTapeDrive), 5.}, {U(uTapeBump), 10.}, {U(uTapeOutput), -3.}}},
+  {"Quiet two-track warmth", {{U(uTapeDrive), 4.}, {U(uTapeBump), 30.}, {U(uTapeWow), 12.}, {U(uTapeFlutter), 8.}, {U(uTapeMix), 70.}, {U(uTapeOutput), -2.}}},
+  {"Dark synth rounding", {{U(uTapeHeadroom), 0.}, {U(uTapeDrive), 10.}, {U(uTapeBump), 20.}, {U(uTapeMix), 72.}, {U(uTapeOutput), -4.5}}},
   {"Wavering reel", {{U(uTapeDrive), 5}, {U(uTapeBump), 15}, {U(uTapeWow), 43}, {U(uTapeFlutter), 38}, {U(uTapeMix), 82},
     {U(uTapeOutput), -2.5}}},
-  {"Low-end drum glue", {{U(uTapeDrive), 7}, {U(uTapeBump), 42}, {U(uTapeMix), 55}, {U(uTapeOutput), -3}}},
+  {"Low-end drum glue", {{U(uTapeHeadroom), 0.}, {U(uTapeDrive), 7.}, {U(uTapeBump), 42.}, {U(uTapeMix), 55.}, {U(uTapeOutput), -3.}}},
 };
 inline const Preset space[]{
   {"Slow dark space", {{U(uSpaceReplace), 20.}, {U(uSpaceBrightness), 30.}, {U(uSpaceDetune), 20.}, {U(uSpaceSize), 75.}, {U(uSpaceMix), 28.}}},
@@ -768,10 +805,10 @@ inline const Preset juno[]{
   {"Mode II sweep", {{U(uJunoMode), 2.}, {U(uJunoMix), 50.}}},
   {"Fast vintage shimmer", {{U(uJunoMode), 3.}, {U(uJunoMix), 50.}}},
   {"Subtle Mode I guitar", {{U(uJunoMode), 0}, {U(uJunoWidth), 65}, {U(uJunoMix), 23}}},
-  {"Wide slow strings", {{U(uJunoMode), 0}, {U(uJunoWidth), 96}, {U(uJunoMix), 65}}},
+  {"Wide slow strings", {{U(uJunoMode), 0.}, {U(uJunoWidth), 96.}, {U(uJunoBrightness), 55.}, {U(uJunoMix), 65.}}},
   {"Narrow Mode II", {{U(uJunoMode), 2}, {U(uJunoWidth), 16}, {U(uJunoMix), 37}}},
-  {"Fast layer in parallel", {{U(uJunoMode), 3}, {U(uJunoWidth), 92}, {U(uJunoMix), 27}}},
-  {"Slow chorus for bass", {{U(uJunoMode), 0}, {U(uJunoWidth), 25}, {U(uJunoMix), 18}}},
+  {"Fast layer in parallel", {{U(uJunoMode), 3.}, {U(uJunoBrightness), 50.}, {U(uJunoMix), 27.}}},
+  {"Slow chorus for bass", {{U(uJunoMode), 0.}, {U(uJunoWidth), 25.}, {U(uJunoBrightness), 35.}, {U(uJunoMix), 18.}}},
 };
 inline const Preset flanger[]{
   {"Slow jet sweep", {{U(uModRate), .12}, {U(uModDepth), 75.}, {U(uModFeedback), 55.}, {U(uModMix), 45.}}},
@@ -784,8 +821,8 @@ inline const Preset flanger[]{
     {U(uModMix), 25}}},
   {"Slow bass comb", {{U(uModRate), .13}, {U(uModDepth), 36}, {U(uModFeedback), 48}, {U(uFlangerDelay), 3.8},
     {U(uModMix), 21}}},
-  {"Wide metallic motion", {{U(uFlangerMode), 1}, {U(uModRate), .35}, {U(uModDepth), 55}, {U(uModFeedback), 63},
-    {U(uFlangerDelay), 5.5}, {U(uModMix), 39}}},
+  {"Wide metallic motion", {{U(uFlangerMode), 1.}, {U(uModRate), .35}, {U(uModDepth), 55.}, {U(uModFeedback), 63.},
+    {U(uModSpread), 68.}, {U(uFlangerDelay), 5.5}, {U(uModMix), 39.}}},
 };
 inline const Preset phaser[]{
   // Four stages, no feedback and a slow rate: the subtle vintage script-pedal sweep.
@@ -815,8 +852,10 @@ inline const Preset tremolo[]{
   {"Soft sixteenth pulse", {{U(uTempoSync), 1}, {U(uTempoDivision), 1}, {U(uModDepth), 42}, {U(uModCharacter), 30},
     {U(uTremoloMode), 0}}},
   {"Slow stereo drift", {{U(uModRate), .4}, {U(uModDepth), 40}, {U(uModSpread), 100}, {U(uTremoloMode), 1}}},
-  {"Triplet synth gate", {{U(uTempoSync), 1}, {U(uTempoDivision), 2}, {U(uModDepth), 84}, {U(uModCharacter), 85},
-    {U(uTremoloMode), 0}}},
+  {"Triplet synth gate", {{U(uTempoSync), 1.}, {U(uTempoDivision), 2.}, {U(uModDepth), 84.}, {U(uModCharacter), 85.},
+    {U(uTremoloMode), 3.}}},
+  {"Saw-ramp synth pulse", {{U(uTempoSync), 1.}, {U(uTempoDivision), 3.}, {U(uModDepth), 75.}, {U(uModCharacter), 80.},
+    {U(uTremoloMode), 2.}}},
 };
 // Early-1960s split-band amp tremolos filter bands near 150 and 650 Hz at about 5-7 Hz;
 // one split near their geometric middle gives the same bass/treble alternation.
@@ -842,20 +881,20 @@ inline const Preset vibrato[]{
   {"Legato rise shimmer", {{U(uVibratoRetrigger), 1.}, {U(uModRate), 5.2}, {U(uModDepth), 22.}, {U(uVibratoRise), 500.}}},
   {"Narrow finger vibrato", {{U(uModRate), 4.2}, {U(uModDepth), 12}, {U(uVibratoRise), 170}}},
   {"Slow pad wander", {{U(uModRate), .44}, {U(uModDepth), 30}, {U(uModCharacter), 23}}},
-  {"Quick organ wobble", {{U(uModRate), 5.6}, {U(uModDepth), 19}, {U(uModCharacter), 29}}},
+  {"Synced synth wobble", {{U(uTempoSync), 1.}, {U(uTempoDivision), 2.}, {U(uModDepth), 24.}, {U(uModCharacter), 70.}}},
 };
 inline const Preset vibe[]{
   {"Vibrato mode swirl", {{U(uVibeMode), 1.}, {U(uModRate), 4.5}, {U(uModDepth), 40.}, {U(uModCharacter), 50.}, {U(uModMix), 100.}}},
   {"Fast chorus churn", {{U(uModRate), 5.}, {U(uModDepth), 55.}, {U(uModCharacter), 35.}, {U(uModMix), 50.}}},
-  {"Shin-ei 68 chorus", {{U(uVibeVoicing), 1.}, {U(uVibeMode), 0.}, {U(uModRate), 1.6}, {U(uModDepth), 75.}, {U(uModCharacter), 55.}, {U(uModMix), 75.}}},
+  {"Shin-ei 68 chorus", {{U(uVibeVoicing), 1.}, {U(uVibeMode), 0.}, {U(uModRate), 1.6}, {U(uModDepth), 75.}, {U(uModCharacter), 55.}, {U(uVibeSpread), 75.}, {U(uModMix), 75.}}},
   {"Throaty clean swirl", {{U(uVibeMode), 0}, {U(uModRate), .68}, {U(uModDepth), 35}, {U(uModMix), 49}}},
-  {"Slow warm swirl", {{U(uVibeMode), 0}, {U(uModRate), .34}, {U(uModDepth), 53}, {U(uModCharacter), 22},
-    {U(uModMix), 58}}},
+  {"Slow warm swirl", {{U(uVibeMode), 0.}, {U(uModRate), .34}, {U(uModDepth), 53.}, {U(uModCharacter), 22.}, {U(uVibeSpread), 65.},
+    {U(uModMix), 58.}}},
   {"Tight vintage pulse", {{U(uVibeMode), 0}, {U(uVibeVoicing), 1}, {U(uModRate), 2.4}, {U(uModDepth), 48},
     {U(uModMix), 57}}},
-  {"Dry-first keys swirl", {{U(uVibeMode), 0}, {U(uModRate), 1.12}, {U(uModDepth), 46}, {U(uModCharacter), 34},
-    {U(uModMix), 33}}},
-  {"Fast wet vibrato", {{U(uVibeMode), 1}, {U(uModRate), 3.8}, {U(uModDepth), 39}, {U(uModMix), 100}}},
+  {"Dry-first keys swirl", {{U(uVibeMode), 0.}, {U(uModRate), 1.12}, {U(uModDepth), 46.}, {U(uModCharacter), 34.}, {U(uVibeSpread), 85.},
+    {U(uModMix), 33.}}},
+  {"Fast wet vibrato", {{U(uVibeVoicing), 1.}, {U(uVibeMode), 1.}, {U(uModRate), 3.8}, {U(uModDepth), 39.}, {U(uModMix), 100.}}},
 };
 // Leslie speeds: about 0.8 Hz chorale and 6.7 Hz tremolo for the horn.
 inline const Preset rotary[]{
@@ -870,8 +909,8 @@ inline const Preset rotary[]{
     {U(uRotaryMix), 73}, {U(uRotaryWetOutput), 3.}}},
   {"Bass rotor shadow", {{U(uRotarySpeed), 0}, {U(uRotarySlow), .48}, {U(uRotaryBalance), -62}, {U(uRotaryDrive), 2},
     {U(uRotarySpread), 38}, {U(uRotaryMix), 56}, {U(uRotaryWetOutput), 3.5}}},
-  {"Fast organ cabinet", {{U(uRotarySpeed), 1}, {U(uRotaryFast), 7.4}, {U(uRotaryAccel), .62}, {U(uRotaryDrive), 3},
-    {U(uRotarySpread), 83}, {U(uRotaryWetOutput), -1.}}},
+  {"Bright organ horn", {{U(uRotarySpeed), 1.}, {U(uRotaryFast), 7.6}, {U(uRotaryAccel), .65}, {U(uRotaryBalance), 55.},
+    {U(uRotaryDrive), 4.5}, {U(uRotarySpread), 85.}, {U(uRotaryWetOutput), -2.5}}},
   {"Parallel rotating lead", {{U(uRotarySpeed), 1}, {U(uRotaryFast), 5.9}, {U(uRotaryBalance), 35}, {U(uRotaryDrive), 1.5},
     {U(uRotaryMix), 46}, {U(uRotaryWetOutput), 4.}}},
 };
@@ -885,15 +924,15 @@ inline const Preset pitchShift[]{
   {"Subtle detuned blend", {{U(uPitchInterval), 0.}, {U(uPitchFine), 8.}, {U(uPitchTone), 12000.}, {U(uPitchMix), 20.}}},
   {"Tight riff octave down", {{U(uPitchMode), 1.}, {U(uPitchInterval), -12.}, {U(uPitchTone), 8500.}, {U(uPitchMix), 40.}}},
   {"Smooth poly fifth", {{U(uPitchMode), 2.}, {U(uPitchInterval), 7.}, {U(uPitchTone), 9000.}, {U(uPitchMix), 32.}}},
-  {"Unison stereo seasoning", {{U(uPitchInterval), 0}, {U(uPitchFine), 7}, {U(uPitchTone), 7200}, {U(uPitchMix), 22}}},
+  {"Smooth octave-up synth pad", {{U(uPitchMode), 2.}, {U(uPitchInterval), 12.}, {U(uPitchTone), 8500.}, {U(uPitchMix), 28.}}},
 };
 inline const Preset octaver[]{
   {"Octave-down blend", {{U(uOctDry), 100.}, {U(uOctSub), 85.}, {U(uOctSub2), 0.}, {U(uOctTone), 800.}, {U(uOctOutput), -3.}}},
   {"Synth bass", {{U(uOctDry), 0.}, {U(uOctSub), 100.}, {U(uOctSub2), 0.}, {U(uOctTone), 600.}, {U(uOctOutput), -.5}}},
   // Dry, one and two octaves down together, as on two-octave pedals.
   {"Two-octave blend", {{U(uOctDry), 100.}, {U(uOctSub), 60.}, {U(uOctSub2), 45.}, {U(uOctTone), 1000.}, {U(uOctOutput), -2.}}},
-  {"Sub under a synth lead", {{U(uOctDry), 88}, {U(uOctSub), 32}, {U(uOctTone), 620}}},
-  {"Dark -2 octave", {{U(uOctDry), 25}, {U(uOctSub), 27}, {U(uOctSub2), 53}, {U(uOctTone), 330}, {U(uOctOutput), 2}}},
+  {"Sub under a synth lead", {{U(uOctDry), 88.}, {U(uOctSub), 32.}, {U(uOctTone), 620.}, {U(uOctTrackingFilter), 700.}}},
+  {"Dark -2 octave", {{U(uOctDry), 25.}, {U(uOctSub), 27.}, {U(uOctSub2), 53.}, {U(uOctTone), 330.}, {U(uOctTrackingFilter), 220.}, {U(uOctOutput), 2.}}},
   {"Clean low string lift", {{U(uOctDry), 100}, {U(uOctSub), 27}, {U(uOctTone), 1300}, {U(uOctOutput), -1}}},
   {"Upper sub foundation", {{U(uOctDry), 55}, {U(uOctSub), 65}, {U(uOctSub2), 15}, {U(uOctTone), 1650},
     {U(uOctOutput), -2.5}}},
@@ -937,8 +976,8 @@ inline const Preset stutter[]{
   {"Sixteenth-note chops", {{U(uTempoSync), 1.}, {U(uTempoDivision), 1.}, {U(uStutterDuty), 40.}, {U(uStutterFade), 3.}, {U(uStutterMix), 75.}}},
   {"Eighth-note gate", {{U(uTempoSync), 1.}, {U(uTempoDivision), 3.}, {U(uStutterDuty), 50.}, {U(uStutterFade), 2.}, {U(uStutterMix), 100.}}},
   {"Triplet chop", {{U(uTempoSync), 1.}, {U(uTempoDivision), 2.}, {U(uStutterDuty), 65.}, {U(uStutterFade), 3.}, {U(uStutterMix), 100.}}},
-  {"Quick sixteenth chops", {{U(uTempoSync), 1}, {U(uTempoDivision), 1}, {U(uStutterDuty), 31}, {U(uStutterFade), 5},
-    {U(uStutterMix), 65}}},
+  {"Micro-stutter glitch", {{U(uTempoSync), 0.}, {U(uStutterTime), 26.}, {U(uStutterDuty), 55.}, {U(uStutterFade), 2.},
+    {U(uStutterMix), 70.}}},
   {"Subtle quarter-note gaps", {{U(uTempoSync), 1}, {U(uTempoDivision), 5}, {U(uStutterDuty), 76}, {U(uStutterFade), 20},
     {U(uStutterMix), 38}}},
   {"Soft eighth-note flutter", {{U(uTempoSync), 1}, {U(uTempoDivision), 3}, {U(uStutterDuty), 58}, {U(uStutterFade), 18},
@@ -1004,9 +1043,9 @@ inline const Preset swell[]{
   {"Long ambient fade", {{U(uSwellRise), 1600.}, {U(uSwellRelease), 600.}, {U(uSwellCurve), 2.}, {U(uSwellHold), 150.}}},
   {"Legato chord retrigger", {{U(uSwellRetrigger), 1.}, {U(uSwellRise), 450.}, {U(uSwellThreshold), -54.},
     {U(uSwellRelease), 250.}, {U(uSwellCurve), 1.3}}},
-  {"Violin-like lead", {{U(uSwellRise), 270}, {U(uSwellRelease), 140}, {U(uSwellCurve), 1.5}, {U(uSwellHold), 75}}},
-  {"Round synth pluck", {{U(uSwellRise), 52}, {U(uSwellThreshold), -54.}, {U(uSwellRelease), 105}, {U(uSwellCurve), 1.1},
-    {U(uSwellHold), 52}}},
+  {"Violin-like lead", {{U(uSwellRetrigger), 1.}, {U(uSwellRise), 270.}, {U(uSwellRelease), 140.}, {U(uSwellCurve), 1.5}, {U(uSwellHold), 75.}}},
+  {"Round synth pluck", {{U(uSwellRise), 52.}, {U(uSwellThreshold), -54.}, {U(uSwellRelease), 105.}, {U(uSwellCurve), .7},
+    {U(uSwellHold), 52.}}},
   {"Fast fade on clean chords", {{U(uSwellRise), 140}, {U(uSwellRelease), 180}, {U(uSwellCurve), 1.4}, {U(uSwellHold), 80}}},
   {"Bowed keys pad", {{U(uSwellRise), 650}, {U(uSwellRelease), 350}, {U(uSwellCurve), 1.65}, {U(uSwellMix), 85}}},
   {"Swell underneath dry", {{U(uSwellRise), 1100}, {U(uSwellRelease), 500}, {U(uSwellCurve), 1.6}, {U(uSwellMix), 42}}},
@@ -1023,17 +1062,17 @@ inline const Preset volumePedal[]{
   {"Inverted crossfade", {{U(uVolumeInvert), 1.}, {U(uVolumeCurve), -25.}, {U(uVolumeSmoothing), 25.}}},
   {"Fine band-level trim", {{U(uVolumeHeel), -4}, {U(uVolumeToe), 0}, {U(uVolumeCurve), 0}, {U(uVolumeSmoothing), 20}}},
   {"Quiet to full slow fade", {{U(uVolumeHeel), -24}, {U(uVolumeToe), 0}, {U(uVolumeCurve), 18}, {U(uVolumeSmoothing), 160}}},
-  {"Pedal lead lift", {{U(uVolumeHeel), -1.5}, {U(uVolumeToe), 3}, {U(uVolumeCurve), 0}, {U(uVolumeSmoothing), 26}}},
+  {"Mod-wheel synth swell", {{U(uVolumeCC), 1.}, {U(uVolumeCurve), 20.}, {U(uVolumeSmoothing), 40.}}},
   {"Soft heel dynamics", {{U(uVolumeHeel), -12}, {U(uVolumeToe), 0}, {U(uVolumeCurve), -35}, {U(uVolumeSmoothing), 92}}},
 };
 // A small shift against a short delay makes notches that keep moving one way (barberpole);
 // a larger shift inside long feedback moves each repeat further from the played pitch.
 inline const Preset frequencyShifter[]{
-  {"Barberpole sweep", {{U(uShiftFrequency), -1.}, {U(uShiftFeedback), 35.}, {U(uShiftDelay), 1.}, {U(uShiftMix), 50.}}},
+  {"Barberpole sweep", {{U(uShiftMode), 1.}, {U(uShiftFrequency), -100.}, {U(uShiftFeedback), 35.}, {U(uShiftDelay), 1.}, {U(uShiftMix), 50.}}},
   {"Spiraling echoes", {{U(uShiftFrequency), 30.}, {U(uShiftFeedback), 60.}, {U(uShiftDelay), 375.}, {U(uShiftTone), 5000.},
     {U(uShiftMix), 30.}}},
   {"Subtle stereo detune", {{U(uShiftMode), 3.}, {U(uShiftFrequency), 80.}, {U(uShiftFeedback), 0.}, {U(uShiftDelay), 1.}, {U(uShiftMix), 50.}}},
-  {"Subtle negative drift", {{U(uShiftFrequency), -3.5}, {U(uShiftFeedback), 10}, {U(uShiftTone), 6500}, {U(uShiftMix), 20}}},
+  {"Subtle negative drift", {{U(uShiftMode), 1.}, {U(uShiftFrequency), -350.}, {U(uShiftFeedback), 10.}, {U(uShiftTone), 6500.}, {U(uShiftMix), 20.}}},
   {"Metallic synth bells", {{U(uShiftFrequency), 78}, {U(uShiftSide), 15}, {U(uShiftFeedback), 18}, {U(uShiftTone), 5200},
     {U(uShiftMix), 34}}},
   {"Slow downshift ladder", {{U(uShiftFrequency), -11}, {U(uShiftDelay), 210}, {U(uShiftFeedback), 55},
@@ -1041,6 +1080,8 @@ inline const Preset frequencyShifter[]{
   {"Low sideband transformer", {{U(uShiftFrequency), 26}, {U(uShiftSide), -100}, {U(uShiftFeedback), 0}, {U(uShiftMix), 57}}},
   {"Rising ping trail", {{U(uShiftFrequency), 19}, {U(uShiftDelay), 330}, {U(uShiftFeedback), 48}, {U(uShiftTone), 7500},
     {U(uShiftMix), 37}}},
+  {"Counter-spiraling stereo", {{U(uShiftMode), 2.}, {U(uShiftFrequency), 24.}, {U(uShiftDelay), 260.}, {U(uShiftFeedback), 52.},
+    {U(uShiftStereo), 80.}, {U(uShiftTone), 6200.}, {U(uShiftMix), 32.}}},
 };
 
 inline const Preset spaceTapeEcho[]{
@@ -1100,8 +1141,8 @@ inline const Preset pitchDelay[]{
     {U(uEchoShiftBlend), 57}, {U(uTempoSync), 1}, {U(uTempoDivision), 4}, {U(uDelayFeedback), 47}, {U(uDelayMix), 29}}},
   {"Fifths in a reverse tail", {{U(uPitchDelayMode), 1}, {U(uEchoInterval), 7}, {U(uEchoShiftBlend), 72},
     {U(uDelayTime), 550}, {U(uDelayFeedback), 30}, {U(uDelayTone), 4700}, {U(uDelayMix), 35}}},
-  {"Soft detuned keys", {{U(uPitchDelayMode), 2}, {U(uEchoDetune), 10}, {U(uEchoShiftBlend), 35}, {U(uDelayTime), 86},
-    {U(uDelayFeedback), 18}, {U(uDelayMix), 30}}},
+  {"Soft detuned keys", {{U(uPitchDelayMode), 0}, {U(uEchoInterval), 0}, {U(uEchoDetune), 10}, {U(uEchoShiftBlend), 35},
+    {U(uDelayTime), 86}, {U(uDelayFeedback), 18}, {U(uDelayMix), 30}}},
   {"Descending rhythm run", {{U(uPitchDelayMode), 0}, {U(uEchoInterval), -5}, {U(uEchoShiftBlend), 56}, {U(uTempoSync), 1},
     {U(uTempoDivision), 3}, {U(uDelayFeedback), 50}, {U(uDelayMix), 31}}},
   {"Upper duet echoes", {{U(uPitchDelayMode), 2}, {U(uEchoInterval), 12}, {U(uEchoDetune), 5}, {U(uEchoShiftBlend), 46},
@@ -1164,7 +1205,7 @@ inline const Preset granularDelay[]{
     {U(uTempoSync), 1}, {U(uTempoDivision), 3}, {U(uDelayFeedback), 31}, {U(uDelayMix), 26}}},
   {"Broken sixteenth groove", {{U(uGrainDelayMode), 2}, {U(uGrainLength), 48}, {U(uGrainDensity), 52},
     {U(uGrainScatter), 64}, {U(uTempoSync), 1}, {U(uTempoDivision), 1}, {U(uDelayFeedback), 36}, {U(uDelayMix), 29}}},
-  {"Octave-up glass", {{U(uGrainDelayMode), 3}, {U(uEchoInterval), 12}, {U(uGrainLength), 95}, {U(uGrainDensity), 65},
+  {"Octave-up glass", {{U(uGrainDelayMode), 3}, {U(uGrainLength), 95}, {U(uGrainDensity), 65},
     {U(uDelayTime), 420}, {U(uDelayFeedback), 47}, {U(uDelayMix), 34}}},
   {"Reverse chord underlay", {{U(uGrainDelayMode), 1}, {U(uGrainLength), 146}, {U(uGrainDensity), 68},
     {U(uGrainScatter), 32}, {U(uTempoSync), 1}, {U(uTempoDivision), 6}, {U(uDelayFeedback), 42}, {U(uDelayMix), 34}}},

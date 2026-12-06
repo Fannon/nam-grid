@@ -118,10 +118,14 @@ inline Echoes Delay(SlotEffect effect, const UtilityControls& c, double rate)
     {
       if (effect == SlotEffect::MultiHeadDelay)
       {
-        const auto& heads = effect_modes::TapeHeads(c.tapeHeads).gains;
+        const auto& pattern = effect_modes::TapeHeads(c.tapeHeads);
+        const bool swap = pattern.crossFeedback && (repeat % 2 == 0);
         for (int head = 0; head < 4; ++head)
-          if (heads[0][head] > 0. || heads[1][head] > 0.)
-            add((repeat - 1 + (head + 1) * .25) * time, amplitude * heads[0][head], amplitude * heads[1][head], repeat);
+        {
+          const double lg = pattern.gains[swap ? 1 : 0][head], rg = pattern.gains[swap ? 0 : 1][head];
+          if (lg > 0. || rg > 0.)
+            add((repeat - 1 + (head + 1) * .25) * time, amplitude * lg, amplitude * rg, repeat);
+        }
       }
       else
       {

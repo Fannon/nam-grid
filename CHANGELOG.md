@@ -4,6 +4,11 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Redesigned the NAM capture profile chart in the browser sidebar: Gain sweep (`-12` to `+36 dB`) and THD (`0–100%`) now share one fixed-scale dynamics diagram beneath the frequency response plot, using less vertical space while making amp gain and distortion easier to compare across captures.
+- Upgraded module visualizations across drives, dynamics, EQ, modulation, delays and reverbs: calibrated transfer and EQ curves for **Tape**, **Console Colour**, **Pedal Drive**, **Console EQ** and **Butter Comp**; added an Attack/Sustain note sketch to **Transient Shaper** and live spectrum behind **Multiband Dynamics**; fixed **Peak Limiter** GR shading, **Rotary** Doppler readout, **Granular Delay** overlap preview, live **Wah** / **Volume Pedal** indicators, and upgraded **Pedal Plate**, **Guitar Hall**, **Galactic Space**, **Stereo Doubler**, **Uni-Vibe** and **Ring Modulator** displays.
+- Expanded and retuned factory module presets for guitar, bass, keys/synths and multi-FX use, including full 14-style coverage on **Pedal Drive**, Studio-headroom recipes on **Tape** and **Console Colour**, calibrated **Smooth/Punch Compressor** and **Wah** levels, and fixes for **Pitch Delay**, **Granular Delay**, **Juno Chorus** and **Spring Reverb**.
+- DSP polish: smoothed **Pedal Plate / Guitar Hall / Galactic Space** `Resolution` automation across `100%`, removed headroom-switch transients on **Tape**, bypassed oversampling at `Mix 0%` on **Tape** and **Console Colour**, cleared detector state when **Outboard Channel** `Compress` is `0%`, switched **Pedal Drive** `Level match` to dB-linear interpolation, and normalized **LoFi Tape Machine** hiss across project sample rates (hiss is quieter at 96/192 kHz in existing rigs to match 48 kHz).
+
 - Tightened margins and pane spacing on the library browser (modules, NAM captures, IR files and rig presets), Modulation and Settings pages, giving more space to folders, search results, details, modulation destinations and library folder lists.
 
 - Auto Swell’s **Legato chord retrigger** and **Round synth pluck** presets respond to quieter signals. Filter’s **Funk quack** retains more dry attack through hard strums.

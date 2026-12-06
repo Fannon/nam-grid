@@ -209,7 +209,7 @@ public:
         if (effect == SlotEffect::ToneEQ) item.name = "Three-band guitar EQ. Shape bass, mids and treble after a capture or elsewhere in the grid.";
         if (effect == SlotEffect::CutEQ) item.name = "Remove low-end rumble and high-end fizz with low and high cuts.";
         if (effect == SlotEffect::ParametricEQ) item.name = "Boost or cut a focused band, or switch to a notch to tame a resonance.";
-        if (effect == SlotEffect::ConsoleEQ) item.name = "Nonlinear band density with native low and high cuts.";
+        if (effect == SlotEffect::ConsoleEQ) item.name = "Three-band console EQ with smooth low and high cuts.";
         item.model = grid_ui::Tone(effect, nam_library::Gear::Unknown).label;
         modules->captures.push_back(std::move(item));
       }
@@ -929,7 +929,8 @@ private:
     g.PathClipRegion();
   }
   using ProfileCurve = std::vector<nam_library::CaptureProfilePoint>;
-  static constexpr int kProfileResponseHeight = 49, kProfileGainHeight = 38, kProfileAxisHeight = 17, kProfilePickHeight = 22;
+  static constexpr int kProfileResponseHeight = 54, kProfileGainHeight = 48, kProfileAxisHeight = 14, kProfileGap = 8;
+  static constexpr double kProfileGainLowDb = -12., kProfileGainHighDb = 36.;
 
   static bool HasProfileSamples(const ProfileCurve& curve)
   {
@@ -942,13 +943,14 @@ private:
                                     [](const auto& value) { return value.has_value(); });
   }
 
-  static int CaptureProfileHeight(const nam_library::CaptureProfile& profile, bool pickDistortion)
+  static int CaptureProfileHeight(const nam_library::CaptureProfile& profile,
+                                  const std::optional<nam_library::CaptureCharacter>& character)
   {
     const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
-    const bool gain = HasProfileSamples(profile.gainSweep);
-    if (!frequency && !gain && !pickDistortion) return 0;
-    return 36 + (frequency ? kProfileResponseHeight + kProfileAxisHeight : 0)
-      + (gain ? kProfileGainHeight + kProfileAxisHeight : 0) + (pickDistortion ? kProfilePickHeight + (gain ? 0 : kProfileAxisHeight) : 0);
+    const bool dynamics = HasProfileSamples(profile.gainSweep) || HasPickDistortion(character);
+    if (!frequency && !dynamics) return 0;
+    return 26 + (frequency ? kProfileResponseHeight + kProfileAxisHeight : 0)
+      + (frequency && dynamics ? kProfileGap : 0) + (dynamics ? kProfileGainHeight + kProfileAxisHeight : 0);
   }
 
   static float ProfileLevelX(float left, float right, double inputDbfs)
@@ -1015,6 +1017,12 @@ private:
       bounds.low = std::min(-6., 6. * std::floor(bounds.low / 6.));
       bounds.high = 0.;
     }
+    else if (axis == ProfileAxis::InputLevel)
+    {
+      // Fixed absolute gain ruler so clean, crunch and high-gain captures compare directly.
+      bounds.low = kProfileGainLowDb;
+      bounds.high = kProfileGainHighDb;
+    }
     else
     {
       const auto step = std::max(3., std::ceil((bounds.high - bounds.low) / 12.) * 6.);
@@ -1062,7 +1070,10 @@ private:
       const auto fraction = frequency ? std::log(input / minHz) / std::log(upper / minHz) : input / upper;
       return plot.L + plot.W() * static_cast<float>(fraction);
     };
-    const auto plotY = [&](double db) { return plot.B - plot.H() * static_cast<float>((db - low) / (high - low)); };
+    const auto plotY = [&](double db) {
+      const double clamped = std::clamp(db, low, high);
+      return plot.B - plot.H() * static_cast<float>((clamped - low) / (high - low));
+    };
     if (band)
     {
       const auto x1 = std::max(plot.L, plotX((*band)[0])), x2 = plotX((*band)[1]);
@@ -1129,61 +1140,85 @@ private:
   {
     using namespace grid_ui;
     const bool pickDistortion = HasPickDistortion(character);
-    g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 3.f, right, y + CaptureProfileHeight(profile, pickDistortion) - 7.f), 4.f);
-    y += 12.f;
     const bool frequency = std::any_of(profile.response.begin(), profile.response.end(), HasProfileSamples);
     const bool gain = HasProfileSamples(profile.gainSweep);
+    const bool dynamics = gain || pickDistortion;
+    g.FillRoundRect(surface.WithOpacity(.55f), IRECT(kDetailsTextL - 4.f, y + 2.f, right, y + CaptureProfileHeight(profile, character) - 4.f), 4.f);
+    y += 8.f;
     // The curves take the width their y-axis labels do not need, leaving only a
     // hairline gap inside the panel border.
     const float plotRight = right - 6.f;
-    const float left = kDetailsTextL + std::max(ProfileGutter(g, profile.response, ProfileAxis::Frequency),
-                                                ProfileGutter(g, {&profile.gainSweep, 1}, ProfileAxis::InputLevel));
+    const float left = kDetailsTextL + std::max(frequency ? ProfileGutter(g, profile.response, ProfileAxis::Frequency) : 0.f,
+                                                dynamics ? ProfileGutter(g, {&profile.gainSweep, 1}, ProfileAxis::InputLevel) : 0.f);
     if (frequency)
     {
       DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
                       ProfileAxis::Frequency, 20000., profile.lowLevelBandHz);
-      y += kProfileResponseHeight + kProfileAxisHeight;
-    }
-    if (gain)
-    {
-      DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.gainSweep, 1}, ProfileAxis::InputLevel);
-      y += kProfileGainHeight + kProfileAxisHeight;
+      y += kProfileResponseHeight + kProfileAxisHeight + (dynamics ? kProfileGap : 0);
     }
     const auto style = Text(11.f, muted);
-    if (pickDistortion)
+    if (dynamics)
     {
-      constexpr float trackHeight = 17.f;
-      for (size_t i = 0; i < character->thdPercent.size(); ++i)
+      const IRECT plot(left, y, plotRight, y + kProfileGainHeight);
+      // Draw fixed-scale 0..100% THD bars and sweep curve inside the same dynamics box, behind the gain line.
+      if (pickDistortion)
       {
-        const auto level = character->kPickLevels[i];
-        const auto x = ProfileLevelX(left, plotRight, level);
-        const auto bottom = y + trackHeight;
-        if (const auto& thd = character->thdPercent[i])
-        {
-          g.FillRect(border.WithOpacity(.25f), IRECT(x - 4.f, y, x + 4.f, bottom));
-          if (*thd > 0.)
+        // Mid reference line (50% THD / +12 dB gain) aids reading both fixed scales at a glance.
+        g.DrawLine(border.WithOpacity(.3f), plot.L, plot.MH(), plot.R, plot.MH());
+        const auto thdY = [&](double percent) {
+          return plot.B - plot.H() * static_cast<float>(std::clamp(percent, 0., 100.) / 100.);
+        };
+        for (size_t i = 0; i < character->thdPercent.size(); ++i)
+          if (const auto& thd = character->thdPercent[i])
           {
-            const auto height = std::max(1.f, trackHeight * static_cast<float>(std::min(*thd, 100.) / 100.));
-            g.FillRect(reverbColor, IRECT(x - 4.f, bottom - height, x + 4.f, bottom));
+            const float x = ProfileLevelX(plot.L, plot.R, character->kPickLevels[i]);
+            const float barL = std::max(plot.L, x - 4.5f), barR = std::min(plot.R, x + 4.5f);
+            g.FillRect(border.WithOpacity(.2f), IRECT(barL, plot.T, barR, plot.B));
+            if (*thd > 0.)
+            {
+              const float top = std::min(plot.B - 1.f, thdY(*thd));
+              g.FillRect(reverbColor.WithOpacity(.42f), IRECT(barL, top, barR, plot.B));
+              g.DrawLine(reverbColor, barL, top, barR, top, nullptr, 1.5f);
+            }
           }
-        }
-        if (!gain)
+        // When the sweep has multiple THD steps, trace the distortion rise smoothly across input levels.
+        g.PathClear();
+        bool drawing = false, hasCurve = false;
+        int thdCount = 0;
+        for (const auto& step : profile.characterSweep) thdCount += step.thdPercent.has_value();
+        if (thdCount >= 2)
         {
-          auto tick = std::to_string(std::lround(level));
-          if (i + 1 == character->thdPercent.size()) tick += " dBFS";
-          g.DrawText(style.WithAlign(EAlign::Center), tick.c_str(), IRECT(x - 22.f, bottom + 2.f, x + 22.f, bottom + 16.f));
+          for (const auto& step : profile.characterSweep)
+          {
+            if (!step.thdPercent) { drawing = false; continue; }
+            const float x = ProfileLevelX(plot.L, plot.R, step.inputDbfs), ty = thdY(*step.thdPercent);
+            if (drawing) g.PathLineTo(x, ty);
+            else g.PathMoveTo(x, ty);
+            drawing = hasCurve = true;
+          }
+          if (hasCurve) g.PathStroke(reverbColor.WithOpacity(.85f), 1.3f);
         }
       }
-      y += kProfilePickHeight + (gain ? 0 : kProfileAxisHeight);
+      if (gain)
+        DrawProfilePlot(g, plot, {&profile.gainSweep, 1}, ProfileAxis::InputLevel);
+      else
+      {
+        const ProfileCurve empty;
+        DrawProfilePlot(g, plot, {&empty, 1}, ProfileAxis::InputLevel);
+      }
+      if (pickDistortion)
+        g.DrawText(Text(10.f, reverbColor.WithOpacity(.85f), EAlign::Far), "100% THD",
+                   IRECT(plot.L, plot.T + 1.f, plot.R - 3.f, plot.T + 12.f));
+      y += kProfileGainHeight + kProfileAxisHeight;
     }
     float x = kDetailsTextL + 2.f;
     const auto drawLegend = [&](const IColor& color, const char* name, bool fill = false) {
-      if (fill) g.FillRect(color, IRECT(x + 1.f, y + 4.f, x + 7.f, y + 12.f));
-      else g.DrawLine(color, x, y + 8.f, x + 8.f, y + 8.f, nullptr, 2.f);
-      g.DrawText(style, name, IRECT(x + 11.f, y, right, y + 16.f));
+      if (fill) g.FillRect(color, IRECT(x + 1.f, y + 3.f, x + 7.f, y + 11.f));
+      else g.DrawLine(color, x, y + 7.f, x + 8.f, y + 7.f, nullptr, 2.f);
+      g.DrawText(style, name, IRECT(x + 11.f, y, right, y + 14.f));
       IRECT measured;
       g.MeasureText(style, name, measured);
-      x += measured.W() + 18.f;
+      x += measured.W() + 16.f;
     };
     const std::array<IColor, 2> colors{tuneColor, delayColor};
     for (size_t i = 0; i < profile.response.size(); ++i)
@@ -1195,13 +1230,13 @@ private:
     if (frequency && profile.lowLevelBandHz) drawLegend(neutralColor.WithOpacity(.55f), "Band");
     if (gain) drawLegend(ampColor, pickDistortion ? "Gain" : "1 kHz gain");
     if (pickDistortion) drawLegend(reverbColor, "THD", true);
-    if (profile.multipleOutputs && x + 25.f <= right) g.DrawText(style, "Out 1", IRECT(x, y, right, y + 16.f));
+    if (profile.multipleOutputs && x + 25.f <= right) g.DrawText(style, "Out 1", IRECT(x, y, right, y + 14.f));
   }
 
   static int IRProfileHeight(const nam_library::IRProfile& profile)
   {
     return 36 + kProfileGainHeight + kProfileAxisHeight
-      + (profile.response[0].empty() ? 0 : kProfileResponseHeight + kProfileAxisHeight);
+      + (profile.response[0].empty() ? 0 : kProfileResponseHeight + kProfileAxisHeight + kProfileGap);
   }
 
   static void DrawIRProfile(IGraphics& g, const nam_library::IRProfile& profile, float y, float right)
@@ -1217,7 +1252,7 @@ private:
     {
       DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileResponseHeight), profile.response,
                       ProfileAxis::IRFrequency, std::min(20000., profile.rate / 2.));
-      y += kProfileResponseHeight + kProfileAxisHeight;
+      y += kProfileResponseHeight + kProfileAxisHeight + kProfileGap;
     }
     DrawProfilePlot(g, IRECT(left, y, plotRight, y + kProfileGainHeight), {&profile.decay, 1}, ProfileAxis::Decay, profile.duration);
     y += kProfileGainHeight + kProfileAxisHeight;
@@ -1363,7 +1398,7 @@ private:
       for (size_t i = 0; i < primaryRows; ++i) appendRow(rows[i]);
       if (mCaptureProfile)
       {
-        const auto height = CaptureProfileHeight(*mCaptureProfile, HasPickDistortion(mCaptureCharacter));
+        const auto height = CaptureProfileHeight(*mCaptureProfile, mCaptureCharacter);
         if (height > 0) mDetailsLines.push_back({"", {}, false, false, height, DetailVisual::Profile});
       }
       else if (mIRProfile)

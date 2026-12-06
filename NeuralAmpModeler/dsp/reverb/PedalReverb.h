@@ -80,17 +80,22 @@ public:
       mStarted = true;
     }
     for (int ch = 0; ch < 2; ++ch) LowPass(in[ch], mInput[ch], mInputPole);
-    mPhase += mStep;
+    // When automating Resolution back up to 100%, glide any fractional phase smoothly
+    // to zero instead of jumping straight from mPrevious to mOutput.
+    const double glide = mStep == 1. && mPhase > 0. ? std::min(.005, 1. - mPhase) : 0.;
+    mPhase += mStep + glide;
     if (mPhase >= 1.)
     {
       mPhase -= 1.;
       mPrevious = mOutput;
       mOutput = ProcessTank(mInput, live);
     }
-    // At full host rate there is no reconstruction or extra wet delay.
-    if (mStep == 1.) return mOutput;
-    return {mPrevious[0] + mPhase * (mOutput[0] - mPrevious[0]),
-            mPrevious[1] + mPhase * (mOutput[1] - mPrevious[1])};
+    // At full host rate with phase aligned there is no reconstruction or extra wet delay.
+    if (mStep == 1. && mPhase == 0.) return mOutput;
+    const Stereo sample{mPrevious[0] + mPhase * (mOutput[0] - mPrevious[0]),
+                        mPrevious[1] + mPhase * (mOutput[1] - mPrevious[1])};
+    if (mStep == 1. && mPhase >= 1. - 1.e-9) mPhase = 0.;
+    return sample;
   }
 
 private:

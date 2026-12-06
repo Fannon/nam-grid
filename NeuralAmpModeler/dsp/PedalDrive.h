@@ -50,7 +50,8 @@ inline double LevelMatchGain(int style, double driveDb)
   static_assert(std::size(gains) == effect_modes::pedalCount);
   const double position = driveDb / 9.;
   const int left = std::min(static_cast<int>(position), 3);
-  return std::lerp(gains[style][left], gains[style][left + 1], position - left);
+  const double frac = position - left;
+  return gains[style][left] * std::pow(gains[style][left + 1] / gains[style][left], frac);
 }
 
 // The pedal always runs at four times the host rate. Aligned with the FIR it was

@@ -69,7 +69,8 @@ public:
         const double cutoff = std::min(.45 * mRate, std::clamp(7200. * std::pow(speed, .7)
                                                      * (1. - .7 * wear), 900., 18000.));
         mLowCoefficient = std::exp(-2. * grid_fx::pi * cutoff / mRate);
-        mNoiseGain = .03 * std::pow(v[3] * .01, 2.);
+        // Scale white noise by sqrt(rate / 48 kHz) so filtered hiss stays constant across sample rates.
+        mNoiseGain = .03 * std::pow(v[3] * .01, 2.) * std::sqrt(mRate / 48000.);
       }
       mCounter = (mCounter + 1) % 16;
       mOutput = mOutputGain(v[6] / 20., [](double x) { return std::pow(10., x); });

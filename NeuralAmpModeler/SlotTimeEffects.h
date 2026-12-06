@@ -828,15 +828,22 @@ public:
       mTape.SetDriveGain(drive);
       mTape.SetBump(bump);
       mMixBypass.Tick();
-      const bool partialMix = mix < 1. && !mMixBypass.IsDry();
+      if (mMixBypass.IsDry())
+      {
+        samples[i] = dry * output;
+        continue;
+      }
+      const bool partialMix = mix < 1.;
       double alignedDry = dry;
       const auto record = [this](double input) { return mTape.Tick(input); };
       const double driven = dry * headroom;
       double wet = mFilters4 ? mFilters4->Tick(driven, record, partialMix, alignedDry)
                  : mFilters2 ? mFilters2->Tick(driven, record, partialMix, alignedDry)
                              : record(driven);
-      wet = mTransport.Tick(wet, m[0] * grid_tape::kWowMsPerPercent,
-                            m[1] * grid_tape::kFlutterMsPerPercent) * mMakeup / headroom;
+      // Unscale headroom before the variable wow/flutter delay so headroom switches
+      // do not skew across delayed samples in the transport line.
+      wet = mTransport.Tick(wet * mMakeup / headroom, m[0] * grid_tape::kWowMsPerPercent,
+                            m[1] * grid_tape::kFlutterMsPerPercent);
       const double blended = mix == 1. ? wet : alignedDry + mix * (wet - alignedDry);
       samples[i] = mMixBypass.Apply(dry, blended) * output;
     }

@@ -7,7 +7,7 @@ namespace grid_ui
 {
 template<class Value>
 bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor color,
-                     Value value, double tempo, double rate)
+                     Value value, double tempo, double rate, float livePedal = -1.f)
 {
   const auto caption = [&](const char* text) { PlotTitle(g,plot,color,text); };
   const auto foot = [&](const char* text) { PlotFooter(g,plot,text); };
@@ -33,18 +33,29 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
   {
     UtilityControls wah;
     for (int i=0;i<5;++i) wah.wah[i]=value(uWahPosition+i);
+    if (livePedal >= 0.f) wah.wah[0] = std::clamp(static_cast<double>(livePedal) * 100., 0., 100.);
     wah.wahVoicing = std::clamp(static_cast<int>(value(uWahVoicing)), 0, 2);
+    const char* voicings[]{"Classic", "Crybaby", "Vox"};
     const double center=effect_preview::WahCenter(wah,rate),upper=std::min(20000.,.45*rate);
     const int cc = static_cast<int>(std::lround(value(uWahCC)));
-    if (cc > 0) text.SetFormatted(80,"Wah | peak %.0f Hz | CC %d",center,cc);
-    else text.SetFormatted(80,"Wah | peak %.0f Hz",center);
+    if (cc > 0) text.SetFormatted(80,"Wah | %s | peak %.0f Hz | CC %d",voicings[wah.wahVoicing],center,cc);
+    else text.SetFormatted(80,"Wah | %s | peak %.0f Hz",voicings[wah.wahVoicing],center);
     caption(text.Get());
     PlotDetail(g,plot,"Position / register move peak; Q narrows it; Voicing sets skirt and taper");
     PlotFrequencyAxis(g,plot,upper,"-24 / +24 dB");
+    g.DrawText(Text(10.f, muted), "+24", IRECT(plot.L + 2.f, plot.T, plot.L + 28.f, plot.T + 11.f));
+    g.DrawText(Text(10.f, muted), "-24", IRECT(plot.L + 2.f, plot.B - 11.f, plot.L + 28.f, plot.B));
+    std::array<float, 161> curveDb{};
     curve([&](double x) {
       const double hz=20.*std::pow(upper/20.,x);
       return .5+20.*std::log10(std::max(1.e-9,effect_preview::WahMagnitude(hz,wah,rate)))/48.;
     },color);
+    for (int i = 0; i <= 160; ++i)
+    {
+      const double hz = 20. * std::pow(upper / 20., i / 160.);
+      curveDb[i] = static_cast<float>(20. * std::log10(std::max(1.e-9, effect_preview::WahMagnitude(hz, wah, rate))));
+    }
+    PlotFrequencyCurve(g, curveDb.data(), 161);
     const float peakX=plot.L+plot.W()*static_cast<float>(std::log(center/20.)/std::log(upper/20.));
     g.DrawLine(color.WithOpacity(.3f),peakX,plot.T,peakX,plot.B);
     return true;
@@ -124,6 +135,7 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
                       : effect==SlotEffect::AnalogDelay ? effect_preview::SweepCents(motion*.01*.0008,.67)
                       : effect==SlotEffect::TapeDelay ? effect_preview::SweepCents(motion*.01*.0015,.67,2.05)
                       : effect==SlotEffect::DigitalDelay ? effect_preview::SweepCents(motion*.01*.0017,.67)
+                      : effect==SlotEffect::DualDelay ? effect_preview::SweepCents(motion*.01*.00075,.71)
                       : heads ? effect_preview::SweepCents(motion*.01*.001,.67,2.05) : 0.;
     // Digital Delay ducks only the wet output: 1 / (1 + 12 x Ducking x envelope).
     const double duck=effect==SlotEffect::DigitalDelay ? 1./(1.+12.*c.delay[3]*.01*.25) : 1.;
@@ -278,30 +290,50 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
     const double wet = value(freeze ? uFreezeMix : reverse ? uDelayMix : uStutterMix) * .01;
     if (reverse)
     {
-      // Each window is captured, then played backwards during the next one:
-      // what you hear lags what you play by one to two windows.
-      PlotDetail(g,plot,"Top: input | below: plays reversed one window later");
-      const int marks=PlotTimeMarks(g,plot,[&](double t) { return plot.L+plot.W()*static_cast<float>(t/(4.*period)); });
-      const char* names[]{"A","B","C","D"};
-      const float width = plot.W() / 4.f, top = plot.T + 6.f, mid = plot.MH(), bottom = plot.B - 6.f;
-      for (int i = 0; i < 4; ++i)
+      // Two overlapping Hann-windowed reverse heads read captured audio backwards,
+      // then recycle through Feedback and High cut.
+      const double fb = std::clamp(value(uDelayFeedback) * .01, 0., .95);
+      const double outputGain = std::pow(10., value(uDelayOutput) * .05);
+      const double treble = std::abs(effect_preview::PoleResponse(5000., std::min(.45 * rate, value(uDelayTone)), rate));
+      const double horizon = 4. * period;
+      text.SetFormatted(64, "Reverse windows | %.0f ms | FB %.0f%%", window, 100. * fb);
+      caption(text.Get());
+      PlotDetail(g, plot, "Top: captured note. Below: two staggered Hann-windowed reverse heads (cyan & amber), repeating with Feedback and High cut.");
+      const int marks = PlotTimeMarks(g, plot, [&](double t) { return plot.L + plot.W() * static_cast<float>(t / horizon); });
+      const float top = plot.T + 4.f, splitY = plot.T + plot.H() * .28f, base = plot.B - 2.f;
+      const auto xAt = [&](double t) { return plot.L + plot.W() * static_cast<float>(std::clamp(t / horizon, 0., 1.)); };
+      // Reference input note over the first window.
+      g.FillRect(muted.WithOpacity(.2f), IRECT(xAt(0.), top, xAt(period), splitY - 4.f));
+      g.DrawRect(muted.WithOpacity(.65f), IRECT(xAt(0.), top, xAt(period), splitY - 4.f));
+      g.DrawText(Text(11.f, muted, EAlign::Center), "input note", IRECT(xAt(0.), top, xAt(period), splitY - 4.f));
+      g.DrawLine(border, plot.L, base, plot.R, base);
+      const float envH = base - (splitY + 4.f);
+      // Draw overlapping staggered reverse passes (head A at 0.5*period steps, head B offset by 0.5*period).
+      double amp = std::clamp(wet * outputGain, 0., 1.2);
+      double hf = 1.;
+      for (int pass = 0; pass < 6 && amp > .02; ++pass)
       {
-        const float left = plot.L + width * i;
-        g.DrawRect(muted.WithOpacity(.7f), IRECT(left + 2.f, top, left + width - 2.f, mid - 4.f));
-        g.DrawText(Text(13.f, muted, EAlign::Center), names[i], IRECT(left, top, left + width, mid - 4.f));
-        if (i == 0) continue;
-        const IRECT played(left + 2.f, mid + 4.f, left + width - 2.f, bottom);
-        g.FillRect(color.WithOpacity(static_cast<float>(.12 + .5 * wet)), played);
-        text.SetFormatted(16, "%s rev", names[i - 1]);
-        g.DrawText(Text(13.f, color, EAlign::Center), text.Get(), played.GetFromTop(played.H() * .6f));
-        const float arrowY = played.B - 6.f;
-        g.DrawLine(color, played.R - 6.f, arrowY, played.L + 6.f, arrowY);
-        g.DrawLine(color, played.L + 6.f, arrowY, played.L + 11.f, arrowY - 3.f);
-        g.DrawLine(color, played.L + 6.f, arrowY, played.L + 11.f, arrowY + 3.f);
+        const double start = (.5 + pass * .5) * period;
+        if (start >= horizon) break;
+        const double end = std::min(horizon, start + period);
+        const bool headB = (pass % 2) == 1;
+        const IColor ink = (headB ? ampColor : color).WithOpacity(static_cast<float>(std::clamp(.3 + .65 * amp, .25, .95)));
+        const IRECT bump(xAt(start), base - envH * static_cast<float>(std::min(1., amp)), xAt(end), base);
+        PlotCurve(g, bump, [](double p) { return .5 - .5 * std::cos(2. * grid_fx::pi * p); }, 0., 1., ink, 1.5f, 32);
+        // Inner thin trace shows surviving treble above 5 kHz after High cut.
+        const IRECT hfBump(xAt(start), base - envH * static_cast<float>(std::min(1., amp * hf)), xAt(end), base);
+        PlotCurve(g, hfBump, [](double p) { return .5 - .5 * std::cos(2. * grid_fx::pi * p); }, 0., 1., ink.WithOpacity(.5f), .9f, 24);
+        if (pass == 0)
+        {
+          const float arrowY = base - 8.f;
+          g.DrawLine(ink, xAt(end) - 6.f, arrowY, xAt(start) + 6.f, arrowY);
+          g.DrawLine(ink, xAt(start) + 6.f, arrowY, xAt(start) + 11.f, arrowY - 3.f);
+          g.DrawLine(ink, xAt(start) + 6.f, arrowY, xAt(start) + 11.f, arrowY + 3.f);
+        }
+        if (headB) { amp *= fb; hf *= treble; }
       }
-      text.SetFormatted(64,"%.0f ms",4.*period*1000.);
-      WDL_String note; note.Set("Upper: input | lower: reversed output");
-      PlotFooter(g,plot,note.Get(),marks ? "" : text.Get());
+      text.SetFormatted(64, "%.0f ms", horizon * 1000.);
+      PlotFooter(g, plot, "Overlapping Hann heads (cyan / amber) | thin: >5 kHz", marks ? "" : text.Get());
       return true;
     }
     // Stutter replays one slice for four windows before grabbing a new one.
@@ -347,7 +379,10 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
     // second flip (-2); the subs follow the input envelope through Tone's low-pass.
     const char* labels[]{"Dry", "-1", "-2"};
     const double gain = std::pow(10., value(uOctOutput) / 20.);
-    const double pole = std::exp(-2. * grid_fx::pi * std::min(value(uOctTone), .45 * rate) / rate);
+    // 2-pole Butterworth SVF matches RoadmapEffects::Octaver.
+    const double gSVF = std::tan(grid_fx::pi * std::min(value(uOctTone), .45 * rate) / rate);
+    const double kSVF = 1.4142135623730951;
+    const double a1 = 1. / (1. + gSVF * (gSVF + kSVF)), a2 = gSVF * a1, a3 = gSVF * a2;
     const int samples = static_cast<int>(rate * 4. / 110.);
     // Four cycles of a 110 Hz note, after the 22 px lane labels.
     const IRECT lanes(plot.L + 22.f, plot.T, plot.R, plot.B);
@@ -357,16 +392,24 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
       const double level = value(uOctDry + layer) * .01 * gain;
       const float center = plot.T + plot.H() * (layer + .5f) / 3.f, height = plot.H() / 6.f - 2.f;
       g.DrawText(Text(11.f, muted), labels[layer], IRECT(plot.L, center - 7.f, plot.L + 20.f, center + 7.f));
-      double low = 0.;
+      double ic1 = 0., ic2 = 0.;
       g.PathClear();
       for (int i = 0; i <= samples; ++i)
       {
         const double phase = 110. * i / rate;
         const double dry = std::sin(2. * grid_fx::pi * phase);
         const double square = layer == 1 ? (std::fmod(phase, 2.) < 1. ? 1. : -1.) : (std::fmod(phase, 4.) < 2. ? 1. : -1.);
-        low = (layer ? square : dry) + (layer ? pole : 0.) * (low - (layer ? square : dry));
+        double out = dry;
+        if (layer)
+        {
+          const double v3 = square - ic2;
+          const double v1 = a1 * ic1 + a2 * v3;
+          const double v2 = ic2 + a2 * ic1 + a3 * v3;
+          ic1 = 2. * v1 - ic1; ic2 = 2. * v2 - ic2;
+          out = v2;
+        }
         const float px = plot.L + 22.f + (plot.W() - 22.f) * i / samples;
-        const float py = static_cast<float>(center - height * std::clamp(level * .5 * (layer ? low : dry), -1., 1.));
+        const float py = static_cast<float>(center - height * std::clamp(level * .5 * out, -1., 1.));
         if (i == 0) g.PathMoveTo(px, py);
         else g.PathLineTo(px, py);
       }
@@ -377,20 +420,45 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
   }
   if (effect == SlotEffect::Doubler)
   {
-    caption("Pitch / stereo sketch");
-    PlotDetail(g,plot,"Pitch up/down | horizontal: stereo spread");
-    const double spread = value(uDoubleSpread) * .01;
-    line(0., .5, 1., .5, border);
-    for (int voice : {-1, 1})
+    const double delay = value(uDoubleDelay), detune = value(uDoubleDetune);
+    const double spread = value(uDoubleSpread) * .01, humanize = value(uDoubleHumanize) * .01;
+    const double mix = value(uDoubleMix) * .01;
+    text.SetFormatted(80, "Doubler | %.1f / %.1f ms | +/-%.0f ct", 4. + .5 * delay, 4. + delay, detune);
+    caption(text.Get());
+    PlotDetail(g, plot, "Horizontal: voice delay (0-50 ms). Vertical: detune (+/-30 ct). Shaded halo: Humanize drift; opacity: Mix; L/R tags: stereo spread.");
+    const IRECT chart(plot.L + 28.f, plot.T + 4.f, plot.R - 6.f, plot.B - 4.f);
+    for (const auto& [y, label] : {std::pair{chart.T, "+30"}, std::pair{chart.MH(), "0 ct"}, std::pair{chart.B, "-30"}})
     {
-      // Width changes stereo placement, not the actual pitch offsets. Mix is
-      // in the readout so a quiet wet setting does not hide the voice positions.
-      const double x = .5 + voice * .25 * spread, y = .5 - voice * value(uDoubleDetune) / 60.;
-      const auto ink = voice < 0 ? color : ampColor;
-      line(.5, .5, x, y, ink.WithOpacity(.4f));
-      line(x - .12, y, x + .12, y, ink, 2.f);
+      g.DrawLine(border.WithOpacity(.4f), chart.L, y, chart.R, y);
+      g.DrawText(Text(10.f, muted, EAlign::Far), label, IRECT(plot.L, y - 6.f, chart.L - 4.f, y + 6.f));
     }
-    foot("Lower / upper pitch | horizontal: stereo"); return true;
+    PlotTimeMarks(g, chart, [&](double t) { return chart.L + chart.W() * static_cast<float>(t / .05); });
+    const auto xMs = [&](double ms) { return chart.L + chart.W() * static_cast<float>(std::clamp(ms / 50., 0., 1.)); };
+    const auto yCt = [&](double ct) { return chart.MH() - chart.H() * .5f * static_cast<float>(std::clamp(ct / 30., -1., 1.)); };
+    // Dry reference at 0 ms, 0 ct.
+    g.FillCircle(muted, xMs(0.), yCt(0.), 3.5f);
+    for (int voice : {0, 1})
+    {
+      const double ms = 4. + (voice ? delay : .5 * delay);
+      const double ct = voice ? detune : -detune;
+      const float vx = xMs(ms), vy = yCt(ct);
+      const IColor ink = (voice ? ampColor : color).WithOpacity(static_cast<float>(.3 + .7 * mix));
+      if (humanize > .01)
+      {
+        const float hx = chart.W() * static_cast<float>((humanize * 4.) / 50.);
+        const float hy = chart.H() * static_cast<float>((humanize * 5.) / 60.);
+        g.FillRoundRect(ink.WithOpacity(.18f), IRECT(std::max(chart.L, vx - hx), std::max(chart.T, vy - hy),
+                                                     std::min(chart.R, vx + hx), std::min(chart.B, vy + hy)), 4.f);
+      }
+      g.DrawLine(ink.WithOpacity(.45f), xMs(0.), yCt(0.), vx, vy, nullptr, 1.2f);
+      g.FillCircle(ink, vx, vy, 4.5f);
+      WDL_String tag;
+      tag.SetFormatted(16, "%s %.0f%%", voice ? "R" : "L", 50. + 50. * spread);
+      g.DrawText(Text(10.f, ink), tag.Get(), IRECT(vx + 7.f, vy - 6.f, std::min(chart.R, vx + 48.f), vy + 6.f));
+    }
+    text.SetFormatted(64, "Mix %.0f%% | High cut %.1fk Hz", 100. * mix, value(uDoubleHighCut) / 1000.);
+    PlotFooter(g, plot, text.Get(), "0 - 50 ms");
+    return true;
   }
   if (effect == SlotEffect::FrequencyShifter)
   {

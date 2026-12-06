@@ -53,6 +53,8 @@ In the header:
 
 **Display:** The swell envelope, and the input against the output.
 
+**Legato chord retrigger** and **Round synth pluck** use a lower Threshold for quiet playing and synths. Raise it when hum or noise opens the swell between phrases.
+
 ## Volume Pedal
 
 ![Volume Pedal editor](../screenshots/modules/volume-pedal.png)

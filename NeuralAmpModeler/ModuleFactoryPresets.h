@@ -306,10 +306,9 @@ inline const Preset filter[]{
     {U(uFilterEnvelope), 3.}}},
   {"Touch wah", {{U(uFilterCutoff), 500.}, {U(uFilterResonance), 2.}, {U(uFilterEnvelope), 2.}}},
   {"Bass envelope", {{U(uFilterCutoff), 200.}, {U(uFilterResonance), 2.5}, {U(uFilterEnvelope), 3.5}}},
-  // Band-pass quack for clean funk strumming. Lower Sensitivity follows the picking instead
-  // of opening fully on every note; Output restores the level band-pass removes.
+  // Lower Sensitivity gives hard strums room to sweep. The blend keeps dry attack as the band-pass opens.
   {"Funk quack", {{U(uFilterMode), 2.}, {U(uFilterCutoff), 400.}, {U(uFilterResonance), 3.}, {U(uFilterEnvelope), 2.5},
-    {U(uFilterSensitivity), -6.}, {U(uFilterOutput), 2.5}, {U(uFilterMix), 78}}},
+    {U(uFilterSensitivity), -6.}, {U(uFilterOutput), 2.5}, {U(uFilterMix), 65}}},
   // A long Decay closes each note slowly, like a held "wow".
   {"Slow vowel", {{U(uFilterCutoff), 300.}, {U(uFilterResonance), 3.}, {U(uFilterEnvelope), 3.}, {U(uFilterDecay), 400.}}},
   // Bright at rest; each attack darkens the note and it opens again as it fades.
@@ -1003,9 +1002,11 @@ inline const Preset lofi[]{
 inline const Preset swell[]{
   {"Slow chord bloom", {{U(uSwellRise), 800.}, {U(uSwellRelease), 300.}, {U(uSwellCurve), 1.5}, {U(uSwellHold), 100.}}},
   {"Long ambient fade", {{U(uSwellRise), 1600.}, {U(uSwellRelease), 600.}, {U(uSwellCurve), 2.}, {U(uSwellHold), 150.}}},
-  {"Legato chord retrigger", {{U(uSwellRetrigger), 1.}, {U(uSwellRise), 450.}, {U(uSwellRelease), 250.}, {U(uSwellCurve), 1.3}}},
+  {"Legato chord retrigger", {{U(uSwellRetrigger), 1.}, {U(uSwellRise), 450.}, {U(uSwellThreshold), -54.},
+    {U(uSwellRelease), 250.}, {U(uSwellCurve), 1.3}}},
   {"Violin-like lead", {{U(uSwellRise), 270}, {U(uSwellRelease), 140}, {U(uSwellCurve), 1.5}, {U(uSwellHold), 75}}},
-  {"Round synth pluck", {{U(uSwellRise), 52}, {U(uSwellRelease), 105}, {U(uSwellCurve), 1.1}, {U(uSwellHold), 52}}},
+  {"Round synth pluck", {{U(uSwellRise), 52}, {U(uSwellThreshold), -54.}, {U(uSwellRelease), 105}, {U(uSwellCurve), 1.1},
+    {U(uSwellHold), 52}}},
   {"Fast fade on clean chords", {{U(uSwellRise), 140}, {U(uSwellRelease), 180}, {U(uSwellCurve), 1.4}, {U(uSwellHold), 80}}},
   {"Bowed keys pad", {{U(uSwellRise), 650}, {U(uSwellRelease), 350}, {U(uSwellCurve), 1.65}, {U(uSwellMix), 85}}},
   {"Swell underneath dry", {{U(uSwellRise), 1100}, {U(uSwellRelease), 500}, {U(uSwellCurve), 1.6}, {U(uSwellMix), 42}}},

@@ -2687,53 +2687,7 @@ private:
       trace(mOutputHistory, color, 1.5f);
     };
     if (effect == SlotEffect::NAM)
-    {
-      // Left: the capture's measured level transfer; Input moves the cloud along
-      // it. Right: the neutral post-capture EQ the Bass/Mid/Treble/cuts apply.
-      const IRECT scatter(plot.L, plot.T, plot.L + plot.H(), plot.B), eqPlot(scatter.R + 16.f, plot.T, plot.R, plot.B);
-      PlotTitle(g,plot,color,"Capture | measured IN > OUT");
-      const auto info = PLUG()->GetSlotModelInfo(mSlot);
-      WDL_String detail;
-      if (info.hasInput) detail.SetFormatted(80, "Peak levels 0 to -60 dBFS | calibrated %.1f dBu", info.input);
-      else detail.Set("Peaks 0 / -60 dB | right: post EQ");
-      PlotDetail(g,plot,detail.Get());
-      DrawTransferScatter(g, scatter, color, -60.f);
-      const auto eqValue = [&](int p) { return GetDelegate()->GetParam(SlotEQParam(mSlot, p))->Value(); };
-      const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
-      const double upper = std::min(20000., .49 * rate);
-      const std::array<double, 6> namEqKey{rate, eqValue(0), eqValue(1), eqValue(2), eqValue(3), eqValue(4)};
-      if (namEqKey != mNamEQKey)
-      {
-        mNamEQKey = namEqKey;
-        EQControls eq; eq.bass = namEqKey[1]; eq.mid = namEqKey[2]; eq.treble = namEqKey[3];
-        eq.highPass = namEqKey[4]; eq.lowPass = namEqKey[5]; eq.presence = 0.;
-        const grid_eq_response::Response tone(rate, SlotEffect::ToneEQ, eq, {});
-        const grid_eq_response::Response cuts(rate, SlotEffect::CutEQ, eq, {});
-        for (size_t i = 0; i < mNamEQCurve.size(); ++i)
-        {
-          const double hz = 20. * std::pow(upper / 20., static_cast<double>(i) / 384.);
-          mNamEQCurve[i] = static_cast<float>(20. * std::log10(std::max(1.e-9, tone.Magnitude(hz) * cuts.Magnitude(hz))));
-        }
-      }
-      PlotFrequency(g, eqPlot, 20., upper);
-      PlotGrid(g, eqPlot);
-      for (double hz : {100., 1000., 10000.})
-        if (hz < upper)
-        {
-          const float gx = eqPlot.L + eqPlot.W() * static_cast<float>(std::log(hz / 20.) / std::log(upper / 20.));
-          g.DrawLine(border.WithOpacity(.35f), gx, eqPlot.T, gx, eqPlot.B);
-        }
-      float eqRange = 12.f;
-      for (float db : mNamEQCurve)
-        if (db > -36.f) eqRange = std::max(eqRange, std::min(36.f, 6.f * std::ceil(std::abs(db) / 6.f)));
-      DrawSignalSpectrum(g, eqPlot);
-      PlotCurve(g, eqPlot, [&](double x) {
-        return static_cast<double>(mNamEQCurve[static_cast<size_t>(std::lround(x * 384.))]);
-      }, -eqRange, eqRange, color);
-      PlotFrequencyCurve(g, mNamEQCurve.data(), std::min<size_t>(384, mNamEQCurve.size()));
-      WDL_String eqFoot; eqFoot.SetFormatted(24, "Post EQ +/-%.0f", eqRange);
-      PlotFooter(g,plot,"Faint = older | diagonal = unity",eqFoot.Get());
-    }
+      DrawNAM(g, plot, color);
     else if (effect == SlotEffect::OutboardChannel)
       DrawOutboardChannel(g, plot, color);
     else if (effect == SlotEffect::DynamicEQ)
@@ -3845,6 +3799,377 @@ private:
     g.DrawText(Text(11.f, ampColor, EAlign::Far), "0 dBFS", IRECT(area.R - 60.f, area.T, area.R - 2.f, area.T + 12.f));
     g.DrawText(Text(11.f, ampColor, EAlign::Far), "-72", IRECT(area.R - 60.f, area.B - 12.f, area.R - 2.f, area.B));
   }
+  void UpdateNamProfile(double upper)
+  {
+    const auto pathText = PLUG()->GetSlotPath(mSlot);
+    const auto library = PLUG()->GetCaptureLibrary();
+    if (pathText != mNamProfilePath || library.get() != mNamProfileLibrary)
+    {
+      mNamProfilePath = pathText;
+      mNamProfileLibrary = library.get();
+      mNamProfile.reset();
+      mNamCharacter.reset();
+      mNamProfileHasFreq = false;
+      mNamProfileUpper = 0.;
+      if (!pathText.empty())
+      {
+        const auto path = std::filesystem::u8path(pathText);
+        bool found = false;
+        if (library)
+        {
+          for (const auto& entry : library->captures)
+            if (nam_library::SamePath(entry.path, path))
+            {
+              mNamProfile = nam_library::ReadCaptureProfile(*library, entry);
+              found = true;
+              break;
+            }
+        }
+        if (!found)
+        {
+          nam_library::Capture entry;
+          entry.path = path;
+          mNamProfile = nam_library::ReadCaptureProfile(entry);
+        }
+        if (mNamProfile) mNamCharacter = nam_library::DeriveCharacter(*mNamProfile);
+      }
+    }
+    if (mNamProfile && mNamProfileUpper != upper)
+    {
+      mNamProfileUpper = upper;
+      mNamProfileHasFreq = false;
+      mNamProfileFreq.fill(std::numeric_limits<float>::quiet_NaN());
+      std::vector<std::pair<double, double>> pts;
+      for (const auto& curve : mNamProfile->response)
+      {
+        pts.clear();
+        for (const auto& p : curve)
+          if (p.gainDb && p.input > 0.) pts.emplace_back(std::log(p.input), *p.gainDb);
+        if (pts.size() >= 2) break;
+      }
+      if (pts.size() >= 2)
+      {
+        const auto sampleAt = [&](double logHz) {
+          if (logHz <= pts.front().first) return pts.front().second;
+          if (logHz >= pts.back().first) return pts.back().second;
+          for (size_t i = 1; i < pts.size(); ++i)
+            if (logHz <= pts[i].first)
+            {
+              const double t = (logHz - pts[i - 1].first) / std::max(1.e-9, pts[i].first - pts[i - 1].first);
+              return pts[i - 1].second + t * (pts[i].second - pts[i - 1].second);
+            }
+          return pts.back().second;
+        };
+        const double refDb = sampleAt(std::log(1000.));
+        const double minLog = pts.front().first, maxLog = pts.back().first;
+        for (size_t i = 0; i < mNamProfileFreq.size(); ++i)
+        {
+          const double hz = 20. * std::pow(upper / 20., static_cast<double>(i) / 384.);
+          const double logHz = std::log(hz);
+          if (logHz >= minLog && logHz <= maxLog)
+            mNamProfileFreq[i] = static_cast<float>(sampleAt(logHz) - refDb);
+        }
+        mNamProfileHasFreq = true;
+      }
+    }
+  }
+  void DrawNAM(IGraphics& g, const IRECT& plot, IColor color)
+  {
+    using namespace grid_ui;
+    const auto eqValue = [&](int p) { return GetDelegate()->GetParam(SlotEQParam(mSlot, p))->Value(); };
+    const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
+    const double upper = std::min(20000., .49 * rate);
+    UpdateNamProfile(upper);
+
+    const bool hasGain = mNamProfile && std::any_of(mNamProfile->gainSweep.begin(), mNamProfile->gainSweep.end(),
+      [](const auto& p) { return p.gainDb.has_value(); });
+    const bool hasThd = (mNamCharacter && std::any_of(mNamCharacter->thdPercent.begin(), mNamCharacter->thdPercent.end(),
+      [](const auto& v) { return v.has_value(); }))
+      || (mNamProfile && std::any_of(mNamProfile->characterSweep.begin(), mNamProfile->characterSweep.end(),
+        [](const auto& s) { return s.thdPercent.has_value(); }));
+    const bool hasProfileDynamics = hasGain || hasThd;
+
+    const float leftW = hasProfileDynamics ? std::clamp(plot.W() * .40f, plot.H(), 204.f) : plot.H();
+    const IRECT leftBox(plot.L, plot.T, plot.L + leftW, plot.B);
+    const IRECT eqPlot(leftBox.R + 14.f, plot.T, plot.R, plot.B);
+    const double inputKnobDb = GetDelegate()->GetParam(SlotInputParam(mSlot))->Value();
+    const auto info = PLUG()->GetSlotModelInfo(mSlot);
+
+    WDL_String title;
+    if (hasProfileDynamics || mNamProfileHasFreq)
+    {
+      if (mNamCharacter && !mNamCharacter->gain.empty())
+        title.SetFormatted(80, "Capture (%s) | Drive & EQ", mNamCharacter->gain.c_str());
+      else
+        title.Set("Capture | Drive & EQ");
+    }
+    else
+      title.Set("Capture | measured IN > OUT");
+    PlotTitle(g, plot, color, title.Get());
+
+    WDL_String detail;
+    if (hasProfileDynamics || mNamProfileHasFreq)
+    {
+      if (info.hasInput)
+        detail.SetFormatted(120, "Calibrated %.1f dBu | Orange: gain/spectrum | Purple: THD | White: drive | Teal: profile | Pink: post EQ", info.input);
+      else
+        detail.Set("Orange: gain & spectrum | Purple: THD | White: live drive | Teal: profile | Pink: post EQ");
+    }
+    else if (info.hasInput)
+      detail.SetFormatted(96, "Peak levels 0 to -60 dBFS | calibrated %.1f dBu | Pink: post EQ", info.input);
+    else
+      detail.Set("Peaks 0 / -60 dB | right: spectrum (orange) & post EQ (pink)");
+    PlotDetail(g, plot, detail.Get());
+
+    if (hasProfileDynamics)
+    {
+      const IRECT chart(leftBox.L, leftBox.T, leftBox.R, leftBox.B - 13.f);
+      const auto xAt = [&](double dbfs) {
+        return chart.L + chart.W() * static_cast<float>(std::clamp((dbfs + 42.) / 42., 0., 1.));
+      };
+      const auto gainY = [&](double db) {
+        return chart.B - chart.H() * static_cast<float>(std::clamp((db + 12.) / 48., 0., 1.));
+      };
+      const auto thdY = [&](double pct) {
+        return chart.B - chart.H() * static_cast<float>(std::clamp(pct / 100., 0., 1.));
+      };
+
+      g.DrawRect(border.WithOpacity(.45f), chart);
+      // Gridlines: 0 dB gain, +12 dB / 50% THD mid-line, and -30 / -12 dBFS pick anchors.
+      g.DrawLine(border.WithOpacity(.45f), chart.L, gainY(0.), chart.R, gainY(0.));
+      g.DrawLine(border.WithOpacity(.3f), chart.L, chart.MH(), chart.R, chart.MH());
+      for (double lvl : {-30., -12.})
+      {
+        const float gx = xAt(lvl);
+        g.DrawLine(border.WithOpacity(.35f), gx, chart.T, gx, chart.B);
+      }
+
+      // Purple THD bars at -42 / -30 / -12 dBFS + smooth sweep line.
+      if (hasThd)
+      {
+        if (mNamCharacter)
+        {
+          for (size_t i = 0; i < mNamCharacter->thdPercent.size(); ++i)
+            if (const auto& thd = mNamCharacter->thdPercent[i])
+            {
+              const float x = xAt(mNamCharacter->kPickLevels[i]);
+              const float barL = std::max(chart.L, x - 4.f), barR = std::min(chart.R, x + 4.f);
+              g.FillRect(border.WithOpacity(.16f), IRECT(barL, chart.T, barR, chart.B));
+              if (*thd > 0.)
+              {
+                const float top = std::min(chart.B - 1.f, thdY(*thd));
+                g.FillRect(reverbColor.WithOpacity(.30f), IRECT(barL, top, barR, chart.B));
+                g.DrawLine(reverbColor.WithOpacity(.85f), barL, top, barR, top, nullptr, 1.3f);
+              }
+            }
+        }
+        g.PathClear();
+        bool drawing = false, hasCurve = false;
+        int thdCount = 0;
+        for (const auto& step : mNamProfile->characterSweep) thdCount += step.thdPercent.has_value();
+        if (thdCount >= 2)
+        {
+          for (const auto& step : mNamProfile->characterSweep)
+          {
+            if (!step.thdPercent) { drawing = false; continue; }
+            const float x = xAt(step.inputDbfs), ty = thdY(*step.thdPercent);
+            if (drawing) g.PathLineTo(x, ty);
+            else g.PathMoveTo(x, ty);
+            drawing = hasCurve = true;
+          }
+          if (hasCurve) g.PathStroke(reverbColor.WithOpacity(.85f), 1.3f);
+        }
+      }
+
+      // Orange Gain curve (-12 .. +36 dB fixed scale).
+      if (hasGain)
+      {
+        g.PathClear();
+        bool drawing = false, hasPoints = false;
+        const auto& sweep = mNamProfile->gainSweep;
+        for (size_t i = 0; i < sweep.size(); ++i)
+        {
+          if (!sweep[i].gainDb) { drawing = false; continue; }
+          const float x = xAt(sweep[i].input), gy = gainY(*sweep[i].gainDb);
+          if (drawing) g.PathLineTo(x, gy);
+          else
+          {
+            g.PathMoveTo(x, gy);
+            if (i + 1 == sweep.size() || !sweep[i + 1].gainDb) g.PathLineTo(x + 1.f, gy);
+          }
+          drawing = hasPoints = true;
+        }
+        if (hasPoints) g.PathStroke(ampColor, 1.6f);
+      }
+
+      // Helper to sample profile curves at the driven input level for live operating dots.
+      const auto sampleThd = [&](double dbfs) -> std::optional<double> {
+        std::vector<std::pair<double, double>> pts;
+        for (const auto& s : mNamProfile->characterSweep)
+          if (s.thdPercent) pts.emplace_back(s.inputDbfs, *s.thdPercent);
+        if (pts.empty() && mNamCharacter)
+          for (size_t i = 0; i < mNamCharacter->thdPercent.size(); ++i)
+            if (mNamCharacter->thdPercent[i]) pts.emplace_back(mNamCharacter->kPickLevels[i], *mNamCharacter->thdPercent[i]);
+        if (pts.empty()) return std::nullopt;
+        if (dbfs <= pts.front().first) return pts.front().second;
+        if (dbfs >= pts.back().first) return pts.back().second;
+        for (size_t i = 1; i < pts.size(); ++i)
+          if (dbfs <= pts[i].first)
+          {
+            const double t = (dbfs - pts[i - 1].first) / std::max(1.e-9, pts[i].first - pts[i - 1].first);
+            return pts[i - 1].second + t * (pts[i].second - pts[i - 1].second);
+          }
+        return pts.back().second;
+      };
+      const auto sampleGain = [&](double dbfs) -> std::optional<double> {
+        std::vector<std::pair<double, double>> pts;
+        for (const auto& p : mNamProfile->gainSweep)
+          if (p.gainDb) pts.emplace_back(p.input, *p.gainDb);
+        if (pts.empty()) return std::nullopt;
+        if (dbfs < pts.front().first || dbfs > pts.back().first) return std::nullopt;
+        for (size_t i = 1; i < pts.size(); ++i)
+          if (dbfs <= pts[i].first)
+          {
+            const double t = (dbfs - pts[i - 1].first) / std::max(1.e-9, pts[i].first - pts[i - 1].first);
+            return pts[i - 1].second + t * (pts[i].second - pts[i - 1].second);
+          }
+        return pts.front().second;
+      };
+
+      // Recent playing range (20th..95th percentile of active pre-slot peaks shifted by Input knob).
+      std::array<float, 120> active{};
+      size_t activeCount = 0;
+      for (float v : mInputHistory)
+        if (v > 2.e-4f) active[activeCount++] = 20.f * std::log10(v) + static_cast<float>(inputKnobDb);
+      if (activeCount >= 3)
+      {
+        std::sort(active.begin(), active.begin() + activeCount);
+        const float loDb = active[activeCount / 5];
+        const float hiDb = active[(activeCount * 19) / 20];
+        const float bx1 = xAt(loDb), bx2 = std::max(bx1 + 2.f, xAt(hiDb));
+        g.FillRect(accent.WithOpacity(.12f), IRECT(bx1, chart.T, bx2, chart.B));
+      }
+
+      // Live driven input cursor (or faint -18 dBFS + Input reference tick while silent).
+      const bool liveActive = mMeter.input > 2.e-4f;
+      const double cursorDb = liveActive
+        ? 20. * std::log10(std::max(mMeter.input, 1.e-6f)) + inputKnobDb
+        : -18. + inputKnobDb;
+      const float cx = xAt(cursorDb);
+      const bool overZero = liveActive && cursorDb > 0.;
+      const IColor cursorInk = overZero ? reductionOverflowColor : accent;
+      if (liveActive)
+      {
+        g.DrawLine(cursorInk.WithOpacity(.85f), cx, chart.T, cx, chart.B, nullptr, 1.3f);
+        if (const auto thd = sampleThd(cursorDb))
+        {
+          const float ty = thdY(*thd);
+          g.FillCircle(cursorInk, cx, ty, 3.8f);
+          g.FillCircle(reverbColor, cx, ty, 2.2f);
+        }
+        if (const auto gain = sampleGain(cursorDb))
+        {
+          const float gy = gainY(*gain);
+          g.FillCircle(cursorInk, cx, gy, 3.8f);
+          g.FillCircle(ampColor, cx, gy, 2.2f);
+        }
+      }
+      else
+      {
+        for (float y = chart.T; y < chart.B; y += 6.f)
+          g.DrawLine(accent.WithOpacity(.38f), cx, y, cx, std::min(y + 3.f, chart.B), nullptr, 1.f);
+        if (const auto thd = sampleThd(cursorDb))
+          g.FillCircle(accent.WithOpacity(.55f), cx, thdY(*thd), 2.5f);
+      }
+
+      // Scale cues inside corners and -42..-0 dBFS axis ticks underneath.
+      g.DrawText(Text(10.f, ampColor.WithOpacity(.85f)), "36 dB", IRECT(chart.L + 3.f, chart.T + 1.f, chart.L + 42.f, chart.T + 12.f));
+      g.DrawText(Text(10.f, muted.WithOpacity(.7f)), "0", IRECT(chart.L + 3.f, gainY(0.) - 11.f, chart.L + 18.f, gainY(0.)));
+      if (hasThd)
+        g.DrawText(Text(10.f, reverbColor.WithOpacity(.85f), EAlign::Far), "100% THD",
+                   IRECT(chart.L, chart.T + 1.f, chart.R - 3.f, chart.T + 12.f));
+      const auto tickStyle = Text(10.f, muted.WithOpacity(.85f));
+      g.DrawText(tickStyle.WithAlign(EAlign::Near), "-42", IRECT(chart.L, chart.B + 1.f, chart.L + 26.f, leftBox.B));
+      g.DrawText(tickStyle.WithAlign(EAlign::Center), "-30", IRECT(xAt(-30.) - 14.f, chart.B + 1.f, xAt(-30.) + 14.f, leftBox.B));
+      g.DrawText(tickStyle.WithAlign(EAlign::Center), "-12", IRECT(xAt(-12.) - 14.f, chart.B + 1.f, xAt(-12.) + 14.f, leftBox.B));
+      g.DrawText(tickStyle.WithAlign(EAlign::Far), "0 dBFS", IRECT(chart.R - 42.f, chart.B + 1.f, chart.R, leftBox.B));
+    }
+    else
+      DrawTransferScatter(g, leftBox, color, -60.f);
+
+    // Right panel: Live output spectrum (orange) + ghosted NAM profile tone (teal) + Post-EQ (pink).
+    const IRECT eqChart(eqPlot.L, eqPlot.T, eqPlot.R, hasProfileDynamics ? eqPlot.B - 13.f : eqPlot.B);
+    const std::array<double, 6> namEqKey{rate, eqValue(0), eqValue(1), eqValue(2), eqValue(3), eqValue(4)};
+    if (namEqKey != mNamEQKey)
+    {
+      mNamEQKey = namEqKey;
+      EQControls eq; eq.bass = namEqKey[1]; eq.mid = namEqKey[2]; eq.treble = namEqKey[3];
+      eq.highPass = namEqKey[4]; eq.lowPass = namEqKey[5]; eq.presence = 0.;
+      const grid_eq_response::Response tone(rate, SlotEffect::ToneEQ, eq, {});
+      const grid_eq_response::Response cuts(rate, SlotEffect::CutEQ, eq, {});
+      for (size_t i = 0; i < mNamEQCurve.size(); ++i)
+      {
+        const double hz = 20. * std::pow(upper / 20., static_cast<double>(i) / 384.);
+        mNamEQCurve[i] = static_cast<float>(20. * std::log10(std::max(1.e-9, tone.Magnitude(hz) * cuts.Magnitude(hz))));
+      }
+    }
+    PlotFrequency(g, eqChart, 20., upper);
+    PlotGrid(g, eqChart);
+    for (const auto& [hz, label] : std::array<std::pair<double, const char*>, 3>{{{100., "100"}, {1000., "1k"}, {10000., "10k Hz"}}})
+      if (hz < upper)
+      {
+        const float gx = eqChart.L + eqChart.W() * static_cast<float>(std::log(hz / 20.) / std::log(upper / 20.));
+        g.DrawLine(border.WithOpacity(.35f), gx, eqChart.T, gx, eqChart.B);
+        if (hasProfileDynamics)
+        {
+          IRECT box(gx - 18.f, eqChart.B + 1.f, gx + 18.f, eqPlot.B);
+          auto align = EAlign::Center;
+          if (box.R > eqChart.R) { box.R = eqChart.R; align = EAlign::Far; }
+          g.DrawText(Text(10.f, muted.WithOpacity(.85f), align), label, box);
+        }
+      }
+    float eqRange = 12.f;
+    for (float db : mNamEQCurve)
+      if (db > -36.f) eqRange = std::max(eqRange, std::min(36.f, 6.f * std::ceil(std::abs(db) / 6.f)));
+
+    DrawSignalSpectrum(g, eqChart);
+
+    // Ghosted NAM profile frequency curve (normalized to 0 dB at 1 kHz, teal).
+    if (mNamProfileHasFreq)
+    {
+      g.PathClear();
+      bool drawing = false, hasPoints = false;
+      for (size_t i = 0; i < mNamProfileFreq.size(); ++i)
+      {
+        const float db = mNamProfileFreq[i];
+        if (!std::isfinite(db)) { drawing = false; continue; }
+        const float x = eqChart.L + eqChart.W() * static_cast<float>(i) / 384.f;
+        const float y = eqChart.B - eqChart.H() * static_cast<float>(std::clamp((db + eqRange) / (2.f * eqRange), 0.f, 1.f));
+        if (drawing) g.PathLineTo(x, y);
+        else g.PathMoveTo(x, y);
+        drawing = hasPoints = true;
+      }
+      if (hasPoints) g.PathStroke(tuneColor.WithOpacity(.55f), 1.25f);
+    }
+
+    // Distinct pink Post-EQ curve (matches EQ modules, clearly separated from orange spectrum).
+    PlotCurve(g, eqChart, [&](double x) {
+      return static_cast<double>(mNamEQCurve[static_cast<size_t>(std::lround(x * 384.))]);
+    }, -eqRange, eqRange, eqColor, 1.8f);
+    PlotFrequencyCurve(g, mNamEQCurve.data(), std::min<size_t>(384, mNamEQCurve.size()));
+
+    WDL_String topTick, botTick;
+    topTick.SetFormatted(12, "+%.0f", eqRange);
+    botTick.SetFormatted(12, "-%.0f", eqRange);
+    g.DrawText(Text(10.f, eqColor.WithOpacity(.85f)), topTick.Get(), IRECT(eqChart.L + 2.f, eqChart.T, eqChart.L + 30.f, eqChart.T + 12.f));
+    g.DrawText(Text(10.f, eqColor.WithOpacity(.85f)), botTick.Get(), IRECT(eqChart.L + 2.f, eqChart.B - 12.f, eqChart.L + 30.f, eqChart.B));
+
+    WDL_String leftFoot, eqFoot;
+    if (hasProfileDynamics) leftFoot.SetFormatted(48, "-42..0 dBFS | Input %+.1f dB", inputKnobDb);
+    else leftFoot.Set("Faint = older | diagonal = unity");
+    eqFoot.SetFormatted(32, "Post EQ +/-%.0f dB", eqRange);
+    PlotFooter(g, plot, leftFoot.Get(), eqFoot.Get());
+  }
   // Measured IN vs OUT peaks as a cloud: the module's real level transfer
   // emerges from playing. Newer points are brighter; the diagonal is unity.
   void DrawTransferScatter(IGraphics& g, const IRECT& area, IColor color, float floorDB)
@@ -4316,6 +4641,13 @@ private:
   std::array<std::array<float, 3>, 386> mEQCurve{};
   std::array<double, 6> mNamEQKey{-1.};
   std::array<float, 385> mNamEQCurve{};
+  std::string mNamProfilePath;
+  const nam_library::Snapshot* mNamProfileLibrary = nullptr;
+  std::optional<nam_library::CaptureProfile> mNamProfile;
+  std::optional<nam_library::CaptureCharacter> mNamCharacter;
+  bool mNamProfileHasFreq = false;
+  std::array<float, 385> mNamProfileFreq{};
+  double mNamProfileUpper = 0.;
   std::array<double, graphic_eq::kBands + 4> mGraphicKey{-1.};
   std::array<float, 385> mGraphicCurve{};
   uint64_t mIRPreviewRevision = 0, mIRDisplayRevision = 0;

@@ -114,6 +114,12 @@ static int Run(int argc, char** argv)
   for (const auto& [source, target] : {std::pair{"wavenet.nam", amp1}, std::pair{"lstm.nam", amp2}})
     std::filesystem::copy_file(repository / "NeuralAmpModelerCore" / "example_models" / source, target,
                                std::filesystem::copy_options::overwrite_existing);
+  if (const char* profile = std::getenv("NAM_GRID_GALLERY_PROFILE"); profile && *profile && std::filesystem::exists(profile))
+  {
+    auto sidecar = amp1;
+    sidecar.replace_extension(".profile.json");
+    std::filesystem::copy_file(profile, sidecar, std::filesystem::copy_options::overwrite_existing);
+  }
   if (browserTextSmoke)
   {
     std::ifstream input(amp1);

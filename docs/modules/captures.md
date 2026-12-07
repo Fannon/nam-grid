@@ -23,7 +23,7 @@ Load a `.nam` capture of an amp, pedal, or full rig. Bass, Mid, and Treble are N
 | **Low cut** | 0–300 Hz | 0 Hz | Removes low end after the capture; 0 is off. |
 | **High cut** | 2000–20000 Hz | 20000 Hz | Removes highs after the capture; 20000 is open. |
 
-**Display:** Left: the capture's measured input against output. Right: the post-capture EQ over the live output spectrum.
+**Display:** Right: the pink post-capture EQ curve over the live orange output spectrum. When the loaded capture has a `.profile.json` sidecar, the left panel plots its measured Gain (orange, `-12` to `+36 dB`) and THD (purple, `0–100%`) across `-42` to `0 dBFS` with a live white cursor and shaded playing range showing where `Input` drives the capture, and the right panel adds a ghosted teal curve of the capture's own frequency response (normalized to `0 dB` at 1 kHz). Without a profile sidecar, the left panel shows the capture's measured `IN > OUT` scatter cloud.
 
 **Tips:**
 

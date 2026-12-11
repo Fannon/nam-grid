@@ -1693,6 +1693,15 @@ public:
     GetUI()->CreateTextEntry(owner, style, IRECT(kLeft + 28, 566, kRight - 28, 598), name);
     GetUI()->SetAllControlsDirty();
   }
+  void Close()
+  {
+    if (IsHidden()) return;
+#ifdef OS_WIN
+    GetUI()->AttachTextEntryControl();
+#endif
+    Hide(true);
+    GetUI()->SetAllControlsDirty();
+  }
   bool IsDirty() override
   {
     if (!IsHidden())
@@ -1700,13 +1709,7 @@ public:
       auto* entry = GetUI()->GetTextEntryControl();
       const bool editing = GetUI()->IsInPlatformTextEntry() || (entry && entry->EditInProgress());
       if (!editing || GetUI()->GetControlInTextEntry() != mOwner)
-      {
-#ifdef OS_WIN
-        GetUI()->AttachTextEntryControl();
-#endif
-        Hide(true);
-        GetUI()->SetAllControlsDirty();
-      }
+        Close();
     }
     return IControl::IsDirty();
   }
@@ -4124,6 +4127,8 @@ private:
   }
   void OnTextEntryCompletion(const char* name, int) override
   {
+    if (auto* prompt = GetUI()->GetControlWithTag(kCtrlTagModulePresetName))
+      prompt->As<NAMModulePresetNameControl>()->Close();
     if (!name || !*name || PLUG()->GetSlotEffect(mSlot) != mSavePresetEffect) return;
     try
     {

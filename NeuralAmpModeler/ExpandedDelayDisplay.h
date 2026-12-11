@@ -96,21 +96,36 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
       const std::array<IColor, 3> headColors{IColor(255, 96, 224, 186), delayColor, IColor(255, 124, 166, 255)};
       const int playing = std::popcount(spaceHeads[mode]);
       const double spring = .01 * value(uEchoSpring);
+      const double wetScale = std::clamp(.01 * value(uDelayMix) * std::pow(10., value(uDelayOutput) / 20.), 0., 1.25);
+      const double speedScale = std::clamp(300. / std::max(40., ms), .45, 1.8);
+      const double effectiveCut = std::clamp(tone * speedScale, 600., .45 * rate);
+      const double treblePerPass = std::abs(effect_preview::PoleResponse(3000., effectiveCut, rate));
       const IRECT chart = plot; // The full-height chart: its footer text joins the hover help.
       PlotGrid(g, chart);
       const int marks = PlotTimeMarks(g, chart, [&](double t) { return chart.L + (chart.W() - 2.f) * static_cast<float>(t / horizon); });
       if (spring > 0.)
         PlotCurve(g, chart, [&](double x) {
           const double t = x * horizon;
-          return spring * std::clamp(t / .06, 0., 1.) * std::exp(-6.907755 * std::max(0., t - .05) / 1.55);
+          return std::min(1., wetScale * spring * std::clamp(t / .06, 0., 1.) * std::exp(-6.907755 * std::max(0., t - .05) / 1.55));
         }, 0., 1., reverbColor.WithOpacity(.7f));
       // Each head draws its own repeats in its colour; coinciding arrivals sit side by side.
+      // Thin bright inner stems show surviving energy at 3 kHz after speed-scaled High cut.
       std::array<float, 3> offsets{};
       for (int head = 0, drawn = 0; head < 3; ++head)
         if (spaceHeads[mode] & (1u << head))
         {
           offsets[head] = playing > 1 ? 3.f * (static_cast<float>(drawn++) - .5f * (playing - 1)) : 0.f;
-          DrawDelayTrace(g, chart, [&](int i) { return echoes[head][i]; }, headColors[head], offsets[head]);
+          DrawDelayTrace(g, chart, [&](int i) { return std::min(1., wetScale * echoes[head][i]); }, headColors[head].WithOpacity(.48f), offsets[head]);
+          const double headTime = std::max(.001, ms * .001 * HeadFraction(head));
+          for (int i = 0; i < bins; ++i)
+            if (echoes[head][i] > .01)
+            {
+              const double t = horizon * i / (bins - 1.);
+              const double passes = std::max(1., t / headTime);
+              const double hf = std::min(1., wetScale * echoes[head][i] * std::pow(treblePerPass, passes));
+              const float x = chart.L + (chart.W() - 2.f) * static_cast<float>(i) / (bins - 1.f) + offsets[head];
+              g.DrawLine(headColors[head], x, chart.B, x, chart.B - chart.H() * static_cast<float>(hf), nullptr, 1.3f);
+            }
         }
       // A badge sits exactly over its head's first stem: the same bin and offset as the trace.
       const auto headX = [&](int head) {
@@ -230,9 +245,15 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
         for (double center : {180., 1091., 6618.})
           for (int i = 0; i <= 128; ++i) deepest = std::min(deepest, response(center, i / 128.));
         const double floor = std::clamp(6. * std::floor((deepest - 3.) / 6.), -36., -6.);
+        std::array<float, 129> centerDb{};
         for (double center : {180., 1091., 6618.})
+        {
           PlotCurve(g, plot, [&](double x) { return response(center, x); },
                     floor, 6., center == 1091. ? color : color.WithOpacity(.4f), 1.5f, 128);
+          if (center == 1091.)
+            for (int i = 0; i <= 128; ++i) centerDb[i] = static_cast<float>(response(center, i / 128.));
+        }
+        PlotFrequencyCurve(g, centerDb.data(), 129);
         footer.SetFormatted(64, "%.0f / +6 dB  |  Three sweep positions", floor);
         PlotDetail(g,plot,"Frequency response of the effect inside the loop at three positions of a sweep. Each echo passes through the current filter again.");
       }
@@ -242,12 +263,15 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
         PlotTimeMarks(g, plot, [&](double t) { return plot.L + plot.W() * static_cast<float>(t * effectRate / 2.); });
         const double floor = mode == 3 ? -1. : 0.;
         const auto wave = [&](double x) { return std::sin(4. * grid_fx::pi * x); };
+        const auto cosWave = [&](double x) { return std::cos(4. * grid_fx::pi * x); };
         PlotCurve(g, plot, [&](double x) { return mode == 3 ? 1. - depth + depth * wave(x) : 1. - depth * (.5 + .5 * wave(x)); },
                   floor, 1.1, color);
         if (mode == 2)
           PlotCurve(g, plot, [&](double x) { return 1. - depth * (.5 - .5 * wave(x)); }, floor, 1.1, ampColor.WithOpacity(.75f));
-        footer.SetFormatted(88, "Two cycles, %.1f ms  |  %s", 2000. / effectRate, mode == 3 ? "Gain can invert" : "Cyan L / amber R");
-        PlotDetail(g,plot,mode == 3 ? "The carrier multiplies each repeat. Negative gain flips polarity. A higher carrier frequency moves the sidebands farther from the played note."
+        else
+          PlotCurve(g, plot, [&](double x) { return 1. - depth + depth * cosWave(x); }, floor, 1.1, ampColor.WithOpacity(.65f));
+        footer.SetFormatted(88, "Two cycles, %.1f ms  |  %s", 2000. / effectRate, mode == 3 ? "Cyan L / amber R quadrature" : "Cyan L / amber R");
+        PlotDetail(g,plot,mode == 3 ? "Quadrature stereo carrier (sin L / cos R) multiplies each repeat. Negative gain flips polarity."
                                   : "Left and right echo gains pulse in opposite directions. Depth sets the size of the pulse.");
       }
       break;
@@ -257,9 +281,9 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
       // One 200 ms note through the grain schedule: grey is the note, cyan the fragments
       // of it that return, fading for each later feedback pass; amber marks Glitch repeats.
       const double interval = value(uEchoInterval), scatter = .01 * value(uGrainScatter);
-      const double length = value(uGrainLength) * (1.25 - .0075 * value(uGrainDensity));
+      const double length = value(uGrainLength);
       const double horizon = effect_preview::TimeHorizon(std::min(9., 2.2 * ms * .001 + 2. * length * .001 + .2));
-      const auto picture = GrainFragments(mode, ms, value(uGrainLength), .01 * value(uGrainDensity), scatter,
+      const auto picture = GrainFragments(mode, ms, length, .01 * value(uGrainDensity), scatter,
                                           interval, feedback, horizon, rate);
       const auto x = [&](double seconds) { return plot.L + plot.W() * static_cast<float>(std::clamp(seconds / horizon, 0., 1.)); };
       const float top = plot.T + 6.f, base = plot.B - 2.f;
@@ -283,11 +307,11 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
       else
         title.SetFormatted(90, "%s  |  No fragment of a 200 ms note within %.1f s", name, horizon);
       if (mode == 3)
-        footer.SetFormatted(96, "New grain every %.0f ms  |  %.0f ms long, 2 overlap  |  %+.0f st and octave layer per pass",
-                            picture.hop * 1000., picture.length * 1000., interval);
+        footer.SetFormatted(96, "New grain every %.0f ms  |  %.0f ms long, %.1f overlap  |  %+.0f st + octave",
+                            picture.hop * 1000., picture.length * 1000., picture.overlap, interval);
       else
-        footer.SetFormatted(96, "New grain every %.0f ms  |  %.0f ms long, 2 overlap  |  %+.0f st per pass",
-                            picture.hop * 1000., picture.length * 1000., interval);
+        footer.SetFormatted(96, "New grain every %.0f ms  |  %.0f ms long, %.1f overlap  |  %+.0f st per pass",
+                            picture.hop * 1000., picture.length * 1000., picture.overlap, interval);
       if (!marks) footer.AppendFormatted(24, "  |  0–%.1f s", horizon);
       PlotDetail(g,plot,"Grey is a 200 ms note. Cyan bumps are the fragments of it that come back, following the module's grain schedule, scatter and direction; fainter bumps are later feedback passes, which shift pitch again. Amber marks fragments a Glitch latch repeats.");
       break;

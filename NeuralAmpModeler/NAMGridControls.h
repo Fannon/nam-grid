@@ -1693,6 +1693,15 @@ public:
     GetUI()->CreateTextEntry(owner, style, IRECT(kLeft + 28, 566, kRight - 28, 598), name);
     GetUI()->SetAllControlsDirty();
   }
+  void Close()
+  {
+    if (IsHidden()) return;
+#ifdef OS_WIN
+    GetUI()->AttachTextEntryControl();
+#endif
+    Hide(true);
+    GetUI()->SetAllControlsDirty();
+  }
   bool IsDirty() override
   {
     if (!IsHidden())
@@ -1700,13 +1709,7 @@ public:
       auto* entry = GetUI()->GetTextEntryControl();
       const bool editing = GetUI()->IsInPlatformTextEntry() || (entry && entry->EditInProgress());
       if (!editing || GetUI()->GetControlInTextEntry() != mOwner)
-      {
-#ifdef OS_WIN
-        GetUI()->AttachTextEntryControl();
-#endif
-        Hide(true);
-        GetUI()->SetAllControlsDirty();
-      }
+        Close();
     }
     return IControl::IsDirty();
   }
@@ -2250,6 +2253,7 @@ public:
       mMeter.reduction = std::max(mMeter.reduction, meter.reduction);
       mMeter.filterCutoff = meter.filterCutoff; mMeter.filterQ = meter.filterQ;
       mMeter.bandGain = meter.bandGain; mMeter.bandLevel = meter.bandLevel;
+      mMeter.pedalPosition = meter.pedalPosition; mMeter.pedalGain = meter.pedalGain;
       const auto monitoredEffect = PLUG()->GetSlotEffect(mSlot);
       mReductionNow = meter.reduction;
       mInputHistory[mReductionWrite] = meter.input;
@@ -2390,37 +2394,58 @@ private:
     using namespace grid_ui;
     const IRECT bounds(grid_layout::visualizationLeft, grid_layout::visualizationTop, grid_layout::visualizationRight, grid_layout::visualizationBottom);
     VisualizationBackground(g, bounds);
+    const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
     const bool enabled = GetDelegate()->GetParam(SlotActiveParam(mSlot))->Bool();
-    const double mix = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLoFiMix))->Value() * .01;
+    const double mix = value(uLoFiMix) * .01;
+    const double speed = value(uLoFiSpeed) / 7.5, wear = value(uLoFiWear) * .01;
+    const double cutoffHz = std::clamp(7200. * std::pow(speed, .7) * (1. - .7 * wear), 900., 18000.);
     const float opacity = enabled ? static_cast<float>(.3 + .7 * mix) : .25f;
     const auto& history = mLoFiHistory;
-    const char* status = !enabled ? "BYPASSED" : mix == 0. ? "DRY" : history.sequence == 0 ? "AWAITING AUDIO" : "PITCH MOTION";
-    const IRECT plot(grid_layout::visualizationLeft + 12,grid_layout::plotTop,bounds.R - 12,grid_layout::chartBottom);
-    PlotTitle(g,plot,Tone(SlotEffect::LoFiTape,{}).first,status);
-    PlotDetail(g,plot,"Measured head motion | +/-60 cents");
-    // Newest at the right: marks count back from now.
+    const IRECT plot(grid_layout::visualizationLeft + 12, grid_layout::plotTop, bounds.R - 12, grid_layout::chartBottom);
+    WDL_String title;
+    if (!enabled) title.Set("BYPASSED");
+    else if (mix == 0.) title.Set("DRY");
+    else title.SetFormatted(80, "%s | BW %.1fk Hz | Wear %.0f%%",
+                            history.sequence == 0 ? "PREVIEW" : "PITCH MOTION", cutoffHz / 1000., wear * 100.);
+    PlotTitle(g, plot, Tone(SlotEffect::LoFiTape, {}).first, title.Get());
+    PlotDetail(g, plot, "Head pitch motion (+/-60 cents). Speed and Wear set tape bandwidth and dropouts.");
     const int marks = PlotTimeMarks(g, plot, [&](double t) { return plot.R - plot.W() * static_cast<float>(t / 2.56); });
-    PlotFooter(g,plot,"Speed also changes bandwidth",marks ? "" : "2.56 s");
-    const auto trace = [&](const char* name, const auto& values, const IColor& color, float center) {
-      g.DrawText(Text(13.f, color.WithOpacity(opacity)), name, IRECT(plot.L, center - 38, plot.R - 140, center - 21));
-      const float start = plot.L, end = plot.R, height = 14.f;
+    PlotFooter(g, plot, "Speed & Wear shape bandwidth", marks ? "" : "2.56 s");
+    const double transport = std::sqrt(speed);
+    const double wowPct = value(uLoFiWow) * .01, flutterPct = value(uLoFiFlutter) * .01;
+    const auto trace = [&](const char* name, const auto& values, const IColor& color, float center, bool isFlutter) {
+      g.DrawText(Text(13.f, color.WithOpacity(opacity)), name, IRECT(plot.L, center - 34.f, plot.R - 140.f, center - 18.f));
+      const float start = plot.L, end = plot.R, height = std::min(16.f, plot.H() * .11f);
       g.DrawLine(border.WithOpacity(.5f), start, center, end, center);
       float previous = center;
       double peak = 0.;
+      const bool idle = history.sequence == 0;
+      const float drawOpacity = idle ? opacity * .5f : opacity;
       for (int i = 0; i < LoFiTapeHistory::points; ++i)
       {
-        const double cents = values[(history.next + i) % LoFiTapeHistory::points];
+        double cents = values[(history.next + i) % LoFiTapeHistory::points];
+        if (idle)
+        {
+          const double t = 2.56 * i / (LoFiTapeHistory::points - 1);
+          if (!isFlutter)
+            cents = 1200. * std::log2(std::clamp(1. - .005 * wowPct * .85 * 2. * grid_fx::pi * (.43 * transport)
+                    * std::cos(2. * grid_fx::pi * .43 * transport * t), .25, 4.));
+          else
+            cents = 1200. * std::log2(std::clamp(1. - .00035 * flutterPct * 2. * grid_fx::pi * (6.7 * transport)
+                    * (.8 * std::cos(2. * grid_fx::pi * 6.7 * transport * t)
+                       + .4 * std::cos(4. * grid_fx::pi * 6.7 * transport * t)), .25, 4.));
+        }
         peak = std::max(peak, std::abs(cents));
         const float y = center - static_cast<float>(std::clamp(cents / 60., -1., 1.)) * height;
         const float x = start + (end - start) * i / (LoFiTapeHistory::points - 1);
-        if (i) g.DrawLine(color.WithOpacity(opacity), x - (end - start) / (LoFiTapeHistory::points - 1), previous, x, y, nullptr, 1.4f);
+        if (i) g.DrawLine(color.WithOpacity(drawOpacity), x - (end - start) / (LoFiTapeHistory::points - 1), previous, x, y, nullptr, 1.4f);
         previous = y;
       }
       WDL_String amount; amount.SetFormatted(32, "%.1f ct", peak);
-      g.DrawText(Text(13.f, color.WithOpacity(opacity), EAlign::Far), amount.Get(), IRECT(plot.R - 134, center - 38, plot.R, center - 21));
+      g.DrawText(Text(13.f, color.WithOpacity(opacity), EAlign::Far), amount.Get(), IRECT(plot.R - 134.f, center - 34.f, plot.R, center - 18.f));
     };
-    trace("WOW", history.wow, Tone(SlotEffect::LoFiTape,{}).first, 582.f);
-    trace("FLUTTER", history.flutter, ampColor, 658.f);
+    trace("WOW", history.wow, Tone(SlotEffect::LoFiTape, {}).first, plot.T + plot.H() * .34f, false);
+    trace("FLUTTER", history.flutter, ampColor, plot.T + plot.H() * .82f, true);
   }
 
   // Pedal Drive: the style's own shaping of a test tone on the left, its voicing on the right.
@@ -2436,6 +2461,7 @@ private:
       value(uPedalBody), value(uPedalSplit), value(uPedalLowKeep), value(uPedalOutput), value(uPedalMix),
       value(uPedalCharacter), value(uPedalLevelMatch)};
     PlotFrequency(g, IRECT(plot.MW() + 8.f, plot.T, plot.R, plot.B), 20., std::min(20000., .49 * rate));
+    PlotFooter(g, plot, "Body / high cut / low keep", "20 Hz - 20k");
     // Audio meters repaint continuously; regenerate synthetic curves only when their
     // controls, sample rate or graphics scale change. The live meters draw afterward.
     if (key == mPedalPreviewKey && g.CheckLayer(mPedalPreview))
@@ -2511,7 +2537,9 @@ private:
       const auto lowBand = lowPass(splitPole, hzValue, rate);
       const std::complex<double> z = std::polar(1., -2. * pi * hzValue / oversampled);
       const auto dc = (1. - z) / (1. - dcPole * z);
-      const auto driven = level * (1. + bodyGain * lowPass(bodyPole, hzValue, oversampled))
+      // Small-signal post-shaping curve excludes LevelMatchGain (which compensates the voice's
+      // nonlinear +Drive gain already shown in the left waveform scope).
+      const auto driven = (1. + bodyGain * lowPass(bodyPole, hzValue, oversampled))
                           * lowPass(cutPole, hzValue, oversampled) * dc;
       return std::abs(1. - mix + mix * (driven * (1. - keep * lowBand) + keep * lowBand)) * output;
     };
@@ -2520,6 +2548,8 @@ private:
     for (double guide : {100., 1000., 10000.})
       if (guide < upper) g.DrawLine(border.WithOpacity(.35f), xFor(guide), tone.T, xFor(guide), tone.B);
     g.DrawLine(border, tone.L, yFor(0.), tone.R, yFor(0.));
+    g.DrawText(Text(10.f, muted), "+18", IRECT(tone.L + 2.f, tone.T, tone.L + 28.f, tone.T + 11.f));
+    g.DrawText(Text(10.f, muted), "-18", IRECT(tone.L + 2.f, tone.B - 11.f, tone.L + 28.f, tone.B));
     if (keep > 0.)
     {
       g.FillRect(ampColor.WithOpacity(.08f + .12f * static_cast<float>(keep)),
@@ -2529,7 +2559,6 @@ private:
     PlotCurve(g, tone, [&](double x) {
       return 20. * std::log10(std::max(1.e-9, magnitude(20. * std::pow(upper / 20., x))));
     }, -18., 18., color);
-    PlotFooter(g, plot, "Body / high cut / low keep", "20 Hz - 20k");
     mPedalPreview = g.EndLayer();
     mPedalPreviewKey = key;
     g.DrawLayer(mPedalPreview);
@@ -2549,6 +2578,7 @@ private:
       value(uPDistMid), value(uPDistMidFrequency), value(uPDistTreble), value(uPDistLevel), value(uPDistMix)};
     const double upper = std::min(20000., .49 * rate);
     PlotFrequency(g, IRECT(plot.MW() + 8.f, plot.T, plot.R, plot.B), 20., upper);
+    PlotFooter(g, plot, "Bass / mid / treble", "20 Hz - 20k");
     if (key == mPedalDistortionPreviewKey && g.CheckLayer(mPedalDistortionPreview))
     {
       g.DrawLayer(mPedalDistortionPreview);
@@ -2603,10 +2633,11 @@ private:
     g.DrawLine(border, tone.L, yFor(0.), tone.R, yFor(0.));
     const double midHz = value(uPDistMidFrequency);
     g.DrawLine(ampColor.WithOpacity(.5f), xFor(midHz), tone.T, xFor(midHz), tone.B);
+    g.DrawText(Text(10.f, muted), "+18", IRECT(tone.L + 2.f, tone.T, tone.L + 28.f, tone.T + 11.f));
+    g.DrawText(Text(10.f, muted), "-18", IRECT(tone.L + 2.f, tone.B - 11.f, tone.L + 28.f, tone.B));
     PlotCurve(g, tone, [&](double x) {
       return 20. * std::log10(std::max(1.e-9, magnitude(20. * std::pow(upper / 20., x))));
     }, -18., 18., color);
-    PlotFooter(g, plot, "Bass / mid / treble", "20 Hz - 20k");
     mPedalDistortionPreview = g.EndLayer();
     mPedalDistortionPreviewKey = key;
     g.DrawLayer(mPedalDistortionPreview);
@@ -2686,42 +2717,68 @@ private:
       }
       PlotFrequency(g, eqPlot, 20., upper);
       PlotGrid(g, eqPlot);
+      for (double hz : {100., 1000., 10000.})
+        if (hz < upper)
+        {
+          const float gx = eqPlot.L + eqPlot.W() * static_cast<float>(std::log(hz / 20.) / std::log(upper / 20.));
+          g.DrawLine(border.WithOpacity(.35f), gx, eqPlot.T, gx, eqPlot.B);
+        }
+      float eqRange = 12.f;
+      for (float db : mNamEQCurve)
+        if (db > -36.f) eqRange = std::max(eqRange, std::min(36.f, 6.f * std::ceil(std::abs(db) / 6.f)));
       DrawSignalSpectrum(g, eqPlot);
       PlotCurve(g, eqPlot, [&](double x) {
         return static_cast<double>(mNamEQCurve[static_cast<size_t>(std::lround(x * 384.))]);
-      }, -12., 12., color);
-      PlotFooter(g,plot,"Faint = older | diagonal = unity","Post EQ +/-12");
+      }, -eqRange, eqRange, color);
+      PlotFrequencyCurve(g, mNamEQCurve.data(), std::min<size_t>(384, mNamEQCurve.size()));
+      WDL_String eqFoot; eqFoot.SetFormatted(24, "Post EQ +/-%.0f", eqRange);
+      PlotFooter(g,plot,"Faint = older | diagonal = unity",eqFoot.Get());
     }
     else if (effect == SlotEffect::OutboardChannel)
       DrawOutboardChannel(g, plot, color);
     else if (effect == SlotEffect::DynamicEQ)
     {
-      // The digital response matches the independent Bell or Shelf filter and wet/dry blend.
+      // The digital response matches the independent Bell or Shelf filter, wet/dry blend and Output.
       const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
       const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
       const double upper = std::min(20000., .49 * rate), center = std::min(value(uDynamicEQFrequency), .4 * rate);
       const double q = std::clamp(value(uDynamicEQQ), .2, 12.), mix = value(uDynamicEQMix) * .01;
+      const double outDb = value(uDynamicEQOutput);
+      const double thresholdDb = value(uDynamicEQThreshold);
       const int shape = std::clamp(static_cast<int>(value(uDynamicEQShape)), 0, 2);
-      const double low = -6. * std::max(1., std::ceil(value(uDynamicEQRange) / 6.));
+      const double low = std::min(-6., 6. * std::floor((outDb - value(uDynamicEQRange)) / 6.));
+      const double high = std::max(3., 6. * std::ceil((outDb + 3.) / 6.));
       const auto curve = [&](double gain) {
         return [=](double x) {
           const double hz = 20. * std::pow(upper / 20., x);
           const auto wet = grid_peaking::DynamicResponse(hz, center, q, gain, rate, shape);
-          return 20. * std::log10(std::max(1.e-9, std::abs(1. + mix * (wet - 1.))));
+          return outDb + 20. * std::log10(std::max(1.e-9, std::abs(1. + mix * (wet - 1.))));
         };
       };
       WDL_String caption;
       caption.SetFormatted(64, "Dynamic EQ | %s | cut %.1f dB", kDynamicEQShapes[shape], mReductionNow);
       PlotTitle(g, plot, color, caption.Get());
-      PlotDetail(g, plot, "Faint: cut at full Range | bright: live cut");
-      // 3 dB of headroom keeps the resting 0 dB curve off the top border.
-      WDL_String scale; scale.SetFormatted(32, "Curve %.0f / +3 dB", low);
+      PlotDetail(g, plot, "Faint: cut at full Range | bright: live cut | dashed amber: detector threshold (dBFS)");
+      WDL_String scale; scale.SetFormatted(32, "Curve %.0f / %+.0f dB", low, high);
       PlotFrequencyAxis(g, plot, upper, scale.Get());
+      WDL_String tick;
+      tick.SetFormatted(16, "%+.0f", high);
+      g.DrawText(Text(11.f, color), tick.Get(), IRECT(plot.L + 2.f, plot.T, plot.L + 40.f, plot.T + 12.f));
+      tick.SetFormatted(16, "%.0f", low);
+      g.DrawText(Text(11.f, color), tick.Get(), IRECT(plot.L + 2.f, plot.B - 12.f, plot.L + 40.f, plot.B));
       DrawSignalSpectrum(g, plot);
-      PlotCurve(g, plot, curve(std::pow(10., -value(uDynamicEQRange) * .05)), low, 3., color.WithOpacity(.35f), 1.f);
+      // Detector threshold on the -72..0 dBFS spectrum scale.
+      const float threshY = plot.T + plot.H() * static_cast<float>(std::clamp(-thresholdDb / 72., 0., 1.));
+      for (float tx = plot.L; tx < plot.R; tx += 8.f)
+        g.DrawLine(ampColor.WithOpacity(.55f), tx, threshY, std::min(tx + 4.f, plot.R), threshY);
+      PlotCurve(g, plot, curve(std::pow(10., -value(uDynamicEQRange) * .05)), low, high, color.WithOpacity(.35f), 1.f);
       const double liveGain = mix > 0. ? std::clamp((std::pow(10., -mReductionNow * .05) - (1. - mix)) / mix,
                                                  std::pow(10., -value(uDynamicEQRange) * .05), 1.) : 1.;
-      PlotCurve(g, plot, curve(liveGain), low, 3., color);
+      const auto liveFn = curve(liveGain);
+      PlotCurve(g, plot, liveFn, low, high, color);
+      std::array<float, 129> dynDb{};
+      for (int i = 0; i < 129; ++i) dynDb[i] = static_cast<float>(liveFn(i / 128.));
+      PlotFrequencyCurve(g, dynDb.data(), 129);
     }
     else if (effect == SlotEffect::Multiband)
       DrawMultiband(g, plot, color);
@@ -2744,28 +2801,75 @@ private:
           mGraphicCurve[i] = static_cast<float>(20. * std::log10(std::max(1.e-9, graphic_eq::Magnitude(hz, voicing, gains, rate))));
         }
       }
+      float range = 18.f;
+      for (float db : mGraphicCurve)
+        if (db > -36.f) range = std::max(range, std::min(36.f, 6.f * std::ceil(std::abs(db) / 6.f)));
       WDL_String caption; caption.SetFormatted(64, "Graphic EQ | %s voicing", kGraphicVoicings[voicing]);
       PlotTitle(g, plot, color, caption.Get());
       PlotDetail(g, plot, "Curve, band centres and live output spectrum");
-      PlotFrequencyAxis(g, plot, upper, "Curve -18 / +18 dB");
+      WDL_String scale; scale.SetFormatted(32, "Curve -%.0f / +%.0f dB", range, range);
+      PlotFrequencyAxis(g, plot, upper, scale.Get());
+      WDL_String tick;
+      tick.SetFormatted(16, "+%.0f", range);
+      g.DrawText(Text(11.f, color), tick.Get(), IRECT(plot.L + 2.f, plot.T, plot.L + 40.f, plot.T + 12.f));
+      tick.SetFormatted(16, "-%.0f", range);
+      g.DrawText(Text(11.f, color), tick.Get(), IRECT(plot.L + 2.f, plot.B - 12.f, plot.L + 40.f, plot.B));
       DrawSignalSpectrum(g, plot);
       PlotCurve(g, plot, [&](double x) {
         return static_cast<double>(mGraphicCurve[static_cast<size_t>(std::lround(x * 384.))]);
-      }, -18., 18., color);
+      }, -range, range, color);
+      PlotFrequencyCurve(g, mGraphicCurve.data(), std::min<size_t>(384, mGraphicCurve.size()));
+      const double levelDb = gains[graphic_eq::kBands];
       for (int b = 0; b < graphic_eq::kBands; ++b)
       {
         const double hz = graphic_eq::kCentres[voicing][b];
         if (hz >= upper) continue;
         const float x = plot.L + plot.W() * static_cast<float>(std::log(hz / 20.) / std::log(upper / 20.));
-        const float y = plot.T + plot.H() * static_cast<float>((18. - std::clamp(gains[b], -18., 18.)) / 36.);
+        const float y = plot.T + plot.H() * static_cast<float>((range - std::clamp(gains[b] + levelDb, -double(range), double(range))) / (2. * range));
         g.FillCircle(color, x, y, 3.5f);
       }
     }
     else if (effect == SlotEffect::TransientShaper)
     {
-      PlotTitle(g, plot, color, "Transient Shaper | live input / output");
-      levels(-60.f, plot);
-      PlotDetail(g, plot, "Grey: input | bright: output. Attack moves the pick, Sustain the decay.");
+      const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
+      const double attack = value(uTransientShaperAttack), sustain = value(uTransientShaperSustain);
+      const double mix = value(uTransientShaperMix) * .01, recovery = value(uTransientShaperRecovery);
+      WDL_String caption;
+      caption.SetFormatted(80, "Transient Shaper | Atk %+.0f dB | Sus %+.0f dB", attack, sustain);
+      PlotTitle(g, plot, color, caption.Get());
+      const IRECT sketch(plot.L, plot.T, plot.MW() - 8.f, plot.B), history(plot.MW() + 8.f, plot.T, plot.R, plot.B);
+      PlotGrid(g, sketch);
+      const auto noteEnv = [&](double x) {
+        return x < .04 ? x / .04 : std::exp(-(x - .04) * 3.8);
+      };
+      const auto shapedEnv = [&](double x) {
+        const double dry = noteEnv(x);
+        const double atkMask = std::exp(-x * 16.);
+        const double susMask = std::clamp((x - .05) * 6., 0., 1.) * std::exp(-x * (120. / std::max(40., recovery)));
+        const double gainDb = attack * atkMask + sustain * susMask;
+        const double shaped = dry * (1. - mix + mix * std::pow(10., gainDb * .05));
+        return std::clamp(shaped, 0., 1.8);
+      };
+      PlotCurve(g, sketch, noteEnv, 0., 1.8, muted.WithOpacity(.55f), 1.f);
+      PlotCurve(g, sketch, shapedEnv, 0., 1.8, color, 1.6f);
+      // Right: live input/output history with green boost & amber cut shading.
+      const float floor = -60.f;
+      for (size_t i = 0; i < mInputHistory.size(); ++i)
+      {
+        const size_t at = (mReductionWrite + i) % mInputHistory.size();
+        const float inDb = 20.f * std::log10(std::max(mInputHistory[at], 1.e-6f));
+        const float outDb = 20.f * std::log10(std::max(mOutputHistory[at], 1.e-6f));
+        if (inDb <= floor && outDb <= floor) continue;
+        const float x0 = history.L + history.W() * static_cast<float>(i) / static_cast<float>(mInputHistory.size());
+        const float x1 = history.L + history.W() * static_cast<float>(i + 1) / static_cast<float>(mInputHistory.size());
+        const float yIn = history.T + history.H() * std::clamp(inDb / floor, 0.f, 1.f);
+        const float yOut = history.T + history.H() * std::clamp(outDb / floor, 0.f, 1.f);
+        const IColor shade = (outDb >= inDb ? tuneColor : ampColor).WithOpacity(.22f);
+        g.FillRect(shade, IRECT(x0, std::min(yIn, yOut), x1 + .5f, std::max(yIn, yOut)));
+      }
+      levels(floor, history);
+      PlotDetail(g, plot, "Left: single-note Attack/Sustain envelope preview (grey dry, colour shaped). Right: live IN/OUT with green boost and amber cut shading.");
+      PlotFooter(g, plot, "Note envelope | green boost, amber cut", "Live 0..-60 dB");
     }
     else if (effect == SlotEffect::PedalComp)
     {
@@ -2778,8 +2882,8 @@ private:
       WDL_String caption;
       caption.SetFormatted(64, "GR %.1f dB", mReductionNow);
       PlotTitle(g, plot, color, caption.Get());
-      const IRECT transfer(plot.L, plot.T, plot.MW() - 8.f, plot.B), history(plot.MW() + 8.f, plot.T, plot.R, plot.B);
-      const IRECT reductionBar(plot.L, plot.T + 8.f, plot.R, plot.T + 11.f);
+      const IRECT reductionBar(plot.L, plot.T + 4.f, plot.R, plot.T + 8.f);
+      const IRECT transfer(plot.L, plot.T + 14.f, plot.MW() - 8.f, plot.B), history(plot.MW() + 8.f, plot.T + 14.f, plot.R, plot.B);
       g.FillRect(surface, reductionBar);
       g.FillRect(ampColor.WithOpacity(.8f), IRECT(reductionBar.L, reductionBar.T,
         reductionBar.L + reductionBar.W() * std::clamp(mReductionNow / compressionReductionRange, 0.f, 1.f), reductionBar.B));
@@ -2805,53 +2909,70 @@ private:
       PlotFooter(g, plot, "IN -60..0 / OUT -60..+18 | GR 0..16 dB", "Live 0..-60");
       levels(floor, history);
     }
-    else if (IsOutboardCompressor(effect) || effect == SlotEffect::ConsoleColour || IsAirDynamics(effect))
+    else if (IsOutboardCompressor(effect) || IsAirDynamics(effect))
     {
       WDL_String caption;
-      if (effect == SlotEffect::ConsoleColour)
-      {
-        caption.Set("Measured input / output");
-      }
-      else if(effect==SlotEffect::DigitalBlack && mReductionNow>=119.5f)
-        caption.Set("Attenuation: closed, silent"); // Zero gain, not a 120 dB level drop.
-      else if(effect==SlotEffect::DigitalBlack)
-        caption.SetFormatted(80,"Attenuation %.1f dB",mReductionNow);
-      else caption.SetFormatted(80,"Detector GR %.1f dB | IN / OUT",mReductionNow);
-      PlotTitle(g,plot,color,caption.Get());
-      // Program-dependent compressors have no static curve to draw: their gain reduction
-      // over time is what Compress and speed change, so it gets the left half.
-      if (effect != SlotEffect::ConsoleColour && effect != SlotEffect::DigitalBlack)
-      {
-        const IRECT reduction(plot.L, plot.T, plot.MW() - 8.f, plot.B), history(plot.MW() + 8.f, plot.T, plot.R, plot.B);
-        DrawReductionHistory(g, reduction);
-        levels(-60.f, history);
-        PlotDetail(g,plot,"Left: gain reduction; red lower edge marks reduction beyond 16 dB. Right: gray input, colour output.");
-        PlotFooter(g,plot,"GR 0 - 16 dB | IN / OUT 0 / -60 dB","Older > now");
-        return;
-      }
       if (effect == SlotEffect::DigitalBlack)
       {
-        g.FillRect(surface,IRECT(plot.L,plot.T+8.f,plot.R,plot.T+11.f));
-        g.FillRect(ampColor,IRECT(plot.L,plot.T+8.f,plot.L+plot.W()*std::clamp(mReductionNow/24.f,0.f,1.f),plot.T+11.f));
-      }
-      // The measured IN > OUT cloud shows how the desk / trims or the gate bend the levels.
-      const float floorDB = effect==SlotEffect::DigitalBlack ? -90.f : -60.f;
-      const IRECT scatter(plot.L, plot.T, plot.L + plot.H(), plot.B), history(scatter.R + 12.f, plot.T, plot.R, plot.B);
-      DrawTransferScatter(g, scatter, color, floorDB);
-      if (effect == SlotEffect::DigitalBlack) // Before Output, like its GR bar.
+        if (mReductionNow >= 119.5f) caption.Set("Attenuation: closed, silent");
+        else caption.SetFormatted(80, "Attenuation %.1f dB", mReductionNow);
+        PlotTitle(g, plot, color, caption.Get());
+        const IRECT reductionBar(plot.L, plot.T + 4.f, plot.R, plot.T + 8.f);
+        g.FillRect(surface, reductionBar);
+        g.FillRect(ampColor, IRECT(reductionBar.L, reductionBar.T,
+          reductionBar.L + reductionBar.W() * std::clamp(mReductionNow / 24.f, 0.f, 1.f), reductionBar.B));
+        if (mReductionNow > 24.f)
+          g.FillTriangle(reductionOverflowColor, reductionBar.R, reductionBar.MH(),
+            reductionBar.R - 5.f, reductionBar.T - 3.f, reductionBar.R - 5.f, reductionBar.B + 3.f);
+        const float floorDB = -90.f;
+        const float top = plot.T + 14.f;
+        const IRECT scatter(plot.L, top, plot.L + (plot.B - top), plot.B), history(scatter.R + 12.f, top, plot.R, plot.B);
+        DrawTransferScatter(g, scatter, color, floorDB);
         DrawMeasuredDrop(g, history, 24.f,
           static_cast<float>(GetDelegate()->GetParam(SlotUtilityParam(mSlot, uBlackOutput))->Value()));
-      levels(floorDB, history);
-      PlotDetail(g,plot,effect == SlotEffect::DigitalBlack ? "GR before trim | IN > OUT, then history; shade: IN - OUT" : "Left: IN > OUT | right: gray IN, colour OUT");
-      PlotFooter(g,plot,effect==SlotEffect::ConsoleColour ? "0 dB top / -60 dB floor" : "0 / -90 dB | GR bar 0 - 24 dB","Older > now");
-      if(effect==SlotEffect::DigitalBlack)
-      {
-        const double threshold=GetDelegate()->GetParam(SlotUtilityParam(mSlot,uBlackThreshold))->Value();
-        const float y=history.T+history.H()*static_cast<float>(std::clamp(-threshold/90.,0.,1.));
-        for(float x=history.L;x<history.R;x+=8.f) g.DrawLine(ampColor,x,y,std::min(x+4.f,history.R),y);
-        const float x=scatter.L+scatter.W()*static_cast<float>(std::clamp(1.+threshold/90.,0.,1.));
-        for(float py=scatter.T;py<scatter.B;py+=8.f) g.DrawLine(ampColor,x,py,x,std::min(py+4.f,scatter.B));
+        levels(floorDB, history);
+        const double threshold = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uBlackThreshold))->Value();
+        const auto histY = [&](double db) { return history.T + history.H() * static_cast<float>(std::clamp(-db / 90., 0., 1.)); };
+        // Shade the 6 dB hysteresis closing window below Threshold.
+        g.FillRect(ampColor.WithOpacity(.12f), IRECT(history.L, histY(threshold), history.R, histY(threshold - 6.)));
+        const float y = histY(threshold);
+        for (float x = history.L; x < history.R; x += 8.f) g.DrawLine(ampColor, x, y, std::min(x + 4.f, history.R), y);
+        const float x = scatter.L + scatter.W() * static_cast<float>(std::clamp(1. + threshold / 90., 0., 1.));
+        for (float py = scatter.T; py < scatter.B; py += 8.f) g.DrawLine(ampColor, x, py, x, std::min(py + 4.f, scatter.B));
+        PlotDetail(g, plot, "GR before trim | IN > OUT, then history; dashed: Threshold; band: -6 dB hysteresis.");
+        PlotFooter(g, plot, "0 / -90 dB | GR bar 0 - 24 dB", "Older > now");
+        return;
       }
+      // Butter Comp: exact static soft-knee curve on left + live GR history on right.
+      const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
+      const int butterStyle = std::clamp(static_cast<int>(value(uButterStyle)), 0, 2);
+      const char* butterNames[]{"Silk", "Cream", "Snap"};
+      caption.SetFormatted(80, "Butter Comp | %s | GR %.1f dB", butterNames[butterStyle], mReductionNow);
+      PlotTitle(g, plot, color, caption.Get());
+      const IRECT reductionBar(plot.L, plot.T + 4.f, plot.R, plot.T + 8.f);
+      const IRECT transfer(plot.L, plot.T + 14.f, plot.MW() - 8.f, plot.B), reduction(plot.MW() + 8.f, plot.T + 14.f, plot.R, plot.B);
+      g.FillRect(surface, reductionBar);
+      g.FillRect(ampColor.WithOpacity(.8f), IRECT(reductionBar.L, reductionBar.T,
+        reductionBar.L + reductionBar.W() * std::clamp(mReductionNow / compressionReductionRange, 0.f, 1.f), reductionBar.B));
+      if (mReductionNow > compressionReductionRange)
+        g.FillTriangle(reductionOverflowColor, reductionBar.R, reductionBar.MH(),
+          reductionBar.R - 5.f, reductionBar.T - 3.f, reductionBar.R - 5.f, reductionBar.B + 3.f);
+      const float floor = -60.f;
+      PlotGrid(g, transfer);
+      PlotCurve(g, transfer, [&](double x) { return floor * (1. - x); }, floor, 18., muted.WithOpacity(.5f), 1.f);
+      const double amount = value(uButterCompress) * .01, mix = value(uButterMix) * .01, outDb = value(uButterOutput);
+      const auto response = [&](double input) { return ButterComp::SteadyOutputDB(input, amount, mix, outDb); };
+      PlotCurve(g, transfer, [&](double x) { return response(floor * (1. - x)); }, floor, 18., color);
+      const float inputDB = 20.f * std::log10(std::max(mMeter.input, 1.e-6f));
+      if (inputDB > floor)
+      {
+        const float px = transfer.L + transfer.W() * std::clamp(1.f - inputDB / floor, 0.f, 1.f);
+        const float py = transfer.B - transfer.H() * static_cast<float>(std::clamp((response(inputDB) - floor) / (18. - floor), 0., 1.));
+        g.FillCircle(text, px, py, 3.f);
+      }
+      DrawReductionHistory(g, reduction);
+      PlotDetail(g, plot, "Left: steady-tone soft-knee transfer with automatic makeup, Mix and Output. Right: live detector gain reduction (red tip > 16 dB).");
+      PlotFooter(g, plot, "IN -60..0 / OUT -60..+18 dB", "GR 0 - 16 dB");
     }
     else if (effect == SlotEffect::CosmicEcho)
     {
@@ -2882,55 +3003,71 @@ private:
                              : effect == SlotEffect::Limiter ? GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterCeiling))->Value()
                              : GetDelegate()->GetParam(SlotDynamicsParam(mSlot, gate ? 0 : 3))->Value();
       const bool off = smart && threshold <= -100.;
+      const bool learning = effect == SlotEffect::NoisePrint && GetDelegate()->GetParam(SlotUtilityParam(mSlot, uNoiseLearn))->Bool();
+      const bool clipper = effect == SlotEffect::Limiter && GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterMode))->Int() == 1;
       WDL_String caption;
       // A fully closed final gate outputs exact silence: its gain is zero, not a level drop.
       const bool closed = smart && mReductionNow >= 119.5f;
-      if (off) caption.SetFormatted(64, "Gate Off | GR %.1f dB", mReductionNow);
+      if (learning) caption.Set("Learning noise print...");
+      else if (off) caption.SetFormatted(64, "Final gate off | GR %.1f dB", mReductionNow);
       else if (closed) caption.Set("Gate on CLEAN | closed: silent");
       else if (smart) caption.SetFormatted(64, "Gate on CLEAN | GR %.1f dB", mReductionNow);
+      else if (effect == SlotEffect::Limiter) caption.SetFormatted(64, "%s | GR %.1f dB", clipper ? "Clipper" : "Peak Limiter", mReductionNow);
       else caption.SetFormatted(64, "GR %.1f dB", mReductionNow);
       PlotTitle(g,plot,color,caption.Get());
       const bool compressor=effect==SlotEffect::SmoothComp || effect==SlotEffect::PunchComp;
       const bool limiter = effect == SlotEffect::Limiter;
-      const IRECT history(smart || limiter ? plot.L : plot.MW()+8, limiter ? plot.T + 17.f : plot.T, plot.R, plot.B);
-      const IRECT reductionBar(plot.L,plot.T+8.f,plot.R,plot.T+11.f);
+      const float chartTop = limiter ? plot.T + 17.f : plot.T + 14.f;
+      const IRECT history(smart || limiter ? plot.L : plot.MW()+8, chartTop, plot.R, plot.B);
+      const IRECT reductionBar(plot.L, limiter ? plot.T + 8.f : plot.T + 4.f, plot.R, limiter ? plot.T + 11.f : plot.T + 8.f);
       const float reductionRange = ai ? 40.f : gate || smart ? 24.f : compressionReductionRange;
       g.FillRect(surface,reductionBar);
       g.FillRect(ampColor.WithOpacity(.8f),IRECT(reductionBar.L,reductionBar.T,
         reductionBar.L+reductionBar.W()*std::clamp(mReductionNow/reductionRange,0.f,1.f),reductionBar.B));
-      if (!gate && !smart && mReductionNow > reductionRange)
+      if (mReductionNow > reductionRange)
         g.FillTriangle(reductionOverflowColor, reductionBar.R, reductionBar.MH(),
           reductionBar.R-5.f, reductionBar.T-3.f, reductionBar.R-5.f, reductionBar.B+3.f);
       const float floor=gate || smart ? -100.f : -60.f;
+      const float drive = limiter ? static_cast<float>(GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterInput))->Value()) : 0.f;
       if (limiter)
       {
-        PlotDetail(g,plot,"Red strip: input crossed the ceiling after Input gain. Dashed line: current ceiling on the input scale. Gray: input. Colour: output. Amber shade: gain reduction.");
+        const double clipKnee = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterClip))->Value() * .01;
+        PlotDetail(g,plot,clipper
+          ? "Red strip: peaks entered clipper. Solid: Ceiling; dashed: Ceiling minus Input. Shaded: soft-clip knee. Amber shade: gain reduction."
+          : "Red strip: input crossed ceiling after Input gain. Solid: Ceiling; dashed: Ceiling minus Input. Gray: input. Colour: output. Amber shade: gain reduction.");
         PlotFooter(g,plot,"IN / OUT 0 / -60 dB | red strip: over ceiling","Older > now");
         DrawCeilingHistory(g, IRECT(plot.L, plot.T + 1.f, plot.R, plot.T + 5.f));
+        // Subtle output Ceiling reference line + optional soft-clip knee region.
+        const float ceilY = history.T + history.H() * std::clamp(static_cast<float>(threshold) / floor, 0.f, 1.f);
+        if (clipper || clipKnee > .01)
+        {
+          const float kneeY = history.T + history.H() * std::clamp(static_cast<float>(threshold - 3. * clipKnee) / floor, 0.f, 1.f);
+          g.FillRect(boostColor.WithOpacity(.12f), IRECT(history.L, ceilY, history.R, kneeY));
+        }
+        g.DrawLine(color.WithOpacity(.45f), history.L, ceilY, history.R, ceilY, nullptr, 1.f);
       }
       else if(!smart)
       {
-        const IRECT transfer(plot.L,plot.T,plot.MW()-8,plot.B);
+        const IRECT transfer(plot.L, chartTop, plot.MW()-8, plot.B);
+        const double topDB = gate ? 0. : 18.;
         PlotGrid(g,transfer);
         const double mix=GetDelegate()->GetParam(SlotUtilityParam(mSlot,uCompMix))->Value()*.01;
         const double makeup=GetDelegate()->GetParam(SlotDynamicsParam(mSlot,5))->Value();
         const double range=GetDelegate()->GetParam(SlotDynamicsParam(mSlot,2))->Value();
         const bool tight=GetDelegate()->GetParam(SlotUtilityParam(mSlot,uGateMode))->Int()==1;
-        PlotCurve(g,transfer,[&](double x) { return floor*(1.-x); },floor,18.,muted.WithOpacity(.5f),1.f);
+        PlotCurve(g,transfer,[&](double x) { return floor*(1.-x); },floor,topDB,muted.WithOpacity(.5f),1.f);
         const auto response=[&](double input) {
           if(gate) return input-(input>=threshold ? 0. : tight ? range : std::min(range,threshold-input));
           const double ratio=GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : uSmoothRatio))->Value();
           const double reduction=SlotDynamics::SteadyToneReductionDB(effect,input,threshold,ratio);
           return input+20.*std::log10(1.-mix+mix*std::pow(10.,(makeup-reduction)*.05));
         };
-        PlotCurve(g,transfer,[&](double x) { return response(floor*(1.-x)); },floor,18.,color);
-        // Where the current input peak sits on the curve: threshold, knee, Mix
-        // and the upstream Input level all move this dot.
+        PlotCurve(g,transfer,[&](double x) { return response(floor*(1.-x)); },floor,topDB,color);
         const float inputDB=20.f*std::log10(std::max(mMeter.input,1.e-6f));
         if(inputDB>floor)
         {
           const float px=transfer.L+transfer.W()*std::clamp(1.f-inputDB/floor,0.f,1.f);
-          const float py=transfer.B-transfer.H()*static_cast<float>(std::clamp((response(inputDB)-floor)/(18.-floor),0.,1.));
+          const float py=transfer.B-transfer.H()*static_cast<float>(std::clamp((response(inputDB)-floor)/(topDB-floor),0.,1.));
           g.FillCircle(text,px,py,3.f);
         }
         WDL_String info;
@@ -2938,7 +3075,7 @@ private:
         else if(compressor) info.Set("Dot: live input on the compression curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
         else info.Set("Dot: live input. Hysteresis sets the closing threshold below the opening threshold. Gray: input; colour: output. Amber bar and shade: attenuation.");
         PlotDetail(g,plot,info.Get());
-        if (gate) info.SetFormatted(64,"IN %.0f..0 / OUT %.0f..+18 dB",floor,floor);
+        if (gate) info.SetFormatted(64,"IN %.0f..0 / OUT %.0f..0 dB",floor,floor);
         else info.SetFormatted(80,"IN %.0f..0 / OUT %.0f..+18 | GR 0..16 dB",floor,floor);
         PlotFooter(g,plot,info.Get(),gate ? "Live 0..-100" : "Live 0..-60");
       }
@@ -2948,17 +3085,15 @@ private:
         PlotFooter(g,plot,ai ? "0 / -100 dB | GR bar, shade 0 - 40 dB" : "0 / -100 dB | GR bar, shade 0 - 24 dB","Older > now");
       }
       if (gate || smart || limiter)
-        DrawMeasuredDrop(g, history, reductionRange);
+        DrawMeasuredDrop(g, history, reductionRange, drive);
       levels(gate || smart ? -100.f : -60.f, history);
       if (gate)
       {
-        // Opens at the threshold, closes only 3 dB below it (after the hold).
         const auto bandY = [&](double db) { return history.T+history.H()*std::clamp(static_cast<float>(db)/floor,0.f,1.f); };
         g.FillRect(ampColor.WithOpacity(.12f),IRECT(history.L,bandY(threshold),history.R,bandY(threshold-GetDelegate()->GetParam(SlotUtilityParam(mSlot,uGateHysteresis))->Value())));
       }
       if (!off)
       {
-        const float drive = limiter ? static_cast<float>(GetDelegate()->GetParam(SlotUtilityParam(mSlot, uLimiterInput))->Value()) : 0.f;
         const float y = history.T+history.H()*std::clamp((static_cast<float>(threshold) - drive)/floor,0.f,1.f);
         const IColor line = limiter ? muted.WithOpacity(.6f) : ampColor;
         for (float x = history.L; x < history.R; x += 8.f)
@@ -3000,24 +3135,37 @@ private:
       const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
       const double rise = value(uSwellRise), release = value(uSwellRelease), threshold = value(uSwellThreshold);
       const double hold = value(uSwellHold);
+      const bool onset = value(uSwellRetrigger) >= .5;
       const IRECT sketch(plot.L, plot.T, plot.MW() - 8.f, plot.B), history(plot.MW() + 8.f, plot.T, plot.R, plot.B);
       WDL_String text;
-      PlotTitle(g,plot,color,"Envelope | gain = OUT / IN");
-      PlotDetail(g,plot,"Left: shaped rise, re-arm hold and release envelope. Right: live input and output; dashed line: trigger threshold.");
-      // One shared time axis: Rise and Release change the shape, not only labels.
+      PlotTitle(g, plot, color, onset ? "Envelope | Onset retrigger" : "Envelope | Gate trigger");
+      PlotDetail(g, plot, onset
+        ? "Left: rise, legato onset re-swell (120 Hz HPF detector) and release. Right: live IN/OUT; dashed: threshold."
+        : "Left: shaped rise, re-arm hold and release envelope. Right: live input and output; dashed line: trigger threshold.");
       const double total = rise + hold + 3. * release;
       const float riseEnd = sketch.L + sketch.W() * static_cast<float>(rise / total);
       const float holdEnd = std::max(riseEnd + 2.f, sketch.L + sketch.W() * static_cast<float>((rise + hold) / total));
       PlotGrid(g, sketch);
       PlotTimeMarks(g, sketch, [&](double t) { return sketch.L + sketch.W() * static_cast<float>(t * 1000. / total); });
       g.FillRect(color.WithOpacity(.14f), IRECT(riseEnd, sketch.T, holdEnd, sketch.B));
+      const double mix = value(uSwellMix) * .01, curveExp = value(uSwellCurve);
       PlotCurve(g, sketch, [&](double x) {
         const double t = x * total;
-        const double gain = t < rise ? t / rise : t < rise + hold ? 1. : std::exp(-(t - rise - hold) / release);
-        return 1. - value(uSwellMix) * .01 + value(uSwellMix) * .01 * std::pow(gain, value(uSwellCurve));
+        double gain = t < rise ? t / rise : t < rise + hold ? 1. : std::exp(-(t - rise - hold) / release);
+        return 1. - mix + mix * std::pow(gain, curveExp);
       }, 0., 1., color);
-      // Live: OUT / IN is the swell gain. Legato notes inside the release keep
-      // the current gain instead of swelling again.
+      if (onset)
+      {
+        // Illustrate a legato pick retriggering the swell mid-sustain (5 ms dip + fresh rise).
+        const double reAt = rise + hold * .4;
+        PlotCurve(g, sketch, [&](double x) {
+          const double t = x * total;
+          if (t < reAt) return 1. - mix + mix * std::pow(std::min(1., t / rise), curveExp);
+          const double dt = t - reAt;
+          const double gain = dt < 5. ? 1. - dt / 5. : dt < 5. + rise ? (dt - 5.) / rise : 1.;
+          return 1. - mix + mix * std::pow(std::clamp(gain, 0., 1.), curveExp);
+        }, 0., 1., ampColor.WithOpacity(.75f), 1.1f);
+      }
       levels(-72.f, history);
       const auto historyY = [&](double db) { return history.T + history.H() * static_cast<float>(std::clamp(db / -72., 0., 1.)); };
       g.FillRect(ampColor.WithOpacity(.12f), IRECT(history.L, historyY(threshold), history.R, historyY(threshold - 3.)));
@@ -3030,13 +3178,28 @@ private:
       DrawConsoleEQ(g, plot, color);
     else if (effect == SlotEffect::PitchShift)
     {
-      const double interval = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uPitchInterval))->Value();
-      const double cents = GetDelegate()->GetParam(SlotUtilityParam(mSlot, uPitchFine))->Value();
-      WDL_String caption; caption.SetFormatted(96, "Fixed interval %+.2f st | fine %+.1f cents", interval, cents);
+      const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
+      const double interval = value(uPitchInterval), cents = value(uPitchFine);
+      const int pitchMode = std::clamp(static_cast<int>(value(uPitchMode)), 0, 2);
+      const char* modeNames[]{"Classic", "Tight", "Smooth"};
+      const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
+      const double upper = std::min(20000., .49 * rate);
+      WDL_String caption;
+      caption.SetFormatted(96, "Pitch (%s) | %+.0f st | %+.1f ct", modeNames[pitchMode], interval, cents);
       PlotTitle(g, plot, color, caption.Get());
-      PlotDetail(g, plot, "Live output spectrum | dry + one shifted voice | no key or scale tracking");
+      PlotDetail(g, plot, "Live output spectrum + wet High cut curve | dry + one shifted voice (no key tracking)");
+      PlotFrequencyAxis(g, plot, upper, "Spectrum -72 / 0 dBFS | High cut");
       DrawSignalSpectrum(g, plot);
-      PlotFooter(g, plot, "20 Hz - 20 kHz | 0 / -72 dBFS", "Dry immediate | shifted voice delayed");
+      // Overlay the shifted voice's 2-pole High cut curve so tone/mix controls respond when idle.
+      const double cut = std::min(value(uPitchTone), .45 * rate);
+      const double mix = value(uPitchMix) * .01;
+      PlotCurve(g, plot, [&](double x) {
+        const double hz = 20. * std::pow(upper / 20., x);
+        const double r = hz / cut;
+        const double wetMag = 1. / std::hypot(1. - r * r, 1.4142135623730951 * r);
+        const double mag = 1. - mix + mix * wetMag;
+        return 20. * std::log10(std::max(1.e-6, mag));
+      }, -36., 6., color.WithOpacity(.75f), 1.3f);
     }
     else if (effect == SlotEffect::Utility)
       DrawUtility(g, plot, color);
@@ -3118,7 +3281,24 @@ private:
         std::sort(mEQCurve.begin(), mEQCurve.end());
       }
       WDL_String caption;
-      if (filter) caption.Set("Filter response");
+      if (filter)
+      {
+        const int fm = std::clamp(static_cast<int>(value(uFilterMode)), 0, 5);
+        const char* filterNames[]{"Low-pass", "High-pass", "Band-pass", "Ladder 24", "Notch", "Formant"};
+        caption.SetFormatted(64, "Filter | %s", filterNames[fm]);
+      }
+      else if (effect == SlotEffect::ToneEQ)
+      {
+        const int tv = std::clamp(static_cast<int>(value(uToneVoicing)), 0, 3);
+        const char* toneNames[]{"Active", "Blackface", "Plexi", "Top Boost"};
+        caption.SetFormatted(64, "Guitar EQ | %s", toneNames[tv]);
+      }
+      else if (effect == SlotEffect::CutEQ)
+      {
+        const int cs = std::clamp(static_cast<int>(value(uCutSlope)), 0, 3);
+        const int slopes[]{6, 12, 18, 24};
+        caption.SetFormatted(64, "Cut EQ | %d dB/oct", slopes[cs]);
+      }
       else caption.Set("EQ response");
       PlotTitle(g,plot,color,caption.Get());
       WDL_String detail;
@@ -3129,16 +3309,12 @@ private:
           2. / std::log(2.) * std::asinh(1. / (2. * std::clamp(value(uQ), .1, 20.))));
       else detail.Set("Curve + live output spectrum");
       PlotDetail(g,plot,detail.Get());
-      // Allow room for resonant cuts and overlapping shelf/bell boosts. The curve's
-      // scale is labelled on the left in its colour, the spectrum's dBFS on the right.
+      // Allow room for resonant cuts, Ladder resonance and overlapping shelf/bell boosts.
       float range = filter ? 24.f : 12.f;
-      if (effect == SlotEffect::ParametricEQ || effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ)
-      {
-        for (const auto& point : mEQCurve)
-          if (point[1] > -36.f) range = std::max(range, std::min(36.f, 6.f * std::ceil(std::abs(point[1]) / 6.f)));
-        if (effect == SlotEffect::ParametricEQ && key[20] == 1.)
-          range = std::max(range, static_cast<float>(6. * std::ceil((std::abs(key[9]) + std::abs(key[19]) + std::abs(key[22])) / 6.)));
-      }
+      for (const auto& point : mEQCurve)
+        if (point[1] > -36.f) range = std::max(range, std::min(36.f, 6.f * std::ceil(std::abs(point[1]) / 6.f)));
+      if (effect == SlotEffect::ParametricEQ && key[20] == 1.)
+        range = std::max(range, static_cast<float>(6. * std::ceil((std::abs(key[9]) + std::abs(key[19]) + std::abs(key[22])) / 6.)));
       WDL_String scale; scale.SetFormatted(32, "Curve -%.0f / +%.0f dB", range, range);
       PlotFrequencyAxis(g,plot,upper,scale.Get());
       const auto y = [&](float db) { return plot.T + plot.H() * (range - std::clamp(db, -range, range)) / (2.f * range); };
@@ -3175,6 +3351,16 @@ private:
       if (filter && (std::abs(key[12] - key[14]) > 1. || std::abs(key[13] - key[15]) > .01))
         curve(2, color.WithOpacity(.5f), 1.f);
       curve(1, color, 1.5f);
+      // Sample onto a uniform log grid for hover frequency/dB readout.
+      std::array<float, 129> eqHover{};
+      size_t cursor = 0;
+      for (int i = 0; i < 129; ++i)
+      {
+        const float target = i / 128.f;
+        while (cursor + 1 < mEQCurve.size() && mEQCurve[cursor + 1][0] < target) ++cursor;
+        eqHover[i] = mEQCurve[cursor][1];
+      }
+      PlotFrequencyCurve(g, eqHover.data(), 129);
       if(filter)
       {
         // Cutoff x 2^(+/-Envelope x min(1, 4 x Sensitivity x input peak)): at 0 dB the full
@@ -3306,7 +3492,7 @@ private:
   {
     return grid_ui::DrawEffectSetup(g, effect, plot, color,
       [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); },
-      PLUG()->GetTempo(), PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.);
+      PLUG()->GetTempo(), PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000., mMeter.pedalPosition);
   }
   // Utility reshapes stereo, so it shows the live output as a goniometer (mid up, side across)
   // with a correlation meter: mono is a vertical line, Width spreads it, Balance tilts it and
@@ -3394,8 +3580,7 @@ private:
     const std::array<std::pair<float, float>, 3> bands{{{plot.L, low}, {low, high}, {high, plot.R}}};
     const char* names[]{"LOW", "MID", "HIGH"};
     WDL_String label;
-    // Actual detector thresholds include the DSP's band offsets. The previous
-    // single horizontal line incorrectly suggested identical thresholds.
+    // Actual detector thresholds include the DSP's band offsets.
     for (int b = 0; b < 3; ++b)
     {
       const auto [left, right] = bands[b];
@@ -3432,6 +3617,8 @@ private:
         g.DrawLine(muted, zero, y - 3.f, zero, y + 3.f);
       }
     }
+    // Render the live output spectrum faintly across the 3 band lanes to guide split placement.
+    DrawSignalSpectrum(g, IRECT(plot.L, plot.T + 24.f, plot.R, plot.B - 26.f), false);
     for (int split = 0; split < 2; ++split)
     {
       const float x = split ? high : low;
@@ -3453,8 +3640,13 @@ private:
     PlotDetail(g, plot, "Left: cut response and output spectrum. Right: detector gain reduction; red lower edge marks reduction beyond 16 dB.");
     const IRECT eq(plot.L, plot.T, plot.L + std::round(plot.W() * .62f), plot.B), reduction(eq.R + 10.f, plot.T, plot.R, plot.B);
 
-    // Cuts: the module's own DSP measured with compression and saturation off.
+    // Cuts: the module's own DSP measured with compression and saturation off, then Mix & Output applied.
     UpdateMeasuredResponse(SlotEffect::OutboardChannel, {value(uStripLowCut), value(uStripHighCut), 0., 25., 0., 0., 100.}, rate);
+    const double stripMix = std::clamp(value(uStripMix) * .01, 0., 1.), stripOut = value(uStripOutput);
+    const auto stripDb = [&](double x) {
+      const double wet = std::pow(10., MeasuredResponse(x) * .05);
+      return stripOut + 20. * std::log10(std::max(1.e-6, 1. - stripMix + stripMix * wet));
+    };
     const double upper = std::min(20000., .49 * rate);
     PlotGrid(g, eq);
     PlotFrequency(g, eq, 20., upper);
@@ -3465,31 +3657,51 @@ private:
         g.DrawLine(border.WithOpacity(.35f), x, eq.T, x, eq.B);
       }
     DrawSignalSpectrum(g, eq, false);
-    PlotCurve(g, eq, [&](double x) {
-      return MeasuredResponse(x);
-    }, -24., 6., color);
+    const double eqHigh = std::max(6., 6. * std::ceil((stripOut + 3.) / 6.));
+    const double eqLow = std::min(-24., eqHigh - 30.);
+    PlotCurve(g, eq, stripDb, eqLow, eqHigh, color);
+    std::array<float, 129> stripHover{};
+    for (int i = 0; i < 129; ++i) stripHover[i] = static_cast<float>(stripDb(i / 128.));
+    PlotFrequencyCurve(g, stripHover.data(), 129);
 
     DrawReductionHistory(g, reduction);
-    PlotFooter(g, plot, "Cuts -24 / +6 dB", "GR 0 - 16 dB");
+    WDL_String leftFoot; leftFoot.SetFormatted(32, "Cuts %.0f / %+.0f dB", eqLow, eqHigh);
+    PlotFooter(g, plot, leftFoot.Get(), "GR 0 - 16 dB");
   }
-  // Console EQ: the measured small-signal response over the live output spectrum. Its band
-  // density is level-dependent, so louder notes add harmonics this curve does not show.
+  // Console EQ: the measured small-signal response over the live output spectrum.
   void DrawConsoleEQ(IGraphics& g, const IRECT& plot, IColor color)
   {
     using namespace grid_ui;
     const auto value = [&](int p) { return GetDelegate()->GetParam(SlotUtilityParam(mSlot, p))->Value(); };
     const double rate = PLUG()->GetSampleRate() > 0. ? PLUG()->GetSampleRate() : 48000.;
+    const double upper = std::min(20000., .49 * rate);
     std::array<double, 7> controls{};
     for (int i = 0; i < 7; ++i) controls[i] = value(uConsoleTreble + i);
     UpdateMeasuredResponse(SlotEffect::ConsoleEQ, controls, rate,
                            static_cast<int>(value(uConsoleBassRange)), value(uConsoleBassLowFreq));
+    const double outDb = value(uEQOutput);
+    std::array<float, 129> curveDb{};
+    float range = 12.f;
+    for (int i = 0; i < 129; ++i)
+    {
+      const double db = MeasuredResponse(i / 128.) + outDb;
+      curveDb[i] = static_cast<float>(db);
+      if (db > -36.) range = std::max(range, std::min(36.f, 6.f * std::ceil(static_cast<float>(std::abs(db)) / 6.f)));
+    }
     WDL_String caption;
-    caption.Set("Measured EQ response");
+    caption.Set("Console EQ | measured response");
     PlotTitle(g, plot, color, caption.Get());
-    PlotDetail(g, plot, "Quiet-signal response | fill: output signal");
-    PlotFrequencyAxis(g, plot, std::min(20000., .49 * rate), "-12 / +12 dB");
+    PlotDetail(g, plot, "Measured three-band console EQ + smooth cuts | fill: live output spectrum");
+    WDL_String scale; scale.SetFormatted(32, "Curve -%.0f / +%.0f dB", range, range);
+    PlotFrequencyAxis(g, plot, upper, scale.Get());
+    WDL_String tick;
+    tick.SetFormatted(16, "+%.0f", range);
+    g.DrawText(Text(11.f, color), tick.Get(), IRECT(plot.L + 2.f, plot.T, plot.L + 40.f, plot.T + 12.f));
+    tick.SetFormatted(16, "-%.0f", range);
+    g.DrawText(Text(11.f, color), tick.Get(), IRECT(plot.L + 2.f, plot.B - 12.f, plot.L + 40.f, plot.B));
     DrawSignalSpectrum(g, plot);
-    PlotCurve(g, plot, [&](double x) { return MeasuredResponse(x) + value(uEQOutput); }, -36., 36., color);
+    PlotCurve(g, plot, [&](double x) { return MeasuredResponse(x) + outDb; }, -range, range, color);
+    PlotFrequencyCurve(g, curveDb.data(), 129);
   }
   double MeasuredResponse(double x) const
   {
@@ -3915,6 +4127,8 @@ private:
   }
   void OnTextEntryCompletion(const char* name, int) override
   {
+    if (auto* prompt = GetUI()->GetControlWithTag(kCtrlTagModulePresetName))
+      prompt->As<NAMModulePresetNameControl>()->Close();
     if (!name || !*name || PLUG()->GetSlotEffect(mSlot) != mSavePresetEffect) return;
     try
     {

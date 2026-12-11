@@ -108,60 +108,77 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
 {
   const bool spring=effect==SlotEffect::SpringReverb, shimmer=effect==SlotEffect::ShimmerReverb;
   const bool plate=effect==SlotEffect::AirPlate, hall=effect==SlotEffect::AirHall, space=effect==SlotEffect::GalacticSpace;
-  const bool native=plate || hall || space;
+  const bool pedal=plate || hall || space;
   const bool frozen=shimmer && value(uShimmerFreeze)>=.5;
-  double size=spring || shimmer ? 1. : native ? space ? (.1+1.77*value(uSpaceSize)*.01)*100./value(uSpaceResolution) : 100./value(plate ? uAirPlateResolution : uAirHallResolution)
-                                                               : value(uReverbSize)*.01;
-  const double decay=spring ? value(uSpringDecay) : shimmer ? value(uShimmerDecay) : native ? 1. : value(uReverbDecay);
-  const double sustain=plate ? value(uAirPlateSustain)*.01 : hall ? value(uAirHallSustain)*.01 : space ? 1.-value(uSpaceReplace)*.01 : 1.;
-  const double pre=spring ? value(uSpringPredelay)*.001 : shimmer || hall || space ? 0. : value(plate ? uAirPlatePredelay : uReverbPredelay)*.001;
-  const double brightness=native ? plate ? .5 : value(hall ? uAirHallTone : uSpaceBrightness)*.01
-                                  : std::clamp(value(shimmer ? uShimmerTone : uReverbTone)/12000.,.05,1.);
-  const double motion=space ? value(uSpaceDetune)*.01 : spring ? value(uSpringDrip)*.01 : native ? 0. : value(shimmer ? uShimmerMod : uReverbMotion)*.01;
-  const double early=hall ? value(uAirHallEarly)*.01 : space ? 0. : effect==SlotEffect::RoomReverb ? .8 : plate ? .2 : spring ? .5 : .4;
+  const bool dispersiveSpring=spring && value(uSpringTank)>=.5;
+  const double resScale=plate ? 1.+.55*(1.-value(uAirPlateResolution)*.01)
+                      : hall ? 1.+.55*(1.-value(uAirHallResolution)*.01)
+                      : space ? 1.+.55*(1.-value(uSpaceResolution)*.01) : 1.;
+  const double size=spring || shimmer ? 1.
+                  : space ? (.40+value(uSpaceSize)*.0105)*resScale
+                  : pedal ? resScale : value(uReverbSize)*.01;
+  const double replace=space ? value(uSpaceReplace)*.01 : 0.;
+  const double decay=spring ? value(uSpringDecay)
+                   : shimmer ? value(uShimmerDecay)
+                   : plate ? .42*std::exp2(.048*value(uAirPlateSustain))
+                   : hall ? .72*std::exp2(.044*value(uAirHallSustain))
+                   : space ? 1.25+27.*(1.-replace)*(1.-replace)
+                   : value(uReverbDecay);
+  const double pre=spring ? value(uSpringPredelay)*.001
+                 : shimmer || hall || space ? 0.
+                 : value(plate ? uAirPlatePredelay : uReverbPredelay)*.001;
+  const double motion=space ? value(uSpaceDetune)*.01
+                    : spring ? value(uSpringDrip)*.01
+                    : pedal ? (plate ? .08 : .14)
+                    : value(shimmer ? uShimmerMod : uReverbMotion)*.01;
+  const double early=hall ? value(uAirHallEarly)*.01 : (plate || space) ? 0.
+                   : effect==SlotEffect::RoomReverb ? .8 : spring ? .45+.45*value(uSpringDwell)*.01 : .4;
   WDL_String text;
-  if(native) text.Set("Relative decay envelope");
+  if(plate) text.SetFormatted(64,"Pedal Plate | %.1f s decay",decay);
+  else if(hall) text.SetFormatted(64,"Guitar Hall | %.1f s decay",decay);
+  else if(space) text.SetFormatted(64,"Galactic Space | %.1f s decay",decay);
   else if(frozen) text.Set("Shimmer | frozen tail");
   else if(shimmer) text.Set("Decay / pitch layers");
-  else if(spring) text.Set("Reflections / decay");
+  else if(spring) text.Set(dispersiveSpring ? "Spring | Dispersive chirp" : "Spring | Classic tank");
   else text.Set("Decay by frequency");
   PlotTitle(g,plot,color,text.Get());
   if(shimmer) text.Set("Bloom fades each note into the reverb: the fill rises over the swell. The fill sketches the wet envelope over time; the bars at right show pitch intervals in semitones. Freeze holds the tail.");
-  else if(spring) text.Set("Reflections feed the spring's decay; Drip and Dwell change their shape.");
-  else if(native) text.Set("Relative tank | dots: HF | amber: early");
-  if(native || spring || shimmer) PlotDetail(g,plot,text.Get());
+  else if(spring) text.Set(dispersiveSpring
+    ? "Dispersive allpass chirp: Drip stretches treble splash behind bass; Dwell drives the excitation."
+    : "Classic spring tank: Dwell excites initial reflections; Drip adds metallic splash.");
+  if(spring || shimmer) PlotDetail(g,plot,text.Get());
   const IRECT field=plot;
-  const double horizon=native ? 1. : effect_preview::TimeHorizon(std::max(.25,decay+pre));
-  const double onset=native ? std::min(.2,pre) : pre;
+  const double horizon=effect_preview::TimeHorizon(std::max(.25,decay+pre));
+  const double onset=pre;
   const auto timeX=[&](double t) {
     return field.L+field.W()*static_cast<float>(std::log1p(std::max(0.,t)/.025)/std::log1p(horizon/.025));
   };
-  // Native tanks show relative time, so only the timed reverbs get marks.
-  const int marks=native ? 0 : PlotTimeMarks(g,field,timeX);
+  const int marks=PlotTimeMarks(g,field,timeX);
   // Bloom's swell after a pick from silence (grid_hq::Shimmer::SwellGain), in dB.
   const double bloom=shimmer && !frozen ? value(uShimmerBloom) : 0.;
   const auto swellDB=[&](double t) { return bloom>0. ? 20.*std::log10(std::max(1.e-3,grid_hq::Shimmer::SwellGain(bloom,t-onset))) : 0.; };
   const double earlySpan=shimmer ? .0338 * grid_hq::Shimmer::DiffusionScale(value(uShimmerBloom))
-                                 : native ? .04*size : .055*size*(effect==SlotEffect::HallReverb ? 2. : 1.);
+                                 : hall ? .045*(.65+.85*value(uAirHallPosition)*.01)*resScale
+                                 : plate ? .012*resScale
+                                 : space ? .06*size
+                                 : .055*size*(effect==SlotEffect::HallReverb ? 2. : 1.);
   const double lateStart=std::min(horizon*.45,onset+earlySpan*.7);
-  const double tailScale=native ? .2+.8*sustain : 1.;
-  // Algorithmic reverbs: nominal decay guides per band. Room/Hall shelve
-  // lows (<200 Hz) and highs (>Damping) to fixed ratios; Plate/Cloud damp once
-  // per loop pass, so a fixed 5 kHz reference shows Damping x Size x Decay.
-  const bool banded=!native && !spring && !shimmer;
-  const bool fdn=effect==SlotEffect::RoomReverb || effect==SlotEffect::HallReverb;
-  const double damping=value(uReverbTone), highHz=fdn ? damping*1.01 : 5000.;
-  const double lowDecay=banded ? effect_preview::ReverbDecay(effect,100.,decay,size,damping,rate) : decay;
-  const double highDecay=banded ? effect_preview::ReverbDecay(effect,highHz,decay,size,damping,rate) : decay;
+  // Algorithmic & Jot FDN reverbs: nominal decay guides per band.
+  const bool banded=!spring && !shimmer;
+  const bool fdn=effect==SlotEffect::RoomReverb || effect==SlotEffect::HallReverb || pedal;
+  const double damping=plate ? 6900. : hall ? 1350.*std::exp2(.028*value(uAirHallTone))
+                     : space ? 850.*std::exp2(.033*value(uSpaceBrightness)) : value(uReverbTone);
+  const double highHz=fdn ? damping*1.01 : 5000.;
+  const double lowDecay=pedal ? decay/(plate ? 1.70 : 1.35)
+                      : banded ? effect_preview::ReverbDecay(effect,100.,decay,size,damping,rate) : decay;
+  const double highDecay=pedal ? decay/(space ? 2.60 : 2.20)
+                       : banded ? effect_preview::ReverbDecay(effect,highHz,decay,size,damping,rate) : decay;
   if(banded)
   {
-    if(fdn) text.SetFormatted(80,"Amber <200 Hz %.1f s | gray >%.1fk %.1f s",lowDecay,damping/1000.,highDecay);
+    if(fdn) text.SetFormatted(96,"Amber <200 Hz %.1f s | gray >%.1fk %.1f s%s",lowDecay,damping/1000.,highDecay,hall ? " | amber bars: early" : "");
     else text.SetFormatted(80,"Fill: mid | gray: 5 kHz decays in %.1f s",highDecay);
     PlotDetail(g,plot,text.Get());
   }
-  // The sketch describes the wet tank's shape at full scale; typical low wet
-  // settings would otherwise hide its decay.
-  const double lateHeight=.8;
   constexpr int points=65;
   const IRECT late(timeX(lateStart),field.T,field.R,field.B);
   std::array<float,points> top{},low{},high{};
@@ -170,11 +187,9 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   {
     const float x=tailX(i);
     const double t=.025*std::expm1(std::log1p(horizon/.025)*(x-field.L)/field.W());
-    const double progress=(t-lateStart)/std::max(.01,horizon-lateStart);
-    const double envelope=frozen ? 1. : native ? std::max(0.,1.-progress/tailScale)
+    const double envelope=frozen ? 1.
         : std::clamp((60.+effect_preview::TailDB(t-lateStart,decay)+swellDB(t))/60.,0.,1.);
-    const float y=top[i]=field.B-field.H()*static_cast<float>((native || frozen ? lateHeight : .9)*envelope);
-    // Movement/dispersion belongs to the tank, not the unmodulated early path.
+    const float y=top[i]=field.B-field.H()*static_cast<float>((frozen ? .8 : .9)*envelope);
     if(motion>.01 && i%4==0)
       g.FillCircle(color.WithOpacity(.2f),std::clamp(x+static_cast<float>(motion*3.*std::sin(i)),field.L,field.R),y,2.f);
     if(banded)
@@ -186,7 +201,9 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
       high[i]=band(highDecay);
       continue;
     }
-    const float dark=frozen ? y : field.B-field.H()*static_cast<float>(std::min(double((field.B-y)/field.H()),lateHeight*std::max(0.,1.-progress/std::max(.1,tailScale*brightness))));
+    const double toneRatio=spring ? std::clamp(value(uReverbTone)/12000.,.15,1.) : .35;
+    const double darkEnv=frozen ? 1. : std::clamp((60.+effect_preview::TailDB(t-lateStart,decay*toneRatio)+swellDB(t))/60.,0.,1.);
+    const float dark=field.B-field.H()*static_cast<float>((frozen ? .8 : .9)*darkEnv);
     if(i%3==0) g.FillCircle(muted,x,dark,.8f);
   }
   g.PathClear();
@@ -196,20 +213,37 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   PlotSamples(g,late,points,[&](int i){ return top[i]; },color.WithOpacity(.75f),1.2f);
   if(fdn) PlotSamples(g,late,points,[&](int i){ return low[i]; },ampColor.WithOpacity(.8f),1.2f);
   if(banded) PlotSamples(g,late,points,[&](int i){ return high[i]; },muted,1.2f);
-  const double position=hall ? value(uAirHallPosition)*.01 : .5;
-  for(int i=0;i<9 && !frozen;++i)
+  if(hall && early>.005)
   {
-    const double t=std::min(horizon,onset+earlySpan*(hall ? .25+1.5*position : 1.)*(.15+i*.1));
-    const double swell=std::clamp(1.+swellDB(t)/60.,0.,1.);
-    const float x=timeX(t),height=field.H()*static_cast<float>(early*(.8-.055*i)*swell);
-    g.DrawLine(ampColor.WithOpacity(.85f),x,field.B,x,field.B-height,nullptr,1.5f);
+    // PedalReverb::Voice::Hall uses 3 stereo early tap pairs scaled by Position and Resolution.
+    const double posScale=(.65+.85*value(uAirHallPosition)*.01)*resScale;
+    const std::array<double,6> taps{.011,.014,.022,.026,.037,.045};
+    for(int i=0;i<6;++i)
+    {
+      const double t=std::min(horizon,taps[i]*posScale);
+      const float x=timeX(t), h=field.H()*static_cast<float>(early*(.78-.08*i));
+      g.DrawLine((i%2 ? color : ampColor).WithOpacity(.85f),x,field.B,x,field.B-h,nullptr,1.5f);
+    }
+  }
+  else if(early>.005 && !frozen)
+  {
+    for(int i=0;i<9;++i)
+    {
+      const double t=std::min(horizon,onset+earlySpan*(.15+i*.1));
+      const double swell=std::clamp(1.+swellDB(t)/60.,0.,1.);
+      const float x=timeX(t), height=field.H()*static_cast<float>(early*(.8-.055*i)*swell);
+      g.DrawLine(ampColor.WithOpacity(.85f),x,field.B,x,field.B-height,nullptr,1.5f);
+      // Dispersive spring chirps treble behind bass on each reflection, stretched by Drip.
+      if(dispersiveSpring && motion>.02)
+      {
+        const float chirpX=timeX(std::min(horizon,t+.004+.018*motion));
+        g.DrawLine(delayColor.WithOpacity(.55f),x,field.B-height*.7f,chirpX,field.B-height*.45f,nullptr,1.2f);
+      }
+    }
   }
   g.DrawLine(border,field.L,field.B,field.R,field.B);
   if(shimmer && !frozen && value(uShimmerAmount)>0. && std::abs(value(uShimmerPitch))>.1)
   {
-    // Every pass shifts part of the tail by Pitch again (grid_hq::Shimmer::ShiftShare):
-    // layers stack at Pitch, 2x Pitch, ... Measured on a held note, each layer peaks
-    // at about 1.5 x Amount of the one below, up to equal level at high Amount.
     const double pitch=value(uShimmerPitch),gain=std::min(1.,1.5*value(uShimmerAmount)*.01);
     const float left=field.R-58.f,right=field.R-30.f,center=field.MH();
     const auto semitoneY=[&](double semitones) { return center-field.H()*.48f*static_cast<float>(std::clamp(semitones/48.,-1.,1.)); };
@@ -224,14 +258,13 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
       g.DrawText(Text(11.f,muted),text.Get(),IRECT(right+3.f,y-6.f,field.R,y+6.f));
     }
   }
-  if(native) text.Set("Relative tank | amber: early reflections");
-  else if(spring) text.Set("Reflections + decay | log time");
+  if(spring) text.Set(dispersiveSpring ? "Dispersive chirp + decay | log time" : "Reflections + decay | log time");
   else if(shimmer && bloom>0.) text.SetFormatted(80,"Swell %.1f s | decay + pitch layers",3.9*grid_hq::Shimmer::SwellSeconds(bloom));
   else if(shimmer) text.Set("Decay + pitch layers | log time");
-  else text.SetFormatted(80,"Low %.1f s | high %.1f s",lowDecay,highDecay);
+  else if(fdn) text.SetFormatted(80,"Low %.1f s | high %.1f s",lowDecay,highDecay);
+  else text.SetFormatted(80,"Mid %.1f s | 5 kHz %.1f s",decay,highDecay);
   WDL_String end;
-  if(!native) { if(marks) end.Set("log time"); else end.SetFormatted(32,"%.1f s (log)",horizon); }
-  else end.Set("Relative");
+  if(marks) end.Set("log time"); else end.SetFormatted(32,"%.1f s (log)",horizon);
   PlotFooter(g,plot,text.Get(),end.Get());
 }
 } // namespace grid_ui

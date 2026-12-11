@@ -249,39 +249,49 @@ public:
                                   ? std::min(targetColourHeadroom, mColourHeadroomGain + mColourHeadroomStep)
                                   : std::max(targetColourHeadroom, mColourHeadroomGain - mColourHeadroomStep);
         const double headroom = mColourHeadroomGain;
-        wetL *= headroom != 1. ? input * headroom : input;
-        if (right) wetR *= headroom != 1. ? input * headroom : input;
         if (mColourFactor == 2)
         {
-          if (right) ProcessColour(wetL, wetR);
-          else ProcessColourMono(wetL);
+          mMixBypass.Tick();
+          if (mMixBypass.IsDry())
+          {
+            wetL = dryL;
+            if (right) wetR = dryR;
+            blended = true;
+          }
+          else
+          {
+            wetL *= headroom != 1. ? input * headroom : input;
+            if (right) wetR *= headroom != 1. ? input * headroom : input;
+            if (right) ProcessColour(wetL, wetR);
+            else ProcessColourMono(wetL);
+            wetL *= headroom != 1. ? trim / headroom : trim;
+            if (right) wetR *= headroom != 1. ? trim / headroom : trim;
+            mColourOversampler->dry[0].Push(dryL);
+            if (right) mColourOversampler->dry[1].Push(dryR);
+            double blendL = dryL + mix * (wetL - dryL), blendR = right ? dryR + mix * (wetR - dryR) : 0.;
+            if (mix != 1.)
+            {
+              const double alignedL = mColourOversampler->dry[0].Filtered();
+              blendL = alignedL + mix * (wetL - alignedL);
+              if (right)
+              {
+                const double alignedR = mColourOversampler->dry[1].Filtered();
+                blendR = alignedR + mix * (wetR - alignedR);
+              }
+            }
+            wetL = mMixBypass.Apply(dryL, blendL);
+            if (right) wetR = mMixBypass.Apply(dryR, blendR);
+            blended = true;
+          }
         }
-        else
+        else if (mix > 0.)
         {
+          wetL *= headroom != 1. ? input * headroom : input;
+          if (right) wetR *= headroom != 1. ? input * headroom : input;
           if (right) mColour->Tick(wetL, wetR);
           else mColour->TickMono(wetL);
-        }
-        wetL *= headroom != 1. ? trim / headroom : trim;
-        if (right) wetR *= headroom != 1. ? trim / headroom : trim;
-        if (mColourFactor == 2)
-        {
-          mColourOversampler->dry[0].Push(dryL);
-          if (right) mColourOversampler->dry[1].Push(dryR);
-          mMixBypass.Tick();
-          double blendL = dryL + mix * (wetL - dryL), blendR = right ? dryR + mix * (wetR - dryR) : 0.;
-          if (mix != 1. && !mMixBypass.IsDry())
-          {
-            const double alignedL = mColourOversampler->dry[0].Filtered();
-            blendL = alignedL + mix * (wetL - alignedL);
-            if (right)
-            {
-              const double alignedR = mColourOversampler->dry[1].Filtered();
-              blendR = alignedR + mix * (wetR - alignedR);
-            }
-          }
-          wetL = mMixBypass.Apply(dryL, blendL);
-          if (right) wetR = mMixBypass.Apply(dryR, blendR);
-          blended = true;
+          wetL *= headroom != 1. ? trim / headroom : trim;
+          if (right) wetR *= headroom != 1. ? trim / headroom : trim;
         }
       }
       // Output on compressor wrappers follows Mix. Console Colour's trims

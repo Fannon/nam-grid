@@ -78,7 +78,7 @@ inline const char* ChoiceDescription(int p, int mode)
   static constexpr const char* pitchMode[]{
     "Original 25 ms matched-grain pitch shift",
     "Shorter grain window that defers splices across pick transients",
-    "Longer polyphonic overlap with correlation-adaptive crossfades for chords"};
+    "Longer polyphonic overlap with wide-search crossfades for chords"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -142,8 +142,8 @@ inline bool KeepsFooter(SlotEffect e)
     case SlotEffect::Multiband:
     case SlotEffect::NoiseGate: case SlotEffect::NoisePrint: case SlotEffect::AIGate:
     case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::ButterComp: case SlotEffect::PedalComp:
-    case SlotEffect::Limiter: case SlotEffect::DigitalBlack: case SlotEffect::ConsoleColour:
-    case SlotEffect::OutboardChannel: case SlotEffect::Utility:
+    case SlotEffect::Limiter: case SlotEffect::DigitalBlack: case SlotEffect::TransientShaper:
+    case SlotEffect::OutboardChannel: case SlotEffect::Utility: case SlotEffect::VolumePedal:
       return true;
     default: return false;
   }
@@ -838,7 +838,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::DigitalBlack: return "Dark-tail hush: bright picks pass cleanly, quiet decays lose treble before fading to silence. Simpler than Smart Gate; deliberately darkens quiet harmonics.";
     case SlotEffect::OutboardChannel: return "Low and high cuts, linked stereo compression and soft saturation.";
     case SlotEffect::ConsoleColour: return "Eight nonlinear console voices; Input drives the colour, Output matches loudness.";
-    case SlotEffect::ConsoleEQ: return "Nonlinear band density and native cuts; louder notes add harmonics beyond the curve.";
+    case SlotEffect::ConsoleEQ: return "Three-band console EQ with smooth low/high cuts and selectable bass corner.";
     case SlotEffect::ButterComp: return "Stereo-linked compression for guitar. Speed sets the recovery between notes and Mix brings back dry attack.";
     case SlotEffect::NAM: return "Input drives the capture; EQ and Output shape its result.";
     case SlotEffect::CabinetIR: return "Convolution for cabinets, reverbs and textures. Long IR keeps tails up to 30 seconds; Mix blends with dry.";
@@ -853,7 +853,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::ParametricEQ: return "Bell or notch, a resonant low cut or shelf, and a resonant high cut.";
     case SlotEffect::SynthFilter: return "Cutoff and Resonance shape tone; Envelope follows playing strength.";
     case SlotEffect::Wah: return "Position sweeps the peak; Register moves its heel and toe range.";
-    case SlotEffect::Boost: return "Clean boost into the next module; Tilt balances body and bite.";
+    case SlotEffect::Boost: return "Clean, JFET or Rangemaster boost into the next module; Tilt balances body and bite.";
     case SlotEffect::TubeBoost: return "Softer clipping with asymmetric harmonics; Output matches loudness.";
     case SlotEffect::Distortion: return "Style changes harmonics; High cut softens edges, Mix restores dry attack.";
     case SlotEffect::Tape: return "Original record/playback tape: Drive saturates, Bump adds body, and Wow/Flutter move pitch.";
@@ -887,7 +887,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::Chorus: return "Dry plus moving delay; Depth adds detune, Spread separates voices.";
     case SlotEffect::JunoChorus: return "Mode chooses classic stereo voices or fast, centered vintage motion; Brightness softens the wet tone.";
     case SlotEffect::Flanger: return "Swept comb notches; Feedback sharpens them.";
-    case SlotEffect::Phaser: return "Six swept phase stages; Feedback deepens the resonant swirl.";
+    case SlotEffect::Phaser: return "Selectable 4, 6, 8 or 12 swept phase stages; Feedback deepens the resonant swirl.";
     case SlotEffect::Tremolo: return "Rate sets pulses, Depth sets dips; Pulse / feel adds sharper motion.";
     case SlotEffect::HarmonicTremolo: return "Bass and treble pulse in turn, the swirling brown-panel amp tremolo.";
     case SlotEffect::GraphicEQ: return "Seven fixed bands and Level, voiced for guitar, bass or full range.";

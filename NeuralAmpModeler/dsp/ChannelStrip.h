@@ -45,7 +45,12 @@ public:
     }
     left = Cut(left, 0);
     if (right) *right = Cut(*right, 1);
-    if (mAmount == 0. && mGain == 1. && mWetGain == 1.) return;
+    if (mAmount == 0. && mGain == 1. && mWetGain == 1.)
+    {
+      mEnvelope = 0.;
+      mDetector = {};
+      return;
+    }
     const double peakL = std::abs(left - LowPass(left, mDetector[0], mDetectorStep));
     const double peakR = right ? std::abs(*right - LowPass(*right, mDetector[1], mDetectorStep)) : peakL;
     const double peak = std::max(peakL, peakR);

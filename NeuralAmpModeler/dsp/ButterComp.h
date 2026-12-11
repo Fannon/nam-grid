@@ -53,6 +53,25 @@ public:
     return minimumGain;
   }
 
+  // Exact steady-tone static transfer curve matching Configure() / ReductionDB() for the editor display.
+  static double SteadyOutputDB(double inputDB, double amount, double mix, double outputDB)
+  {
+    amount = std::clamp(amount, 0., 1.);
+    mix = std::clamp(mix, 0., 1.);
+    if (amount <= 0. || mix <= 0.) return inputDB + outputDB;
+    const double threshold = -8. - 26. * std::pow(amount, .75);
+    const double slope = 1. - 1. / (1.5 + 3.5 * amount);
+    const double engage = std::min(1., 10. * amount);
+    const auto red = [&](double db) {
+      const double over = db - threshold;
+      if (over <= -9.) return 0.;
+      return slope * (over >= 9. ? over : (over + 9.) * (over + 9.) / 36.);
+    };
+    const double makeup = engage * (red(-22.) + std::min(1., 4. * amount));
+    const double wetGain = std::pow(10., (makeup - engage * red(inputDB)) * .05);
+    return inputDB + outputDB + 20. * std::log10(std::max(1.e-9, 1. - mix + mix * wetGain));
+  }
+
 private:
   static constexpr int interval = 8;
   double Step(double seconds, int samples = 1) const { return -std::expm1(-samples / (seconds * mRate)); }

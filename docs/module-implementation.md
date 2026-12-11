@@ -270,13 +270,12 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   dynamic low-pass with an automatic gate. Quiet decays deliberately lose treble
   before a cubic fade reaches silence. Strong settled notes are dry; no Learn step,
   lookahead or reported delay is used. See [dark-tail behavior](airwindows-dynamics.md).
-- **Pedal Plate, Guitar Hall and Galactic Space** share an eight-line stereo Householder tank.
+- **Pedal Plate and Guitar Hall** share an eight-line stereo Householder tank.
   The tank is clocked at up to 48 kHz. Resolution scales its clock continuously, narrows the
   wet bandwidth and widens reflection spacing. Per-line feedback gain follows the requested
   mid-band RT60; cascaded bass and treble shelves shorten the tails outside the mid band.
   The plate has a short, bright tank and a separate pre-delay. Hall adds a level-controlled
-  early reflection bank with moving tap positions. Galactic Space uses longer delays and
-  deeper stereo modulation, with Replace controlling both input and retention.
+  early reflection bank with moving tap positions.
   Design references include [Jot and Chaigne's FDN paper](https://aes2.org/publications/elibrary-page/?id=5663),
   [Signalsmith's reverb walkthrough](https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb/)
   and the [Dragonfly reverb family](https://github.com/michaelwillis/dragonfly-reverb).
@@ -293,11 +292,14 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   and late sections provided a control reference. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
   [ValhallaRoom early controls](https://valhalladsp.com/2011/05/18/valhallaroom-the-early-controls/)
 
-  **Galactic Space** uses progressively longer delays and output diffusion to let swells
-  build behind the attack. Two slow modulation rates supply movement. Lower Replace
-  reduces the new send and extends the old tail, which supports slow swells. Higher
-  Replace gives chord changes more definition. RAUM Cosmic was a sound reference for
-  increasing diffusion and modulation as the sound evolves. [RAUM design interview](https://docs.native-instruments.com/ni-tech-manuals/raum-manual/en/interview-about-raum)
+  **Space Reverb** (`SlotEffect::GalacticSpace`, `SpaceReverb.h`) uses an original
+  ambient space engine: a six-stage rotating stereo allpass bloom network (with slow
+  quadrature modulation on the final three stages) feeds an eight-line modulated Hadamard
+  FDN with decay-calibrated nested in-loop allpasses, eleven independent prime-rate phasor
+  LFOs and contractive bass/treble shelves. A subtle early bloom bridge joins the attack
+  smoothly into the main cavern. Lower Replace extends the tail up to ~38.5 s and reduces
+  the send; higher Replace clears old notes faster for crisp chord changes. Resolution
+  scales the internal clock down to 25% for vintage stretched-clock darkness.
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Console Colour runs its core at

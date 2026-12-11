@@ -270,4 +270,64 @@ void TestReverbDelayCandidates()
     const auto bright = measure(48000., 100., 4200.), dark = measure(48000., 25., 4200.);
     assert(dark[0] < .6 * bright[0]);
   }
+
+  // Space Reverb (ambient space engine): stereo bloom decorrelation from mono input,
+  // Replace decay ordering, Brightness treble shaping, Detune movement and zero delay clipping.
+  {
+    grid_reverb::SpaceReverb space;
+    space.Reset(48000.);
+    space.Configure(50., 50., 35., 60., 100.);
+    double ll = 0., rr = 0., lr = 0., peak = 0., energy = 0.;
+    const int n = 48000;
+    for (int i = 0; i < n; ++i)
+    {
+      const double s = i == 0 ? 1. : 0.;
+      const auto y = space.Tick({s, s}, 1.);
+      ll += y[0] * y[0];
+      rr += y[1] * y[1];
+      lr += y[0] * y[1];
+      energy += y[0] * y[0] + y[1] * y[1];
+      peak = std::max(peak, std::max(std::abs(y[0]), std::abs(y[1])));
+    }
+    assert(!space.Clipped());
+    assert(ll > .01 && rr > .01);
+    const double stereoCorr = std::abs(lr) / std::sqrt(ll * rr);
+    assert(stereoCorr < .35); // Six-stage rotating bloom + Hadamard tank yields wide stereo from mono.
+    const double crest = peak / std::sqrt(energy / (2. * n));
+    assert(crest < 18.); // Dense bloom smears a unit impulse instead of producing sparse high-crest spikes.
+
+    // Lower Replace sustains longer; Brightness shapes treble; Detune moves the tail.
+    const auto tailEnergy = [](double replace, double brightness, double detune, double freq) {
+      grid_reverb::SpaceReverb rev;
+      rev.Reset(48000.);
+      rev.Configure(replace, brightness, detune, 65., 100.);
+      double late = 0.;
+      for (int i = 0; i < 48000 * 3; ++i)
+      {
+        const double x = i < 9600 ? .2 * std::sin(2. * grid_fx::pi * freq * i / 48000.) : 0.;
+        const auto y = rev.Tick({x, x}, 1.);
+        if (i >= 48000 * 2) late += y[0] * y[0] + y[1] * y[1];
+      }
+      assert(!rev.Clipped());
+      return late;
+    };
+    const double longTail = tailEnergy(15., 55., 35., 330.);
+    const double shortTail = tailEnergy(85., 55., 35., 330.);
+    assert(longTail > 6. * shortTail && shortTail > 1.e-5);
+    const double darkTreble = tailEnergy(40., 15., 35., 4500.);
+    const double brightTreble = tailEnergy(40., 90., 35., 4500.);
+    assert(darkTreble < .2 * brightTreble && brightTreble > 1.e-4);
+
+    // Extreme Size/Detune/Resolution never clips any internal delay line.
+    for (double size : {5., 100.})
+      for (double res : {25., 100.})
+        for (double detune : {0., 100.})
+        {
+          space.Reset(48000.);
+          space.Configure(5., 100., detune, size, res);
+          for (int i = 0; i < 4096; ++i)
+            space.Tick({i == 0 ? .5 : 0., i == 0 ? .5 : 0.}, 1.);
+          assert(!space.Clipped());
+        }
+  }
 }

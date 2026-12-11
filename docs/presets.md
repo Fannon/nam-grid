@@ -77,7 +77,7 @@ For everyday guitar sounds, start with **Small amp room**, **Warm rhythm plate**
 **Small recital hall**, **Light moving halo** or **Small amp spring**. For a
 clearer lead, try **Singing lead plate** or **Clear lead plate**. **Gentle octave
 halo** introduces shimmer without a large pitched wash; **Gentle stereo orbit**
-is the restrained Galactic Space option. Cosmic Echo's **Compact Gemini room**
+is the restrained Space Reverb option. Cosmic Echo's **Compact Gemini room**
 and **Photon lead plate** are its most immediate starting points. **Solstice
 afterglow** lets picked chords open into a longer tail.
 

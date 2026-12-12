@@ -17,6 +17,11 @@ public:
     mBaseClock = std::min(rate, 48000.);
     mVoice = voice;
     mTime = times[static_cast<int>(voice)];
+    if (voice == Voice::Plate)
+    {
+      mPlateDiffusion[0].Reset(mBaseClock, .0013, .0017);
+      mPlateDiffusion[1].Reset(mBaseClock, .0043, .0053, -grid_fx::pi * .25);
+    }
     for (int i = 0; i < 8; ++i) mLines[i].Reset(mBaseClock, 1.65 * mTime[i] + .006);
     for (int ch = 0; ch < 2; ++ch)
     {
@@ -56,6 +61,9 @@ public:
         mAntiAlias = {};
     }
     const double spacing = size * (1. + .55 * (1. - resolution));
+    if (mVoice == Voice::Plate)
+      for (int i = 0; i < 2; ++i)
+        mPlateDiffusionTime[i] = mPlateDiffusion[i].Samples(resolution * spacing);
     const double tone = std::min(brightness, .29 * clock);
     mInputPole = Coefficient(.33 * clock, mRate);
     mTonePole = Coefficient(tone, clock);
@@ -145,6 +153,13 @@ private:
       for (int i = 0; i < 2; ++i)
         input[ch] = mDiffusers[ch][i].Tick(input[ch], mDiffusionTime[ch][i], i == 0 ? .68 : -.57);
 
+    // Spread the plate's first reflections across time and both channels before the tank.
+    if (mVoice == Voice::Plate)
+    {
+      input = mPlateDiffusion[0].Tick(input, mPlateDiffusionTime[0], {1., 1.}, .50);
+      input = mPlateDiffusion[1].Tick(input, mPlateDiffusionTime[1], {1., 1.}, -.54);
+    }
+
     const double a = mMotion * std::sin(mSlow), b = mMotion * std::sin(mFast);
     const Field wobble{a, b, -a, -b, .61 * b, -.73 * a, -.61 * b, .73 * a};
     Advance(mSlow, mSlowStep); Advance(mFast, mFastStep);
@@ -191,6 +206,8 @@ private:
   Field mTime{}, mDelay{}, mGain{}, mBassLoss{}, mHighLoss{}, mLow{}, mHigh{};
   std::array<MovingDelay, 8> mLines;
   std::array<std::array<Allpass, 2>, 2> mDiffusers;
+  std::array<StereoAllpass, 2> mPlateDiffusion;
+  std::array<Stereo, 2> mPlateDiffusionTime{};
   std::array<Allpass, 2> mSpaceDiffusion;
   std::array<std::array<MovingDelay, 3>, 2> mEarly;
   std::array<std::array<double, 3>, 2> mEarlyTime{};

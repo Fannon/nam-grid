@@ -280,7 +280,8 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   [Signalsmith's reverb walkthrough](https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb/)
   and the [Dragonfly reverb family](https://github.com/michaelwillis/dragonfly-reverb).
 
-  **Pedal Plate** pairs a short diffusion path with bright damping and a separate pre-delay.
+  **Pedal Plate** cascades two short stereo allpasses in the wet send to build early echo
+  density before the tank. The plate pairs bright damping with a separate pre-delay.
   The Flint's electronic plate and the RV-6 Plate are references for a bright onset at live
   guitar mix levels. Samplicity's M7 Bright Plate and Small & Near Hall impulses provided
   independent decay measurements for the plate and close hall. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·

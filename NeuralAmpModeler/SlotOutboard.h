@@ -207,6 +207,8 @@ public:
           mix = v[6] * .01;
           output = mOutput(v[5] / 20., [](double x) { return std::pow(10., x); });
           Monitor(mStrip->Gain(), mix);
+          // Recover level after saturation, on the wet path before Mix.
+          const double makeup = mStrip->MakeupGain();
           const double preSatL = wetL, preSatR = wetR;
           const double drive = 1. + 2.5 * sat;
           const double invDrive = 1. / drive;
@@ -219,14 +221,14 @@ public:
             mMixBypass.Tick();
             if (!mMixBypass.IsDry())
             {
-              const double osWetL = mStripOversampler->wet[0].Tick(preSatL, shape);
-              const double osWetR = right ? mStripOversampler->wet[1].Tick(preSatR, shape) : 0.;
+              const double osWetL = mStripOversampler->wet[0].Tick(preSatL, shape) * makeup;
+              const double osWetR = right ? mStripOversampler->wet[1].Tick(preSatR, shape) * makeup : 0.;
               const double alignedDryL = mStripOversampler->dry[0].Tick(dryL, [](double x) { return x; });
               const double alignedDryR = right ? mStripOversampler->dry[1].Tick(dryR, [](double x) { return x; }) : 0.;
               const double osBlendL = alignedDryL + mix * (osWetL - alignedDryL);
               const double osBlendR = right ? alignedDryR + mix * (osWetR - alignedDryR) : 0.;
-              const double rawBlendL = mix == 0. ? dryL : dryL + mix * (preSatL - dryL);
-              const double rawBlendR = right ? (mix == 0. ? dryR : dryR + mix * (preSatR - dryR)) : 0.;
+              const double rawBlendL = mix == 0. ? dryL : dryL + mix * (preSatL * makeup - dryL);
+              const double rawBlendR = right ? (mix == 0. ? dryR : dryR + mix * (preSatR * makeup - dryR)) : 0.;
               wetL = mMixBypass.Apply(rawBlendL, osBlendL);
               if (right) wetR = mMixBypass.Apply(rawBlendR, osBlendR);
               blended = true;
@@ -236,6 +238,11 @@ public:
           {
             wetL = shape(wetL);
             if (right) wetR = shape(wetR);
+          }
+          if (!blended)
+          {
+            wetL *= makeup;
+            if (right) wetR *= makeup;
           }
         }
       }

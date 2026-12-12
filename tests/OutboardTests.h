@@ -368,6 +368,27 @@ void TestOutboard()
       strip.Process(l.data(), r.data(), frames, uc);
       assert(strip.Reduction() > .4);
 
+      // Follow the applied reduction: a soft note stays at unity, while a
+      // sustained playing-level signal keeps its dynamics with less level loss.
+      for (double peak : {.005, .25})
+      {
+        strip.Reset(rate, SlotEffect::OutboardChannel);
+        for (int i = 0; i < frames; ++i)
+          l[i] = r[i] = peak * std::sin(2. * grid_fx::pi * testHz * i / rate);
+        strip.Process(l.data(), r.data(), frames, uc);
+        const double changeDB = 20. * std::log10(rms(l) / (peak / std::sqrt(2.)));
+        if (peak == .005)
+        {
+          assert(strip.Reduction() < .01);
+          assert(std::abs(changeDB) < .05);
+        }
+        else
+        {
+          assert(strip.Reduction() > 5.);
+          assert(changeDB > -4. && changeDB < -1.);
+        }
+      }
+
       // Stereo-linked detector: loud L compresses quiet R equally (no center-image shift).
       SlotOutboard linked, soloR;
       linked.Reset(rate, SlotEffect::OutboardChannel);

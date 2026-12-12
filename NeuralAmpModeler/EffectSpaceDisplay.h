@@ -1,6 +1,7 @@
 #pragma once
 #include "EffectPreview.h"
 #include "ImpulseProbe.h"
+#include "dsp/reverb/PedalReverb.h"
 #include "dsp/reverb/SpaceReverb.h"
 
 namespace grid_ui
@@ -131,6 +132,8 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
                     : spring ? value(uSpringDrip)*.01
                     : pedal ? (plate ? .08 : .14)
                     : value(shimmer ? uShimmerMod : uReverbMotion)*.01;
+  using HallReflections = grid_reverb::HallReflections;
+  const double hallPosition=hall ? value(uAirHallPosition)*.01 : 0.;
   const double early=hall ? value(uAirHallEarly)*.01 : (plate || space) ? 0.
                    : effect==SlotEffect::RoomReverb ? .8 : spring ? .45+.45*value(uSpringDwell)*.01 : .4;
   WDL_String text;
@@ -167,11 +170,12 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
     return 0.;
   };
   const double earlySpan=shimmer ? .0338 * grid_hq::Shimmer::DiffusionScale(value(uShimmerBloom))
-                                 : hall ? .045*(.65+.85*value(uAirHallPosition)*.01)*resScale
+                                 : hall ? HallReflections::ArrivalSeconds(HallReflections::kTaps.back(),hallPosition)
                                  : plate ? .012*resScale
                                  : space ? .012*size
                                  : .055*size*(effect==SlotEffect::HallReverb ? 2. : 1.);
-  const double lateStart=space ? 0. : std::min(horizon*.45,onset+earlySpan*.7);
+  const double tailOnset=hall ? grid_reverb::PedalReverb::kHallFirstTankDelay*resScale : earlySpan*.7;
+  const double lateStart=space ? 0. : std::min(horizon*.45,onset+tailOnset);
   // Algorithmic & Jot FDN reverbs: nominal decay guides per band.
   const bool banded=!spring && !shimmer;
   const bool fdn=effect==SlotEffect::RoomReverb || effect==SlotEffect::HallReverb || pedal;
@@ -231,14 +235,13 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   if(banded) PlotSamples(g,late,points,[&](int i){ return high[i]; },muted,1.2f);
   if(hall && early>.005)
   {
-    // PedalReverb::Voice::Hall uses 3 stereo early tap pairs scaled by Position and Resolution.
-    const double posScale=(.65+.85*value(uAirHallPosition)*.01)*resScale;
-    const std::array<double,6> taps{.011,.014,.022,.026,.037,.045};
-    for(int i=0;i<6;++i)
+    const double level=1.6*early*HallReflections::DistanceGain(hallPosition);
+    for(const auto& tap : HallReflections::kTaps)
     {
-      const double t=std::min(horizon,taps[i]*posScale);
-      const float x=timeX(t), h=field.H()*static_cast<float>(early*(.78-.08*i));
-      g.DrawLine((i%2 ? color : ampColor).WithOpacity(.85f),x,field.B,x,field.B-h,nullptr,1.5f);
+      const double t=std::min(horizon,HallReflections::ArrivalSeconds(tap,hallPosition));
+      const float x=timeX(t), h=field.H()*static_cast<float>(level*std::hypot(tap.gain[0],tap.gain[1]));
+      const auto ink=std::abs(tap.gain[0]) > std::abs(tap.gain[1]) ? ampColor : color;
+      g.DrawLine(ink.WithOpacity(.85f),x,field.B,x,field.B-h,nullptr,1.5f);
     }
   }
   else if(early>.005 && !frozen)

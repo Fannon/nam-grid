@@ -158,6 +158,59 @@ void TestReverbDelayCandidates()
     assert(closeSample > 400 && closeSample < 750 && distantSample > closeSample + 40 && distantSample < 1000);
     assert(arrival(49.) < arrival(50.));
   }
+  // Isolate the early field from the same late tank. Dense, quieter arrivals
+  // should overlap its onset, and Position should darken and attenuate them.
+  {
+    const auto wet = [&](double position, double resolution, double early) {
+      SlotAirReverb hall;
+      hall.Reset(rate, SlotEffect::AirHall);
+      auto c = CandidateControls(SlotEffect::AirHall);
+      c.airHall = {55., resolution, 55., early, position, 100., 0.};
+      const int count = static_cast<int>(rate * .13);
+      std::array<std::vector<double>, 2> field{std::vector<double>(count), std::vector<double>(count)};
+      field[0][0] = field[1][0] = 1.;
+      hall.Process(field[0].data(), field[1].data(), count, c);
+      return field;
+    };
+    struct ReflectionEnergy
+    {
+      int first = 0, arrivals = 0;
+      double total = 0., after50ms = 0., difference = 0.;
+    };
+    const auto measure = [&](double position, double resolution) {
+      const auto withEarly = wet(position, resolution, 100.);
+      const auto tail = wet(position, resolution, 0.);
+      ReflectionEnergy energy;
+      std::array<double, 2> previous{};
+      int lastAbove = -static_cast<int>(rate);
+      for (int i = 0; i < static_cast<int>(tail[0].size()); ++i)
+      {
+        const double left = withEarly[0][i] - tail[0][i];
+        const double right = withEarly[1][i] - tail[1][i];
+        const double power = left * left + right * right;
+        energy.total += power;
+        if (i >= .050 * rate) energy.after50ms += power;
+        energy.difference += (left - previous[0]) * (left - previous[0])
+                             + (right - previous[1]) * (right - previous[1]);
+        previous = {left, right};
+        if (std::max(std::abs(left), std::abs(right)) > .0015)
+        {
+          if (energy.arrivals == 0) energy.first = i;
+          if (i - lastAbove > .0007 * rate) ++energy.arrivals;
+          lastAbove = i;
+        }
+      }
+      return energy;
+    };
+    const auto center = measure(50., 100.);
+    assert(center.arrivals >= 12 && center.after50ms > .01 * center.total);
+    const auto close = measure(0., 100.), distant = measure(100., 100.);
+    assert(distant.first > close.first + .008 * rate && distant.total < .75 * close.total);
+    assert(distant.difference / distant.total < .75 * close.difference / close.total);
+    const auto low = measure(50., 25.);
+    assert(std::abs(low.first - center.first) < .001 * rate);
+    assert(wet(0., 100., 0.) == wet(100., 100., 0.));
+  }
   // SlotReverb & SlotAirReverb low-cut (at 0 -> 0.02 Hz) and pre-delay (at 0 -> 0.002 ms)
   // must transition smoothly instead of hard-stepping at 0.01 Hz / 0.001 ms.
   {

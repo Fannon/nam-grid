@@ -741,7 +741,8 @@ inline const Preset tape[]{
 };
 inline const Preset space[]{
   {"Deep space abyss", {{U(uSpaceReplace), 14.}, {U(uSpaceBrightness), 38.}, {U(uSpaceDetune), 48.}, {U(uSpaceSize), 88.}, {U(uSpaceMix), 36.}}},
-  {"Wide starry wash", {{U(uSpaceReplace), 10.}, {U(uSpaceBrightness), 80.}, {U(uSpaceDetune), 54.}, {U(uSpaceSize), 96.}, {U(uSpaceMix), 36.}}},
+  {"Wide starry wash", {{U(uSpaceReplace), 10.}, {U(uSpaceBrightness), 80.}, {U(uSpaceDetune), 54.}, {U(uSpaceSize), 96.},
+    {U(uReverbDuck), 22.}, {U(uSpaceMix), 38.}}},
   {"Infinite pad swell", {{U(uSpaceReplace), 5.}, {U(uSpaceBrightness), 46.}, {U(uSpaceDetune), 58.},
     {U(uSpaceSize), 100.}, {U(uSpaceResolution), 90.}, {U(uSpaceMix), 54.}, {U(uSpaceOutput), .5}}},
   {"Gentle stereo orbit", {{U(uSpaceReplace), 46.}, {U(uSpaceBrightness), 56.}, {U(uSpaceDetune), 20.},
@@ -758,6 +759,10 @@ inline const Preset space[]{
     {U(uSpaceMix), 32.}}},
   {"Compact dark aura", {{U(uSpaceReplace), 60.}, {U(uSpaceBrightness), 30.}, {U(uSpaceDetune), 52.}, {U(uSpaceSize), 26.},
     {U(uSpaceResolution), 70.}, {U(uSpaceMix), 34.}}},
+  {"Singing space lead", {{U(uSpaceReplace), 18.}, {U(uSpaceBrightness), 58.}, {U(uSpaceDetune), 32.},
+    {U(uSpaceSize), 82.}, {U(uReverbDuck), 55.}, {U(uSpaceMix), 38.}}},
+  {"Ducked starry cavern", {{U(uSpaceReplace), 12.}, {U(uSpaceBrightness), 72.}, {U(uSpaceDetune), 46.},
+    {U(uSpaceSize), 94.}, {U(uSpaceResolution), 88.}, {U(uReverbDuck), 65.}, {U(uSpaceMix), 48.}, {U(uSpaceOutput), .5}}},
 };
 // Lead with practical ambience, then demonstrate distinct mode behavior: feedback-
 // damped Virgo versus clear Lyra, Centaurus versus slower Sagittarius build-up,

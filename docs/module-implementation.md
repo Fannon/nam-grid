@@ -300,7 +300,8 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   Resolution scales the tank clock from 25% to 100% of the host rate capped at 48 kHz.
   A fourth-order Butterworth low-pass filters the wet send before downsampling,
   fading out as the clock approaches the host rate. Linear interpolation samples
-  the filtered input at fractional clock crossings.
+  the filtered input at fractional clock crossings, and post-tank **Ducking** uses
+  the shared `WetDucker` envelope on the dry input.
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Console Colour runs its core at

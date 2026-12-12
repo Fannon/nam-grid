@@ -284,6 +284,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int CloudReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int HallReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int AirPlateOrder[]{uAirPlateInput, uAirPlateSustain, uAirPlateResolution, uAirPlatePredelay, uAirPlateLowCut, uAirPlateOutput, uAirPlateMix};
+  static constexpr int GalacticSpaceOrder[]{uSpaceReplace, uSpaceBrightness, uSpaceDetune, uSpaceSize, uSpaceOutput, uSpaceResolution, uReverbDuck, uSpaceMix};
   static constexpr int SpringReverbOrder[]{uSpringDecay, uSpringDwell, uSpringDrip, uReverbTone, uSpringPredelay, uSpringOutput, uSpringMix};
   static constexpr int FreezeOrder[]{uFreezeWindow, uFreezeFade, uFreezeTone, uFreezeAttack, uFreezeRelease, uFreezeMix};
   static constexpr int StutterOrder[]{uStutterTime, uStutterHold, uStutterDuty, uStutterFade, uStutterMix};
@@ -342,6 +343,7 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::CloudReverb: order = CloudReverbOrder; break;
     case SlotEffect::HallReverb: order = HallReverbOrder; break;
     case SlotEffect::AirPlate: order = AirPlateOrder; break;
+    case SlotEffect::GalacticSpace: order = GalacticSpaceOrder; break;
     case SlotEffect::SpringReverb: order = SpringReverbOrder; break;
     case SlotEffect::Freeze: order = FreezeOrder; break;
     case SlotEffect::Stutter: order = StutterOrder; break;

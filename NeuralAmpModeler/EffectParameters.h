@@ -1294,7 +1294,8 @@ inline bool UsesUtility(SlotEffect e, int p)
       case uDoubleHighCut: return e == SlotEffect::Doubler;
       case uDuckRelease: case uDigitalDelayVoice: return e == SlotEffect::DigitalDelay;
       case uReverseFeedback: return e == SlotEffect::ReverseDelay;
-      case uReverbDuck: return e == SlotEffect::PlateReverb || e == SlotEffect::CloudReverb || e == SlotEffect::HallReverb;
+      case uReverbDuck: return e == SlotEffect::PlateReverb || e == SlotEffect::CloudReverb
+                              || e == SlotEffect::HallReverb || e == SlotEffect::GalacticSpace;
       case uSpringPredelay: return e == SlotEffect::SpringReverb;
       case uShimmerBloom: case uShimmerDensity: return e == SlotEffect::ShimmerReverb;
       case uFreezeAttack: return e == SlotEffect::Freeze;

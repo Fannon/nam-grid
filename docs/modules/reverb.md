@@ -210,7 +210,7 @@ A rack-style hall for chords and lead lines. Try **Close guitar hall** for a lit
 
 ![Space Reverb editor](../screenshots/modules/galactic-space.png)
 
-Try **Clear chord changes** for picked rhythm parts or **Infinite pad swell** to carry one chord into the next. Lower **Replace** holds notes longer. Raise it when the previous chord masks the next one. For rhythmic repeats, try [Cosmic Echo](#cosmic-echo).
+Try **Clear chord changes** for picked rhythm parts, **Singing space lead** when you want **Ducking** to keep phrases clear, or **Infinite pad swell** to carry one chord into the next. Lower **Replace** holds notes longer. Raise it when the previous chord masks the next one, or raise **Ducking** to keep the long tail intact and let it bloom between phrases. For rhythmic repeats, try [Cosmic Echo](#cosmic-echo).
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -220,6 +220,7 @@ Try **Clear chord changes** for picked rhythm parts or **Infinite pad swell** to
 | **Size** | 5–100% | 60% | Scales both the billowing bloom diffusers and the reverb cavern, together with Resolution. Changes fade between delay lengths. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Resolution** | 25–100% | 100% | Lower settings stretch the reflection spacing and darken the tail for a vintage clock-stretched feel. |
+| **Ducking** | 0–100% | 0% | Ducks only the wet reverb while playing and restores it between phrases; zero is off. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 **Display:** The plot sketches the bloom and target decay by frequency band. Lower Resolution also limits the treble cutoff. The peak of the swell and the audible tail depend on what you play.

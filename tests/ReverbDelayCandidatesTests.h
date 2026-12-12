@@ -345,4 +345,28 @@ void TestReverbDelayCandidates()
           assert(!space.Clipped());
         }
   }
+
+  // Space Reverb Ducking attenuates only the wet output during playing and restores the
+  // full circulated tail once dry input stops.
+  {
+    const auto runDuck = [](double duckAmount) {
+      SlotAirReverb slot;
+      slot.Reset(48000., SlotEffect::GalacticSpace);
+      UtilityControls c;
+      c.space = {14., 65., 35., 85., 100., 100., 0.}; // Wet-only Mix=100% so active window isolates wet gain.
+      c.extra.reverbDuck = duckAmount;
+      double activeEnergy = 0., tailEnergy = 0.;
+      std::vector<double> left(48000), right(48000);
+      for (int i = 0; i < 9600; ++i) // 200 ms sustained tone.
+        left[i] = right[i] = .25 * std::sin(2. * grid_fx::pi * 330. * i / 48000.);
+      slot.Process(left.data(), right.data(), static_cast<int>(left.size()), c);
+      for (int i = 2400; i < 9600; ++i) activeEnergy += left[i] * left[i] + right[i] * right[i];
+      for (int i = 32000; i < 48000; ++i) tailEnergy += left[i] * left[i] + right[i] * right[i];
+      return std::pair{activeEnergy, tailEnergy};
+    };
+    const auto [dryActive, dryTail] = runDuck(0.);
+    const auto [duckActive, duckTail] = runDuck(65.);
+    assert(dryActive > 1.e-3 && duckActive < .5 * dryActive);
+    assert(duckTail > .85 * dryTail && dryTail > 1.e-3);
+  }
 }

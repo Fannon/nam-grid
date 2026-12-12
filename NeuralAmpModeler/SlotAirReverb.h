@@ -17,6 +17,8 @@ public:
     mEffect = effect;
     mMixLaw.Reset(mRate);
     mControls.Reset(mRate);
+    mDuck.Reset(mRate);
+    mDucker.Reset(mRate);
     mDrain.Reset(mRate);
     if (effect == SlotEffect::GalacticSpace)
     {
@@ -42,6 +44,7 @@ public:
     const bool plate = mEffect == SlotEffect::AirPlate, hall = mEffect == SlotEffect::AirHall;
     mControls.Target(plate ? controls.airPlate : hall ? controls.airHall : controls.space,
                      plate ? uAirPlateInput : hall ? uAirHallSustain : uSpaceReplace);
+    if (mSpace) mDuck.Target({controls.extra.reverbDuck}, uReverbDuck);
     for (int i = 0; i < frames; ++i)
     {
       mMixLaw.Tick(controls.constantDry);
@@ -73,6 +76,12 @@ public:
       }
       const double live = mDrain.Tick(draining);
       wet = mSpace ? mSpace->Tick(wet, live) : mTank->Tick(wet, live);
+      if (mSpace)
+      {
+        const double duck = mDucker.Tick(dryL, dryR, mDuck.Tick()[0]);
+        wet[0] *= duck;
+        wet[1] *= duck;
+      }
       const double mix = v[plate ? 4 : 5] * .01;
       const double output = mOutputGain(v[6], [](double db) { return std::pow(10., db / 20.); });
       if (!right) wet[0] = .5 * (wet[0] + wet[1]);
@@ -100,6 +109,8 @@ private:
   std::unique_ptr<grid_reverb::SpaceReverb> mSpace;
   std::array<grid_fx::DelayLine, 2> mPredelay;
   grid_fx::SmoothControls<7> mControls;
+  grid_fx::SmoothControls<1> mDuck;
+  grid_fx::WetDucker mDucker;
   grid_reverb::Stereo mInputLow{};
   SlotEffect mEffect = SlotEffect::AirPlate;
   double mRate = 48000.;

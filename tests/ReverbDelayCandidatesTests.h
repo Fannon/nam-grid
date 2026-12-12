@@ -269,19 +269,16 @@ void TestReverbDelayCandidates()
     }
     const auto bright = measure(48000., 100., 4200.), dark = measure(48000., 25., 4200.);
     assert(dark[0] < .6 * bright[0]);
-    if (effect == SlotEffect::GalacticSpace)
+    // At a 12 kHz tank clock, an 11 kHz pick harmonic folds onto 1 kHz.
+    // Compare the wet response at both frequencies, including the late tail.
+    for (double rate : {48000., 96000.})
     {
-      // At a 12 kHz tank clock, an 11 kHz pick harmonic folds onto 1 kHz.
-      // Compare the wet response at both frequencies, including the late tail.
-      for (double rate : {48000., 96000.})
+      const auto fundamental = measure(rate, 25., 1000.);
+      const auto folded = measure(rate, 25., 11000.);
+      for (int window = 0; window < 2; ++window)
       {
-        const auto fundamental = measure(rate, 25., 1000.);
-        const auto folded = measure(rate, 25., 11000.);
-        for (int window = 0; window < 2; ++window)
-        {
-          assert(fundamental[window] > 1.e-7);
-          assert(folded[window] < .001 * fundamental[window]);
-        }
+        assert(fundamental[window] > 1.e-7);
+        assert(folded[window] < .001 * fundamental[window]);
       }
     }
   }

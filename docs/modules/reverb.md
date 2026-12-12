@@ -182,7 +182,7 @@ A compact, bright plate for rhythm depth or lead sustain. Try **Compact guitar p
 | --- | --- | --- | --- |
 | **Input** | -18 to 0 dB | 0 dB | Sets the plate send level. At 0 dB the send is at unity. |
 | **Sustain** | 0–100% | 50% | Turn up for a longer tail. |
-| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. |
+| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. When the reverb runs at a reduced rate, it filters bright pick noise from the wet send. |
 | **Pre-delay** | 0–200 ms | 15 ms | Gap before the plate send, in milliseconds. Separates the attack without changing the tank size. |
 | **Low cut** | 0–500 Hz | 100 Hz | Remove bass from the plate send. Zero is off; higher values keep driven guitar from making the tank boomy. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
@@ -197,7 +197,7 @@ A rack-style hall for chords and lead lines. Try **Close guitar hall** for a lit
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Sustain** | 0–95% | 50% | Hall length. A relative amount, not a decay time. |
-| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. |
+| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. When the reverb runs at a reduced rate, it filters bright pick noise from the wet send. |
 | **Brightness** | 0–100% | 50% | Brightness of the hall. Lower is darker and softer, higher keeps more pick detail. |
 | **Early level** | 0–100% | 50% | Level of the hall's early reflections; adds a closer, more defined room around the long tail. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |

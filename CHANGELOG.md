@@ -20,6 +20,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Expanded the factory banks for guitar, keys, synths and rhythmic effects. Most modules now have at least eight starting points, with larger banks for effects with more modes.
 
 - **Pedal Plate, Guitar Hall and Galactic Space** have new reverb engines. Plate is bright and quick, Guitar Hall gives more control over early reflections, and Galactic Space builds a slower wash.
+- **Pedal Plate** and **Guitar Hall** filter bright pick noise before it can fold into the reverb's midrange. Existing rigs can have smoother tails at low Resolution and at project rates above 48 kHz.
 - **Outboard Channel** gets a new stereo compressor. **Console EQ** shares its smoother cuts, and **Console Colour** has eight new voicings. LoFi Tape Machine and Space Tape Echo use a smoother saturation curve. Existing rigs and presets still load, and the affected modules sound different at the same settings.
 
 - Saving a module preset over an existing name asks once. The confirmation dialog no longer

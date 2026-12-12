@@ -1,5 +1,6 @@
 #pragma once
 #include "ReverbPrimitives.h"
+#include "../../SlotEQ.h"
 
 namespace grid_reverb
 {
@@ -26,6 +27,9 @@ public:
         for (auto& tap : mEarly[ch]) tap.Reset(mBaseClock, .085);
     }
     mCut = mInput = mOutput = mPrevious = {};
+    mAntiAlias = {};
+    mStep = 1.;
+    mAntiAliasMix = 0.;
     mLow = mHigh = {};
     mPhase = mSlow = mFast = 0.;
     mStarted = false;
@@ -35,7 +39,22 @@ public:
                  double early = 0., double position = .5, double replace = 1.)
   {
     const double clock = mBaseClock * resolution;
-    mStep = clock / mRate;
+    const double step = clock / mRate;
+    if (step != mStep)
+    {
+      mStep = step;
+      // Suppress energy above the tank bandwidth before reducing the rate.
+      // Fade back to the original send as the clock approaches the host rate.
+      mAntiAliasMix = std::clamp(5. * (1. - mStep), 0., 1.);
+      if (mAntiAliasMix > 0.)
+        for (auto& channel : mAntiAlias)
+        {
+          channel[0].Configure(mRate, .36 * clock, SlotEQ::kQ24A, false);
+          channel[1].Configure(mRate, .36 * clock, SlotEQ::kQ24B, false);
+        }
+      else
+        mAntiAlias = {};
+    }
     const double spacing = size * (1. + .55 * (1. - resolution));
     const double tone = std::min(brightness, .29 * clock);
     mInputPole = Coefficient(.33 * clock, mRate);
@@ -79,6 +98,13 @@ public:
       mPhase = 1. - mStep;
       mStarted = true;
     }
+    if (mAntiAliasMix > 0.)
+      for (int ch = 0; ch < 2; ++ch)
+      {
+        auto& filter = mAntiAlias[ch];
+        const double filtered = filter[1].Tick(filter[0].Tick(in[ch]));
+        in[ch] += mAntiAliasMix * (filtered - in[ch]);
+      }
     for (int ch = 0; ch < 2; ++ch) LowPass(in[ch], mInput[ch], mInputPole);
     // When automating Resolution back up to 100%, glide any fractional phase smoothly
     // to zero instead of jumping straight from mPrevious to mOutput.
@@ -169,6 +195,8 @@ private:
   std::array<std::array<double, 3>, 2> mEarlyTime{};
   std::array<Stereo, 2> mDiffusionTime{};
   Stereo mCut{}, mInput{}, mOutput{}, mPrevious{};
+  std::array<std::array<RawCutBiquad, 2>, 2> mAntiAlias{};
+  double mAntiAliasMix = 0.;
   double mRate = 48000., mBaseClock = 48000., mStep = 1., mPhase = 0.;
   double mInputPole = 0., mTonePole = 0., mBassPole = 0., mCutPole = 0.;
   double mMotion = 0., mSlow = 0., mFast = 0., mSlowStep = 0., mFastStep = 0.;

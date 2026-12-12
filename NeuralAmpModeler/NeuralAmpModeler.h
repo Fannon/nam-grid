@@ -332,6 +332,8 @@ private:
   void _UpdateTunerControls();
 
   // Make sure that the latency is reported correctly.
+  void _RefreshAudioGlobals();
+  void _RefreshAudioSlot(size_t slot);
   void _UpdateTailSize();
   void _UpdateLatency(bool forceRestart = false);
   void _UpdateLibraryControls();

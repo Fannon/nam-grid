@@ -4,10 +4,11 @@
 feed-forward compressor and optional saturation. Compress lowers the threshold
 and raises the ratio. Speed shortens attack and recovery together. The
 high-passed detector follows the larger channel peak so stereo placement
-stays stable. Automatic makeup recovers 65% of the detected gain reduction in
-dB, up to 5 dB. It applies to the wet signal after saturation. The makeup
-returns to unity when the compressor settles below its knee. The gain meter
-reports attenuation after the Mix weighting and before makeup and Output.
+stays stable. Automatic makeup offsets 65% of the gain reduction at a
+-16 dBFS detector reference, capped at 5 dB. At a given Compress setting, the
+same makeup applies to loud and quiet passages on the wet path after saturation.
+The gain meter reports attenuation after the Mix weighting and before makeup
+and Output.
 The compressor design follows
 [Giannoulis, Massberg and Reiss](https://aes.org/publications/elibrary/elibrary-page/?id=16354).
 

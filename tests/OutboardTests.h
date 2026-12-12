@@ -368,25 +368,68 @@ void TestOutboard()
       strip.Process(l.data(), r.data(), frames, uc);
       assert(strip.Reduction() > .4);
 
-      // Follow the applied reduction: a soft note stays at unity, while a
-      // sustained playing-level signal keeps its dynamics with less level loss.
-      for (double peak : {.005, .25})
+      // The soft note gets bounded makeup. Across the two moderate levels,
+      // the change in output gain equals the change in metered reduction.
+      std::array<double, 3> levelDB{}, reductionDB{};
+      const std::array<double, 3> peaks{.005, .10, .20};
+      for (size_t j = 0; j < peaks.size(); ++j)
       {
         strip.Reset(rate, SlotEffect::OutboardChannel);
         for (int i = 0; i < frames; ++i)
-          l[i] = r[i] = peak * std::sin(2. * grid_fx::pi * testHz * i / rate);
+          l[i] = r[i] = peaks[j] * std::sin(2. * grid_fx::pi * testHz * i / rate);
         strip.Process(l.data(), r.data(), frames, uc);
-        const double changeDB = 20. * std::log10(rms(l) / (peak / std::sqrt(2.)));
-        if (peak == .005)
+        levelDB[j] = 20. * std::log10(rms(l) / (peaks[j] / std::sqrt(2.)));
+        reductionDB[j] = strip.Reduction();
+      }
+      assert(reductionDB[2] - reductionDB[1] > 3.);
+      assert(std::abs((levelDB[1] - levelDB[2]) - (reductionDB[2] - reductionDB[1])) < .1);
+      assert(reductionDB[0] < .01 && levelDB[0] > 3.5 && levelDB[0] < 4.5);
+
+      // Compare active parallel compression with a reference wet signal built
+      // from the compressor output and the same saturation stage.
+      for (double testRate : {48000., 96000.})
+      {
+        constexpr double amount = .20, speed = .25;
+        grid_colour::ChannelStrip compressor;
+        compressor.Reset(testRate);
+        compressor.Set(0., 1., amount, speed);
+        std::vector<double> dry(frames), wet(frames);
+        for (int i = 0; i < frames; ++i)
         {
-          assert(strip.Reduction() < .01);
-          assert(std::abs(changeDB) < .05);
+          dry[i] = wet[i] = .25 * std::sin(2. * grid_fx::pi * testHz * i / testRate);
+          compressor.Tick(wet[i], nullptr);
         }
-        else
+
+        SlotOutboard saturation, parallel;
+        saturation.Reset(testRate, SlotEffect::OutboardChannel);
+        parallel.Reset(testRate, SlotEffect::OutboardChannel);
+        UtilityControls satOnly, mixed;
+        satOnly.strip = {0., 100., 0., 25., 100., 0., 100.};
+        mixed.strip = {0., 100., 20., 25., 100., 0., 50.};
+        saturation.Process(wet.data(), nullptr, frames, satOnly);
+        l = r = dry;
+        parallel.Process(l.data(), r.data(), frames, mixed);
+
+        grid_oversampling::IIR<2> dryPhase;
+        dryPhase.Reset();
+        for (int i = 0; i < frames; ++i)
         {
-          assert(strip.Reduction() > 5.);
-          assert(changeDB > -4. && changeDB < -1.);
+          const double dryRef = testRate < 88200. ? dryPhase.Tick(dry[i], [](double x) { return x; }) : dry[i];
+          if (i >= frames / 2)
+          {
+            const double expected = .5 * (dryRef + wet[i] * compressor.MakeupGain());
+            assert(std::abs(l[i] - expected) < 1.e-8 && l[i] == r[i]);
+          }
         }
+
+        // A running strip returns to exact stereo dry after Mix settles at 0%.
+        mixed.strip[6] = 0.;
+        for (int sample = 0; sample < static_cast<int>(.8 * testRate); sample += frames)
+        {
+          l = r = dry;
+          parallel.Process(l.data(), r.data(), frames, mixed);
+        }
+        assert(l == dry && r == dry);
       }
 
       // Stereo-linked detector: loud L compresses quiet R equally (no center-image shift).

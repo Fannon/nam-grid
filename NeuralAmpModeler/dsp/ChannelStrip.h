@@ -28,9 +28,17 @@ public:
     mCutTarget = cuts;
     for (int i = 0; i < 4; ++i) mCutDelta[i] = (mCutTarget[i] - mCuts[i]) / cutInterval;
     mCutRemaining = cutInterval;
-    mAmount = amount;
-    mThreshold = -10. - 38. * std::sqrt(amount);
-    mSlope = 1. - 1. / (1.5 + 4.5 * amount);
+    if (amount != mAmount)
+    {
+      mAmount = amount;
+      mThreshold = -10. - 38. * std::sqrt(amount);
+      mSlope = 1. - 1. / (1.5 + 4.5 * amount);
+      // Fixed makeup at each Compress setting preserves the compressor's ratio.
+      constexpr double referenceLevelDB = -16.;
+      const double referenceReduction = std::min(1., 5. * amount) * ReductionDB(referenceLevelDB);
+      const double makeupDB = std::min(5., .65 * referenceReduction);
+      mMakeupTarget = std::pow(10., .05 * makeupDB);
+    }
     const double time = std::exp2(2. - 4. * speed);
     mAttack = -std::expm1(-1. / (.003 * time * mRate));
     mRelease = -std::expm1(-1. / (.10 * time * mRate));
@@ -59,10 +67,7 @@ public:
       mPhase = 0;
       const double db = 20. * std::log10(std::max(1.e-12, mEnvelope));
       const double reduction = std::min(1., 5. * mAmount) * ReductionDB(db);
-      // Recover part of the level actually lost to compression, up to 5 dB.
-      const double makeup = std::min(5., .65 * reduction);
       mTarget = std::pow(10., -.05 * reduction);
-      mMakeupTarget = std::pow(10., .05 * makeup);
     }
     mGain += mGainStep * (mTarget - mGain);
     mMakeupGain += mGainStep * (mMakeupTarget - mMakeupGain);

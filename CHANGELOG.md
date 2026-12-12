@@ -24,7 +24,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - Saving a module preset over an existing name asks once. The confirmation dialog no longer
   stacks copies of itself while it is open, and dismissing it saves nothing.
-- **Outboard Channel** recovers some of the level lost to compression. In existing rigs, compressed chords can sound louder and quiet passages get less automatic boost.
+- **Outboard Channel** recovers some of the level lost to compression. Existing rigs can sound louder, including during quiet passages. Makeup now follows saturation, which can soften the colour.
 - **Tape** now uses an original magnetic record/playback engine with new **Wow** and **Flutter** controls, both starting at 0%. The pitch preview shows how these controls move the wet signal. Existing rigs retain their saved settings and get a different saturation response, gentler bass emphasis and more high-frequency roll-off at the default Studio settings.
 - Fresh installations start with an empty preset library and skip generating sample rigs. The Settings installer is gone. Previously installed presets stay in your library.
 - The installed macOS plugins are smaller. The Lanczos resampler generates the same tables at runtime.

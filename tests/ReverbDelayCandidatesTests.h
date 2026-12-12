@@ -269,6 +269,16 @@ void TestReverbDelayCandidates()
     }
     const auto bright = measure(48000., 100., 4200.), dark = measure(48000., 25., 4200.);
     assert(dark[0] < .6 * bright[0]);
+    if (effect == SlotEffect::AirPlate || effect == SlotEffect::AirHall)
+    {
+      // The moving feedback taps should preserve pick detail without letting
+      // the treble ring as long as the body of the note. Normalize each burst
+      // by its own early energy so changing the wet level cannot pass this test.
+      const auto body = measure(48000., 100., 500.);
+      const auto pick = measure(48000., 100., 6500.);
+      const double bodyRatio = body[1] / body[0], pickRatio = pick[1] / pick[0];
+      assert(pickRatio > .06 * bodyRatio && pickRatio < .75 * bodyRatio);
+    }
     // At a 12 kHz tank clock, an 11 kHz pick harmonic folds onto 1 kHz.
     // Compare the wet response at both frequencies, including the late tail.
     for (double rate : {48000., 96000.})

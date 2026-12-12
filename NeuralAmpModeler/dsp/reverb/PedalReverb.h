@@ -153,7 +153,8 @@ private:
     double sum = 0.;
     for (int i = 0; i < 8; ++i)
     {
-      const double delayed = mLines[i].Read(mDelay[i], wobble[i]);
+      // Preserve high frequencies through repeated fractional reads as the tank moves.
+      const double delayed = mLines[i].Read<MovingDelay::Interpolation::Cubic>(mDelay[i], wobble[i]);
       feedback[i] = delayed;
       sum += delayed;
       out[i % 2] += mReturn * (i & 2 ? -.43 : .43) * delayed;

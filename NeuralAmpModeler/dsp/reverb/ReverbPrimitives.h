@@ -9,7 +9,8 @@ using Field = std::array<double, 8>;
 
 // Two fixed read positions, coalesced over a 40 ms crossfade. Size automation
 // changes reflection spacing without sweeping a read head through old audio.
-// Linear interpolation/crossfading avoids gain overshoot inside feedback loops.
+// Linear reads are the default. Long modulated lines can opt into cubic
+// interpolation to reduce high-frequency loss on repeated fractional reads.
 class MovingDelay
 {
 public:
@@ -33,8 +34,11 @@ public:
     mFade = std::min(1., mFade + mStep);
     return value;
   }
+  enum class Interpolation { Linear, Cubic };
+
   // Crossfade base delay jumps (Time/tempo automation) while applying continuous
   // modulation smoothly within each tap.
+  template <Interpolation mode = Interpolation::Linear>
   double Read(double baseSamples, double offsetSamples)
   {
     const double maximum = mLine.MaxDelay();
@@ -44,9 +48,18 @@ public:
     if (mFirst) { mFrom = mTo = base; mFirst = false; }
     if (mFade >= 1. && std::abs(base - mTo) >= .25)
     { mFrom = mTo; mTo = base; mFade = 0.; }
-    if (mFade >= 1.) return mLine.ReadInRange(clamp(mTo + offsetSamples));
-    const double from = mLine.ReadInRange(clamp(mFrom + offsetSamples));
-    const double to = mLine.ReadInRange(clamp(mTo + offsetSamples));
+    const auto tap = [&](double position) {
+      const double delay = clamp(position + offsetSamples);
+      if constexpr (mode == Interpolation::Cubic)
+      {
+        // Keep the requested timing near either end of the prepared ring,
+        // where a four-point read would have to move the tap.
+        if (delay >= 2. && delay <= maximum - 1.) return mLine.ReadCubic(delay);
+      }
+      return mLine.ReadInRange(delay);
+    };
+    if (mFade >= 1.) return tap(mTo);
+    const double from = tap(mFrom), to = tap(mTo);
     const double value = from + mFade * (to - from);
     mFade = std::min(1., mFade + mStep);
     return value;

@@ -28,13 +28,20 @@ public:
     mCutTarget = cuts;
     for (int i = 0; i < 4; ++i) mCutDelta[i] = (mCutTarget[i] - mCuts[i]) / cutInterval;
     mCutRemaining = cutInterval;
-    mAmount = amount;
-    mThreshold = -10. - 38. * std::sqrt(amount);
-    mSlope = 1. - 1. / (1.5 + 4.5 * amount);
+    if (amount != mAmount)
+    {
+      mAmount = amount;
+      mThreshold = -10. - 38. * std::sqrt(amount);
+      mSlope = 1. - 1. / (1.5 + 4.5 * amount);
+      // Fixed makeup at each Compress setting preserves the compressor's ratio.
+      constexpr double referenceLevelDB = -16.;
+      const double referenceReduction = std::min(1., 5. * amount) * ReductionDB(referenceLevelDB);
+      const double makeupDB = std::min(5., .65 * referenceReduction);
+      mMakeupTarget = std::pow(10., .05 * makeupDB);
+    }
     const double time = std::exp2(2. - 4. * speed);
     mAttack = -std::expm1(-1. / (.003 * time * mRate));
     mRelease = -std::expm1(-1. / (.10 * time * mRate));
-    mMakeupDB = std::min(5., .65 * ReductionDB(-20.)) * std::min(1., 5. * amount);
   }
   void Tick(double& left, double* right)
   {
@@ -45,7 +52,7 @@ public:
     }
     left = Cut(left, 0);
     if (right) *right = Cut(*right, 1);
-    if (mAmount == 0. && mGain == 1. && mWetGain == 1.)
+    if (mAmount == 0. && mGain == 1. && mMakeupGain == 1.)
     {
       mEnvelope = 0.;
       mDetector = {};
@@ -60,18 +67,17 @@ public:
       mPhase = 0;
       const double db = 20. * std::log10(std::max(1.e-12, mEnvelope));
       const double reduction = std::min(1., 5. * mAmount) * ReductionDB(db);
-      const double makeup = mMakeupDB * std::clamp((db + 68.) / 12., 0., 1.);
       mTarget = std::pow(10., -.05 * reduction);
-      mWetTarget = std::pow(10., .05 * (makeup - reduction));
     }
     mGain += mGainStep * (mTarget - mGain);
-    mWetGain += mGainStep * (mWetTarget - mWetGain);
+    mMakeupGain += mGainStep * (mMakeupTarget - mMakeupGain);
     if (std::abs(mGain - mTarget) < 1.e-12) mGain = mTarget;
-    if (std::abs(mWetGain - mWetTarget) < 1.e-12) mWetGain = mWetTarget;
-    left *= mWetGain;
-    if (right) *right *= mWetGain;
+    if (std::abs(mMakeupGain - mMakeupTarget) < 1.e-12) mMakeupGain = mMakeupTarget;
+    left *= mGain;
+    if (right) *right *= mGain;
   }
   double Gain() const { return mGain; }
+  double MakeupGain() const { return mMakeupGain; }
 
 private:
   double Cut(double x, int ch)
@@ -96,7 +102,7 @@ private:
   bool mCutsReady = false;
   double mRate = 48000., mAmount = 0., mThreshold = 0., mSlope = 0.;
   double mDetectorStep = 0., mGainStep = 0.;
-  double mAttack = 0., mRelease = 0., mEnvelope = 0., mMakeupDB = 0.;
-  double mGain = 1., mWetGain = 1., mTarget = 1., mWetTarget = 1.;
+  double mAttack = 0., mRelease = 0., mEnvelope = 0.;
+  double mGain = 1., mMakeupGain = 1., mTarget = 1., mMakeupTarget = 1.;
 };
 } // namespace grid_colour

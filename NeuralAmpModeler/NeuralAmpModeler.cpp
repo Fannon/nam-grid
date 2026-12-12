@@ -442,13 +442,7 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
       mWahKnob.fill(-1.);
       mVst3Relay.Reset();
     }
-    mHeldGlobals.Refresh(0, [&](auto& g) {
-      g.inputGain = GetParam(PerformanceParam(grid_performance::InputGain))->DBToAmp();
-      g.outputGain = GetParam(kOutputLevel)->DBToAmp();
-      for (int i = 0; i < grid_performance::Count; ++i)
-        g.performance[i] = GetParam(PerformanceParam(i))->Value();
-      g.blend = GetParam(kParallelBlend)->Value() * .01;
-    });
+    _RefreshAudioGlobals();
     if (mRigTransition.Started())
     {
       mGlobalInputGain = held.inputGain;
@@ -483,11 +477,7 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
   // A held rig keeps the controls it last used; new values wait in the cache.
   for (size_t slot = 0; !holding && slot < controls.size(); ++slot)
   {
-    mAudioControls.Refresh(slot, [&](auto& c) {
-      grid_modulation::VisitSlotControls(c, [&](int control, auto& field) {
-        field = grid_modulation::FieldValue<std::remove_reference_t<decltype(field)>>(GetParam(SlotParam(slot, control))->Value());
-      });
-    });
+    _RefreshAudioSlot(slot);
     // Host tempo can change without a parameter notification.
     controls[slot].utility.tempo = tempo;
     // Volume Pedal and Wah each follow their MIDI CC from the first message until
@@ -748,6 +738,26 @@ void NeuralAmpModeler::ProcessBlock(iplug::sample** inputs, iplug::sample** outp
   std::feupdateenv(&fe_state);
 }
 
+void NeuralAmpModeler::_RefreshAudioGlobals()
+{
+  mHeldGlobals.Refresh(0, [&](auto& g) {
+    g.inputGain = GetParam(PerformanceParam(grid_performance::InputGain))->DBToAmp();
+    g.outputGain = GetParam(kOutputLevel)->DBToAmp();
+    for (int i = 0; i < grid_performance::Count; ++i)
+      g.performance[i] = GetParam(PerformanceParam(i))->Value();
+    g.blend = GetParam(kParallelBlend)->Value() * .01;
+  });
+}
+
+void NeuralAmpModeler::_RefreshAudioSlot(size_t slot)
+{
+  mAudioControls.Refresh(slot, [&](auto& c) {
+    grid_modulation::VisitSlotControls(c, [&](int control, auto& field) {
+      field = grid_modulation::FieldValue<std::remove_reference_t<decltype(field)>>(GetParam(SlotParam(slot, control))->Value());
+    });
+  });
+}
+
 void NeuralAmpModeler::OnReset()
 {
   const auto guard = _LockControls();
@@ -816,6 +826,11 @@ void NeuralAmpModeler::OnReset()
     }
   }
   mHighPass[mEditGrid].Prepare(sampleRate, kNumChannelsInternal, maxBlockSize);
+  // Prepare the parameter snapshots before processing resumes. The first block
+  // still refreshes any banks changed since this reset.
+  _RefreshAudioGlobals();
+  for (size_t slot = 0; slot < FixedNAMGrid::kSlots; ++slot)
+    _RefreshAudioSlot(slot);
   _UpdateLatency();
 }
 

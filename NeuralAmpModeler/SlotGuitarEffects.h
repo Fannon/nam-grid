@@ -174,12 +174,12 @@ public:
       mLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s])) + modMargin);
       mSplashLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s] * .9)) + 8);
     }
-    // RBJ low-pass at the cutoff (Q 0.707) for the chirp output.
+    // Matched Butterworth filters at the split between the chirp and splash.
     const double w = 2. * grid_fx::pi * std::min(kCutoff, .45 * rate) / rate, alpha = std::sin(w) / std::sqrt(2.);
-    const double a0 = 1. + alpha;
-    mB = {(1. - std::cos(w)) * .5 / a0, (1. - std::cos(w)) / a0, (1. - std::cos(w)) * .5 / a0};
-    mA = {-2. * std::cos(w) / a0, (1. - alpha) / a0};
-    mSplashHP = std::exp(-2. * grid_fx::pi * kCutoff / rate);
+    const double a0 = 1. + alpha, cosW = std::cos(w);
+    mLowPass = {(1. - cosW) * .5 / a0, (1. - cosW) / a0, (1. - cosW) * .5 / a0};
+    mHighPass = {(1. + cosW) * .5 / a0, -(1. + cosW) / a0, (1. + cosW) * .5 / a0};
+    mA = {-2. * cosW / a0, (1. - alpha) / a0};
     mConfigured = false;
     mLastDecay = mLastDrip = mLastDamping = -1.;
     Clear();
@@ -191,7 +191,9 @@ public:
     mFracState = {};
     for (auto& l : mLoop) l.Clear();
     for (auto& l : mSplashLoop) l.Clear();
-    mSplash = {}; mTail = mSplashTail = mDamp = mSplashDamp = mHigh = mModPhase = {}; mBiquad = {}; mIndex = 0;
+    mSplash = {}; mTail = mDamp = mSplashDamp = mModPhase = {};
+    mChirpFilterState = mSplashFilterState = {};
+    mIndex = 0;
   }
   // Decay is seconds to -60 dB; drip 0..1 sets the chirp strength; damping is a one-pole coefficient.
   void Configure(double decay, double drip, double damping)
@@ -289,14 +291,11 @@ public:
       mLoop[s].Push(dispersed[s]);
       const double delay = mRate * kEcho[s] + kModDepthSeconds * mRate * std::sin(mModPhase[s]);
       mTail[s] = mLoop[s].ReadCubic(delay);
-      auto& b = mBiquad[s];
-      const double chirp = mB[0] * mTail[s] + b[0];
-      b[0] = grid_fx::Flush(mB[1] * mTail[s] - mA[0] * chirp + b[1]);
-      b[1] = grid_fx::Flush(mB[2] * mTail[s] - mA[1] * chirp);
+      const double chirp = FilterReturn(mTail[s], mLowPass, mChirpFilterState[s]);
       mDamp[s] = grid_fx::Flush(chirp + mDamping * (mDamp[s] - chirp));
       mModPhase[s] += 2. * grid_fx::pi * kModHz[s] / mRate;
       if (mModPhase[s] >= 2. * grid_fx::pi) mModPhase[s] -= 2. * grid_fx::pi;
-      // Splash loop: diffuse prime-spaced first-order allpasses, high-passed at the cutoff.
+      // Short allpass loop: the high-pass keeps midrange energy in the main chirp.
       double h = .5 * input[s] + mSplashGain[s] * live * splashFb[s];
       for (int stage = 0; stage < kSplashStages; ++stage)
       {
@@ -306,10 +305,9 @@ public:
         mSplash[s][stage] = next;
       }
       mSplashLoop[s].Push(h);
-      mSplashTail[s] = mSplashLoop[s].Read(mRate * kEcho[s] * .9);
-      mSplashDamp[s] = grid_fx::Flush(mSplashTail[s] + mDamping * (mSplashDamp[s] - mSplashTail[s]));
-      mHigh[s] = grid_fx::Flush(mSplashTail[s] + mSplashHP * (mHigh[s] - mSplashTail[s]));
-      out[s] = chirp + .35 * (mSplashTail[s] - mHigh[s]);
+      const double splash = mSplashLoop[s].Read(mRate * kEcho[s] * .9);
+      mSplashDamp[s] = grid_fx::Flush(splash + mDamping * (mSplashDamp[s] - splash));
+      out[s] = chirp + .3 * FilterReturn(splash, mHighPass, mSplashFilterState[s]);
     }
     if (++mIndex == mStretch) mIndex = 0;
     return out;
@@ -327,15 +325,23 @@ public:
   }
 
 private:
+  double FilterReturn(double input, const std::array<double, 3>& b, std::array<double, 2>& state) const
+  {
+    const double output = b[0] * input + state[0];
+    state[0] = grid_fx::Flush(b[1] * input - mA[0] * output + state[1]);
+    state[1] = grid_fx::Flush(b[2] * input - mA[1] * output);
+    return output;
+  }
+
   using SpringPair = std::array<double, 2>;
   std::vector<SpringPair> mCascade;
   std::array<SpringPair, kStages> mFracState{};
   std::array<grid_fx::DelayLine, 2> mLoop, mSplashLoop;
   std::array<std::array<double, kSplashStages>, 2> mSplash{};
-  std::array<std::array<double, 2>, 2> mBiquad{};
-  std::array<double, 3> mB{};
-  std::array<double, 2> mA{}, mGain{}, mSplashGain{}, mTail{}, mSplashTail{}, mDamp{}, mSplashDamp{}, mHigh{}, mModPhase{};
-  double mRate = 48000., mEffectiveStretch = 5., mFracC = 0., mA1 = .65, mDamping = 0., mSplashHP = 0.;
+  std::array<std::array<double, 2>, 2> mChirpFilterState{}, mSplashFilterState{};
+  std::array<double, 3> mLowPass{}, mHighPass{};
+  std::array<double, 2> mA{}, mGain{}, mSplashGain{}, mTail{}, mDamp{}, mSplashDamp{}, mModPhase{};
+  double mRate = 48000., mEffectiveStretch = 5., mFracC = 0., mA1 = .65, mDamping = 0.;
   double mLastDecay = -1., mLastDrip = -1., mLastDamping = -1.;
   int mStretch = 5, mIndex = 0;
   bool mConfigured = false;

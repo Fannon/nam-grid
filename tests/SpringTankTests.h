@@ -55,6 +55,24 @@ inline std::vector<double> Impulse(double rate, double tank, double decay, doubl
   spring.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
   return l;
 }
+// The first short-loop return lands before the low-frequency chirp delay.
+inline double EarlySplashEnergy(double rate, double frequency)
+{
+  SpringChirp tank;
+  tank.Reset(rate);
+  tank.Configure(1.8, .6, std::exp(-2. * grid_fx::pi * 5000. / rate));
+  const int burst = static_cast<int>(.0025 * rate);
+  const int end = static_cast<int>(SpringChirp::kEcho[0] * rate);
+  double energy = 0.;
+  for (int i = 0; i < end; ++i)
+  {
+    const double input = i < burst ? .05 * std::sin(2. * grid_fx::pi * frequency * i / rate)
+      * (1. - std::cos(2. * grid_fx::pi * i / burst)) : 0.;
+    const double wet = tank.Tick({input, 0.})[0];
+    energy += wet * wet;
+  }
+  return energy / rate;
+}
 } // namespace spring_tank_test
 
 inline void TestSpringTank()
@@ -68,6 +86,10 @@ inline void TestSpringTank()
     assert(Arrival(dripping, rate, 4000.) - Arrival(dripping, rate, 1500.) > 10.);
     assert(Arrival(dripping, rate, 3500.) - Arrival(dripping, rate, 700.) > 4.);
     for (double hz : {700., 1500., 3500.}) assert(std::abs(Arrival(flat, rate, hz) - Arrival(flat, rate, 300.)) < 1.);
+    // The short splash should carry bright pick energy without a separate midrange slap.
+    const double splash = EarlySplashEnergy(rate, 8000.);
+    assert(splash > 1.e-8);
+    assert(EarlySplashEnergy(rate, 1200.) / splash < .025); // At least 16 dB separation.
     // Decay: the 1 kHz band reaches -60 dB at the set time (measured within 10%).
     for (double decay : {.5, 1.8, 4.})
     {

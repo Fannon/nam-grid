@@ -289,9 +289,12 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   independent decay measurements for the plate and close hall. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
   [RV-6 modes](https://www.boss.info/global/products/rv-6/support/) · [Samplicity M7](https://samplicity.com/downloads/)
 
-  **Guitar Hall** gives early reflections their own level and spacing. Short, loud taps
-  suggest nearby walls. Wider spacing and less early energy let the tail set the apparent
-  distance. The Flint's rack hall provided a live-rig reference, and ValhallaRoom's early
+  **Guitar Hall** gives its 16 early paths their own level and spacing. Strong stereo
+  reflections suggest nearby walls, while darker, quieter paths carry the early field
+  into the start of the late tail. Position widens the early spacing and reduces
+  level and brightness. Resolution controls the tank clock and late spacing, so
+  the early path times in seconds follow Position alone. The Flint's rack hall
+  provided a live-rig reference, and ValhallaRoom's early
   and late sections provided a control reference. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
   [ValhallaRoom early controls](https://valhalladsp.com/2011/05/18/valhallaroom-the-early-controls/)
 

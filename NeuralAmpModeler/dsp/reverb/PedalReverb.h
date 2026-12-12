@@ -1,5 +1,5 @@
 #pragma once
-#include "ReverbPrimitives.h"
+#include "HallReflections.h"
 #include "../../SlotEQ.h"
 
 namespace grid_reverb
@@ -10,6 +10,7 @@ class PedalReverb
 {
 public:
   enum class Voice { Plate, Hall, Space };
+  static constexpr double kHallFirstTankDelay = .0311;
 
   void Reset(double rate, Voice voice)
   {
@@ -28,9 +29,8 @@ public:
       mDiffusers[ch][0].Reset(mBaseClock, .017);
       mDiffusers[ch][1].Reset(mBaseClock, .025);
       if (voice == Voice::Space) mSpaceDiffusion[ch].Reset(mBaseClock, .042);
-      if (voice == Voice::Hall)
-        for (auto& tap : mEarly[ch]) tap.Reset(mBaseClock, .085);
     }
+    if (voice == Voice::Hall) mEarly.Reset(mBaseClock);
     mCut = mInput = mOutput = mPrevious = {};
     mAntiAlias = {};
     mStep = 1.;
@@ -73,7 +73,7 @@ public:
     mSpaceDiffusionSamples = clock * .016 * spacing;
     mSlowStep = 2. * grid_fx::pi * .23 / clock;
     mFastStep = 2. * grid_fx::pi * .37 / clock;
-    mEarlyGain = .30 * early;
+    if (mVoice == Voice::Hall) mEarly.Configure(clock, position, early);
     mSend = mVoice == Voice::Space ? .24 + .38 * replace : .46;
     mReturn = mVoice == Voice::Space ? .75 : 1.;
     for (int i = 0; i < 8; ++i)
@@ -89,13 +89,6 @@ public:
     {
       mDiffusionTime[ch][0] = std::round((.0029 + ch * .0016) * spacing * clock);
       mDiffusionTime[ch][1] = std::round((.0067 + ch * .0024) * spacing * clock);
-      if (mVoice == Voice::Hall)
-      {
-        const double depth = .65 + .85 * position;
-        mEarlyTime[ch] = {clock * (.011 + .003 * ch) * depth,
-                          clock * (.022 + .004 * (1 - ch)) * depth,
-                          clock * (.037 + .008 * ch) * depth};
-      }
     }
   }
 
@@ -135,19 +128,8 @@ public:
 private:
   Stereo ProcessTank(Stereo input, double live)
   {
-    Stereo early{};
     for (int ch = 0; ch < 2; ++ch) input[ch] -= LowPass(input[ch], mCut[ch], mCutPole);
-    if (mVoice == Voice::Hall)
-      for (int ch = 0; ch < 2; ++ch)
-      {
-        auto& taps = mEarly[ch];
-        const auto& time = mEarlyTime[ch];
-        early[ch] = mEarlyGain * (.57 * taps[0].Read(time[0]) + .29 * taps[1].Read(time[1])
-                               - .19 * taps[2].Read(time[2]));
-        taps[0].Push(input[ch]);
-        taps[1].Push(input[1 - ch]);
-        taps[2].Push(input[ch]);
-      }
+    const Stereo early = mVoice == Voice::Hall ? mEarly.Tick(input) : Stereo{};
 
     for (int ch = 0; ch < 2; ++ch)
       for (int i = 0; i < 2; ++i)
@@ -199,7 +181,7 @@ private:
 
   inline static constexpr std::array<Field, 3> times{{
     {.0137, .0173, .0221, .0259, .0301, .0329, .0371, .0419},
-    {.0311, .0389, .0473, .0539, .0647, .0731, .0839, .0973},
+    {kHallFirstTankDelay, .0389, .0473, .0539, .0647, .0731, .0839, .0973},
     {.0863, .1031, .1217, .1429, .1643, .1891, .2197, .2519},
   }};
   Voice mVoice = Voice::Plate;
@@ -209,8 +191,7 @@ private:
   std::array<StereoAllpass, 2> mPlateDiffusion;
   std::array<Stereo, 2> mPlateDiffusionTime{};
   std::array<Allpass, 2> mSpaceDiffusion;
-  std::array<std::array<MovingDelay, 3>, 2> mEarly;
-  std::array<std::array<double, 3>, 2> mEarlyTime{};
+  HallReflections mEarly;
   std::array<Stereo, 2> mDiffusionTime{};
   Stereo mCut{}, mInput{}, mOutput{}, mPrevious{};
   std::array<std::array<RawCutBiquad, 2>, 2> mAntiAlias{};
@@ -218,7 +199,7 @@ private:
   double mRate = 48000., mBaseClock = 48000., mStep = 1., mPhase = 0.;
   double mInputPole = 0., mTonePole = 0., mBassPole = 0., mCutPole = 0.;
   double mMotion = 0., mSlow = 0., mFast = 0., mSlowStep = 0., mFastStep = 0.;
-  double mEarlyGain = 0., mSend = 0., mReturn = 0., mSpaceDiffusionSamples = 0.;
+  double mSend = 0., mReturn = 0., mSpaceDiffusionSamples = 0.;
   bool mStarted = false;
 };
 } // namespace grid_reverb

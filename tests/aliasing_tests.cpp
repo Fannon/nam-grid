@@ -552,6 +552,7 @@ int ParseModuleSpec(const std::string& spec)
     {"lofi", E::LoFiTape},
     {"multiheaddelay", E::MultiHeadDelay}, {"diffuseddelay", E::DiffusedDelay},
     {"airplate", E::AirPlate}, {"airhall", E::AirHall}, {"galacticspace", E::GalacticSpace},
+    {"spacereverb", E::GalacticSpace},
     {"cosmicecho", E::CosmicEcho}, {"cosmic", E::CosmicEcho}, {"outboardchannel", E::OutboardChannel},
     {"outboard", E::OutboardChannel}, {"consolecolour", E::ConsoleColour}, {"consolecolor", E::ConsoleColour},
     {"consoleeq", E::ConsoleEQ}, {"buttercomp", E::ButterComp}, {"digitalblack", E::DigitalBlack},

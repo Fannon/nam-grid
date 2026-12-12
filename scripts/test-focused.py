@@ -96,6 +96,7 @@ MODULE_MAP = {
     'air-plate': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'air-plate'),
     'air-hall': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'air-hall'),
     'galactic-space': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'galactic-space'),
+    'space-reverb': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'space-reverb'),
     'shimmer': (['hq-effects', 'tier3-dsp-polish', 'cross-rate-delay-capacity'], 'shimmer'),
     'shimmer-reverb': (['hq-effects', 'tier3-dsp-polish', 'cross-rate-delay-capacity'], 'shimmer'),
     'chorus': (['time-effects', 'chorus-voices', 'cross-rate-delay-capacity'], 'chorus'),

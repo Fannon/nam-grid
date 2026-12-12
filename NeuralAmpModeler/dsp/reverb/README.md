@@ -34,10 +34,14 @@ two-read crossfades; the Plate/Cloud long tank paths retain smoothed moving read
 so Size automation can bend their tails. Coefficients use a sample-clock quantum.
 The public Decay is a nominal
 mid-band RT60 target, rather than a guarantee for every individual frequency.
-PedalReverb is the shared Householder tank behind Pedal Plate, Guitar Hall
-and Galactic Space. Their compact controls set relative sustain and
-resolution. The plate has a short, bright tail. The hall adds an early
-reflection bank. Galactic Space uses longer, moving delays for ambient guitar.
+PedalReverb is the shared Householder tank behind Pedal Plate and Guitar Hall.
+Their compact controls set relative sustain and resolution. The plate has a
+short, bright tail; the hall adds an early reflection bank.
+
+SpaceReverb is the dedicated ambient space engine behind Space Reverb
+(`SlotEffect::GalacticSpace`): a six-stage rotating stereo allpass bloom
+network feeding an eight-line modulated Hadamard FDN with decay-calibrated
+nested in-loop allpasses and three-band Jot RT60 sculpting.
 
 CosmicReverb is the ambient echo/reverb behind Cosmic Echo, adapting
 David Braun's MIT Faust Supermassive reconstruction. See [COSMIC.md](COSMIC.md)

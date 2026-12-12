@@ -176,6 +176,9 @@ void TestEffectPresentation()
   }
   assert(effect_presentation::Position(SlotEffect::PedalDrive, uPedalCharacter) == 3);
   assert(effect_presentation::Position(SlotEffect::PedalDrive, uPedalMix) == 7);
+  for (const auto [control, place] : {std::pair{uSpaceReplace, 0}, {uSpaceBrightness, 1}, {uSpaceDetune, 2}, {uSpaceSize, 3},
+                                      {uSpaceOutput, 4}, {uSpaceResolution, 5}, {uReverbDuck, 6}, {uSpaceMix, 7}})
+    assert(effect_presentation::Position(SlotEffect::GalacticSpace, control) == place);
   // Pedal Distortion: Gain and the three tone controls on top; Level, Tight, Mid freq and Mix below.
   for (const auto [control, place] : {std::pair{uPDistGain, 0}, {uPDistBass, 1}, {uPDistMid, 2}, {uPDistTreble, 3},
                                       {uPDistLevel, 4}, {uPDistTight, 5}, {uPDistMidFrequency, 6}, {uPDistMix, 7}})

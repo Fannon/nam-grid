@@ -1,6 +1,7 @@
 #pragma once
 #include "EffectPreview.h"
 #include "ImpulseProbe.h"
+#include "dsp/reverb/SpaceReverb.h"
 
 namespace grid_ui
 {
@@ -113,16 +114,15 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const bool dispersiveSpring=spring && value(uSpringTank)>=.5;
   const double resScale=plate ? 1.+.55*(1.-value(uAirPlateResolution)*.01)
                       : hall ? 1.+.55*(1.-value(uAirHallResolution)*.01)
-                      : space ? 1.+.55*(1.-value(uSpaceResolution)*.01) : 1.;
+                      : space ? grid_reverb::SpaceReverb::ResolutionScale(value(uSpaceResolution)) : 1.;
   const double size=spring || shimmer ? 1.
-                  : space ? (.40+value(uSpaceSize)*.0105)*resScale
+                  : space ? grid_reverb::SpaceReverb::SizeScale(value(uSpaceSize))*resScale
                   : pedal ? resScale : value(uReverbSize)*.01;
-  const double replace=space ? value(uSpaceReplace)*.01 : 0.;
   const double decay=spring ? value(uSpringDecay)
                    : shimmer ? value(uShimmerDecay)
                    : plate ? .42*std::exp2(.048*value(uAirPlateSustain))
                    : hall ? .72*std::exp2(.044*value(uAirHallSustain))
-                   : space ? 1.25+27.*(1.-replace)*(1.-replace)
+                   : space ? grid_reverb::SpaceReverb::DecaySeconds(value(uSpaceReplace))
                    : value(uReverbDecay);
   const double pre=spring ? value(uSpringPredelay)*.001
                  : shimmer || hall || space ? 0.
@@ -136,7 +136,7 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   WDL_String text;
   if(plate) text.SetFormatted(64,"Pedal Plate | %.1f s decay",decay);
   else if(hall) text.SetFormatted(64,"Guitar Hall | %.1f s decay",decay);
-  else if(space) text.SetFormatted(64,"Galactic Space | %.1f s decay",decay);
+  else if(space) text.SetFormatted(64,"Space Reverb | %.1f s target decay",decay);
   else if(frozen) text.Set("Shimmer | frozen tail");
   else if(shimmer) text.Set("Decay / pitch layers");
   else if(spring) text.Set(dispersiveSpring ? "Spring | Dispersive chirp" : "Spring | Classic tank");
@@ -156,26 +156,41 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const int marks=PlotTimeMarks(g,field,timeX);
   // Bloom's swell after a pick from silence (grid_hq::Shimmer::SwellGain), in dB.
   const double bloom=shimmer && !frozen ? value(uShimmerBloom) : 0.;
-  const auto swellDB=[&](double t) { return bloom>0. ? 20.*std::log10(std::max(1.e-3,grid_hq::Shimmer::SwellGain(bloom,t-onset))) : 0.; };
+  const double spaceBloom=space ? grid_reverb::SpaceReverb::BloomSpanSeconds(value(uSpaceSize),value(uSpaceResolution)) : 0.;
+  const auto bloomDB=[&](double t) {
+    if(bloom>0.) return 20.*std::log10(std::max(1.e-3,grid_hq::Shimmer::SwellGain(bloom,t-onset)));
+    if(spaceBloom>0.)
+    {
+      const double u=std::clamp(t/spaceBloom,0.,1.);
+      return 20.*std::log10(std::max(.08,u*u*(3.-2.*u)));
+    }
+    return 0.;
+  };
   const double earlySpan=shimmer ? .0338 * grid_hq::Shimmer::DiffusionScale(value(uShimmerBloom))
                                  : hall ? .045*(.65+.85*value(uAirHallPosition)*.01)*resScale
                                  : plate ? .012*resScale
-                                 : space ? .06*size
+                                 : space ? .012*size
                                  : .055*size*(effect==SlotEffect::HallReverb ? 2. : 1.);
-  const double lateStart=std::min(horizon*.45,onset+earlySpan*.7);
+  const double lateStart=space ? 0. : std::min(horizon*.45,onset+earlySpan*.7);
   // Algorithmic & Jot FDN reverbs: nominal decay guides per band.
   const bool banded=!spring && !shimmer;
   const bool fdn=effect==SlotEffect::RoomReverb || effect==SlotEffect::HallReverb || pedal;
   const double damping=plate ? 6900. : hall ? 1350.*std::exp2(.028*value(uAirHallTone))
-                     : space ? 850.*std::exp2(.033*value(uSpaceBrightness)) : value(uReverbTone);
+                     : space ? grid_reverb::SpaceReverb::BrightnessHz(value(uSpaceBrightness),
+                                 grid_reverb::SpaceReverb::ClockHz(rate, value(uSpaceResolution)))
+                     : value(uReverbTone);
   const double highHz=fdn ? damping*1.01 : 5000.;
-  const double lowDecay=pedal ? decay/(plate ? 1.70 : 1.35)
+  const double lowDecay=space ? decay*grid_reverb::SpaceReverb::kLowDecayRatio
+                      : pedal ? decay/(plate ? 1.70 : 1.35)
                       : banded ? effect_preview::ReverbDecay(effect,100.,decay,size,damping,rate) : decay;
-  const double highDecay=pedal ? decay/(space ? 2.60 : 2.20)
+  const double highDecay=space ? decay*grid_reverb::SpaceReverb::kHighDecayRatio
+                       : pedal ? decay/2.20
                        : banded ? effect_preview::ReverbDecay(effect,highHz,decay,size,damping,rate) : decay;
   if(banded)
   {
-    if(fdn) text.SetFormatted(96,"Amber <200 Hz %.1f s | gray >%.1fk %.1f s%s",lowDecay,damping/1000.,highDecay,hall ? " | amber bars: early" : "");
+    if(space) text.SetFormatted(112,"Bloom %.0f ms | Amber <%.0f Hz %.1f s | gray >%.1fk %.1f s",
+                                spaceBloom*1000.,grid_reverb::SpaceReverb::kBassHz,lowDecay,damping/1000.,highDecay);
+    else if(fdn) text.SetFormatted(96,"Amber <200 Hz %.1f s | gray >%.1fk %.1f s%s",lowDecay,damping/1000.,highDecay,hall ? " | amber bars: early" : "");
     else text.SetFormatted(80,"Fill: mid | gray: 5 kHz decays in %.1f s",highDecay);
     PlotDetail(g,plot,text.Get());
   }
@@ -187,22 +202,23 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   {
     const float x=tailX(i);
     const double t=.025*std::expm1(std::log1p(horizon/.025)*(x-field.L)/field.W());
+    const double swell=bloomDB(t);
     const double envelope=frozen ? 1.
-        : std::clamp((60.+effect_preview::TailDB(t-lateStart,decay)+swellDB(t))/60.,0.,1.);
+        : std::clamp((60.+effect_preview::TailDB(t-lateStart,decay)+swell)/60.,0.,1.);
     const float y=top[i]=field.B-field.H()*static_cast<float>((frozen ? .8 : .9)*envelope);
     if(motion>.01 && i%4==0)
       g.FillCircle(color.WithOpacity(.2f),std::clamp(x+static_cast<float>(motion*3.*std::sin(i)),field.L,field.R),y,2.f);
     if(banded)
     {
       const auto band=[&](double seconds) {
-        return field.B-field.H()*static_cast<float>(.9*std::clamp((60.+effect_preview::TailDB(t-lateStart,seconds))/60.,0.,1.));
+        return field.B-field.H()*static_cast<float>(.9*std::clamp((60.+effect_preview::TailDB(t-lateStart,seconds)+swell)/60.,0.,1.));
       };
       low[i]=band(lowDecay);
       high[i]=band(highDecay);
       continue;
     }
     const double toneRatio=spring ? std::clamp(value(uReverbTone)/12000.,.15,1.) : .35;
-    const double darkEnv=frozen ? 1. : std::clamp((60.+effect_preview::TailDB(t-lateStart,decay*toneRatio)+swellDB(t))/60.,0.,1.);
+    const double darkEnv=frozen ? 1. : std::clamp((60.+effect_preview::TailDB(t-lateStart,decay*toneRatio)+swell)/60.,0.,1.);
     const float dark=field.B-field.H()*static_cast<float>((frozen ? .8 : .9)*darkEnv);
     if(i%3==0) g.FillCircle(muted,x,dark,.8f);
   }
@@ -230,7 +246,7 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
     for(int i=0;i<9;++i)
     {
       const double t=std::min(horizon,onset+earlySpan*(.15+i*.1));
-      const double swell=std::clamp(1.+swellDB(t)/60.,0.,1.);
+      const double swell=std::clamp(1.+bloomDB(t)/60.,0.,1.);
       const float x=timeX(t), height=field.H()*static_cast<float>(early*(.8-.055*i)*swell);
       g.DrawLine(ampColor.WithOpacity(.85f),x,field.B,x,field.B-height,nullptr,1.5f);
       // Dispersive spring chirps treble behind bass on each reflection, stretched by Drip.
@@ -261,6 +277,7 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   if(spring) text.Set(dispersiveSpring ? "Dispersive chirp + decay | log time" : "Reflections + decay | log time");
   else if(shimmer && bloom>0.) text.SetFormatted(80,"Swell %.1f s | decay + pitch layers",3.9*grid_hq::Shimmer::SwellSeconds(bloom));
   else if(shimmer) text.Set("Decay + pitch layers | log time");
+  else if(space) text.SetFormatted(80,"Bloom %.0f ms | low %.1f s | high %.1f s",spaceBloom*1000.,lowDecay,highDecay);
   else if(fdn) text.SetFormatted(80,"Low %.1f s | high %.1f s",lowDecay,highDecay);
   else text.SetFormatted(80,"Mid %.1f s | 5 kHz %.1f s",decay,highDecay);
   WDL_String end;

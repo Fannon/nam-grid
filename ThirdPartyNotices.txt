@@ -679,8 +679,8 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 Pedal reverbs and console outboard design references
 ---------------------------------------------------
-NAM Grid's original Pedal Plate, Guitar Hall and Galactic Space share an
-orthogonal feedback delay network and per-line decay calibration as described by
+NAM Grid's original Pedal Plate, Guitar Hall and Space Reverb use
+orthogonal feedback delay networks and per-line decay calibration as described by
 Jean-Marc Jot and Antoine Chaigne, Digital Delay Networks for Designing
 Artificial Reverberators (AES, 1991, paper 3030).
 https://aes2.org/publications/elibrary-page/?id=5663

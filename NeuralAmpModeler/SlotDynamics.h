@@ -176,6 +176,7 @@ inline const char* SlotEffectDisplayName(SlotEffect effect)
   if (effect == SlotEffect::Tape) return "Tape";
   if (effect == SlotEffect::AirPlate) return "Pedal Plate";
   if (effect == SlotEffect::AirHall) return "Guitar Hall";
+  if (effect == SlotEffect::GalacticSpace) return "Space Reverb";
   return effect == SlotEffect::ShimmerReverb ? "Shimmer Reverb" : SlotEffectName(effect);
 }
 inline bool IsValidSlotEffect(SlotEffect effect)

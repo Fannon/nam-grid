@@ -16,7 +16,7 @@ Settings' **Keep dry level** toggle applies to every delay and reverb in the rig
 | [Shimmer Reverb](#shimmer-reverb) | Pitch and Amount build rising/falling tails; Freeze sustains them. |
 | [Pedal Plate](#pedal-plate) | A quick, bright pedal plate with pre-delay to keep pick attack clear. |
 | [Guitar Hall](#guitar-hall) | A rack-style hall with adjustable early reflections and brightness. |
-| [Galactic Space](#galactic-space) | A slowly moving wash. Replace controls how new notes move into the tail. |
+| [Space Reverb](#space-reverb) | Expansive ambient space reverb with deep stereo bloom and a wide modulated tail. |
 | [Cosmic Echo](#cosmic-echo) | Valhalla Supermassive-inspired; Warp spreads echoes into a wash, Density then thickens it. |
 
 ## Room
@@ -206,23 +206,24 @@ A rack-style hall for chords and lead lines. Try **Close guitar hall** for a lit
 
 **Display:** How full the reverb is over time, with the early reflections.
 
-## Galactic Space
+## Space Reverb
 
-![Galactic Space editor](../screenshots/modules/galactic-space.png)
+![Space Reverb editor](../screenshots/modules/galactic-space.png)
 
-A slowly evolving stereo wash for volume swells and sustained notes. Set Replace low for a long bed under the next chord, or higher for cleaner chord changes. [Cosmic Echo](#cosmic-echo) offers rhythmic repeats and more ways to shape the space.
+Try **Clear chord changes** for picked rhythm parts, **Singing space lead** when you want **Ducking** to keep phrases clear, or **Infinite pad swell** to carry one chord into the next. Lower **Replace** holds notes longer. Raise it when the previous chord masks the next one, or raise **Ducking** to keep the long tail intact and let it bloom between phrases. For rhythmic repeats, try [Cosmic Echo](#cosmic-echo).
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
-| **Replace** | 5–100% | 50% | How quickly new notes replace the existing space. Lower settings keep a longer wash. |
-| **Brightness** | 5–100% | 50% | Treble entering and leaving the space. Lower settings make a darker ambient bed. |
-| **Detune** | 0–100% | 35% | Stereo pitch motion within the space; higher values make a wider, more obviously moving wash. |
-| **Size** | 5–100% | 60% | Size of the space, together with Resolution. Changes fade between delay lengths. |
+| **Replace** | 5–100% | 50% | How quickly new notes replace the existing wash. Lower settings hold a vast, cavernous decay; higher settings clear faster for clean chord changes. |
+| **Brightness** | 5–100% | 50% | High-frequency sheen and damping in the space. Lower settings create a deep, dark velvet bed; higher settings open an airy, starry tail. |
+| **Detune** | 0–100% | 35% | Multi-voice stereo modulation inside the bloom and tail; adds lush, chorused motion and width. |
+| **Size** | 5–100% | 60% | Scales both the billowing bloom diffusers and the reverb cavern, together with Resolution. Changes fade between delay lengths. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
-| **Resolution** | 25–100% | 100% | Lower settings spread out the reflections and darken the decay. |
+| **Resolution** | 25–100% | 100% | Lower settings stretch the reflection spacing and darken the tail for a vintage clock-stretched feel. |
+| **Ducking** | 0–100% | 0% | Ducks only the wet reverb while playing and restores it between phrases; zero is off. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
-**Display:** How full the reverb is over time.
+**Display:** The plot sketches the bloom and target decay by frequency band. Lower Resolution also limits the treble cutoff. The peak of the swell and the audible tail depend on what you play.
 
 ## Cosmic Echo
 

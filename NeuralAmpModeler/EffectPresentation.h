@@ -284,6 +284,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int CloudReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int HallReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int AirPlateOrder[]{uAirPlateInput, uAirPlateSustain, uAirPlateResolution, uAirPlatePredelay, uAirPlateLowCut, uAirPlateOutput, uAirPlateMix};
+  static constexpr int GalacticSpaceOrder[]{uSpaceReplace, uSpaceBrightness, uSpaceDetune, uSpaceSize, uSpaceOutput, uSpaceResolution, uReverbDuck, uSpaceMix};
   static constexpr int SpringReverbOrder[]{uSpringDecay, uSpringDwell, uSpringDrip, uReverbTone, uSpringPredelay, uSpringOutput, uSpringMix};
   static constexpr int FreezeOrder[]{uFreezeWindow, uFreezeFade, uFreezeTone, uFreezeAttack, uFreezeRelease, uFreezeMix};
   static constexpr int StutterOrder[]{uStutterTime, uStutterHold, uStutterDuty, uStutterFade, uStutterMix};
@@ -342,6 +343,7 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::CloudReverb: order = CloudReverbOrder; break;
     case SlotEffect::HallReverb: order = HallReverbOrder; break;
     case SlotEffect::AirPlate: order = AirPlateOrder; break;
+    case SlotEffect::GalacticSpace: order = GalacticSpaceOrder; break;
     case SlotEffect::SpringReverb: order = SpringReverbOrder; break;
     case SlotEffect::Freeze: order = FreezeOrder; break;
     case SlotEffect::Stutter: order = StutterOrder; break;
@@ -591,10 +593,10 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uAirHallTone: return "Brightness of the hall tail. Lower is darker and softer, higher keeps more pick detail.";
     case uAirHallEarly: return "Level of the hall's early reflections; adds a closer, more defined room around the long tail.";
     case uAirHallPosition: return "Move from close to distant early reflections. The late tail keeps its size.";
-    case uSpaceReplace: return "How quickly new notes replace the existing space. Lower settings retain a longer wash; minimum stays above the infinite-hold endpoint.";
-    case uSpaceBrightness: return "Treble in the ambient tail. Lower settings make a darker ambient bed.";
-    case uSpaceDetune: return "Stereo pitch motion within the wash; higher values make a wider, more obviously moving wash.";
-    case uSpaceSize: return "Changes the spacing of the reflections. Lower Resolution also spreads them out.";
+    case uSpaceReplace: return "How quickly new notes replace the existing wash. Lower settings hold a vast, cavernous decay; higher settings clear faster for clean chord changes.";
+    case uSpaceBrightness: return "High-frequency sheen and damping in the space. Lower settings create a deep, dark velvet bed; higher settings open an airy, starry tail.";
+    case uSpaceDetune: return "Multi-voice stereo modulation inside the bloom and tail; adds lush, chorused motion and width.";
+    case uSpaceSize: return "Scales both the billowing bloom diffusers and the reverb cavern. Lower Resolution stretches reflections further.";
     case uFrequency: return "Center frequency of the bell or notch; Q sets how narrow the affected band is.";
     case uGain: return "Boost or cut the selected band. Notch mode removes this control because notch depth is fixed.";
     case uParamLowQ: return "Resonance at the low cutoff, or the shelf corner. 0.71 gives the original Butterworth cut; higher values emphasize the corner.";
@@ -871,7 +873,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::HallReverb: return "Wide reflection spacing and a long tail; Pre-delay adds separation.";
     case SlotEffect::AirPlate: return "Bright, quick-building pedal plate with pre-delay to leave space for the pick attack.";
     case SlotEffect::AirHall: return "Rack-style guitar hall with adjustable early-reflection level and distance.";
-    case SlotEffect::GalacticSpace: return "A slow stereo wash. Replace controls how quickly new notes enter and old notes fade.";
+    case SlotEffect::GalacticSpace: return "Expansive ambient space reverb with deep stereo bloom and a wide, modulated cavern tail. Replace sets decay length and how fast new notes clear the wash.";
     case SlotEffect::CosmicEcho: return "Valhalla Supermassive-inspired; Warp spreads echoes into a wash, Density then thickens it.";
     case SlotEffect::MultiHeadDelay: return "Eight tape-head patterns; Time sets the last head.";
     case SlotEffect::SpaceTapeEcho: return "Three-head tape echo with a spring reverb fed in parallel.";

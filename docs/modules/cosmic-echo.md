@@ -39,7 +39,7 @@ Some things are fixed: the modulation runs at 0.3 Hz, the effect is always fully
 - Start with low Warp for rhythmic echoes, then raise Warp and Density for an ambient wash.
 - Gemini is dense straight away; lower Warp and Density to hear its echo structure.
 - For Sagittarius, try lower Feedback: it changes the swell, not just the length.
-- Compare at matched loudness against Cloud, Diffused Delay and Galactic Space, with short attacks, held chords and high-gain guitar.
+- Compare at matched loudness against Cloud, Diffused Delay and Space Reverb, with short attacks, held chords and high-gain guitar.
 
 ## Aurora Hall: echoes and washes
 

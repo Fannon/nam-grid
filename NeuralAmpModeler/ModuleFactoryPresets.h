@@ -292,7 +292,7 @@ inline const Preset parametricEQ[]{
   {"Lead presence", {{U(uFrequency), 1900}, {U(uGain), 2.5}, {U(uQ), .9}}},
   {"Reduce brittle synth highs", {{U(uFrequency), 7600}, {U(uGain), -3}, {U(uQ), 1.1}}},
   {"Hollow rhythm mids", {{U(uFrequency), 780}, {U(uGain), -3.5}, {U(uQ), .8}}},
-  {"Resonant synth band", {{parameter_layout::kSlotEQHighPass, 110.}, {U(uParamLowQ), 1.8},
+  {"Resonant synth band", {{parameter_layout::kSlotEQHighPass, 110.}, {U(uParamLowQ), 1.2},
     {parameter_layout::kSlotEQLowPass, 4200.}, {U(uParamHighQ), 2.2}, {U(uFrequency), 950.}, {U(uGain), 2.}, {U(uQ), 1.4}}},
 };
 // Dynamic EQ thresholds are absolute, so each preset names where it sits. They were set so the
@@ -357,7 +357,7 @@ inline const Preset wah[]{
 inline const Preset boost[]{
   {"Tight amp push", {{U(uBoostGain), 3}, {U(uBoostTilt), 3.}, {parameter_layout::kSlotEQHighPass, 90.}}},
   {"Warm push", {{U(uBoostGain), 6.}, {U(uBoostTilt), -2.}}},
-  {"Mid push", {{U(uBoostGain), 1.5}, {U(uBoostMidGain), 5.}, {parameter_layout::kSlotEQHighPass, 60.}}},
+  {"Mid push", {{U(uBoostGain), 0.}, {U(uBoostMidGain), 5.}, {parameter_layout::kSlotEQHighPass, 60.}}},
   {"JFET preamp sweetening", {{U(uBoostVoicing), 1.}, {U(uBoostGain), 6.}, {U(uBoostTilt), 0.}}},
   {"Rangemaster treble push", {{U(uBoostVoicing), 2.}, {U(uBoostGain), 9.}, {U(uBoostTilt), 1.}}},
   {"Clean solo lift", {{U(uBoostGain), 4.5}, {U(uBoostTilt), 0}}},

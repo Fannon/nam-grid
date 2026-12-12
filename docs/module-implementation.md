@@ -248,7 +248,9 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   parametric structure of Välimäki, Parker and Abel, "Parametric spring reverberation effect"
   (JAES 58(7/8), 2010): per spring, a cascade of 100 first-order allpasses stretched to a
   ~4.4 kHz cutoff inside a feedback loop, a low-pass at the cutoff and a shorter
-  plain-allpass loop for the high-frequency splash. The stage count, coefficient range,
+  plain-allpass loop for the splash. A matching two-pole high-pass on the short return
+  preserves the bright splash while attenuating the midrange before the main chirp.
+  The stage count, coefficient range,
   echo times, loop gains and levels are NAM Grid's own, measured against the chirp,
   decay and level tests; no published code or parameters were copied.
   The two spring cascades use interleaved state and run in parallel with SSE2 on x86

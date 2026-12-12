@@ -210,7 +210,7 @@ A rack-style hall for chords and lead lines. Try **Close guitar hall** for a lit
 
 ![Space Reverb editor](../screenshots/modules/galactic-space.png)
 
-An expansive ambient space reverb built for big, atmospheric guitar playing, with a six-stage stereo bloom network feeding a wide, modulated cavern. Lower **Replace** stretches the tail into an immense floating pad; higher **Replace** clears old notes faster for clean chord changes. [Cosmic Echo](#cosmic-echo) offers rhythmic repeats and more ways to shape the space.
+Try **Clear chord changes** for picked rhythm parts or **Infinite pad swell** to carry one chord into the next. Lower **Replace** holds notes longer. Raise it when the previous chord masks the next one. For rhythmic repeats, try [Cosmic Echo](#cosmic-echo).
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -222,7 +222,7 @@ An expansive ambient space reverb built for big, atmospheric guitar playing, wit
 | **Resolution** | 25–100% | 100% | Lower settings stretch the reflection spacing and darken the tail for a vintage clock-stretched feel. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
-**Display:** Bloom swell and per-band decay over log time.
+**Display:** The plot sketches the bloom and target decay by frequency band. Lower Resolution also limits the treble cutoff. The peak of the swell and the audible tail depend on what you play.
 
 ## Cosmic Echo
 

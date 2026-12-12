@@ -136,7 +136,7 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   WDL_String text;
   if(plate) text.SetFormatted(64,"Pedal Plate | %.1f s decay",decay);
   else if(hall) text.SetFormatted(64,"Guitar Hall | %.1f s decay",decay);
-  else if(space) text.SetFormatted(64,"Space Reverb | %.1f s decay",decay);
+  else if(space) text.SetFormatted(64,"Space Reverb | %.1f s target decay",decay);
   else if(frozen) text.Set("Shimmer | frozen tail");
   else if(shimmer) text.Set("Decay / pitch layers");
   else if(spring) text.Set(dispersiveSpring ? "Spring | Dispersive chirp" : "Spring | Classic tank");
@@ -176,7 +176,9 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const bool banded=!spring && !shimmer;
   const bool fdn=effect==SlotEffect::RoomReverb || effect==SlotEffect::HallReverb || pedal;
   const double damping=plate ? 6900. : hall ? 1350.*std::exp2(.028*value(uAirHallTone))
-                     : space ? grid_reverb::SpaceReverb::BrightnessHz(value(uSpaceBrightness)) : value(uReverbTone);
+                     : space ? grid_reverb::SpaceReverb::BrightnessHz(value(uSpaceBrightness),
+                                 grid_reverb::SpaceReverb::ClockHz(rate, value(uSpaceResolution)))
+                     : value(uReverbTone);
   const double highHz=fdn ? damping*1.01 : 5000.;
   const double lowDecay=space ? decay*grid_reverb::SpaceReverb::kLowDecayRatio
                       : pedal ? decay/(plate ? 1.70 : 1.35)
@@ -186,7 +188,8 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
                        : banded ? effect_preview::ReverbDecay(effect,highHz,decay,size,damping,rate) : decay;
   if(banded)
   {
-    if(space) text.SetFormatted(112,"Bloom %.0f ms | Amber <180 Hz %.1f s | gray >%.1fk %.1f s",spaceBloom*1000.,lowDecay,damping/1000.,highDecay);
+    if(space) text.SetFormatted(112,"Bloom %.0f ms | Amber <%.0f Hz %.1f s | gray >%.1fk %.1f s",
+                                spaceBloom*1000.,grid_reverb::SpaceReverb::kBassHz,lowDecay,damping/1000.,highDecay);
     else if(fdn) text.SetFormatted(96,"Amber <200 Hz %.1f s | gray >%.1fk %.1f s%s",lowDecay,damping/1000.,highDecay,hall ? " | amber bars: early" : "");
     else text.SetFormatted(80,"Fill: mid | gray: 5 kHz decays in %.1f s",highDecay);
     PlotDetail(g,plot,text.Get());

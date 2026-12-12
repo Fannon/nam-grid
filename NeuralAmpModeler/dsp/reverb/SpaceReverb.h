@@ -1,5 +1,6 @@
 #pragma once
 #include "ReverbPrimitives.h"
+#include "../../SlotEQ.h"
 
 namespace grid_reverb
 {
@@ -12,6 +13,7 @@ class SpaceReverb
 public:
   static constexpr double kLowDecayRatio = .92;
   static constexpr double kHighDecayRatio = .38;
+  static constexpr double kBassHz = 190.;
 
   static double SizeScale(double sizePercent) { return .32 + sizePercent * .0108; }
   static double ResolutionScale(double resolutionPercent)
@@ -21,8 +23,10 @@ public:
     const double retain = 1. - replacePercent * .01;
     return 1.4 + 42. * retain * retain * (.45 + .55 * retain);
   }
-  static double BrightnessHz(double brightnessPercent)
-  { return 700. * std::exp2(.041 * brightnessPercent); }
+  static double ClockHz(double rate, double resolutionPercent)
+  { return std::min(rate, 48000.) * std::clamp(resolutionPercent * .01, .25, 1.); }
+  static double BrightnessHz(double brightnessPercent, double clock)
+  { return std::min(700. * std::exp2(.041 * std::clamp(brightnessPercent, 5., 100.)), .26 * clock); }
   static double BloomSpanSeconds(double sizePercent, double resolutionPercent)
   {
     const double spacing = SizeScale(sizePercent) * ResolutionScale(resolutionPercent);
@@ -42,6 +46,7 @@ public:
       mLoopDiff[i].Reset(mBaseClock, 1.50 * kLoopDiffTime[i] + .008);
     }
     mCut = mInputTone = mInput = mOutput = mPrevious = {};
+    mAntiAlias = {};
     mLow = mHigh = {};
     for (int k = 0; k < kLfoCount; ++k)
     {
@@ -60,13 +65,22 @@ public:
                  double sizePercent, double resolutionPercent)
   {
     const double replace = std::clamp(replacePercent * .01, .05, 1.);
-    const double resolution = std::clamp(resolutionPercent * .01, .25, 1.);
-    const double clock = mBaseClock * resolution;
+    const double clock = ClockHz(mRate, resolutionPercent);
     mStep = clock / mRate;
     const double spacing = SizeScale(std::clamp(sizePercent, 5., 100.)) * ResolutionScale(resolutionPercent);
     const double decay = DecaySeconds(std::clamp(replacePercent, 5., 100.));
-    const double brightnessHz = BrightnessHz(std::clamp(brightnessPercent, 5., 100.));
-
+    // Filter before decimation. The tone filters inside the tank cannot undo
+    // treble that has already folded into the guitar's midrange.
+    // Fade the filter out over the last 20% of the host rate. Clear its
+    // history on bypass so a later clock reduction starts from silence.
+    if (mStep == 1. && mAntiAliasMix > 0.) mAntiAlias = {};
+    mAntiAliasMix = std::clamp(5. * (1. - mStep), 0., 1.);
+    if (mAntiAliasMix > 0.)
+      for (auto& channel : mAntiAlias)
+      {
+        channel[0].Configure(mRate, .36 * clock, SlotEQ::kQ24A, false);
+        channel[1].Configure(mRate, .36 * clock, SlotEQ::kQ24B, false);
+      }
     mInputPole = Coefficient(.33 * clock, mRate);
     mCutPole = Coefficient(58., clock);
     // Gentle input air/warmth filter: darkens pick transients smoothly at low Brightness
@@ -74,8 +88,8 @@ public:
     const double inputBrightHz = std::min(2200. * std::exp2(.032 * std::clamp(brightnessPercent, 5., 100.)),
                                           .30 * clock);
     mInputTonePole = Coefficient(inputBrightHz, clock);
-    mBassPole = Coefficient(190., clock);
-    mTonePole = Coefficient(std::min(brightnessHz, .26 * clock), clock);
+    mBassPole = Coefficient(kBassHz, clock);
+    mTonePole = Coefficient(BrightnessHz(brightnessPercent, clock), clock);
 
     // Smooth choral detune excursion: unmistakable lush ensemble halo at 35..55%,
     // liquid cosmic drift at 80..100%, and completely still at 0%.
@@ -91,7 +105,7 @@ public:
       mLfoStepSin[k] = std::sin(w);
     }
 
-    // Energy-balanced send & early bloom bridge across the 1.4 s..38.5 s decay span.
+    // Reduce the send and early bloom as the decay gets longer.
     mSend = .32 + .28 * replace;
     mBridge = .14 * (.30 + .70 * replace);
     mReturn = 1.08;
@@ -130,6 +144,14 @@ public:
       mPhase = 1. - mStep;
       mStarted = true;
     }
+    if (mAntiAliasMix > 0.)
+      for (int ch = 0; ch < 2; ++ch)
+      {
+        auto& filter = mAntiAlias[ch];
+        const double filtered = filter[1].Tick(filter[0].Tick(in[ch]));
+        in[ch] += mAntiAliasMix * (filtered - in[ch]);
+      }
+    const Stereo previousInput = mInput;
     for (int ch = 0; ch < 2; ++ch) LowPass(in[ch], mInput[ch], mInputPole);
     const double glide = mStep == 1. && mPhase > 0. ? std::min(.005, 1. - mPhase) : 0.;
     mPhase += mStep + glide;
@@ -137,7 +159,12 @@ public:
     {
       mPhase -= 1.;
       mPrevious = mOutput;
-      mOutput = ProcessTank(mInput, live);
+      // Sample at the clock crossing, including non-integer rate ratios.
+      Stereo sample = mInput;
+      if (mStep < 1. && mPhase > 0.)
+        for (int ch = 0; ch < 2; ++ch)
+          sample[ch] += (mPhase / mStep) * (previousInput[ch] - sample[ch]);
+      mOutput = ProcessTank(sample, live);
     }
     if (mStep == 1. && mPhase == 0.) return mOutput;
     const Stereo sample{mPrevious[0] + mPhase * (mOutput[0] - mPrevious[0]),
@@ -286,6 +313,8 @@ private:
   Field mLoopDiffDelay{}, mLoopDiffGain{};
   std::array<double, kLfoCount> mLfoRe{}, mLfoIm{}, mLfoStepCos{}, mLfoStepSin{};
   Stereo mCut{}, mInputTone{}, mInput{}, mOutput{}, mPrevious{};
+  std::array<std::array<RawCutBiquad, 2>, 2> mAntiAlias{};
+  double mAntiAliasMix = 0.;
   double mRate = 48000., mBaseClock = 48000., mStep = 1., mPhase = 0.;
   double mInputPole = 0., mCutPole = 0., mInputTonePole = 0., mBassPole = 0., mTonePole = 0.;
   double mTankMod = 0., mBloomMod = 0., mSend = 0., mBridge = 0., mReturn = 0.;

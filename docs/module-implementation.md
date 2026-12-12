@@ -292,14 +292,15 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   and late sections provided a control reference. [Flint manual](https://www.strymon.net/manuals/Flint_v2_UserManual_RevC.pdf) ·
   [ValhallaRoom early controls](https://valhalladsp.com/2011/05/18/valhallaroom-the-early-controls/)
 
-  **Space Reverb** (`SlotEffect::GalacticSpace`, `SpaceReverb.h`) uses an original
-  ambient space engine: a six-stage rotating stereo allpass bloom network (with slow
-  quadrature modulation on the final three stages) feeds an eight-line modulated Hadamard
-  FDN with decay-calibrated nested in-loop allpasses, eleven independent prime-rate phasor
-  LFOs and contractive bass/treble shelves. A subtle early bloom bridge joins the attack
-  smoothly into the main cavern. Lower Replace extends the tail up to ~38.5 s and reduces
-  the send; higher Replace clears old notes faster for crisp chord changes. Resolution
-  scales the internal clock down to 25% for vintage stretched-clock darkness.
+- **Space Reverb** (`SlotEffect::GalacticSpace`, `SpaceReverb.h`) feeds six rotating
+  stereo allpasses into an eight-line Hadamard FDN. Three quadrature LFOs move the
+  final bloom stages and eight more modulate the tank delays. Each feedback path
+  includes a decay-calibrated allpass and bass and treble damping. Lower Replace
+  reduces the send and extends the nominal mid-band decay up to 38.3 s.
+  Resolution scales the tank clock from 25% to 100% of the host rate capped at 48 kHz.
+  A fourth-order Butterworth low-pass filters the wet send before downsampling,
+  fading out as the clock approaches the host rate. Linear interpolation samples
+  the filtered input at fractional clock crossings.
 
 Timing scales with the host rate; nothing is forced to 44.1 kHz. Pedal Drive and
 Distortion and Tube Boost oversample their driven paths; Console Colour runs its core at

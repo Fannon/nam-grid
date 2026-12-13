@@ -230,7 +230,7 @@ public:
       double x = input + live * (mHighRatio * old[1 - ch] + (1. - mHighRatio) * lp);
       const double wobble = densePlate && mMotion == 0. ? 0. : mMotion * .0005 * mRate * std::sin(mPhase + ch * 1.5707963267948966);
       constexpr auto interpolation = densePlate ? MovingDelay::Interpolation::Cubic : MovingDelay::Interpolation::Linear;
-      x = mTank[ch*2].Tick<interpolation>(x, mTankSamples[ch*2], wobble, -.7, mTankGain[ch*2]);
+      x = mTank[ch*2].template Tick<interpolation>(x, mTankSamples[ch*2], wobble, -.7, mTankGain[ch*2]);
       x = mTank[ch*2+1].Tick(x, mTankSamples[ch*2+1], .5, mTankGain[ch*2+1]);
       // Dattorro-style output: taps spread over both branches' long delays and second
       // allpasses, so the plate is dense within a few tens of milliseconds instead of

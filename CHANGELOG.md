@@ -17,6 +17,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - Tightened margins and pane spacing on the library browser (modules, NAM captures, IR files and rig presets), Modulation and Settings pages, giving more space to folders, search results, details, modulation destinations and library folder lists.
 
+- **Room** and **Hall** use less CPU and keep more high-end detail in small spaces. Existing rigs may sound brighter as notes fade, especially at long Decay settings.
+
 - **Pedal Plate** and **Guitar Hall** keep more of the pick's high harmonics as the reverb fades. Existing rigs can have brighter, fuller tails, especially at long Sustain.
 
 - Left more headroom in the **Resonant synth band** (Parametric EQ) and **Mid push** (Boost) factory presets. Saved rigs keep their settings.

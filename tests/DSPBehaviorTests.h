@@ -151,6 +151,29 @@ inline double TankDecay(SlotEffect effect, double rate, double size, double deca
 
 inline void TankCalibration()
 {
+  // Only the last Size set before the first sample may shape the onset.
+  for (bool hall : {false, true})
+  {
+    grid_reverb::DiffusionFDN a, b;
+    a.Reset(48000., hall);
+    b.Reset(48000., hall);
+    a.Configure(2., 3., 6000., .3);
+    for (auto* tank : {&a, &b}) tank->Configure(.25, 3., 6000., .3);
+    for (int i = 0; i < 2400; ++i)
+    {
+      const grid_reverb::Stereo input{i == 0 ? 1. : 0., 0.};
+      const auto x = a.Tick(input), y = b.Tick(input);
+      assert(x == y);
+    }
+    // A lower-rate reset must invalidate the old, longer diffuser reads
+    // even if the host supplies silence before restoring its controls.
+    a.Reset(192000., hall);
+    a.Configure(2., 3., 6000., .3);
+    a.Tick({});
+    a.Reset(44100., hall);
+    const auto silence = a.Tick({});
+    assert(silence == grid_reverb::Stereo{} && !a.Clipped());
+  }
   // Size changes spacing, not the time energy may survive inside the allpasses.
   // Measure audio at three rates and sizes, including a short tail in a large tank.
   for (auto effect : {SlotEffect::PlateReverb, SlotEffect::CloudReverb})
@@ -212,6 +235,14 @@ inline void TankCalibration()
     const double hallLow = bandDecay(SlotEffect::HallReverb, 100., 6000., 100.);
     const double roomLow = bandDecay(SlotEffect::RoomReverb, 100., 6000., 100.);
     assert(hallLow > roomLow * 1.15);
+    // Smaller spaces revisit the feedback interpolator more often. At bright
+    // damping this must not take another half second off a 3 s treble tail.
+    for (auto effect : {SlotEffect::RoomReverb, SlotEffect::HallReverb})
+    {
+      const double shortLines = bandDecay(effect, 25., 10000., 5000.);
+      const double longLines = bandDecay(effect, 200., 10000., 5000.);
+      assert(shortLines > 2.2 && longLines < 3.2 && std::abs(longLines - shortLines) < .35);
+    }
   }
 }
 

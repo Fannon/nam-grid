@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -18,16 +19,18 @@ namespace grid_fx
 constexpr double pi = 3.14159265358979323846;
 inline double Flush(double x)
 { return std::abs(x) < 1.e-30 ? 0. : x; }
-template <typename Sample>
+template <typename Sample, bool PowerOfTwo = false>
 class BasicDelayLine
 {
 public:
   void Reset(int capacity)
   {
-    mData.assign(std::max(4, capacity + 3), 0.);
+    const auto size = static_cast<size_t>(std::max(4, capacity + 3));
+    mData.assign(PowerOfTwo ? std::bit_ceil(size) : size, 0.);
+    if constexpr (PowerOfTwo) mMask = mData.size() - 1;
     mIndex = 0;
-    mMaxDelay = static_cast<double>(mData.size() - 2);
-    mMaxInt = static_cast<int64_t>(mData.size() - 2);
+    mMaxDelay = static_cast<double>(size - 2);
+    mMaxInt = static_cast<int64_t>(size - 2);
   }
   // Silence the line without reallocating (realtime-safe).
   void Clear() { std::fill(mData.begin(), mData.end(), 0.); mIndex = 0; }
@@ -38,7 +41,7 @@ public:
   {
     whole = whole < 1 ? 1 : (whole > mMaxInt ? mMaxInt : whole);
     const auto w = static_cast<size_t>(whole);
-    return static_cast<double>(mData[mIndex >= w ? mIndex - w : mData.size() - (w - mIndex)]);
+    return static_cast<double>(mData[Index(w)]);
   }
   // Precondition: 1 <= delay <= MaxDelay(), e.g. already clamped by the caller.
   double ReadInRange(double delay) const
@@ -50,8 +53,8 @@ public:
     const auto integer = static_cast<int64_t>(delay);
     const auto whole = static_cast<size_t>(integer);
     const double fraction = delay - static_cast<double>(integer);
-    const auto a = mIndex >= whole ? mIndex - whole : mData.size() - (whole - mIndex);
-    const auto b = a == 0 ? mData.size() - 1 : a - 1;
+    const auto a = Index(whole);
+    const auto b = PowerOfTwo ? (a - 1) & Mask() : (a == 0 ? mData.size() - 1 : a - 1);
     const double first = mData[a], second = mData[b];
     return first + fraction * (second - first);
   }
@@ -59,18 +62,23 @@ public:
   // are bounded by the prepared ring, including during timing automation.
   double ReadCubic(double delay) const
   {
-    if (mData.size() < 5)
+    if (mMaxDelay < 3.)
       return Read(delay);
     const double maxCubic = mMaxDelay > 3. ? mMaxDelay - 1. : 2.;
     delay = !(delay >= 2.) ? 2. : (delay > maxCubic ? maxCubic : delay);
+    return ReadCubicInRange(delay);
+  }
+  // Precondition: 2 <= delay <= MaxDelay() - 1.
+  double ReadCubicInRange(double delay) const
+  {
     const auto integer = static_cast<int64_t>(delay);
     const auto whole = static_cast<size_t>(integer);
     const double t = delay - static_cast<double>(integer);
     const size_t size = mData.size();
-    const size_t ib = mIndex >= whole ? mIndex - whole : size - (whole - mIndex);
-    const size_t ia = ib + 1 == size ? 0 : ib + 1;
-    const size_t ic = ib == 0 ? size - 1 : ib - 1;
-    const size_t id = ic == 0 ? size - 1 : ic - 1;
+    const size_t ib = Index(whole);
+    const size_t ia = PowerOfTwo ? (ib + 1) & Mask() : (ib + 1 == size ? 0 : ib + 1);
+    const size_t ic = PowerOfTwo ? (ib - 1) & Mask() : (ib == 0 ? size - 1 : ib - 1);
+    const size_t id = PowerOfTwo ? (ib - 2) & Mask() : (ic == 0 ? size - 1 : ic - 1);
     const double a = static_cast<double>(mData[ia]);
     const double b = static_cast<double>(mData[ib]);
     const double c = static_cast<double>(mData[ic]);
@@ -82,14 +90,23 @@ public:
   void Push(double x)
   {
     mData[mIndex] = static_cast<Sample>(Flush(x));
-    if (++mIndex == mData.size())
-      mIndex = 0;
+    if constexpr (PowerOfTwo) mIndex = (mIndex + 1) & Mask();
+    else if (++mIndex == mData.size()) mIndex = 0;
   }
   double MaxDelay() const { return mMaxDelay; }
 
 private:
+  // The opt-in power-of-two storage removes wrap branches from moving taps
+  // while keeping the same usable delay range. Other lines keep compact rings.
+  size_t Mask() const { return mMask; }
+  size_t Index(size_t delay) const
+  {
+    if constexpr (PowerOfTwo) return (mIndex - delay) & Mask();
+    return mIndex >= delay ? mIndex - delay : mData.size() - (delay - mIndex);
+  }
+
   std::vector<Sample> mData;
-  size_t mIndex = 0;
+  size_t mIndex = 0, mMask = 0;
   double mMaxDelay = 0.; // Cached: size_t -> double is not a single x64 conversion.
   int64_t mMaxInt = 0;
 };

@@ -96,7 +96,7 @@ private:
   {
     const auto [a, b, c, d, e] = controls;
     if (mEffect == SlotEffect::AirPlate)
-      mTank->Configure(b * .01, 1., .42 * std::exp2(.048 * a), 6900., .00011);
+      mTank->Configure(b * .01, 1., .42 * std::exp2(.048 * a), 6900., .00019);
     else if (mEffect == SlotEffect::AirHall)
       mTank->Configure(b * .01, 1., .72 * std::exp2(.044 * a), 1350. * std::exp2(.028 * c),
                        .00022, d * .01, e * .01);

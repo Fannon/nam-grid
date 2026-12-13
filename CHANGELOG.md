@@ -4,6 +4,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Reverb and delay knobs now end with **Mix**, with **Output** beside it where available. Existing presets and automation keep the same settings.
+
 - Renamed **Galactic Space** to **Space Reverb**, added **Ducking** (neutral `0%` on existing rigs), and expanded its factory bank to twelve presets. Existing rigs get a denser stereo swell, but the tail can fade sooner at the same settings. Lower **Replace** for a longer wash, or raise **Ducking** to let it bloom between phrases. At low Resolution, less pick noise folds back into the midrange.
 - **Dense Plate** and **Cloud** hold on to more high harmonics as the tail fades, especially at small Size and with Modulation turned up. Bright settings can give existing rigs a fuller wash.
 - **Pedal Plate** spreads the first reflections into a denser stereo wash. Existing rigs can have a smoother reverb onset behind picked notes.

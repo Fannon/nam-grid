@@ -17,6 +17,7 @@ public:
     mDCcoefficient = grid_reverb::Coefficient(60., mRate);
     mSmooth = std::exp(-1. / (.02 * mRate));
     mLastTone = -1.;
+    mTapeHead.Reset();
     mShared = mShareChannels;
   }
   // Tests compare the shared-channel path with the full two-channel path.
@@ -53,12 +54,24 @@ public:
       const grid_reverb::Stereo dry{left[i], right ? right[i] : left[i]};
       grid_reverb::Stereo wet{}, feedback{};
       const double modulation = extra[0] == 0. ? 0. : extra[0] * .01 * .001 * (std::sin(mPhase) + .15 * std::sin(7. * mPhase));
+      const double seconds = v[0] * .001 + modulation;
+      const double targetTap = mRate * seconds;
+      const double limitedTap = mTapeHead.Tick(targetTap);
+      const bool followsTarget = limitedTap == targetTap;
+      std::array<double, 4> tapSamples;
+      for (int head = 0; head < 4; ++head)
+      {
+        // Keep the normal tap calculation's rounding. A held or constrained
+        // tap supplies the position directly, even if the request was invalid.
+        const double headTap = followsTarget ? mRate * (seconds * (head + 1) * .25)
+                                             : limitedTap * (head + 1) * .25;
+        tapSamples[head] = std::max(1., headTap);
+      }
       for (int ch = 0; ch < (mShared ? 1 : 2); ++ch)
       {
         for (int head = 0; head < 4; ++head)
         {
-          const double seconds = (v[0] * .001 + modulation) * (head + 1) * .25;
-          const double tap = mLine[ch].ReadSmooth(std::max(1., mRate * seconds));
+          const double tap = mLine[ch].ReadSmooth(tapSamples[head]);
           const double filtered = grid_reverb::LowPass(tap, mLow[ch][head], mDamping);
           const double drive = 1. + v[3] * .03;
           const double saturated = mSaturator[ch][head].Tanh(filtered * drive) / drive;
@@ -90,6 +103,7 @@ private:
   std::array<std::array<double, 4>, 2> mLow{};
   std::array<std::array<grid_adaa::Average, 4>, 2> mSaturator{};
   grid_reverb::Stereo mDC{};
+  grid_fx::TapeReadHead mTapeHead;
   std::array<std::array<double, 4>, 2> mHeads{};
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;

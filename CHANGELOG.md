@@ -75,6 +75,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - **Guitar Hall** starts with a fuller stereo reflection pattern that blends into the tail. At the same settings, existing rigs can have a different sense of space. Higher **Position** gives later, quieter and darker reflections.
 
+- **Tape Echo**, **Multi-head Tape** and **Space Tape Echo** keep their repeats moving forward through large Time or synced tempo jumps. Existing rigs with fast Time automation will hear gentler pitch bends and longer glides on large jumps.
+
 - Airwindows Tape and Console Colour now oversample at 88.2 and 96 kHz. Driven settings produce less digital grit at those rates, with a higher processing cost and a different phase response in existing rigs.
 
 ## [0.9.0] - 2026-12-03

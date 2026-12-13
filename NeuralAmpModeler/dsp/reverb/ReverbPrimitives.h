@@ -89,9 +89,10 @@ public:
     const double out = decayGain * mDelay.Read(delaySamples) - gain * input;
     mDelay.Push(input + gain * out); return out;
   }
+  template <MovingDelay::Interpolation mode = MovingDelay::Interpolation::Linear>
   double Tick(double input, double baseSamples, double offsetSamples, double gain, double decayGain)
   {
-    const double out = decayGain * mDelay.Read(baseSamples, offsetSamples) - gain * input;
+    const double out = decayGain * mDelay.Read<mode>(baseSamples, offsetSamples) - gain * input;
     mDelay.Push(input + gain * out); return out;
   }
   bool Clipped() const { return mDelay.Clipped(); }

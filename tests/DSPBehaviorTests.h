@@ -173,9 +173,9 @@ inline void TankCalibration()
   // In-loop HF shelving keeps Plate high-band decay consistent across Size (50% vs 150%),
   // and Hall sustains 100 Hz warmer than Room.
   {
-    const auto bandDecay = [](SlotEffect effect, double size, double damping, double hz) {
+    const auto bandDecay = [](SlotEffect effect, double size, double damping, double hz, double motion = 0.) {
       SlotReverb reverb; reverb.Reset(48000., effect);
-      UtilityControls c; c.reverb = {3., size, damping, 0., 100.}; c.reverbMotion = c.reverbHighPass = 0.;
+      UtilityControls c; c.reverb = {3., size, damping, 0., 100.}; c.reverbMotion = motion; c.reverbHighPass = 0.;
       const int n = static_cast<int>(48000. * 5.);
       std::vector<double> l(n), r(n); l[0] = r[0] = 1.;
       reverb.Process(l.data(), r.data(), n, c);
@@ -200,6 +200,15 @@ inline void TankCalibration()
     const double plateSmall = bandDecay(SlotEffect::PlateReverb, 50., 2500., 5000.);
     const double plateLarge = bandDecay(SlotEffect::PlateReverb, 150., 2500., 5000.);
     assert(std::abs(plateSmall - plateLarge) < .45);
+    // At bright Damping, tighter tanks should keep their upper harmonics even
+    // when more passes through the delay interpolation fit in the same tail.
+    for (auto effect : {SlotEffect::PlateReverb, SlotEffect::CloudReverb})
+      for (double motion : {0., 100.})
+      {
+        const double smallDecay = bandDecay(effect, 25., 12000., 5000., motion);
+        const double largeDecay = bandDecay(effect, 200., 12000., 5000., motion);
+        assert(smallDecay > 2.4 && largeDecay > 2.4 && std::abs(smallDecay - largeDecay) < .35);
+      }
     const double hallLow = bandDecay(SlotEffect::HallReverb, 100., 6000., 100.);
     const double roomLow = bandDecay(SlotEffect::RoomReverb, 100., 6000., 100.);
     assert(hallLow > roomLow * 1.15);

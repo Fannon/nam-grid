@@ -5,6 +5,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 ## [Unreleased]
 
 - Renamed **Galactic Space** to **Space Reverb**, added **Ducking** (neutral `0%` on existing rigs), and expanded its factory bank to twelve presets. Existing rigs get a denser stereo swell, but the tail can fade sooner at the same settings. Lower **Replace** for a longer wash, or raise **Ducking** to let it bloom between phrases. At low Resolution, less pick noise folds back into the midrange.
+- **Dense Plate** and **Cloud** hold on to more high harmonics as the tail fades, especially at small Size and with Modulation turned up. Bright settings can give existing rigs a fuller wash.
 - **Pedal Plate** spreads the first reflections into a denser stereo wash. Existing rigs can have a smoother reverb onset behind picked notes.
 - Redesigned the NAM capture profile chart in the browser sidebar: Gain sweep (`-12` to `+36 dB`) and THD (`0–100%`) now share one fixed-scale dynamics diagram beneath the frequency response plot, using less vertical space while making amp gain and distortion easier to compare across captures.
 - Upgraded the NAM slot editor display: Post-EQ now renders in pink, clearly separated from the orange live spectrum, and when a capture has a `.profile.json` sidecar, the left panel overlays your live driven input (`Input` knob + playing range) directly over the capture's Gain and THD curves while the right panel shows a ghosted teal profile tone curve behind the Post-EQ.

@@ -59,6 +59,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - IRs exported as `WAVE_FORMAT_EXTENSIBLE` PCM without a `fact` chunk now load, so they play in the cabinet slot and can be profiled.
 - Generated NAM and IR profiles link directly to their JSON Schemas in the repository.
 
+- **Analog Echo** filters the signal before the moving delay tap, so fast Time sweeps produce fewer high-frequency artifacts. **Bucket Brigade** filters treble before its compander, so bright transients are less likely to pull down lower notes in the repeats. Driven echoes in existing rigs can sound smoother.
+
 - **Guitar Hall** starts with a fuller stereo reflection pattern that blends into the tail. At the same settings, existing rigs can have a different sense of space. Higher **Position** gives later, quieter and darker reflections.
 
 - Airwindows Tape and Console Colour now oversample at 88.2 and 96 kHz. Driven settings produce less digital grit at those rates, with a higher processing cost and a different phase response in existing rigs.

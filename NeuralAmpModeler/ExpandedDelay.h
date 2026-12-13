@@ -511,14 +511,13 @@ public:
             const double gain = mMode == 1 ? 1. : mPitchGain;
             echo = Blend(echo, shifted[ch], option(uEchoShiftBlend) * .01 * gain);
           }
+          if (fx) echo = FeedbackEffect(echo, channel, ch, wave, option);
+          echo = LowPass(echo, channel.tone, mTone);
           if (analog)
           {
-            echo = LowPass(echo, channel.inBand, mTone);
             const double envelope = Envelope(echo, channel.expand);
             echo *= std::max(.045, envelope);
           }
-          if (fx) echo = FeedbackEffect(echo, channel, ch, wave, option);
-          echo = LowPass(echo, channel.tone, mTone);
           const double loop = echo - LowPass(echo, channel.low, mLowCut);
           wet[ch] = tape ? loop : granular ? echo * grainWetBoost : echo;
           double send = dry[ch] + feedback * Limit(loop);
@@ -535,6 +534,9 @@ public:
           }
           if (analog)
           {
+            // The clock bandwidth also applies on record. Treble outside the
+            // passband should have less influence on the compander and drive.
+            send = LowPass(send, channel.recordBand, mTone);
             const double envelope = Envelope(send, channel.compress);
             const double compressed = send / std::sqrt(std::max(.002025, envelope));
             const double drive = .7 + .013 * v[3] + (mMode == 4 ? .8 : 0.);
@@ -584,7 +586,7 @@ private:
     std::array<grid_fx::DelayLine, 4> diffuser;
     expanded_delay::PitchLowPass octaveFilter;
     std::array<double, 4> tapTone{}, tapBass{}, phaser{};
-    double tone = 0., low = 0., dc = 0., inBand = 0., compress = 0., expand = 0.;
+    double tone = 0., low = 0., dc = 0., recordBand = 0., compress = 0., expand = 0.;
     double sweepIc1 = 0., sweepIc2 = 0., phaserFeedback = 0.;
   };
   const UtilityControls mSpringControls = [] {

@@ -246,19 +246,22 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   stage: gain = heel + (toe - heel) x position^k in amplitude, with k = 2^(1 + 2 Curve) (0.5 to 8;
   2 is an audio taper), Heel -60 dB as a mute and one-pole Smoothing of the gain. Its position
   comes from Position or the slot's MIDI CC (see [MIDI input](development.md#saved-state)).
-- **Spring Reverb** has three dispersive tanks with driven excitation, after
+- **Spring Reverb** has three dispersive tanks with driven excitation and cubic
+  allpass reads, after
   [Gamper, Parker and Välimäki](https://research.aalto.fi/en/publications/automated-calibration-of-a-parametric-spring-reverb-model/)
   and the [DAFx overview](https://dafx.de/paper-archive/details/omUNRAXkKDeEOxMkIyPwQg);
   no source implementation or calibration was copied. Its **Dispersive** tank follows the
   parametric structure of Välimäki, Parker and Abel, "Parametric spring reverberation effect"
-  (JAES 58(7/8), 2010): per spring, a cascade of 100 first-order allpasses stretched to a
-  ~4.4 kHz cutoff inside a feedback loop, a low-pass at the cutoff and a shorter
-  plain-allpass loop for the splash. A matching two-pole high-pass on the short return
-  preserves the bright splash while attenuating the midrange before the main chirp.
+  (JAES 58(7/8), 2010): four coupled unequal springs each run a cascade of 84 first-order
+  allpasses with staggered coefficients stretched to a ~4.4 kHz cutoff inside a feedback
+  loop with contractive high-shelf damping, a low-pass at the cutoff and two shorter
+  modulated plain-allpass loops for the early splash. A matching two-pole high-pass on the
+  short return preserves the bright splash while attenuating the midrange before the main
+  chirp, and an in-loop high-pass keeps low-mid combs out of the splash loop.
   The stage count, coefficient range,
   echo times, loop gains and levels are NAM Grid's own, measured against the chirp,
   decay and level tests; no published code or parameters were copied.
-  The two spring cascades use interleaved state and run in parallel with SSE2 on x86
+  The four spring cascades use paired interleaved state and run in parallel with SSE2 on x86
   and NEON on ARM64. Both SIMD paths expand the allpass output to remove a
   dependency on the flushed state.
 - **Wah** follows [Simper's trapezoidal SVF equations](https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf)

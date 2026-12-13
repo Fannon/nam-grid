@@ -78,6 +78,19 @@ inline double EarlySplashEnergy(double rate, double frequency)
 inline void TestSpringTank()
 {
   using namespace spring_tank_test;
+  // Switching back to a cleared dispersive tank must not feed its old damping history back in.
+  {
+    SpringChirp tank;
+    tank.Reset(48000.);
+    tank.Configure(3., .7, .85);
+    for (int i = 0; i < 6000; ++i) tank.Tick({.1, .1}, 1.);
+    tank.Clear();
+    for (int i = 0; i < 6000; ++i)
+    {
+      const auto wet = tank.Tick({}, 1.);
+      assert(wet[0] == 0. && wet[1] == 0.);
+    }
+  }
   for (double rate : {44100., 48000., 96000.})
   {
     // Drip 100%: 4 kHz arrives well after 1.5 kHz, and 3.5 kHz after 700 Hz (measured 21.5 and 9.3 ms
@@ -118,7 +131,7 @@ inline void TestSpringTank()
       double sum = 0.; for (double v : l) sum += v * v;
       rms[tank] = std::sqrt(sum / l.size());
     }
-    assert(std::abs(20. * std::log10(rms[1] / rms[0])) < 1.); // measured -0.7 to +0.2 dB
+    assert(std::abs(20. * std::log10(rms[1] / rms[0])) < 1.); // measured -0.04 to +0.03 dB
     // Host blocks do not change the result, and processing never allocates.
     SlotSpring whole, split; whole.Reset(rate); split.Reset(rate);
     const auto c = Controls(1., 1.8, 70.);
@@ -199,6 +212,57 @@ inline void TestSpringTank()
       }
       assert(maxAbs < 2. && tailPeak > 1.e-4);
     }
+  }
+  // Classic tank preserves upper harmonics through its 16 dispersion stages instead of
+  // attenuating them through linear fractional reads.
+  {
+    constexpr double rate = 48000.;
+    const auto bandTail = [&](double hz) {
+      SlotSpring spring; spring.Reset(rate);
+      auto c = Controls(0., 2.2, 60.);
+      std::vector<double> l(static_cast<size_t>(rate * 1.2)), r(l.size());
+      for (int i = 0; i < static_cast<int>(.04 * rate); ++i)
+        l[i] = r[i] = .2 * std::sin(2. * grid_fx::pi * hz * i / rate);
+      spring.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
+      double early = 0., late = 0.;
+      for (int i = static_cast<int>(.05 * rate); i < static_cast<int>(.9 * rate); ++i)
+      {
+        const double p = l[i] * l[i] + r[i] * r[i];
+        if (i < static_cast<int>(.20 * rate)) early += p;
+        if (i >= static_cast<int>(.45 * rate)) late += p;
+      }
+      return late / early;
+    };
+    const double bodyRatio = bandTail(500.), brightRatio = bandTail(3500.);
+    assert(brightRatio > .45 * bodyRatio);
+  }
+  // Dispersive tank: warm Damping keeps natural upper-mid sustain via high-shelf damping
+  // instead of choking above the cutoff, and four coupled springs build dense reflections.
+  {
+    constexpr double rate = 48000.;
+    SlotSpring spring; spring.Reset(rate);
+    auto c = Controls(1., 3.5, 70.);
+    c.reverb[2] = 2000.;
+    std::vector<double> l(static_cast<size_t>(rate * 2.)), r(l.size());
+    l[0] = r[0] = .5;
+    spring.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
+    const auto upperBand = Band(l, rate, 4000., 1.);
+    double early4k = 0., mid4k = 0.;
+    for (int i = static_cast<int>(.04 * rate); i < static_cast<int>(.55 * rate); ++i)
+    {
+      if (i < static_cast<int>(.18 * rate)) early4k += upperBand[i] * upperBand[i];
+      if (i >= static_cast<int>(.30 * rate)) mid4k += upperBand[i] * upperBand[i];
+    }
+    assert(early4k > 1.e-6 && mid4k > .03 * early4k);
+
+    const auto ir = Impulse(rate, 1., 2.0, 70., .25);
+    const int first = static_cast<int>(.045 * rate), last = static_cast<int>(.18 * rate);
+    double energy = 0.;
+    for (int i = first; i < last; ++i) energy += ir[i] * ir[i];
+    const double rms = std::sqrt(energy / (last - first));
+    int above = 0;
+    for (int i = first; i < last; ++i) above += std::abs(ir[i]) > .45 * rms;
+    assert(above > .40 * (last - first));
   }
   std::cout << "Spring tank: dispersive chirps follow Drip, 1 kHz decay, Classic-matched level, cross-coupling, blocks and allocation at 44.1-96 kHz passed\n";
 }

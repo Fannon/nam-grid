@@ -1,4 +1,5 @@
 #pragma once
+#include "GridChordDetector.h"
 #include "GridTunerHistory.h"
 #include <algorithm>
 #include <array>
@@ -151,6 +152,33 @@ public:
   bool Enabled() const { return mEnabled.load(); }
   double Frequency() const { return Enabled() && mResultGeneration.load() == mGeneration.load() && Ticks() - mLastResult.load() < 700 ? mFrequency.load() : 0.; }
   auto ReadHistory() const { return mHistory.Read(Ticks(), mGeneration.load()); }
+  void SetChordActive(bool active)
+  {
+    if (mChordActive.exchange(active) != active && !active)
+      ClearChords();
+  }
+  bool ChordActive() const { return mChordActive.load(); }
+  void SetChordMode(grid_chord::Mode mode) { mChordMode.store(static_cast<uint8_t>(mode)); }
+  grid_chord::Mode ChordMode() const { return static_cast<grid_chord::Mode>(mChordMode.load()); }
+  void SetChordHold(bool hold) { mChordHold.store(hold); }
+  bool ChordHold() const { return mChordHold.load(); }
+  void SetChordReference(double referenceHz) { mChordRef.store(std::clamp(referenceHz, 400., 480.)); }
+  void ClearChords()
+  {
+    mChordClearSeq.fetch_add(1);
+    std::lock_guard<std::mutex> lock(mChordMutex);
+    mChordSnapshot = {};
+    mChordSnapshot.mode = ChordMode();
+    mChordSnapshot.hold = ChordHold();
+  }
+  grid_chord::Snapshot ReadChords() const
+  {
+    std::lock_guard<std::mutex> lock(mChordMutex);
+    auto snap = mChordSnapshot;
+    snap.mode = ChordMode();
+    snap.hold = ChordHold();
+    return snap;
+  }
   static long long Now() { return Ticks(); }
   // Audio producer only. Rate changes and queue overruns invalidate partial windows.
   void Push(const double* left, const double* right, int frames, double rate)
@@ -228,8 +256,9 @@ private:
   {
     std::array<double, window> ring{}, ordered{};
     PitchTracker tracker;
+    grid_chord::Analyzer chordAnalyzer;
     int index = 0, size = 0, hop = 0;
-    unsigned generation = 0, epoch = 0;
+    unsigned generation = 0, epoch = 0, clearSeq = 0;
     while (!mStop.load())
     {
       if (!Enabled())
@@ -238,6 +267,12 @@ private:
         mWake.wait_for(lock, std::chrono::milliseconds(20), [this] { return mStop.load() || Enabled(); });
         if (mStop.load())
           break;
+      }
+      const unsigned curClear = mChordClearSeq.load();
+      if (curClear != clearSeq)
+      {
+        clearSeq = curClear;
+        chordAnalyzer.Clear();
       }
       auto read = mRead.load(std::memory_order_relaxed);
       const auto startRead = read;
@@ -257,11 +292,15 @@ private:
           generation = sample.generation;
           epoch = sample.epoch;
           tracker = {};
+          chordAnalyzer.Reset();
           size = hop = index = 0;
         }
         ring[index] = sample.value;
         index = (index + 1) % window;
         size = std::min(window, size + 1);
+        const bool chordsOn = mChordActive.load(std::memory_order_relaxed);
+        if (chordsOn)
+          chordAnalyzer.PushSample(sample.value);
         if (++hop >= hopSize && size == window)
         {
           hop = 0;
@@ -275,6 +314,15 @@ private:
             mLastResult.store(now);
             mFrequency.store(frequency);
             mResultGeneration.store(generation);
+            if (chordsOn)
+            {
+              const auto mode = ChordMode();
+              const bool hold = ChordHold();
+              chordAnalyzer.Step(sample.rate, frequency, mChordRef.load(), now, mode, hold);
+              auto snap = chordAnalyzer.GetSnapshot(mode, hold);
+              std::lock_guard<std::mutex> lock(mChordMutex);
+              mChordSnapshot = std::move(snap);
+            }
           }
         }
       }
@@ -298,6 +346,12 @@ private:
   int mPhase = 0;
   std::mutex mWaitMutex;
   std::condition_variable mWake;
+  mutable std::mutex mChordMutex;
+  grid_chord::Snapshot mChordSnapshot{};
+  std::atomic<bool> mChordActive{false}, mChordHold{false};
+  std::atomic<uint8_t> mChordMode{static_cast<uint8_t>(grid_chord::Mode::Auto)};
+  std::atomic<double> mChordRef{440.};
+  std::atomic<unsigned> mChordClearSeq{0};
   std::thread mWorker;
 };
 } // namespace grid_tuner

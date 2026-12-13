@@ -101,6 +101,87 @@ void TestTunerTempoUtility()
     for (const auto& point : tuner->ReadHistory()) assert(point.frequency == 0.);
   }
 
+  // Chord recognition (chord-lens port) + arpeggio accumulator + polyphonic Goertzel harmonic peeling.
+  {
+    const auto expectChord = [](std::initializer_list<uint8_t> notes, const char* expectedName, const char* expectedInv = "") {
+      std::vector<uint8_t> v(notes);
+      const auto info = grid_chord::DetectChord(v.data(), v.size());
+      assert(grid_chord::DisplayName(info) == expectedName);
+      assert(std::string(info.inversion) == expectedInv);
+    };
+    expectChord({48, 52, 55}, "C");
+    expectChord({45, 52, 57, 60}, "Am");
+    expectChord({43, 47, 50, 53}, "G7");
+    expectChord({48, 52, 55, 59}, "Cmaj7");
+    expectChord({40, 47, 50, 55}, "Em7");
+    expectChord({40, 47, 50, 54, 55}, "Em9");
+    expectChord({47, 50, 55}, "G/B", "1st inv.");
+    expectChord({43, 48, 52}, "C/G", "2nd inv.");
+    expectChord({40, 47}, "E5");
+    expectChord({45}, "A");
+
+    // Polyphonic harmonic suppression: one rich string (E2 + 2nd..5th harmonics) must not hallucinate a triad.
+    grid_chord::Analyzer analyzer;
+    constexpr double sr = 12000.;
+    std::array<double, grid_chord::Analyzer::kWindow> buf{};
+    const auto addGuitarNote = [&](int midi, double amp) {
+      const double f = 440. * std::exp2((midi - 69.) / 12.);
+      for (int i = 0; i < grid_chord::Analyzer::kWindow; ++i)
+      {
+        const double ph = 6.283185307179586 * f * i / sr;
+        buf[i] += amp * (std::sin(ph) + .55 * std::sin(2. * ph) + .35 * std::sin(3. * ph)
+                       + .20 * std::sin(4. * ph) + .12 * std::sin(5. * ph));
+      }
+    };
+    addGuitarNote(40, .2); // E2 only
+    std::array<uint8_t, 6> polyNotes{};
+    std::array<float, 12> chroma{};
+    const size_t singleCount = analyzer.AnalyzePolyphonicBuffer(buf.data(), static_cast<int>(buf.size()), sr, 440., polyNotes, chroma);
+    assert(singleCount >= 1);
+    for (size_t i = 0; i < singleCount; ++i) assert((polyNotes[i] % 12) == (40 % 12));
+
+    // Strummed Am (A2 + E3 + C4) with harmonics must resolve cleanly to Am.
+    buf.fill(0.);
+    addGuitarNote(45, .20); // A2
+    addGuitarNote(52, .18); // E3
+    addGuitarNote(60, .18); // C4
+    const size_t amCount = analyzer.AnalyzePolyphonicBuffer(buf.data(), static_cast<int>(buf.size()), sr, 440., polyNotes, chroma);
+    assert(amCount >= 3);
+    assert(grid_chord::DisplayName(grid_chord::DetectChord(polyNotes.data(), amCount)) == "Am");
+
+    // Arpeggio accumulator: sequential notes C3 -> E3 -> G3 -> B3 form Cmaj7, respect Hold and Clear.
+    analyzer.Reset();
+    for (int i = 0; i < 600; ++i) analyzer.PushSample(.15 * std::sin(6.283185307179586 * 261.63 * i / sr));
+    long long t = 1000;
+    for (int midi : {48, 52, 55, 59})
+    {
+      const double hz = 440. * std::exp2((midi - 69.) / 12.);
+      analyzer.Step(sr, hz, 440., t, grid_chord::Mode::Arpeggio, false); t += 25;
+      analyzer.Step(sr, hz, 440., t, grid_chord::Mode::Arpeggio, false); t += 60;
+    }
+    auto snap = analyzer.GetSnapshot(grid_chord::Mode::Arpeggio, false);
+    assert(grid_chord::DisplayName(snap.chord) == "Cmaj7");
+    assert(snap.recentCount >= 1 && snap.recentChords[0] == "Cmaj7");
+    // Hold keeps Cmaj7 even if a different note arrives.
+    analyzer.Step(sr, 440., 440., t, grid_chord::Mode::Arpeggio, true); t += 25;
+    analyzer.Step(sr, 440., 440., t, grid_chord::Mode::Arpeggio, true);
+    assert(grid_chord::DisplayName(analyzer.GetSnapshot(grid_chord::Mode::Arpeggio, true).chord) == "Cmaj7");
+    analyzer.Clear();
+    assert(!analyzer.GetSnapshot(grid_chord::Mode::Arpeggio, false).chord.HasChord());
+
+    // Zero audio-thread allocations when chord analyzer is active inside Tuner.
+    tuner->Enable(true);
+    tuner->SetChordActive(true);
+    left.fill(.05);
+    allocations = deletions = 0;
+    tracking = true;
+    tuner->Push(left.data(), left.data(), 512, 48000.);
+    tracking = false;
+    assert(allocations == 0 && deletions == 0);
+    tuner->SetChordActive(false);
+    tuner->Enable(false);
+  }
+
   for (double rate : {44100., 48000., 96000., 192000.})
   {
     // Empty stereo grid preserves channel identity; utilities in opposite lanes pan

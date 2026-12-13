@@ -4964,10 +4964,33 @@ public:
   }
   void Draw(IGraphics&) override {}
 };
+class ModePillButton : public grid_ui::Button
+{
+public:
+  using grid_ui::Button::Button;
+  void SetSelected(bool selected)
+  {
+    if (mSelected == selected) return;
+    mSelected = selected;
+    SetDirty(false);
+  }
+  void Draw(IGraphics& g) override
+  {
+    using namespace grid_ui;
+    const IColor fill = mSelected ? IColor(255, 56, 62, 70) : (GetValue() > .5 ? IColor(255, 49, 53, 59) : surface);
+    const IColor edge = mSelected ? accent.WithOpacity(.75f) : (mMouseIsOver && !IsDisabled() ? muted : border);
+    g.FillRoundRect(fill, mRECT, 3.f);
+    g.DrawRoundRect(edge, mRECT, 3.f);
+    g.DrawText(Text(13.f, mSelected ? accent : text, EAlign::Center), GetLabelStr(), mRECT.GetHPadded(-4.f));
+  }
+private:
+  bool mSelected = false;
+};
+
 class NAMGridTunerControl : public IContainerBase
 {
-  // Left section: the note readout, then Mute output and Reference in a column; the tuning
-  // bar spans both. The pitch history fills the right section.
+  // Left section: the note/chord readout, then controls in a column; the tuning bar or active
+  // note badges span the bottom. The pitch history or chroma/chord history fills the right section.
   static constexpr float kHistoryL = grid_layout::visualizationLeft, kLeftL = 24.f, kLeftR = kHistoryL - 20.f, kColumnL = kLeftR - 170.f, kNoteR = kColumnL - 16.f;
 
 public:
@@ -4975,18 +4998,56 @@ public:
   void OnAttached() override
   {
     using namespace grid_ui;
-    // Close sits in the left section, above Mute output, so the history can use the full height.
+    // Mode switcher in the header: Tuner (default) | Chords.
+    mTunerTab = static_cast<ModePillButton*>(AddChildControl(new ModePillButton(
+      IRECT(kLeftL, 488, kLeftL + 70, 512), [this](IControl*) { SetChordView(false); }, "Tuner")));
+    mTunerTab->SetTooltip("Single-note chromatic tuner with pitch history.");
+    mChordsTab = static_cast<ModePillButton*>(AddChildControl(new ModePillButton(
+      IRECT(kLeftL + 76, 488, kLeftL + 150, 512), [this](IControl*) { SetChordView(true); }, "Chords")));
+    mChordsTab->SetTooltip("Chord and note analyzer on clean input. Strum or arpeggiate slowly.");
+
+    // Close sits in the left section, above Mute output, so the right panel can use the full height.
     AddChildControl(new Button(IRECT(kLeftR - 80, 488, kLeftR, 512), [this](IControl*) {
       DisableTunerFromUI(GetUI());
     }, "Close", Icon::Close));
-    AddChildControl(new TunerHistoryHelp(IRECT(kHistoryL, grid_layout::visualizationTop,
-                                               grid_layout::visualizationRight, grid_layout::visualizationBottom)));
-    // Right column of the left section: Mute output on top, Reference below at module knob size.
-    AddChildControl(new Toggle(IRECT(kColumnL, 520, kLeftR, 546), kTunerMute, "Mute output"))
-      ->SetTooltip("Silence the output while tuning. Turning the tuner off always restores sound.");
+    mHistoryHelp = AddChildControl(new TunerHistoryHelp(IRECT(kHistoryL, grid_layout::visualizationTop,
+                                                              grid_layout::visualizationRight, grid_layout::visualizationBottom)));
+    // Tuner right-column controls: Mute output on top, Reference below at module knob size.
+    mMuteToggle = AddChildControl(new Toggle(IRECT(kColumnL, 520, kLeftR, 546), kTunerMute, "Mute output"));
+    mMuteToggle->SetTooltip("Silence the output while tuning. Turning the tuner off always restores sound.");
     const float knobHalf = grid_layout::parameterWidth * .5f - 4.f, knobX = (kColumnL + kLeftR) * .5f;
-    AddChildControl(new Knob(IRECT(knobX - knobHalf, 558, knobX + knobHalf, 558 + grid_layout::knobBottom - grid_layout::knobTop),
-                             kTunerReference, "Reference", true));
+    mRefKnob = AddChildControl(new Knob(IRECT(knobX - knobHalf, 558, knobX + knobHalf, 558 + grid_layout::knobBottom - grid_layout::knobTop),
+                                        kTunerReference, "Reference", true));
+
+    // Chord analyzer right-column controls.
+    mChordModeBtn = static_cast<Button*>(AddChildControl(new Button(
+      IRECT(kColumnL, 520, kLeftR, 546), [this](IControl*) {
+        const auto cur = PLUG()->ChordDetectionMode();
+        const auto next = cur == grid_chord::Mode::Auto ? grid_chord::Mode::Arpeggio
+                        : cur == grid_chord::Mode::Arpeggio ? grid_chord::Mode::Strum : grid_chord::Mode::Auto;
+        PLUG()->SetChordDetectionMode(next);
+        SyncChordButtons();
+      }, "Mode: Auto")));
+    mChordModeBtn->SetTooltip("Auto blends strummed polyphonic detection with arpeggiated note accumulation. Arpeggio collects single picked notes; Strum reads simultaneous chords.");
+    mChordHoldBtn = static_cast<ModePillButton*>(AddChildControl(new ModePillButton(
+      IRECT(kColumnL, 556, kLeftR, 582), [this](IControl*) {
+        PLUG()->SetChordHold(!PLUG()->IsChordHold());
+        SyncChordButtons();
+      }, "Hold")));
+    mChordHoldBtn->SetTooltip("Freeze the currently detected chord and notes on screen.");
+    mChordClearBtn = static_cast<Button*>(AddChildControl(new Button(
+      IRECT(kColumnL, 592, kLeftR, 618), [this](IControl*) {
+        PLUG()->ClearChords();
+        SetDirty(false);
+      }, "Clear")));
+    mChordClearBtn->SetTooltip("Clear accumulated notes and recent chord history.");
+
+    SetChordView(false);
+  }
+  void Hide(bool hide) override
+  {
+    IContainerBase::Hide(hide);
+    if (PLUG()) PLUG()->SetChordAnalyzerActive(!hide && mChordView);
   }
   void Refresh()
   {
@@ -4994,6 +5055,7 @@ public:
       const int parameter = control->GetParamIdx();
       if (parameter >= 0) control->SetValueFromDelegate(GetDelegate()->GetParam(parameter)->GetNormalized());
     });
+    SyncChordButtons();
   }
   bool IsDirty() override
   {
@@ -5004,9 +5066,16 @@ public:
   {
     using namespace grid_ui;
     DrawEditorBackground(g, mRECT);
-    IconLabel(g, Icon::Tuner, "Tuner", IRECT(24, grid_layout::moduleHeaderTop, 124, grid_layout::moduleHeaderTop + 28), Text(17.f, accent));
-    g.DrawText(Text(13.f, muted), "Clean input · before the grid", IRECT(124, grid_layout::moduleHeaderTop, 370, grid_layout::moduleHeaderTop + 28));
     const double reference = GetDelegate()->GetParam(kTunerReference)->Value();
+    if (mChordView)
+    {
+      PLUG()->SetChordReference(reference);
+      g.DrawText(Text(13.f, muted), "Clean input · before the grid", IRECT(kLeftL + 160, grid_layout::moduleHeaderTop, kLeftR - 86, grid_layout::moduleHeaderTop + 28));
+      DrawChordView(g);
+      return;
+    }
+
+    g.DrawText(Text(13.f, muted), "Clean input · before the grid", IRECT(kLeftL + 160, grid_layout::moduleHeaderTop, kLeftR - 86, grid_layout::moduleHeaderTop + 28));
     const double frequency = PLUG()->TunerFrequency();
     const auto pitch = grid_tuner::ToPitch(frequency, reference);
     const auto pitchColor = [](double cents) {
@@ -5073,4 +5142,170 @@ public:
     }
     g.DrawText(Text(13.f, muted), "Play one string. Green = within ±3 cents.", IRECT(24, panel.B - 20, kLeftR, panel.B + 3));
   }
+
+private:
+  void SetChordView(bool chords)
+  {
+    mChordView = chords;
+    if (mTunerTab) mTunerTab->SetSelected(!chords);
+    if (mChordsTab) mChordsTab->SetSelected(chords);
+    if (mHistoryHelp) mHistoryHelp->Hide(chords);
+    if (mMuteToggle) mMuteToggle->Hide(chords);
+    if (mRefKnob) mRefKnob->Hide(chords);
+    if (mChordModeBtn) mChordModeBtn->Hide(!chords);
+    if (mChordHoldBtn) mChordHoldBtn->Hide(!chords);
+    if (mChordClearBtn) mChordClearBtn->Hide(!chords);
+    if (PLUG()) PLUG()->SetChordAnalyzerActive(!IsHidden() && chords);
+    SyncChordButtons();
+    SetDirty(false);
+  }
+  void SyncChordButtons()
+  {
+    if (!PLUG()) return;
+    if (mChordModeBtn)
+    {
+      const auto mode = PLUG()->ChordDetectionMode();
+      mChordModeBtn->SetLabelStr(mode == grid_chord::Mode::Auto ? "Mode: Auto"
+                               : mode == grid_chord::Mode::Arpeggio ? "Mode: Arpeggio" : "Mode: Strum");
+      mChordModeBtn->SetDirty(false);
+    }
+    if (mChordHoldBtn)
+    {
+      const bool hold = PLUG()->IsChordHold();
+      mChordHoldBtn->SetSelected(hold);
+      mChordHoldBtn->SetLabelStr(hold ? "Hold: On" : "Hold");
+    }
+  }
+  void DrawChordView(IGraphics& g)
+  {
+    using namespace grid_ui;
+    const auto snap = PLUG()->ReadChords();
+    const auto& chord = snap.chord;
+    const std::string name = grid_chord::DisplayName(chord);
+
+    if (!name.empty())
+    {
+      const float fontSize = name.size() <= 5 ? 52.f : name.size() <= 8 ? 40.f : 30.f;
+      g.DrawText(Text(fontSize, accent, EAlign::Center), name.c_str(), IRECT(kLeftL, 522, kNoteR, 588));
+      std::string subtitle;
+      if (chord.inversion && *chord.inversion) subtitle = chord.inversion;
+      else if (chord.noteCount == 1) subtitle = "Single note";
+      if (snap.hold) subtitle += subtitle.empty() ? "Held" : " · Held";
+      if (!subtitle.empty())
+        g.DrawText(Text(14.f, muted, EAlign::Center), subtitle.c_str(), IRECT(kLeftL, 592, kNoteR, 616));
+    }
+    else if (chord.noteCount > 0)
+    {
+      g.DrawText(Text(24.f, muted, EAlign::Center), "Custom voicing", IRECT(kLeftL, 540, kNoteR, 588));
+    }
+    else
+    {
+      g.DrawText(Text(19.f, muted, EAlign::Center), "Play or arpeggiate", IRECT(kLeftL, 542, kNoteR, 580));
+      g.DrawText(Text(13.f, muted.WithOpacity(.75f), EAlign::Center), "a chord", IRECT(kLeftL, 578, kNoteR, 604));
+    }
+
+    // Active detected note badges along the bottom of the left section.
+    const IRECT notesRow(kLeftL, 646, kLeftR, 676);
+    if (chord.noteCount > 0)
+    {
+      const size_t shown = std::min<size_t>(chord.noteCount, 8);
+      const float pillW = std::min(56.f, (notesRow.W() - (shown - 1) * 6.f) / static_cast<float>(shown));
+      const float totalW = shown * pillW + (shown - 1) * 6.f;
+      float x = notesRow.L + (notesRow.W() - totalW) * .5f;
+      for (size_t i = 0; i < shown; ++i)
+      {
+        const auto& n = chord.notes[i];
+        const IColor tint = n.role == grid_chord::NoteRole::Root ? ampColor
+                          : n.role == grid_chord::NoteRole::Bass ? cabColor : tuneColor;
+        const IRECT pill(x, notesRow.T + 2, x + pillW, notesRow.B - 2);
+        g.FillRoundRect(tint.WithOpacity(.16f), pill, 4.f);
+        g.DrawRoundRect(tint.WithOpacity(.65f), pill, 4.f);
+        const std::string lbl = grid_chord::MidiName(n.midi);
+        g.DrawText(Text(12.f, tint, EAlign::Center), lbl.c_str(), pill);
+        x += pillW + 6.f;
+      }
+    }
+    else
+    {
+      g.DrawLine(border.WithOpacity(.4f), notesRow.L, notesRow.MH(), notesRow.R, notesRow.MH());
+    }
+
+    // Right panel: 12-pitch-class chroma bars on top + recent chord history below.
+    const IRECT panel(kHistoryL, grid_layout::visualizationTop, grid_layout::visualizationRight, grid_layout::visualizationBottom);
+    VisualizationBackground(g, panel);
+
+    const IRECT chromaPlot(panel.L + 16, panel.T + 26, panel.R - 16, panel.T + 128);
+    g.DrawText(Text(12.f, muted), "Pitch-class activity (Orange = root · Blue = bass · Green = chord tone)",
+               IRECT(panel.L + 16, panel.T + 6, panel.R - 16, panel.T + 22));
+    g.DrawLine(border.WithOpacity(.45f), chromaPlot.L, chromaPlot.B, chromaPlot.R, chromaPlot.B);
+
+    std::array<int, 12> pcRoles{}; // 0 = none, 1 = chord tone, 2 = bass, 3 = root
+    for (size_t i = 0; i < chord.noteCount; ++i)
+    {
+      const int pc = chord.notes[i].midi % 12;
+      const int r = chord.notes[i].role == grid_chord::NoteRole::Root ? 3
+                  : chord.notes[i].role == grid_chord::NoteRole::Bass ? 2 : 1;
+      pcRoles[pc] = std::max(pcRoles[pc], r);
+    }
+
+    const float colW = chromaPlot.W() / 12.f;
+    for (int pc = 0; pc < 12; ++pc)
+    {
+      const float cx = chromaPlot.L + pc * colW;
+      const float barL = cx + 4.f, barR = cx + colW - 4.f;
+      const float level = std::max(snap.chroma[pc], pcRoles[pc] > 0 ? .28f : 0.f);
+      const IColor barColor = pcRoles[pc] == 3 ? ampColor
+                            : pcRoles[pc] == 2 ? cabColor
+                            : pcRoles[pc] == 1 ? tuneColor : muted.WithOpacity(.45f);
+      g.FillRoundRect(border.WithOpacity(.18f), IRECT(barL, chromaPlot.T, barR, chromaPlot.B), 2.f);
+      if (level > .02f)
+      {
+        const float top = chromaPlot.B - std::clamp(level, 0.f, 1.f) * chromaPlot.H();
+        g.FillRoundRect(barColor.WithOpacity(pcRoles[pc] > 0 ? .75f : .35f), IRECT(barL, top, barR, chromaPlot.B), 2.f);
+      }
+      g.DrawText(Text(12.f, pcRoles[pc] > 0 ? barColor : muted, EAlign::Center),
+                 grid_chord::PcName(pc), IRECT(cx, chromaPlot.B + 3, cx + colW, chromaPlot.B + 19));
+    }
+
+    // Recent chord history strip along the bottom of the right panel.
+    const IRECT recentHeader(panel.L + 16, panel.B - 58, panel.R - 16, panel.B - 42);
+    g.DrawText(Text(12.f, muted), "Recent chords", recentHeader);
+    const IRECT recentRow(panel.L + 16, panel.B - 38, panel.R - 16, panel.B - 12);
+    if (snap.recentCount > 0)
+    {
+      const size_t maxShown = std::min<size_t>(snap.recentCount, 6);
+      const float slotW = (recentRow.W() - (maxShown - 1) * 6.f) / static_cast<float>(maxShown);
+      for (size_t i = 0; i < maxShown; ++i)
+      {
+        const float rx = recentRow.L + i * (slotW + 6.f);
+        const IRECT pill(rx, recentRow.T, rx + slotW, recentRow.B);
+        const bool newest = i == 0;
+        g.FillRoundRect(newest ? accent.WithOpacity(.14f) : surface, pill, 3.f);
+        g.DrawRoundRect(newest ? accent.WithOpacity(.65f) : border.WithOpacity(.6f), pill, 3.f);
+        g.DrawText(Text(12.f, newest ? accent : text.WithOpacity(.8f), EAlign::Center),
+                   snap.recentChords[i].c_str(), pill.GetHPadded(-3.f));
+      }
+    }
+    else
+    {
+      g.DrawText(Text(12.f, muted.WithOpacity(.65f)), "Played chords appear here.", recentRow);
+    }
+
+    const char* footer = snap.mode == grid_chord::Mode::Arpeggio
+      ? "Arpeggio: pick notes one by one; pause briefly before the next chord."
+      : snap.mode == grid_chord::Mode::Strum
+      ? "Strum: polyphonic chord estimation from clean input."
+      : "Auto: strum chords or arpeggiate slowly on clean input.";
+    g.DrawText(Text(13.f, muted), footer, IRECT(24, panel.B - 20, kLeftR, panel.B + 3));
+  }
+
+  bool mChordView = false;
+  ModePillButton* mTunerTab = nullptr;
+  ModePillButton* mChordsTab = nullptr;
+  IControl* mHistoryHelp = nullptr;
+  IControl* mMuteToggle = nullptr;
+  IControl* mRefKnob = nullptr;
+  grid_ui::Button* mChordModeBtn = nullptr;
+  ModePillButton* mChordHoldBtn = nullptr;
+  grid_ui::Button* mChordClearBtn = nullptr;
 };

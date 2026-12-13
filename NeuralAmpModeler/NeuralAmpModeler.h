@@ -131,6 +131,15 @@ public:
   ImpulseProbe& GetImpulseProbe() { return mImpulseProbe; }
   auto TunerHistory() const { return mTuner.ReadHistory(); }
   double TunerFrequency() const { return mTuner.Frequency(); }
+  void SetChordAnalyzerActive(bool active) { mTuner.SetChordActive(active); }
+  bool IsChordAnalyzerActive() const { return mTuner.ChordActive(); }
+  void SetChordDetectionMode(grid_chord::Mode mode) { mTuner.SetChordMode(mode); }
+  grid_chord::Mode ChordDetectionMode() const { return mTuner.ChordMode(); }
+  void SetChordHold(bool hold) { mTuner.SetChordHold(hold); }
+  bool IsChordHold() const { return mTuner.ChordHold(); }
+  void SetChordReference(double referenceHz) { mTuner.SetChordReference(referenceHz); }
+  void ClearChords() { mTuner.ClearChords(); }
+  grid_chord::Snapshot ReadChords() const { return mTuner.ReadChords(); }
   void StorePerformanceScene(size_t scene);
   void RecallPerformanceScene(size_t scene);
   void ClearPerformanceScene(size_t scene);

@@ -507,9 +507,10 @@ inline const Preset digitalDelay[]{
   {"Lo-fi echoes", {{U(uDigitalDelayVoice), 2.}, {U(uDelayTime), 380.}, {U(uDelayFeedback), 47.},
     {U(uDelayMotion), 8.}, {U(uDelayMix), 30.}}},
   {"Bright rhythmic triplets", {{U(uDigitalDelayVoice), 0}, {U(uTempoSync), 1}, {U(uTempoDivision), 2},
-    {U(uDelayFeedback), 32}, {U(uDelayTone), 8100}, {U(uDelayMix), 24}}},
-  {"Dark rack ping-pong", {{U(uDigitalDelayVoice), 1}, {U(uTempoSync), 1}, {U(uTempoDivision), 3}, {U(uDelayPingPong), 1},
-    {U(uDelayMotion), 32}, {U(uDelayFeedback), 39}, {U(uDelayTone), 4400}, {U(uDelayMix), 24}}},
+    {U(uDelayTimeChange), 1}, {U(uDelayFeedback), 32}, {U(uDelayTone), 8100}, {U(uDelayMix), 24}}},
+  {"Dark rack ping-pong", {{U(uDigitalDelayVoice), 1}, {U(uTempoSync), 1}, {U(uTempoDivision), 3},
+    {U(uDelayTimeChange), 1}, {U(uDelayPingPong), 1}, {U(uDelayMotion), 32}, {U(uDelayFeedback), 39},
+    {U(uDelayTone), 4400}, {U(uDelayMix), 24}}},
 };
 inline const Preset analogDelay[]{
   {"Warm lead repeats", {{U(uDelayTime), 420.}, {U(uDelayFeedback), 35.}, {U(uDelayTone), 3200.}, {U(uDelayCharacter), 40.}, {U(uDelayMix), 30.}}},
@@ -704,7 +705,7 @@ inline const Preset airPlate[]{
   {"Soft-focus arpeggios", {{U(uAirPlateSustain), 55.}, {U(uAirPlateResolution), 65.}, {U(uAirPlatePredelay), 8.},
     {U(uAirPlateLowCut), 95.}, {U(uAirPlateMix), 24.}}},
   {"Big bright plate", {{U(uAirPlateSustain), 84.}, {U(uAirPlatePredelay), 64.},
-    {U(uAirPlateLowCut), 265.}, {U(uAirPlateMix), 27.}, {U(uAirPlateOutput), 1.2}}},
+    {U(uAirPlateLowCut), 265.}, {U(uAirPlateMix), 27.}}},
   {"Short synth plate", {{U(uAirPlateSustain), 21}, {U(uAirPlatePredelay), 4}, {U(uAirPlateLowCut), 65},
     {U(uAirPlateMix), 16}}},
   {"Wide-spaced vintage plate", {{U(uAirPlateSustain), 62}, {U(uAirPlateResolution), 37}, {U(uAirPlatePredelay), 21},

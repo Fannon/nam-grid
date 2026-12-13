@@ -12,6 +12,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Expanded and retuned factory module presets for guitar, bass, keys/synths and multi-FX use, including full 14-style coverage on **Pedal Drive**, Studio-headroom recipes on **Tape** and **Console Colour**, calibrated **Smooth/Punch Compressor** and **Wah** levels, and fixes for **Pitch Delay**, **Granular Delay**, **Juno Chorus** and **Spring Reverb**.
 - DSP polish: smoothed **Pedal Plate / Guitar Hall / Galactic Space** `Resolution` automation across `100%`, removed headroom-switch transients on **Tape**, bypassed oversampling at `Mix 0%` on **Tape** and **Console Colour**, cleared detector state when **Outboard Channel** `Compress` is `0%`, switched **Pedal Drive** `Level match` to dB-linear interpolation, and normalized **LoFi Tape Machine** hiss across project sample rates (hiss is quieter at 96/192 kHz in existing rigs to match 48 kHz).
 
+- **VST3** now flushes extremely quiet subnormal samples during float conversion and host bypass to avoid unnecessary CPU work on fading signals.
+
 - Tightened margins and pane spacing on the library browser (modules, NAM captures, IR files and rig presets), Modulation and Settings pages, giving more space to folders, search results, details, modulation destinations and library folder lists.
 
 - **Pedal Plate** and **Guitar Hall** keep more of the pick's high harmonics as the reverb fades. Existing rigs can have brighter, fuller tails, especially at long Sustain.

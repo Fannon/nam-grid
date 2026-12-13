@@ -217,6 +217,12 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
             add_ctest('aliasing')
             continue
 
+        if name in ('vst3_denormal_probe.cpp', 'iplug2-vst3-process-denormals.patch') and platform == 'win32':
+            add_target('nam-grid-vst3')
+            add_target('nam-vst3-denormal-probe')
+            add_ctest('vst3-denormal-probe')
+            continue
+
         if name == 'Float32DenormalClapTests.h' or name == 'iplug2-process-denormals.patch':
             add_target('nam-grid-clap')
             add_target('nam-clap-smoke')

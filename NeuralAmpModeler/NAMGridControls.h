@@ -3911,9 +3911,9 @@ private:
     if (hasProfileDynamics || mNamProfileHasFreq)
     {
       if (info.hasInput)
-        detail.SetFormatted(120, "Calibrated %.1f dBu | Orange: gain/spectrum | Purple: THD | White: drive | Teal: profile | Pink: post EQ", info.input);
+        detail.SetFormatted(120, "Calibrated %.1f dBu | Orange: gain/spectrum | Purple: THD | White: drive | Shaded: profile | Pink: post EQ", info.input);
       else
-        detail.Set("Orange: gain & spectrum | Purple: THD | White: live drive | Teal: profile | Pink: post EQ");
+        detail.Set("Orange: gain & spectrum | Purple: THD | White: live drive | Shaded: profile | Pink: post EQ");
     }
     else if (info.hasInput)
       detail.SetFormatted(96, "Peak levels 0 to -60 dBFS | calibrated %.1f dBu | Pink: post EQ", info.input);
@@ -4097,7 +4097,7 @@ private:
     else
       DrawTransferScatter(g, leftBox, color, -60.f);
 
-    // Right panel: Live output spectrum (orange) + ghosted NAM profile tone (teal) + Post-EQ (pink).
+    // Right panel: Shaded NAM profile backdrop + live output spectrum (orange) + Post-EQ (pink).
     const IRECT eqChart(eqPlot.L, eqPlot.T, eqPlot.R, hasProfileDynamics ? eqPlot.B - 13.f : eqPlot.B);
     const std::array<double, 6> namEqKey{rate, eqValue(0), eqValue(1), eqValue(2), eqValue(3), eqValue(4)};
     if (namEqKey != mNamEQKey)
@@ -4132,25 +4132,43 @@ private:
     for (float db : mNamEQCurve)
       if (db > -36.f) eqRange = std::max(eqRange, std::min(36.f, 6.f * std::ceil(std::abs(db) / 6.f)));
 
-    DrawSignalSpectrum(g, eqChart);
-
-    // Ghosted NAM profile frequency curve (normalized to 0 dB at 1 kHz, teal).
+    // Subtle shaded NAM profile frequency backdrop (normalized to 0 dB at 1 kHz, neutral white tint).
     if (mNamProfileHasFreq)
     {
-      g.PathClear();
-      bool drawing = false, hasPoints = false;
-      for (size_t i = 0; i < mNamProfileFreq.size(); ++i)
+      const auto xAtIdx = [&](size_t idx) {
+        return eqChart.L + eqChart.W() * static_cast<float>(idx) / 384.f;
+      };
+      const auto yAtDb = [&](float db) {
+        return eqChart.B - eqChart.H() * static_cast<float>(std::clamp((db + eqRange) / (2.f * eqRange), 0.f, 1.f));
+      };
+      size_t i = 0;
+      while (i < mNamProfileFreq.size())
       {
-        const float db = mNamProfileFreq[i];
-        if (!std::isfinite(db)) { drawing = false; continue; }
-        const float x = eqChart.L + eqChart.W() * static_cast<float>(i) / 384.f;
-        const float y = eqChart.B - eqChart.H() * static_cast<float>(std::clamp((db + eqRange) / (2.f * eqRange), 0.f, 1.f));
-        if (drawing) g.PathLineTo(x, y);
-        else g.PathMoveTo(x, y);
-        drawing = hasPoints = true;
+        while (i < mNamProfileFreq.size() && !std::isfinite(mNamProfileFreq[i])) ++i;
+        if (i >= mNamProfileFreq.size()) break;
+        const size_t segStart = i;
+        while (i < mNamProfileFreq.size() && std::isfinite(mNamProfileFreq[i])) ++i;
+        const size_t segEnd = i - 1;
+        if (segEnd > segStart)
+        {
+          g.PathClear();
+          g.PathMoveTo(xAtIdx(segStart), eqChart.B);
+          for (size_t k = segStart; k <= segEnd; ++k)
+            g.PathLineTo(xAtIdx(k), yAtDb(mNamProfileFreq[k]));
+          g.PathLineTo(xAtIdx(segEnd), eqChart.B);
+          g.PathClose();
+          g.PathFill(IPattern(accent.WithOpacity(.09f)));
+
+          g.PathClear();
+          g.PathMoveTo(xAtIdx(segStart), yAtDb(mNamProfileFreq[segStart]));
+          for (size_t k = segStart + 1; k <= segEnd; ++k)
+            g.PathLineTo(xAtIdx(k), yAtDb(mNamProfileFreq[k]));
+          g.PathStroke(IPattern(accent.WithOpacity(.20f)), 1.f);
+        }
       }
-      if (hasPoints) g.PathStroke(tuneColor.WithOpacity(.55f), 1.25f);
     }
+
+    DrawSignalSpectrum(g, eqChart);
 
     // Distinct pink Post-EQ curve (matches EQ modules, clearly separated from orange spectrum).
     PlotCurve(g, eqChart, [&](double x) {

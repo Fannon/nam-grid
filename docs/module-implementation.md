@@ -137,6 +137,9 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   implemented. Grain window oscillators rotate by the current pitch increment and
   re-anchor to the exact phase at wraps and periodically during steady rotation.
   At small increments the rotation uses bounded sine and cosine polynomial terms.
+  A second-order low-pass gradually joins the two existing pre-shift poles above one
+  octave to suppress foldback. The tank and grain delay buffers use power-of-two
+  rings for branchless wrapping of cubic tap reads.
 - **Juno Chorus** is an original rate-scaled implementation informed by the Juno-60 BBD
   measurements of the MIT Junologue project: fixed 0.513/0.863 Hz triangle LFOs and a
   1.66–5.35 ms delay. **Flanger** adds `Jet +` and `Jet -` header modes that sweep

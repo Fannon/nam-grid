@@ -163,6 +163,7 @@ public:
     mRate = std::max(1., rate);
     mWindow = std::max(64, static_cast<int>(mRate * windowSeconds));
     mJitter = std::max(0., mRate * jitterSeconds);
+    mPowerDelay = .5 * (mWindow + mJitter);
     for (auto& line : mLine)
       line.Reset(mWindow + static_cast<int>(mJitter) + 8);
     mPhase[0] = 0.;
@@ -224,13 +225,14 @@ public:
       // A wrap moves the read across the whole window, where the window is silent.
       if (std::abs(phase - mLast[ch][g]) > .5) mOffset[ch][g] = Random(ch) * mJitter;
       mLast[ch][g] = phase;
-      sum += window[g] * mLine[ch].ReadSmooth(std::max(1., phase * mWindow + mOffset[ch][g]));
+      const double delay = std::max(1., phase * mWindow + mOffset[ch][g]);
+      sum += window[g] * (delay < 2. ? mLine[ch].ReadInRange(delay) : mLine[ch].ReadCubicInRange(delay));
     }
     // Grains that happen to read coherent audio sum louder, by up to 1.63x. Inside
     // a feedback loop that would grow, so the output power follows the input
     // power over a few grains and never exceeds it.
     // Compare with the input the grains read on average, half a window plus half the jitter ago.
-    const double read = mLine[ch].Read(.5 * (mWindow + mJitter));
+    const double read = mLine[ch].ReadInRange(mPowerDelay);
     mInPower[ch] = grid_fx::Flush(read * read + mPowerSmoothing * (mInPower[ch] - read * read));
     mOutPower[ch] = grid_fx::Flush(sum * sum + mPowerSmoothing * (mOutPower[ch] - sum * sum));
     // The estimates follow power over 50 ms; refreshing the gain every 16 samples is enough.
@@ -297,9 +299,9 @@ private:
     seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
     return (seed >> 8) * (1. / 16777216.);
   }
-  std::array<grid_fx::DelayLine, 2> mLine;
+  std::array<grid_fx::BasicDelayLine<double, true>, 2> mLine;
   std::array<grid_fx::Memo, 2> mTarget;
-  double mRate = 48000., mSmoothing = 0., mJitter = 0., mPhase[2]{};
+  double mRate = 48000., mSmoothing = 0., mJitter = 0., mPowerDelay = 0., mPhase[2]{};
   std::array<std::array<double, kGrains>, 2> mOffset{}, mLast{};
   // 1/sqrt(1.5): unity power for incoherent grains.
   static constexpr double kIncoherent = .816496580927726;
@@ -364,6 +366,7 @@ public:
     mRise = 1.; mMakeup = 1.;
     mLastDecay = mLastDamp = mLastFreeze = mLastSetDensity = mLastSetTau = -1.;
     mLastPitch = std::numeric_limits<double>::quiet_NaN();
+    mAntiAlias = {};
   }
   void Process(double* l, double* r, int n, const UtilityControls& c, bool draining = false)
   {
@@ -395,9 +398,20 @@ public:
           // Shifting up moves content above Nyquist: band-limit the shifted lines first.
           const double ratio = std::exp2(std::max(0., v[3]) / 12.);
           const double g = std::tan(grid_fx::pi * std::min(16000., .42 * mRate / ratio) / mRate);
-          const double aliasG = g / (1. + g);
-          mTank[0].aliasG = aliasG;
-          mTank[1].aliasG = aliasG;
+          mAntiAlias.pole = g / (1. + g);
+          // The two broad poles voice the octave layers. Above an octave,
+          // blend in an additional two-pole filter as harmonics approach the
+          // input limit for upshifting without folding.
+          const double weight = std::clamp((v[3] - 12.) / 5., 0., 1.);
+          if (weight == 0. && mAntiAlias.weight > 0.)
+            for (auto& tank : mTank) tank.aliasExtra = {};
+          mAntiAlias.weight = weight;
+          if (weight > 0.)
+          {
+            const double extra = std::tan(grid_fx::pi * std::min(16000., .30 * mRate / ratio) / mRate);
+            mAntiAlias.g = extra;
+            mAntiAlias.a = 1. / (1. + extra * (extra + 1.4142135623730951));
+          }
         }
         const bool decayDirty = v[1] != mLastDecay || mFreeze != mLastFreeze;
         const bool dampDirty = v[2] != mLastDamp || mFreeze != mLastFreeze;
@@ -414,6 +428,7 @@ public:
               // it the tail decays at kHighDecayRatio of Decay, at any Decay. A fixed
               // low-pass per pass instead capped long tails, most of all in the mids.
               tank.highRatio[j] = std::pow(tank.feedback[j], 1. / kHighDecayRatio - 1.);
+              tank.lowRatio[j] = 1. - tank.highRatio[j];
             }
           }
           if (dampDirty)
@@ -480,12 +495,12 @@ public:
       }
       else // Open, so raising Bloom during a note does not cut the tank input.
         mSwell = {mPeak, mPeak};
-      const double wetL = kOutput * mTank[0].Process(inputL, share, v[3], diffusionScale, drain);
+      const double wetL = kOutput * mTank[0].Process(inputL, share, v[3], diffusionScale, mAntiAlias, drain);
       const double mix = v[0] * .01;
       l[i] = mMixLaw.Apply(dryL + mix * (wetL - dryL), dryL, mix, 1.);
       if (r)
       {
-        const double wetR = kOutput * mTank[1].Process(inputR, share, v[3], diffusionScale, drain);
+        const double wetR = kOutput * mTank[1].Process(inputR, share, v[3], diffusionScale, mAntiAlias, drain);
         r[i] = mMixLaw.Apply(dryR + mix * (wetR - dryR), dryR, mix, 1.);
       }
     }
@@ -505,22 +520,27 @@ private:
   // Treble above Damping decays at this share of Decay (the Hall and Room ratio).
   static constexpr double kHighDecayRatio = .35;
   grid_fx::MixLaw mMixLaw;
+  struct AntiAlias
+  {
+    double pole = 0., weight = 0., g = 0., a = 0.;
+  };
+  AntiAlias mAntiAlias;
   struct Tank
   {
     static constexpr std::array<int, 4> kShifted{0, 3, 5, 6};
-    std::array<grid_fx::DelayLine, 8> line;
+    std::array<grid_fx::BasicDelayLine<double, true>, 8> line;
     std::array<grid_reverb::Allpass, 4> diffuser;
-    std::array<double, 8> length{}, lengthSamples{}, damp{}, feedback{}, highRatio{}, loopLow{};
+    std::array<double, 8> length{}, lengthSamples{}, damp{}, feedback{}, highRatio{}, lowRatio{}, loopLow{};
     std::array<double, 8> lfoCos{}, lfoSin{}, stepCos{}, stepSin{};
     std::array<double, 4> shiftLow{};
     // Loop DC blocker, and the one-pole that darkens every pitched pass.
     double dcCut = 0., shiftPole = 0.;
     std::array<double, 4> diffuserSamples{};
     std::array<PitchShifter, 2> shifter;
-    std::array<std::array<double, 2>, 4> alias{}, crossPower{};
+    std::array<std::array<double, 2>, 4> alias{}, aliasExtra{}, crossPower{};
     std::array<double, 4> crossGain{1., 1., 1., 1.}, crossGainTarget{1., 1., 1., 1.};
     uint32_t counter = 0;
-    double damping = 0., modDepth = 0., live = 1., aliasG = 1., powerSmoothing = 0., crossSmooth = 0., mRate = 48000.;
+    double damping = 0., modDepth = 0., live = 1., powerSmoothing = 0., crossSmooth = 0., mRate = 48000.;
     // Density: input diffuser coefficient and the butterfly rotation (cos, sin).
     double diffusion = .6, mixC = .7071067811865476, mixS = .7071067811865476;
     bool fullMix = true;
@@ -553,7 +573,7 @@ private:
       shifter[1].Reset(mRate, .1, .5, .02);
       shifter[0].Stagger(grainOffset + .125);
       shifter[1].Stagger(grainOffset + .375);
-      alias = {};
+      alias = aliasExtra = {};
       loopLow = {};
       shiftLow = {};
       dcCut = 1. - std::exp(-2. * grid_fx::pi * 5. / mRate);
@@ -564,7 +584,8 @@ private:
       powerSmoothing = std::exp(-1. / (.05 * mRate));
       crossSmooth = 1. - std::exp(-1. / (.005 * mRate));
     }
-    double Process(double input, double share, double semitones, double diffusionScale, double drain = 1.)
+    double Process(double input, double share, double semitones, double diffusionScale,
+                   const AntiAlias& antiAlias, double drain)
     {
       for (int j = 0; j < 4; ++j)
         input = diffuser[j].Tick(input, diffuserSamples[j] * diffusionScale, diffusion);
@@ -589,9 +610,10 @@ private:
           }
           motion = modDepth * lfoSin[j];
         }
-        const double tap = line[j].ReadSmooth(lengthSamples[j] + motion);
+        const double delay = lengthSamples[j] + motion;
+        const double tap = delay >= 2. ? line[j].ReadCubicInRange(delay) : line[j].Read(delay);
         damp[j] = grid_fx::Flush(tap + damping * (damp[j] - tap));
-        double shelved = highRatio[j] * tap + (1. - highRatio[j]) * damp[j];
+        const double shelved = highRatio[j] * tap + lowRatio[j] * damp[j];
         // The grains add a little DC on every pitched pass; without a blocker in the
         // loop it built up to a fifth of the tail's level. 5 Hz keeps low notes' decay.
         loopLow[j] = grid_fx::Flush(loopLow[j] + dcCut * (shelved - loopLow[j]));
@@ -614,9 +636,20 @@ private:
         double x = taps[kShifted[k]];
         for (auto& state : alias[k])
         {
-          const double low = state + aliasG * (x - state);
-          state = grid_fx::Flush(low + aliasG * (x - state));
+          const double low = state + antiAlias.pole * (x - state);
+          state = grid_fx::Flush(low + antiAlias.pole * (x - state));
           x = low;
+        }
+        if (antiAlias.weight > 0.)
+        {
+          // A trapezoidal Butterworth section keeps its integrator states
+          // continuous when the cutoff follows the pitch glide.
+          auto& [first, second] = aliasExtra[k];
+          const double band = antiAlias.a * (first + antiAlias.g * (x - second));
+          const double low = second + antiAlias.g * band;
+          first = grid_fx::Flush(2. * band - first);
+          second = grid_fx::Flush(2. * low - second);
+          x += antiAlias.weight * (low - x);
         }
         if (share < 1.e-6)
         {

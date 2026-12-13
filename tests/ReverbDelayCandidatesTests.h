@@ -288,7 +288,7 @@ void TestReverbDelayCandidates()
       maxJump = std::max(maxJump, std::abs(jl[i] - jl[i - 1]));
     assert(maxJump < .05);
   }
-  // Pedal Plate should build a dense wet onset across the tank clock range.
+  // Pedal Plate should build a dense wet onset and smooth late tail across the tank clock range.
   // Sparse reflections occupy fewer samples above each window's local RMS.
   for (const double sampleRate : {48000., 96000.})
     for (const double resolution : {25., 100.})
@@ -298,12 +298,13 @@ void TestReverbDelayCandidates()
       UtilityControls c;
       c.airPlate = {0., 50., resolution, 0., 100., 100., 0.};
       const int window = static_cast<int>(sampleRate * .005);
-      std::vector<double> left(16 * window), right(left.size());
+      std::vector<double> left(40 * window), right(left.size());
       left[0] = right[0] = .25;
       plate.Process(left.data(), right.data(), static_cast<int>(left.size()), c);
 
-      int above = 0;
+      int aboveEarly = 0, aboveLate = 0;
       for (const auto* channel : {&left, &right})
+      {
         for (int first = 4 * window; first < 16 * window; first += window)
         {
           double energy = 0.;
@@ -311,9 +312,33 @@ void TestReverbDelayCandidates()
             energy += (*channel)[i] * (*channel)[i];
           const double rms = std::sqrt(energy / window);
           for (int i = first; i < first + window; ++i)
-            above += std::abs((*channel)[i]) > rms;
+            aboveEarly += std::abs((*channel)[i]) > rms;
         }
-      assert(above > .22 * (24 * window));
+        for (int first = 16 * window; first < 40 * window; first += window)
+        {
+          double energy = 0.;
+          for (int i = first; i < first + window; ++i)
+            energy += (*channel)[i] * (*channel)[i];
+          const double rms = std::sqrt(energy / window);
+          for (int i = first; i < first + window; ++i)
+            aboveLate += std::abs((*channel)[i]) > .75 * rms;
+        }
+      }
+      double m2 = 0., m4 = 0.;
+      const int kFirst = 10 * window, kLast = 40 * window;
+      for (const auto* channel : {&left, &right})
+        for (int i = kFirst; i < kLast; ++i)
+        {
+          const double x2 = (*channel)[i] * (*channel)[i];
+          m2 += x2;
+          m4 += x2 * x2;
+        }
+      const int kCount = 2 * (kLast - kFirst);
+      const double mean2 = m2 / kCount;
+      const double kurtosis = (m4 / kCount) / (mean2 * mean2);
+      assert(aboveEarly > .275 * (24 * window));
+      assert(aboveLate > .42 * (48 * window));
+      assert(kurtosis < 3.85);
     }
 
   // Wet-tail level remains comparable across rates. Rate comparisons use

@@ -22,6 +22,8 @@ public:
     {
       mPlateDiffusion[0].Reset(mBaseClock, .0013, .0017);
       mPlateDiffusion[1].Reset(mBaseClock, .0043, .0053, -grid_fx::pi * .25);
+      for (int i = 0; i < 8; ++i)
+        mPlateLoopDiff[i].Reset(mBaseClock, 1.65 * kPlateLoopDiff[i] + .004);
     }
     for (int i = 0; i < 8; ++i) mLines[i].Reset(mBaseClock, 1.65 * mTime[i] + .006);
     for (int ch = 0; ch < 2; ++ch)
@@ -79,11 +81,25 @@ public:
     for (int i = 0; i < 8; ++i)
     {
       const double seconds = mTime[i] * spacing;
-      mDelay[i] = std::round(seconds * clock);
-      mGain[i] = std::pow(.001, seconds / decay);
+      const double gain = std::pow(.001, seconds / decay);
       // Shorten the bass and treble independently of the mid-band tail.
-      mBassLoss[i] = 1. - std::pow(mGain[i], mVoice == Voice::Plate ? .70 : .35);
-      mHighLoss[i] = 1. - std::pow(mGain[i], mVoice == Voice::Space ? 1.60 : 1.20);
+      mBassLoss[i] = 1. - std::pow(gain, mVoice == Voice::Plate ? .70 : .35);
+      mHighLoss[i] = 1. - std::pow(gain, mVoice == Voice::Space ? 1.60 : 1.20);
+      if (mVoice == Voice::Plate)
+      {
+        const double diffDelay = std::max(1., std::round(kPlateLoopDiff[i] * spacing * clock));
+        const double diffSeconds = diffDelay / clock;
+        mPlateLoopDelay[i] = diffDelay;
+        mPlateLoopGain[i] = std::pow(.001, diffSeconds / decay);
+        const double lineSeconds = std::max(.002, seconds - diffSeconds);
+        mDelay[i] = std::round(lineSeconds * clock);
+        mGain[i] = std::pow(.001, lineSeconds / decay);
+      }
+      else
+      {
+        mDelay[i] = std::round(seconds * clock);
+        mGain[i] = gain;
+      }
     }
     for (int ch = 0; ch < 2; ++ch)
     {
@@ -158,6 +174,9 @@ private:
     }
     // Balanced injection and readout signs keep the field wide. The
     // Householder transform is orthogonal before the two damping shelves.
+    // Plate inserts a short whole-sample allpass inside each loop to multiply
+    // late echo density while splitting the calibrated RT60 decay cleanly.
+    static constexpr Field kPlateLoopCoeff{.58, -.54, .56, -.57, .55, -.59, .57, -.56};
     for (int i = 0; i < 8; ++i)
     {
       double x = feedback[i] - .25 * sum;
@@ -165,7 +184,10 @@ private:
       x += mHighLoss[i] * (LowPass(x, mHigh[i], mTonePole) - x);
       const int source = (i >> 1) & 1;
       const double send = (i & 4 ? -mSend : mSend) * input[source];
-      mLines[i].Push(send + live * mGain[i] * x);
+      double lineIn = send + live * mGain[i] * x;
+      if (mVoice == Voice::Plate)
+        lineIn = mPlateLoopDiff[i].Tick(lineIn, mPlateLoopDelay[i], kPlateLoopCoeff[i], mPlateLoopGain[i]);
+      mLines[i].Push(lineIn);
     }
     if (mVoice == Voice::Space)
       for (int ch = 0; ch < 2; ++ch)
@@ -179,14 +201,16 @@ private:
     if (phase >= 2. * grid_fx::pi) phase -= 2. * grid_fx::pi;
   }
 
+  inline static constexpr Field kPlateLoopDiff{.0023, .0029, .0031, .0037, .0043, .0047, .0053, .0061};
   inline static constexpr std::array<Field, 3> times{{
     {.0137, .0173, .0221, .0259, .0301, .0329, .0371, .0419},
     {kHallFirstTankDelay, .0389, .0473, .0539, .0647, .0731, .0839, .0973},
     {.0863, .1031, .1217, .1429, .1643, .1891, .2197, .2519},
   }};
   Voice mVoice = Voice::Plate;
-  Field mTime{}, mDelay{}, mGain{}, mBassLoss{}, mHighLoss{}, mLow{}, mHigh{};
+  Field mTime{}, mDelay{}, mGain{}, mPlateLoopDelay{}, mPlateLoopGain{}, mBassLoss{}, mHighLoss{}, mLow{}, mHigh{};
   std::array<MovingDelay, 8> mLines;
+  std::array<Allpass, 8> mPlateLoopDiff;
   std::array<std::array<Allpass, 2>, 2> mDiffusers;
   std::array<StereoAllpass, 2> mPlateDiffusion;
   std::array<Stereo, 2> mPlateDiffusionTime{};

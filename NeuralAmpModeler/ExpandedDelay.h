@@ -409,11 +409,17 @@ public:
         mRatio = std::exp2(option(uEchoInterval) / 12.);
         if (pitch || granular)
         {
-          // Shimmer reads the line at Interval and an octave above that.
-          const double fastest = pitch && mMode == 2 ? std::max(mRatio, 1. / mRatio)
+          // Granular Shimmer reads at Interval and an octave above it. In
+          // Stereo Octaves, each voice only needs protection for its own rate.
+          const bool octaves = pitch && mMode == 2;
+          const int voices = octaves ? 2 : channels;
+          for (int ch = 0; ch < voices; ++ch)
+          {
+            const double fastest = octaves && ch == 1 ? 1. / mRatio
                                  : granular && mMode == kGrainShimmer ? 2. * mRatio : mRatio;
-          const double cutoff = std::min(tone, .39 * mRate / std::max(1., fastest));
-          for (int ch = 0; ch < channels; ++ch) mChannel[ch].pitchFilter.Configure(cutoff, mRate);
+            const double cutoff = std::min(tone, .39 * mRate / std::max(1., fastest));
+            mChannel[ch].pitchFilter.Configure(cutoff, mRate);
+          }
         }
         if (fx && mMode < 2) ConfigureSweep();
       }
@@ -485,20 +491,23 @@ public:
           if (mPitchHold > 0) --mPitchHold;
           else mPitchGain += std::clamp(pitchTarget - mPitchGain, -transition, transition);
           const double a = mChannel[0].pitchFilter.Tick(pitchFeed[0]);
-          const double b = right ? mChannel[1].pitchFilter.Tick(pitchFeed[1]) : 0.;
           if (mMode == 2)
           {
-            const double up = mPitch.Tick(a, 0., mRatio, false)[0];
+            // Mono feeds the same echo into both filters before summing the
+            // two pitched voices. Each filter keeps its own history.
+            const double b = mChannel[1].pitchFilter.Tick(pitchFeed[right ? 1 : 0]);
+            const double first = mPitch.Tick(a, 0., mRatio, false)[0];
+            const double second = mRightPitch.Tick(b, 0., 1. / mRatio, false)[0];
             if (right)
-            {
-              shifted[0] = up;
-              shifted[1] = mRightPitch.Tick(b, 0., 1. / mRatio, false)[0];
-            }
+              shifted = {first, second};
             else
-              shifted[0] = .5 * (up + mRightPitch.Tick(a, 0., 1. / mRatio, false)[0]);
+              shifted[0] = .5 * (first + second);
           }
           else
+          {
+            const double b = right ? mChannel[1].pitchFilter.Tick(pitchFeed[1]) : 0.;
             shifted = mPitch.Tick(a, b, mRatio, right != nullptr);
+          }
         }
         for (int ch = 0; ch < channels; ++ch)
         {

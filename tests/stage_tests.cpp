@@ -9,6 +9,10 @@
 #include <string>
 #include <vector>
 
+#if defined(__APPLE__)
+template class dsp::LanczosResampler<double, 1, 12>;
+#endif
+
 thread_local bool tracking = false;
 thread_local int allocations = 0, deletions = 0;
 

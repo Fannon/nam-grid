@@ -79,7 +79,7 @@ private:
   grid_fx::MixLaw mMixLaw;
   grid_fx::DrainRamp mDrain;
   grid_reverb::DiffusionFDN mFDN;
-  grid_reverb::PlateTank mPlate;
+  grid_reverb::DensePlateTank mPlate;
   grid_reverb::CloudTank mCloud;
   std::array<grid_reverb::MovingDelay, 2> mPredelay;
   grid_reverb::Stereo mInputLow{};

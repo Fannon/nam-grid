@@ -105,7 +105,10 @@ private:
 
 // Griesinger/Dattorro two-branch tank, informed by the MIT Clouds implementation.
 // Floating delay storage replaces Clouds' 12-bit, 32 kHz effects engine.
-class PlateTank
+// Granulator's reverb keeps its original fractional reads.
+// Dense Plate uses whole-sample static tank reads and cubic interpolation for its moving taps.
+template <bool densePlate>
+class BasicPlateTank
 {
 public:
   // Nominal travel time through one branch, used for the damping display guide.
@@ -126,6 +129,12 @@ public:
     // A loop-only gain leaves the long tank allpasses ringing beyond Decay.
     // Distribute the same exponential loss over every stored delay instead:
     // a path lasting t seconds loses 60*t/decay dB, even inside an allpass.
+    for (int i = 0; i < 4; ++i)
+    {
+      mInputSamples[i] = mRate * kInput[i] * size;
+      mTankSamples[i] = DelaySamples(kTank[i], size);
+    }
+    for (int ch = 0; ch < 2; ++ch) mLongSamples[ch] = DelaySamples(kLong[ch], size);
     const double loss = size / decay;
     if (loss != mLoss)
     {
@@ -148,18 +157,19 @@ public:
   {
     double input = .5 * (in[0] + in[1]);
     for (int i = 0; i < 4; ++i)
-      input = mInput[i].Tick(input, mRate * kInput[i] * mSize, i < 2 ? .75 : .625, mInputGain[i]);
+      input = mInput[i].Tick(input, mInputSamples[i], i < 2 ? .75 : .625, mInputGain[i]);
     Stereo out{};
     // Read both old tank tails before writing either side.
-    const Stereo old{mLongGain[0] * mLong[0].Read(mRate * kLong[0] * mSize),
-                     mLongGain[1] * mLong[1].Read(mRate * kLong[1] * mSize)};
+    const Stereo old{mLongGain[0] * mLong[0].Read(mLongSamples[0]),
+                     mLongGain[1] * mLong[1].Read(mLongSamples[1])};
     for (int ch = 0; ch < 2; ++ch)
     {
       const double lp = LowPass(old[1 - ch], mLow[ch], mCoefficient);
       double x = input + live * (mHighRatio * old[1 - ch] + (1. - mHighRatio) * lp);
-      const double wobble = mMotion * .0005 * mRate * std::sin(mPhase + ch * 1.5707963267948966);
-      x = mTank[ch*2].Tick(x, mRate * kTank[ch*2] * mSize, wobble, -.7, mTankGain[ch*2]);
-      x = mTank[ch*2+1].Tick(x, mRate * kTank[ch*2+1] * mSize, .5, mTankGain[ch*2+1]);
+      const double wobble = densePlate && mMotion == 0. ? 0. : mMotion * .0005 * mRate * std::sin(mPhase + ch * 1.5707963267948966);
+      constexpr auto interpolation = densePlate ? MovingDelay::Interpolation::Cubic : MovingDelay::Interpolation::Linear;
+      x = mTank[ch*2].Tick<interpolation>(x, mTankSamples[ch*2], wobble, -.7, mTankGain[ch*2]);
+      x = mTank[ch*2+1].Tick(x, mTankSamples[ch*2+1], .5, mTankGain[ch*2+1]);
       // Dattorro-style output: taps spread over both branches' long delays and second
       // allpasses, so the plate is dense within a few tens of milliseconds instead of
       // a few sparse reflections for the first 100 ms. Each tap loses the decay of the
@@ -184,6 +194,12 @@ public:
   bool Clipped() const
   { for (const auto& a : mInput) if (a.Clipped()) return true; for (const auto& a : mTank) if (a.Clipped()) return true; return false; }
 private:
+  double DelaySamples(double seconds, double size) const
+  {
+    const double samples = mRate * seconds * size;
+    if constexpr (densePlate) return std::max(1., std::round(samples));
+    return samples;
+  }
   inline static constexpr std::array<double, 4> kInput{113./32000., 162./32000., 241./32000., 399./32000.};
   inline static constexpr std::array<double, 4> kTank{1653./32000., 2038./32000., 1913./32000., 1663./32000.};
   inline static constexpr Stereo kLong{3411./32000., 4782./32000.};
@@ -197,12 +213,16 @@ private:
   std::array<Allpass, 4> mInput, mTank;
   std::array<grid_fx::DelayLine, 2> mLong;
   Stereo mLow{}, mFeedback{};
-  std::array<double, 4> mTankGain{}, mInputGain{}, mInnerGain{};
+  std::array<double, 4> mTankSamples{}, mInputSamples{}, mTankGain{}, mInputGain{}, mInnerGain{};
+  Stereo mLongSamples{};
   Stereo mLongGain{};
   std::array<std::array<double, 3>, 2> mOwnGain{};
   std::array<std::array<double, 2>, 2> mOtherGain{};
   double mRate = 48000., mSize = 1., mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1., mHighRatio = 0.;
 };
+
+using PlateTank = BasicPlateTank<false>;
+using DensePlateTank = BasicPlateTank<true>;
 
 // Lush stereo allpass-loop reverb. The early/late arrangement is adapted from
 // JPverb; bounds, rates, decay calibration and filtering are NAM Grid specific.
@@ -226,7 +246,7 @@ public:
   }
   void Configure(double size, double decay, double tone, double motion)
   {
-    mSize = size; mCoefficient = Coefficient(tone, mRate); mMotion = motion;
+    mCoefficient = Coefficient(tone, mRate); mMotion = motion;
     const double loopGain = std::pow(.001, PassSeconds(size) / std::max(.001, decay));
     mHighRatio = std::clamp(std::pow(loopGain, 1. / kHighDecayRatio - 1.), 0., 1.);
     // A loop-only gain let the late allpasses ring past short Decay settings, while
@@ -242,7 +262,12 @@ public:
     };
     for (int i = 0; i < 4; ++i) prepare(mEarly[i], mEarlySamples[i], mEarlyGain[i]);
     for (int i = 0; i < 10; ++i) prepare(mLate[i], mLateSamples[i], mLateGain[i]);
-    for (int ch = 0; ch < 2; ++ch) mLongGain[ch] = loss(mRate * LongSeconds(ch, size));
+    for (int ch = 0; ch < 2; ++ch)
+    {
+      const double samples = mRate * LongSeconds(ch, size);
+      mLongSamples[ch] = std::round(samples);
+      mLongGain[ch] = loss(samples);
+    }
   }
   Stereo Tick(Stereo input, double live = 1.)
   {
@@ -253,11 +278,13 @@ public:
     for (int i = 0; i < 10; ++i) wet = mLate[i].Tick(wet, mLateSamples[i], mLateGain[i], .65);
     for (int ch = 0; ch < 2; ++ch)
     {
-      // Whole-sample base preserves calibrated RT60 when Modulation is 0; continuous
-      // fractional offset provides smooth Doppler modulation without 40 ms comb dips.
-      const double base = std::round(mRate * LongSeconds(ch, mSize));
+      // A cubic moving read avoids adding as much high-frequency loss on each pass.
       const double offset = mMotion > 0. ? .0012 * mMotion * mRate * std::sin(mPhase + ch * 1.5707963267948966) : 0.;
-      const double delayed = mLongGain[ch] * mLong[ch].Read(base, offset); mLong[ch].Push(wet[ch]);
+      const double sample = mMotion > 0.
+        ? mLong[ch].Read<MovingDelay::Interpolation::Cubic>(mLongSamples[ch], offset)
+        : mLong[ch].Read(mLongSamples[ch], 0.);
+      const double delayed = mLongGain[ch] * sample;
+      mLong[ch].Push(wet[ch]);
       const double lp = LowPass(delayed, mLow[ch], mCoefficient);
       mFeedback[ch] = mHighRatio * delayed + (1. - mHighRatio) * lp;
       // Output scaled so the wash sits with Plate and Hall (+5.6 dB from 0.7.x).
@@ -282,7 +309,7 @@ private:
   std::array<MovingDelay, 2> mLong;
   std::array<Stereo, 4> mEarlySamples{}, mEarlyGain{};
   std::array<Stereo, 10> mLateSamples{}, mLateGain{};
-  Stereo mFeedback{}, mLow{}, mLongGain{}, mConfigured{-1., -1.};
-  double mRate = 48000., mSize = 1., mCoefficient = 0., mMotion = 0., mPhase = 0.;
+  Stereo mFeedback{}, mLow{}, mLongSamples{}, mLongGain{}, mConfigured{-1., -1.};
+  double mRate = 48000., mCoefficient = 0., mMotion = 0., mPhase = 0.;
 };
 } // namespace grid_reverb

@@ -284,6 +284,7 @@ public:
       ? std::clamp(static_cast<int>(controls.DelayOption(uDigitalDelayVoice)), 0, 2) : 0;
     const double dcCoefficient = std::exp(-2. * grid_fx::pi * 70. / mRate);
     const double envelopeAttack = std::exp(-1. / (.003 * mRate));
+    const bool analog = effect == SlotEffect::AnalogDelay;
     for (int i = 0; i < frames; ++i)
     {
       mMixLaw.Tick(controls.constantDry);
@@ -309,7 +310,7 @@ public:
       const double character = c[3] * .01, mix = c[4] * .01;
       if (mCounter++ % 32 == 0)
       {
-        const double cutoff = effect == SlotEffect::AnalogDelay ? c[2] * (1. - .6 * character) : c[2];
+        const double cutoff = analog ? c[2] * (1. - .6 * character) : c[2];
         mDamping = std::exp(-2. * grid_fx::pi * std::min(cutoff, .4 * mRate) / mRate);
       }
       mCounter %= 32;
@@ -367,9 +368,8 @@ public:
             if (mVoiceMix[v] > 0.)
               read += mVoiceMix[v] * (tank.mConverters[v].Tick(input, capture[v]) - input);
         }
-        tank.mLP = grid_fx::Flush(read + mDamping * (tank.mLP - read));
-        tank.mLP2 = grid_fx::Flush(tank.mLP + mDamping * (tank.mLP2 - tank.mLP));
-        wet[ch] = effect == SlotEffect::AnalogDelay ? tank.mLP2 : tank.mLP;
+        double& playback = analog ? tank.mLP2 : tank.mLP;
+        wet[ch] = playback = grid_fx::Flush(read + mDamping * (playback - read));
         if (effect != SlotEffect::DigitalDelay)
         {
           if (character > 0.)
@@ -395,7 +395,11 @@ public:
         else
         {
           tank.mDC = grid_fx::Flush(loopIn + dcCoefficient * (tank.mDC - loopIn));
-          tank.mLine.Push(loopIn - tank.mDC);
+          double record = loopIn - tank.mDC;
+          // Split the two analog poles around the moving tap so treble is
+          // filtered before fast playback can fold it into the audible band.
+          if (analog) record = tank.mLP = grid_fx::Flush(record + mDamping * (tank.mLP - record));
+          tank.mLine.Push(record);
         }
         const double peak = (1. - ping) * std::abs(x[ch]) + ping * std::max(std::abs(x[0]), std::abs(x[1]));
         tank.mEnv = grid_fx::Flush(peak + (peak > tank.mEnv ? envelopeAttack : envelopeRelease) * (tank.mEnv - peak));

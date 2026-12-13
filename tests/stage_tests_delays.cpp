@@ -4,6 +4,7 @@
 #include "DelayTimeChangeTests.h"
 #include "ExpandedDelayTests.h"
 #include "ExpandedDelayPreviewTests.h"
+#include "AnalogEchoRecordTests.h"
 #include "DigitalDelayVoiceTests.h"
 #include "DSPInvariantsTests.h"
 
@@ -15,6 +16,8 @@ std::vector<StageCase> StageCasesDelays()
     {"delay-time-change", "delays", TestDelayTimeChange},
     {"expanded-delays", "delays", TestExpandedDelays},
     {"expanded-delay-preview", "delays", TestExpandedDelayPreview},
+    {"analog-echo-record-bandwidth", "delays", TestAnalogEchoRecordBandwidth},
+    {"bbd-record-bandwidth", "delays", TestBBDRecordBandwidth},
     {"digital-delay-voice", "delays", TestDigitalDelayVoice},
     {"max-tempo-window", "delays", dsp_invariants::TestMaxTempoWindow},
   };

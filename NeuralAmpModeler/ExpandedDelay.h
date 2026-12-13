@@ -404,6 +404,8 @@ public:
         }
         if (pattern && mMode == 3) tone *= .8;
         mTone = Pole(tone, mRate);
+        // Keep the record filter wider than playback to retain the upper mids.
+        if (analog) mRecordTone = Pole(1.5 * tone, mRate);
         // The low cut thins each pass. Slower settings retain more bass and roll off more treble.
         mLowCut = Pole(tape ? 110. * std::clamp(std::sqrt(420. / ms), .7, 1.4) : 42., mRate);
         mRatio = std::exp2(option(uEchoInterval) / 12.);
@@ -544,6 +546,9 @@ public:
           }
           if (analog)
           {
+            // Bright content outside the clock passband should have less
+            // influence on the compressor that feeds the BBD saturation.
+            send = LowPass(send, channel.recordBand, mRecordTone);
             const double envelope = Envelope(send, channel.compress);
             const double compressed = send / std::sqrt(std::max(.002025, envelope));
             const double drive = .7 + .013 * v[3] + (mMode == 4 ? .8 : 0.);
@@ -593,7 +598,7 @@ private:
     std::array<grid_fx::DelayLine, 4> diffuser;
     expanded_delay::PitchLowPass octaveFilter;
     std::array<double, 4> tapTone{}, tapBass{}, phaser{};
-    double tone = 0., low = 0., dc = 0., inBand = 0., compress = 0., expand = 0.;
+    double tone = 0., low = 0., dc = 0., inBand = 0., recordBand = 0., compress = 0., expand = 0.;
     double sweepIc1 = 0., sweepIc2 = 0., phaserFeedback = 0.;
   };
   const UtilityControls mSpringControls = [] {
@@ -722,7 +727,7 @@ private:
   Stereo mSweepG{}, mAllpass{};
   double mRate = 48000., mModeGain = 1., mTone = 0., mLowCut = 0., mDC = 0.;
   std::array<expanded_delay::TapChange, 4> mTaps;
-  double mCompAttack = 0., mCompRelease = 0.;
+  double mCompAttack = 0., mCompRelease = 0., mRecordTone = 0.;
   expanded_delay::TapeTransport mTransport;
   double mPhase = 0.;
   double mPitchGain = 0., mRatio = 1., mDrumMotion = 0., mLayerGain = 1.;

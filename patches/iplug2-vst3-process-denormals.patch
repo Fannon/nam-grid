@@ -1,0 +1,36 @@
+--- a/IPlug/VST3/IPlugVST3_ProcessorBase.cpp
++++ b/IPlug/VST3/IPlugVST3_ProcessorBase.cpp
+@@ -13,6 +13,9 @@
+ #include "pluginterfaces/vst/ivstmidicontrollers.h"
+ #include "public.sdk/source/vst/vsteventshelper.h"
+ #include "IPlugVST3_ProcessorBase.h"
++#if defined(__SSE__) || defined(_M_AMD64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
++#include <immintrin.h>
++#endif
+
+ using namespace iplug;
+ using namespace Steinberg;
+@@ -421,5 +424,23 @@ void IPlugVST3ProcessorBase::ProcessAudio(ProcessData& data, ProcessSetup& setup
+
+ void IPlugVST3ProcessorBase::Process(ProcessData& data, ProcessSetup& setup, const BusList& ins, const BusList& outs, IPlugQueue<IMidiMsg>& fromEditor, IPlugQueue<IMidiMsg>& fromProcessor, IPlugQueue<SysExData>& sysExFromEditor, SysExData& sysExBuf)
+ {
++  // Flush denormals for the whole callback, including the float32 <-> double conversion
++  // in AttachBuffers/ProcessBuffers and bypass, then restore the host's mode.
++  struct ScopedNoDenormals
++  {
++#if defined(__SSE__) || defined(_M_AMD64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
++    unsigned int mxcsr = _mm_getcsr();
++    ScopedNoDenormals() noexcept { if ((mxcsr & 0x8040u) != 0x8040u) _mm_setcsr(mxcsr | 0x8040u); }
++    ~ScopedNoDenormals() noexcept { if ((mxcsr & 0x8040u) != 0x8040u) _mm_setcsr(mxcsr); }
++#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
++    unsigned long long fpcr = 0;
++    ScopedNoDenormals() noexcept
++    {
++      __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
++      if (!(fpcr & (1ull << 24))) __asm__ volatile("msr fpcr, %0" : : "r"(fpcr | (1ull << 24)));
++    }
++    ~ScopedNoDenormals() noexcept { if (!(fpcr & (1ull << 24))) __asm__ volatile("msr fpcr, %0" : : "r"(fpcr)); }
++#endif
++  } noDenormals;
+   PrepareProcessContext(data, setup);
+   ProcessParameterChanges(data, fromProcessor);

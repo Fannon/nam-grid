@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include "dsp/TapeReadHead.h"
 
 namespace expanded_delay
 {
@@ -43,13 +44,11 @@ public:
     const double drift = mDrift + (mNextDrift - mDrift) * u * u * (3. - 2. * u);
     const double flutter = .8 * std::sin(kTau * mFlutter) + .2 * std::sin(2. * kTau * mFlutter);
     const double offset = kWow * std::sin(kTau * mWow) + kDrift * drift + kFlutter * flutter;
-    const double tap = mTimeMs * .001 * mRate + motion * mRate * offset;
-    // Modulation automation adds its own velocity. Keep even the combined trajectory forward.
-    mTap = mTap < 0. ? tap : std::min(tap, mTap + .99);
+    mHead.Tick(mTimeMs * .001 * mRate + motion * mRate * offset);
   }
 
   double TimeMs() const { return mTimeMs; }
-  double Tap() const { return mTap; }
+  double Tap() const { return mHead.Tap(); }
   static double MotionCents(double ms, double motion)
   {
     // The cubic drift can travel two units per segment, with peak normalized slope 1.5.
@@ -75,7 +74,8 @@ private:
     return static_cast<double>(mSeed) * (2. / 4294967295.) - 1.;
   }
   uint32_t mSeed = 0x51ce7a9du;
-  double mRate = 48000., mTimeMs = -1., mTap = -1., mSlowDown = 0., mSpeedUp = 0.;
+  grid_fx::TapeReadHead mHead;
+  double mRate = 48000., mTimeMs = -1., mSlowDown = 0., mSpeedUp = 0.;
   double mWow = 0., mFlutter = 0., mDriftPhase = 0., mDrift = 0., mNextDrift = 0.;
 };
 }

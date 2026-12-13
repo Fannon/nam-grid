@@ -9,6 +9,7 @@
 #include "ExactMemo.h"
 #include "dsp/Antiderivative.h"
 #include "dsp/OversampledMix.h"
+#include "dsp/TapeReadHead.h"
 #include "TempoSync.h"
 
 // Original MIT implementations for nam-grid. No third-party plugin SDK or DSP
@@ -227,6 +228,7 @@ public:
     mPing.Reset(rate);
     mLP = mLP2 = mDC = mEnv = mPhase = 0.; mSaturator.Reset(); mDuckRelease.Reset(rate); mDrain.Reset(rate);
     mCounter = 0;
+    mTapeHead.Reset();
     mFade = 1.;
     mFadeStep = 1. / std::max(1., kFadeSeconds * rate);
     mJump = mHasTime = false;
@@ -250,6 +252,7 @@ public:
     const auto& range = kEffectParameters[uDelayTime];
     const double time = !std::isfinite(values[0]) ? (mHasTime ? mTime : range.initial)
       : (controls.sync ? values[0] : std::clamp(values[0], range.minimum, range.maximum));
+    const bool tape = effect == SlotEffect::TapeDelay;
     const bool crossfade = effect == SlotEffect::DigitalDelay && controls.extra.delayTimeChange >= .5;
     if (crossfade && !mJump && mHasTime && std::abs(time - mTime) > kJumpMs)
     {
@@ -306,6 +309,8 @@ public:
           : extra[0] * .01 * mRate * (effect == SlotEffect::TapeDelay ? .0015 : .0008)
               * (std::sin(2. * grid_fx::pi * mPhase)
                  + (effect == SlotEffect::TapeDelay ? .15 * std::sin(2. * grid_fx::pi * mPhase * 7.) : 0.));
+      const double tap = c[0] * .001 * mRate;
+      const double tapeTap = tape ? mTapeHead.Tick(tap + flutter) : 0.;
       const bool converter = voice || mVoiceMix[0] > 0. || mVoiceMix[1] > 0.;
       bool capture[2]{};
       if (converter) [[unlikely]]
@@ -336,7 +341,7 @@ public:
       {
         auto& tank = *channels[ch];
         const double move = ch == 1 && effect == SlotEffect::DigitalDelay ? -flutter : flutter;
-        double read = tank.mLine.ReadSmooth(c[0] * .001 * mRate + move);
+        double read = tank.mLine.ReadSmooth(tape ? tapeTap : tap + move);
         // The feedback path takes the same blend, so repeats switch without a chirp too.
         if (fade < 1.) [[unlikely]]
         {
@@ -418,6 +423,7 @@ private:
   double mVoiceStep = 1.;
   grid_fx::MixLaw mMixLaw;
   grid_fx::DelayLine mLine;
+  grid_fx::TapeReadHead mTapeHead;
   grid_adaa::Average mSaturator;
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;

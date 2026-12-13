@@ -264,6 +264,7 @@ public:
     mHasTime = true;
     mExtras.Target({controls.delayMotion, controls.delayOutput}, uDelayMotion);
     mPing.Target({right && controls.pingPong ? 1. : 0.}, uDelayPingPong);
+    if (!tape) mTapeHead.Reset();
     // Digital Delay's Voice samples, holds and quantizes each repeat inside the loop, so
     // later repeats degrade further. Clean skips the converter, keeping its exact output.
     const int voice = effect == SlotEffect::DigitalDelay

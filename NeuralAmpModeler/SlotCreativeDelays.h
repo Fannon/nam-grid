@@ -56,12 +56,16 @@ public:
       const double modulation = extra[0] == 0. ? 0. : extra[0] * .01 * .001 * (std::sin(mPhase) + .15 * std::sin(7. * mPhase));
       const double seconds = v[0] * .001 + modulation;
       const double targetTap = mRate * seconds;
-      const double quarterCorrection = .25 * (mTapeHead.Tick(targetTap) - targetTap);
+      const double limitedTap = mTapeHead.Tick(targetTap);
+      const bool followsTarget = limitedTap == targetTap;
       std::array<double, 4> tapSamples;
       for (int head = 0; head < 4; ++head)
       {
-        const double headSeconds = seconds * (head + 1) * .25;
-        tapSamples[head] = std::max(1., mRate * headSeconds + quarterCorrection * (head + 1));
+        // Keep the normal tap calculation's rounding. A held or constrained
+        // tap supplies the position directly, even if the request was invalid.
+        const double headTap = followsTarget ? mRate * (seconds * (head + 1) * .25)
+                                             : limitedTap * (head + 1) * .25;
+        tapSamples[head] = std::max(1., headTap);
       }
       for (int ch = 0; ch < (mShared ? 1 : 2); ++ch)
       {

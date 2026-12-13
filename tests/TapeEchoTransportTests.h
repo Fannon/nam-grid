@@ -3,7 +3,10 @@
 #include "SlotCreativeDelays.h"
 #include "SpaceTapeTransport.h"
 #include <cassert>
+#include <cmath>
 #include <limits>
+#include <utility>
+#include <vector>
 
 inline void TestTapeEchoTransport()
 {

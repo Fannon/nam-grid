@@ -457,4 +457,59 @@ void TestReverbDelayCandidates()
     assert(dryActive > 1.e-3 && duckActive < .5 * dryActive);
     assert(duckTail > .85 * dryTail && dryTail > 1.e-3);
   }
+
+  // Space Reverb and Diffused Delay use cubic interpolation on moving feedback taps
+  // so upper harmonics survive repeated passes at small sizes / short times.
+  {
+    const auto measureSpace = [&](double detune, double freq) {
+      SlotAirReverb slot;
+      slot.Reset(rate, SlotEffect::GalacticSpace);
+      UtilityControls c;
+      c.space = {10., 100., detune, 10., 100., 100., 0.};
+      std::vector<double> left(static_cast<int>(rate * 2.2)), right(left.size());
+      for (int i = 0; i < static_cast<int>(.1 * rate); ++i)
+        left[i] = right[i] = .2 * std::sin(2. * grid_fx::pi * freq * i / rate);
+      slot.Process(left.data(), right.data(), static_cast<int>(left.size()), c);
+      double early = 0., late = 0.;
+      for (int i = static_cast<int>(.15 * rate); i < static_cast<int>(2. * rate); ++i)
+      {
+        const double power = (left[i] * left[i] + right[i] * right[i]) / rate;
+        if (i < static_cast<int>(.6 * rate)) early += power;
+        if (i >= static_cast<int>(1.2 * rate)) late += power;
+      }
+      return late / early;
+    };
+    for (double detune : {0., 100.})
+    {
+      const double bodyRatio = measureSpace(detune, 500.), pickRatio = measureSpace(detune, 6500.);
+      assert(pickRatio > .35 * bodyRatio && pickRatio < .85 * bodyRatio);
+    }
+
+    const auto measureDiffused = [&](double motion, double freq) {
+      SlotDiffusedDelay delay;
+      delay.Reset(rate);
+      UtilityControls c;
+      // 960.5 samples at 48 kHz sits halfway between taps so linear interpolation damps treble.
+      c.delay = {960.5 / rate * 1000., 80., 12000., 0., 100.};
+      c.delayMotion = motion;
+      c.delayDiffusion = 0.;
+      std::vector<double> left(static_cast<int>(rate * .45)), right(left.size());
+      for (int i = 0; i < static_cast<int>(.04 * rate); ++i)
+        left[i] = right[i] = .2 * std::sin(2. * grid_fx::pi * freq * i / rate);
+      delay.Process(left.data(), right.data(), static_cast<int>(left.size()), c);
+      double early = 0., late = 0.;
+      for (int i = static_cast<int>(.05 * rate); i < static_cast<int>(.35 * rate); ++i)
+      {
+        const double power = (left[i] * left[i] + right[i] * right[i]) / rate;
+        if (i < static_cast<int>(.13 * rate)) early += power;
+        if (i >= static_cast<int>(.23 * rate)) late += power;
+      }
+      return late / early;
+    };
+    for (double motion : {0., 100.})
+    {
+      const double bodyRatio = measureDiffused(motion, 500.), pickRatio = measureDiffused(motion, 5000.);
+      assert(pickRatio > .25 * bodyRatio && pickRatio < .65 * bodyRatio);
+    }
+  }
 }

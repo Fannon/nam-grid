@@ -4,83 +4,49 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
-- Reverb and delay knobs now end with **Mix**, with **Output** beside it where available. Existing presets and automation keep the same settings.
+## [0.10.0] - 2026-12-13
 
-- Renamed **Galactic Space** to **Space Reverb**, added **Ducking** (neutral `0%` on existing rigs), and expanded its factory bank to twelve presets. Existing rigs get a denser stereo swell, but the tail can fade sooner at the same settings. Lower **Replace** for a longer wash, or raise **Ducking** to let it bloom between phrases. At low Resolution, less pick noise folds back into the midrange.
-- **Dense Plate** and **Cloud** hold on to more high harmonics as the tail fades, especially at small Size and with Modulation turned up. Bright settings can give existing rigs a fuller wash.
-- **Pedal Plate** spreads early reflections and builds a denser tail with more movement. Existing rigs can sound smoother behind sustained chords.
-- Retuned eight **Spring Reverb** and **Pedal Plate** factory presets so the fuller wet tails sit behind the dry signal. The changes apply when you select one of these recipes.
-- Redesigned the NAM capture profile chart in the browser sidebar: Gain sweep (`-12` to `+36 dB`) and THD (`0–100%`) now share one fixed-scale dynamics diagram beneath the frequency response plot, using less vertical space while making amp gain and distortion easier to compare across captures.
-- Upgraded the NAM slot editor display: Post-EQ now renders in pink, clearly separated from the orange live spectrum, and when a capture has a `.profile.json` sidecar, the left panel overlays your live driven input (`Input` knob + playing range) directly over the capture's Gain and THD curves while the right panel outlines the capture's frequency profile as a subtle shaded backdrop behind the live spectrum and Post-EQ.
-- Upgraded module visualizations across drives, dynamics, EQ, modulation, delays and reverbs: calibrated transfer and EQ curves for **Tape**, **Console Colour**, **Pedal Drive**, **Console EQ** and **Butter Comp**; added an Attack/Sustain note sketch to **Transient Shaper** and live spectrum behind **Multiband Dynamics**; fixed **Peak Limiter** GR shading, **Rotary** Doppler readout, **Granular Delay** overlap preview, live **Wah** / **Volume Pedal** indicators, and upgraded **Pedal Plate**, **Guitar Hall**, **Galactic Space**, **Stereo Doubler**, **Uni-Vibe** and **Ring Modulator** displays.
-- **Space Reverb** holds more treble as its tail fades at small Size. **Diffused Delay** keeps more pick detail through bright repeats, especially with short Time or high Modulation. Existing rigs can have brighter tails and echoes.
-- Expanded and retuned factory module presets for guitar, bass, keys/synths and multi-FX use, including full 14-style coverage on **Pedal Drive**, Studio-headroom recipes on **Tape** and **Console Colour**, calibrated **Smooth/Punch Compressor** and **Wah** levels, and fixes for **Pitch Delay**, **Granular Delay**, **Juno Chorus** and **Spring Reverb**.
-- DSP polish: smoothed **Pedal Plate / Guitar Hall / Galactic Space** `Resolution` automation across `100%`, removed headroom-switch transients on **Tape**, bypassed oversampling at `Mix 0%` on **Tape** and **Console Colour**, cleared detector state when **Outboard Channel** `Compress` is `0%`, switched **Pedal Drive** `Level match` to dB-linear interpolation, and normalized **LoFi Tape Machine** hiss across project sample rates (hiss is quieter at 96/192 kHz in existing rigs to match 48 kHz).
+Original DSP replacements for the remaining Airwindows effects, broad reverb and delay sonic upgrades, offline NAM/IR capture profiling with upgraded editor displays, expanded factory presets, and startup/audio-thread performance improvements. Existing projects, presets, and host automation keep loading; several effects deliberately sound different at the same settings, as detailed below.
 
-- **VST3** now flushes extremely quiet subnormal samples during float conversion and host bypass to avoid unnecessary CPU work on fading signals.
+### Original DSP engines and new controls
 
-- Tightened margins and pane spacing on the library browser (modules, NAM captures, IR files and rig presets), Modulation and Settings pages, giving more space to folders, search results, details, modulation destinations and library folder lists.
+- **Tape:** replaced with an original magnetic record/playback engine adding **Wow** and **Flutter** controls (both starting at 0%), with a pitch-movement preview in the display, smooth headroom switching, and bypassed oversampling at Mix 0%. Existing rigs keep their saved settings and get a different saturation response, gentler bass emphasis, and more high-frequency roll-off at default Studio settings.
+- **Space Reverb** (renamed from **Galactic Space**): replaced with a new ambient stereo reverb engine, added **Ducking** (neutral `0%` on existing rigs), expanded its factory bank to twelve presets, and preserved treble at small Size and low Resolution. Existing rigs get a denser stereo swell whose tail can fade sooner at the same settings; lower **Replace** for a longer wash or raise **Ducking** to let it bloom between phrases.
+- **Pedal Plate and Guitar Hall:** replaced with new eight-line stereo Householder engines with pre-decimation filtering at low Resolution and rates above 48 kHz, cubic feedback-tap interpolation, smooth Resolution automation across 100%, in-loop plate diffusion and richer motion on **Pedal Plate**, and a 16-tap stereo early-reflection bank on **Guitar Hall** (higher **Position** gives later, quieter, and darker reflections). Existing rigs can sound smoother, brighter, and fuller behind picked notes and sustained chords.
+- **Outboard Channel, Console EQ, Console Colour, LoFi Tape Machine, and Space Tape Echo:** replaced the remaining Airwindows engines with NAM Grid DSP (**Outboard Channel** stereo compressor with post-saturation makeup and clean detector reset at 0%, **Console EQ** smoother cuts, **Console Colour** eight new voicings with Mix 0% oversampling bypass, and smoother saturation on LoFi Tape Machine and Space Tape Echo). Existing rigs load with the same controls and can sound different (and louder on Outboard Channel) at the same settings.
+- **Pedal Drive and Rotary:** **Pedal Drive** adds **Level match** (dB-linear) to tame volume jumps across styles and Drive; **Rotary** adds **Wet output** to set rotor loudness independently of Drive and Mix. Both factory banks have been retuned; existing rigs load with neutral values for both controls.
 
-- **Spring Reverb** has a denser tail and an earlier splash in Dispersive mode. Classic mode retains more high harmonics. Existing rigs can sound brighter, and switching tanks now fades smoothly.
+### Reverb, delay, and DSP sound improvements
 
-- **Room** and **Hall** use less CPU and keep more high-end detail in small spaces. Existing rigs may sound brighter as notes fade, especially at long Decay settings.
+- **Spring Reverb:** Dispersive mode now uses four coupled staggered springs, an earlier bright splash with less midrange slap before the main chirp, and high-shelf damping; Classic mode preserves upper harmonics through cubic dispersion reads, and switching tanks fades smoothly. Existing rigs can sound denser and brighter.
+- **Room and Hall:** use less CPU and keep more high-end detail in small spaces and long decays. Existing rigs may sound brighter as notes fade.
+- **Dense Plate and Cloud:** retain more high harmonics as tails fade, especially at small Size and higher Modulation.
+- **Shimmer:** uses less CPU and reduces foldback aliasing at large upward shifts (above +12 semitones).
+- **Diffused Delay:** retains more pick detail through bright repeats, especially at short Time or high Modulation.
+- **Tape Echo, Multi-head Tape, and Space Tape Echo:** keep repeats moving forward through large Time or synced tempo jumps, with gentler pitch bends and longer glides on fast Time automation.
+- **Analog Echo and Bucket Brigade:** Analog Echo filters before the moving delay tap to reduce high-frequency artifacts during fast Time sweeps; Bucket Brigade filters treble before its compander so bright transients are less likely to duck lower notes (repeats in existing rigs can sound slightly darker).
+- **Pitch Delay:** keeps more pick attack and high harmonics in the lower voice of Stereo Octaves.
+- **Pitch Shift, Distortion, Frequency Shifter, Mono Octaver, Peak Limiter, Noise Gate (AI), and LoFi Tape Machine:**
+  - **Pitch Shift:** Tight mode uses longer overlaps for upward shifts so large upward intervals stay steadier on held notes and chords (with slightly more wet delay at high settings).
+  - **Distortion, Tape, and Console Colour:** oversample more at 88.2 and 96 kHz for less digital grit on bright, driven settings (with higher CPU cost and a different phase response at those rates).
+  - **Frequency Shifter:** better opposite-sideband rejection on low notes at high sample rates.
+  - **Mono Octaver:** keeps generating a centered sub when stereo polarity or phase cancels the input sum.
+  - **Peak Limiter:** Clipper mode leaves more room for intersample peaks (fast, hot transients can sound slightly quieter in existing rigs).
+  - **Noise Gate (AI):** preserves more pick attack on quiet notes with Protect attack enabled (which can also pass slightly more abrupt noise).
+  - **LoFi Tape Machine:** normalizes hiss across sample rates (hiss is quieter at 96/192 kHz in existing rigs to match 48 kHz).
 
-- **Pedal Plate** and **Guitar Hall** keep more of the pick's high harmonics as the reverb fades. Existing rigs can have brighter, fuller tails, especially at long Sustain.
+### Capture profiles, visualizations, and UI
 
-- Left more headroom in the **Resonant synth band** (Parametric EQ) and **Mid push** (Boost) factory presets. Saved rigs keep their settings.
+- **NAM and IR capture profiles:** added a standalone offline profiler and linked generated profiles to repository JSON Schemas. The browser sidebar plots measured frequency response, fixed-scale Gain (`-12` to `+36 dB`) and THD (`0–100%`) dynamics curves, pick-strength distortion, hover ratings (gain, pick response, compression, tone, midrange), embedded NAM credits, and optional sidecar PNG artwork (shared across identical library copies), plus IR frequency response and energy decay curves.
+- **NAM slot editor display:** Post-EQ renders in pink over the orange live output spectrum. When a `.profile.json` sidecar is present, the left panel overlays live driven input (`Input` knob + recent playing range) on Gain and THD curves while the right panel outlines the capture's frequency profile as a subtle shaded backdrop behind the spectrum and Post-EQ.
+- **Module visualizations and controls:** upgraded calibrated displays across **Tape**, **Console Colour**, **Pedal Drive**, **Console EQ**, **Butter Comp**, **Transient Shaper**, **Multiband Dynamics**, **Peak Limiter** (full-panel history with ceiling-over strip), **Rotary**, **Granular Delay**, **Wah**, **Volume Pedal**, **Pedal Plate**, **Guitar Hall**, **Space Reverb**, **Stereo Doubler**, **Uni-Vibe**, and **Ring Modulator**. Standardized reverb and delay knob layouts to end with **Mix** with **Output** beside it where available.
+- **IR slots:** added A/B selectors with load indicators, automatic Cabinet vs Long IR length detection on load (shown on the slot badge; existing rigs keep saved settings), and support for `WAVE_FORMAT_EXTENSIBLE` PCM WAVs without a `fact` chunk.
+- **Library browser and dialogs:** tightened margins and pane spacing across Browser, Modulation, and Settings pages; added double-click folder collapse/expand; fixed stacked overwrite-confirmation dialogs when saving module presets; allowed rescanning to reload returned files; preserved other folder types when editing one folder list; and skipped generating starter rigs on fresh installs (retaining existing user libraries).
+- **Factory presets:** expanded and retuned factory banks across modules (most modules now include at least eight starting points), rebalanced eight **Spring Reverb** and **Pedal Plate** recipes for the fuller wet tails, tuned Auto Swell and Filter recipes, and left more headroom in Parametric EQ's **Resonant synth band** and Boost's **Mid push**.
 
-- **Spring Reverb** in Dispersive mode keeps the bright splash on pick attacks and has less midrange slap before the main chirp. This changes the early reflections in existing Dispersive rigs.
+### Performance and stability
 
-- **Pitch Delay** keeps more pick attack and high harmonics in the lower voice of Stereo Octaves. Existing Stereo Octaves rigs can have a clearer low octave with brighter Tone settings.
-
-- **Shimmer** uses less CPU and keeps high harmonics from folding into the tail at large upward shifts. Existing rigs with Pitch above +12 semitones can have smoother tails.
-
-- Auto Swell’s **Legato chord retrigger** and **Round synth pluck** presets respond to quieter signals. Filter’s **Funk quack** retains more dry attack through hard strums.
-
-- **Pedal Drive** adds **Level match** to tame volume jumps as you change Style or Drive. **Rotary** adds **Wet output** to set rotor loudness independently of Drive and Mix. Both factory banks have been retuned. Existing rigs load with neutral values for both controls.
-
-- Expanded the factory banks for guitar, keys, synths and rhythmic effects. Most modules now have at least eight starting points, with larger banks for effects with more modes.
-
-- **Pedal Plate, Guitar Hall and Galactic Space** have new reverb engines. Plate is bright and quick, Guitar Hall gives more control over early reflections, and Galactic Space builds a slower wash.
-- **Pedal Plate** and **Guitar Hall** filter bright pick noise before it can fold into the reverb's midrange. Existing rigs can have smoother tails at low Resolution and at project rates above 48 kHz.
-- **Outboard Channel** gets a new stereo compressor. **Console EQ** shares its smoother cuts, and **Console Colour** has eight new voicings. LoFi Tape Machine and Space Tape Echo use a smoother saturation curve. Existing rigs and presets still load, and the affected modules sound different at the same settings.
-
-- Saving a module preset over an existing name asks once. The confirmation dialog no longer
-  stacks copies of itself while it is open, and dismissing it saves nothing.
-- **Outboard Channel** recovers some of the level lost to compression. Existing rigs can sound louder, including during quiet passages. Makeup now follows saturation, which can soften the colour.
-- **Tape** now uses an original magnetic record/playback engine with new **Wow** and **Flutter** controls, both starting at 0%. The pitch preview shows how these controls move the wet signal. Existing rigs retain their saved settings and get a different saturation response, gentler bass emphasis and more high-frequency roll-off at the default Studio settings.
-- Fresh installations start with an empty preset library and skip generating sample rigs. The Settings installer is gone. Previously installed presets stay in your library.
-- The installed macOS plugins are smaller. The Lanczos resampler generates the same tables at runtime.
-
-- IR slots have A and B selectors with load indicators. Loading a new impulse response picks Cabinet or Long IR based on its tail, and the slot badge shows the chosen length. Existing rigs keep their saved setting.
-- Peak Limiter uses the full panel for input and output history. A thin red strip shows where the driven input crossed Ceiling.
-- The library browser gives NAM and IR profile graphs more room, shows artwork directly below the details heading, and lets you collapse or expand folders with a double-click.
-- Rig controls are ready before the first audio block, reducing startup spikes at small buffer sizes.
-- Linear NAM models clear their previous signal when prewarmed.
-- Frequency Shifter better rejects the opposite sideband on low notes at high project sample rates. Existing high-rate rigs can sound cleaner on bass and with feedback.
-- Rescanning the library can reload missing captures and IRs that return at their saved paths.
-- Mono Octaver keeps generating a centered sub when stereo polarity or phase cancels the input sum.
-- The browser sidebar shows embedded NAM credits and optional PNG artwork saved alongside a capture or IR with the same base name.
-- Pitch Shift’s Tight mode uses longer overlaps for upward shifts. Large upward intervals sound steadier on held notes and chords, with more wet delay at higher settings.
-- Changing one type of library folder preserves changes another plugin instance saved for the other types.
-- Distortion oversamples more at 88.2 kHz and above. Bright, heavily driven fold settings produce less digital grit at those rates, with a higher processing cost and a different phase response.
-- The capture browser opens large cached libraries faster when startup rescanning is off.
-- Noise Gate (AI) preserves more of the start of quiet picked notes with Protect attack enabled. That setting can also pass slightly more abrupt noise.
-- The browser sidebar plots measured frequency response and gain for profiled NAM captures. Identical library copies can share a profile and PNG artwork, including copies with different names.
-- Peak Limiter’s Clipper mode leaves more room for intersample peaks. Fast, hot transients can sound slightly quieter in existing rigs.
-- The capture profile shows distortion at three pick strengths. Hover the capture name for ratings of gain, pick response, compression, tone and midrange.
-- The IR browser shows measured frequency response and energy decay when a WAV has a profile generated by the offline profiler.
-- Dispersive Spring Reverb and Shimmer use less processing time on Windows x64 and Apple silicon. Trained Smart Gate also uses less processing time on Apple silicon.
-- IRs exported as `WAVE_FORMAT_EXTENSIBLE` PCM without a `fact` chunk now load, so they play in the cabinet slot and can be profiled.
-- Generated NAM and IR profiles link directly to their JSON Schemas in the repository.
-
-- **Analog Echo** filters the signal before the moving delay tap, so fast Time sweeps produce fewer high-frequency artifacts. **Bucket Brigade** filters treble before its compander, so bright transients are less likely to pull down lower notes in the repeats. Bucket Brigade repeats in existing rigs can sound a little darker.
-
-- **Guitar Hall** starts with a fuller stereo reflection pattern that blends into the tail. At the same settings, existing rigs can have a different sense of space. Higher **Position** gives later, quieter and darker reflections.
-
-- **Tape Echo**, **Multi-head Tape** and **Space Tape Echo** keep their repeats moving forward through large Time or synced tempo jumps. Existing rigs with fast Time automation will hear gentler pitch bends and longer glides on large jumps.
-
-- Airwindows Tape and Console Colour now oversample at 88.2 and 96 kHz. Driven settings produce less digital grit at those rates, with a higher processing cost and a different phase response in existing rigs.
+- **Audio-thread and startup performance:** prepared rig control snapshots before the first audio block (reducing small-buffer startup spikes), flushed subnormal samples in VST3 float conversion and bypass, reduced audio-thread cost in Dispersive Spring, Shimmer, Room, Hall, and Apple-silicon Smart Gate, prewarm-cleared linear NAM models, sped up cached library startup, and reduced macOS plugin binary size by generating Lanczos resampler tables at runtime.
 
 ## [0.9.0] - 2026-12-03
 

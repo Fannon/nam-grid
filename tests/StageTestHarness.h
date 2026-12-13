@@ -11,6 +11,12 @@
 #include "NAMStage.h"
 #include "../NeuralAmpModelerCore/NAM/get_dsp.h"
 
+#if defined(__APPLE__)
+// The macOS Lanczos tables use explicit Mach-O BSS storage. Give the
+// multi-file test host one definition instead of one per stage domain.
+extern template class dsp::LanczosResampler<double, 1, 12>;
+#endif
+
 extern thread_local bool tracking;
 extern thread_local int allocations, deletions;
 

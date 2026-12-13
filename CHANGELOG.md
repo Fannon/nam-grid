@@ -5,6 +5,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 ## [Unreleased]
 
 - Renamed **Galactic Space** to **Space Reverb**, added **Ducking** (neutral `0%` on existing rigs), and expanded its factory bank to twelve presets. Existing rigs get a denser stereo swell, but the tail can fade sooner at the same settings. Lower **Replace** for a longer wash, or raise **Ducking** to let it bloom between phrases. At low Resolution, less pick noise folds back into the midrange.
+- **Dense Plate** and **Cloud** hold on to more high harmonics as the tail fades, especially at small Size and with Modulation turned up. Bright settings can give existing rigs a fuller wash.
 - **Pedal Plate** spreads the first reflections into a denser stereo wash. Existing rigs can have a smoother reverb onset behind picked notes.
 - Redesigned the NAM capture profile chart in the browser sidebar: Gain sweep (`-12` to `+36 dB`) and THD (`0–100%`) now share one fixed-scale dynamics diagram beneath the frequency response plot, using less vertical space while making amp gain and distortion easier to compare across captures.
 - Upgraded the NAM slot editor display: Post-EQ now renders in pink, clearly separated from the orange live spectrum, and when a capture has a `.profile.json` sidecar, the left panel overlays your live driven input (`Input` knob + playing range) directly over the capture's Gain and THD curves while the right panel shows a ghosted teal profile tone curve behind the Post-EQ.
@@ -12,7 +13,11 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - Expanded and retuned factory module presets for guitar, bass, keys/synths and multi-FX use, including full 14-style coverage on **Pedal Drive**, Studio-headroom recipes on **Tape** and **Console Colour**, calibrated **Smooth/Punch Compressor** and **Wah** levels, and fixes for **Pitch Delay**, **Granular Delay**, **Juno Chorus** and **Spring Reverb**.
 - DSP polish: smoothed **Pedal Plate / Guitar Hall / Galactic Space** `Resolution` automation across `100%`, removed headroom-switch transients on **Tape**, bypassed oversampling at `Mix 0%` on **Tape** and **Console Colour**, cleared detector state when **Outboard Channel** `Compress` is `0%`, switched **Pedal Drive** `Level match` to dB-linear interpolation, and normalized **LoFi Tape Machine** hiss across project sample rates (hiss is quieter at 96/192 kHz in existing rigs to match 48 kHz).
 
+- **VST3** now flushes extremely quiet subnormal samples during float conversion and host bypass to avoid unnecessary CPU work on fading signals.
+
 - Tightened margins and pane spacing on the library browser (modules, NAM captures, IR files and rig presets), Modulation and Settings pages, giving more space to folders, search results, details, modulation destinations and library folder lists.
+
+- **Room** and **Hall** use less CPU and keep more high-end detail in small spaces. Existing rigs may sound brighter as notes fade, especially at long Decay settings.
 
 - **Pedal Plate** and **Guitar Hall** keep more of the pick's high harmonics as the reverb fades. Existing rigs can have brighter, fuller tails, especially at long Sustain.
 
@@ -21,6 +26,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 - **Spring Reverb** in Dispersive mode keeps the bright splash on pick attacks and has less midrange slap before the main chirp. This changes the early reflections in existing Dispersive rigs.
 
 - **Pitch Delay** keeps more pick attack and high harmonics in the lower voice of Stereo Octaves. Existing Stereo Octaves rigs can have a clearer low octave with brighter Tone settings.
+
+- **Shimmer** uses less CPU and keeps high harmonics from folding into the tail at large upward shifts. Existing rigs with Pitch above +12 semitones can have smoother tails.
 
 - Auto Swell’s **Legato chord retrigger** and **Round synth pluck** presets respond to quieter signals. Filter’s **Funk quack** retains more dry attack through hard strums.
 

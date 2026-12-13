@@ -7,7 +7,7 @@
 // The voicings, magnetisation bank and transport are NAM Grid originals; no
 // third-party tape plugin code is included.
 
-#include "SlotTimeEffects.h"
+#include "../SlotTimeEffects.h"
 #include <array>
 
 namespace grid_tape

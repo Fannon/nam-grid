@@ -311,6 +311,28 @@ void TestHQEffects()
     const double octave = hq_test::BandPower(window, 0, 440., rate), note = hq_test::BandPower(window, 0, 220., rate);
     assert(octave > .03 * note && octave < 3. * note);
   }
+  // Two-octave upshifts must reject a high harmonic that would fold into the
+  // audible tail while retaining a real note shifted to the same frequency.
+  for (const double hostRate : {48000., 96000.})
+  {
+    constexpr double target = 3000.;
+    const auto tailPower = [&](double hz) {
+      grid_hq::Shimmer shimmer;
+      shimmer.Reset(hostRate);
+      UtilityControls c;
+      c.shimmer = {100., 2.5, 12000., 24., 100., 0., 0.};
+      c.shimmerDensity = 100.;
+      std::vector<double> l(static_cast<size_t>(1.2 * hostRate)), r(l.size());
+      for (size_t i = 0; i < l.size(); ++i)
+        l[i] = r[i] = .2 * std::sin(2. * grid_fx::pi * hz * i / hostRate);
+      shimmer.Process(l.data(), r.data(), static_cast<int>(l.size()), c);
+      const size_t start = l.size() / 2;
+      return hq_test::BandPower(l, start, target, hostRate) + hq_test::BandPower(r, start, target, hostRate);
+    };
+    const double wanted = tailPower(target / 4.);
+    const double folded = tailPower((hostRate - target) / 4.);
+    assert(wanted > 1.e-3 && folded < wanted * 1.e-4);
+  }
   // Decay sets the mid-band tail at any Decay and Damping; Damping shelves the treble
   // relative to it. A fixed low-pass on every pass cut a 12 s tail at 3 kHz Damping
   // to 8 s at 500 Hz.

@@ -72,6 +72,12 @@ class FocusedRunnerTests(unittest.TestCase):
             self.assertIn('outboard', stage_call.args[0][3])
             self.assertEqual(alias_call.args[0][2:], ['--module', 'butter-comp'])
 
+    def test_vst3_denormal_probe(self):
+        for path in ('tests/vst3_denormal_probe.cpp', 'patches/iplug2-vst3-process-denormals.patch'):
+            targets, ctests, _ = runner.plan_for_changed_files([path], platform='win32')
+            self.assertEqual(targets, ['nam-grid-vst3', 'nam-vst3-denormal-probe'])
+            self.assertEqual(ctests, ['vst3-denormal-probe'])
+
     def test_changed_file_planning(self):
         targets, ctests, run_py = runner.plan_for_changed_files([
             'NeuralAmpModeler/SlotGuitarEffects.h',

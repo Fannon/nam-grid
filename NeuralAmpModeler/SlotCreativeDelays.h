@@ -140,7 +140,9 @@ public:
       for (int ch = 0; ch < 2; ++ch)
       {
         const double movementSamples = motionScale == 0. ? 0. : motionScale * std::sin(mPhase + ch * 1.5707963267948966);
-        repeat[ch] = grid_reverb::LowPass(mLine[ch].Read(v[0] * .001 * mRate, movementSamples), mLow[ch], mCoefficient);
+        repeat[ch] = grid_reverb::LowPass(
+          mLine[ch].Read<grid_reverb::MovingDelay::Interpolation::Cubic>(v[0] * .001 * mRate, movementSamples),
+          mLow[ch], mCoefficient);
       }
       auto blurred = repeat;
       for (int j = 0; j < 12; ++j) blurred = mDiffusers[j].Tick(blurred, mDiffuserSamples[j], {1., 1.}, .65);

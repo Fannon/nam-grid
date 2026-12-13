@@ -269,7 +269,8 @@ private:
     Stereo out{mBridge * bloomed[0], mBridge * bloomed[1]};
     for (int i = 0; i < 8; ++i)
     {
-      const double delayed = mLines[i].Read(mDelay[i], mLineMod[i] * mLfoIm[i]);
+      // Preserve upper harmonics through repeated fractional reads in the feedback tank.
+      const double delayed = mLines[i].Read<MovingDelay::Interpolation::Cubic>(mDelay[i], mLineMod[i] * mLfoIm[i]);
       feedback[i] = delayed;
       const double sign = (i == 2 || i == 3 || i == 5 || i == 6) ? -1. : 1.;
       out[i & 1] += mReturn * .44 * sign * delayed;

@@ -31,7 +31,9 @@ public:
       }
     mFade = 1.;
     mFadeStep = 1. / std::max(1., .04 * rate);
-    mSize = mTapSize = -1.;
+    mSize = 1.;
+    mMotion = 0.;
+    mTapSize = -1.;
     mClipped = false;
     mTicks = 0;
     constexpr Field rates{.19, .23, .29, .31, .37, .41, .43, .47};
@@ -49,7 +51,6 @@ public:
   }
   void Configure(double size, double decay, double tone, double motion)
   {
-    if (mSize < 0.) SetTaps(size);
     mSize = size; mMotion = motion * .0007 * mRate;
     mLowCoefficient = Coefficient(200., mRate); mHighCoefficient = Coefficient(tone, mRate);
     const double lowDecay = mHall ? kHallLowDecayRatio : kLowDecayRatio;
@@ -68,9 +69,14 @@ public:
     // during the 40 ms crossfade and keep settled reads free of fade setup.
     if (mFade >= 1. && mTapSize != mSize)
     {
-      mFrom = mTo;
+      // After Reset the old positions may exceed the new ring capacities.
+      // Latch the final startup size on the first tick, without a fade.
+      if (mTapSize >= 0.)
+      {
+        mFrom = mTo;
+        mFade = 0.;
+      }
       SetTaps(mSize);
-      mFade = 0.;
     }
     Field x{};
     for (int ch = 0; ch < 8; ++ch) x[ch] = in[ch % 2] * (ch & 2 ? -.5 : .5);

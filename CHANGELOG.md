@@ -25,6 +25,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - **Spring Reverb** in Dispersive mode keeps the bright splash on pick attacks and has less midrange slap before the main chirp. This changes the early reflections in existing Dispersive rigs.
 
+- **Spring Reverb** has a denser tail and an earlier splash in Dispersive mode. Classic mode retains more high harmonics. Existing rigs can sound brighter, and switching tanks now fades smoothly.
+
 - **Shimmer** uses less CPU and keeps high harmonics from folding into the tail at large upward shifts. Existing rigs with Pitch above +12 semitones can have smoother tails.
 
 - Auto Swell’s **Legato chord retrigger** and **Round synth pluck** presets respond to quieter signals. Filter’s **Funk quack** retains more dry attack through hard strums.

@@ -149,17 +149,20 @@ private:
 
 // Dispersive spring tank after the parametric structure of Valimaki, Parker and Abel,
 // "Parametric spring reverberation effect" (JAES 58(7/8), 2010); original implementation,
-// no published code or calibration copied. Each of two springs runs a long cascade of
-// first-order allpasses stretched by K samples inside a feedback loop. Below the spring's
-// cutoff fs/(2K) (~4.4 kHz) its group delay rises with frequency, so every echo is a chirp:
-// lows arrive first, highs later (the "drip"). A low-pass removes the cascade's images
-// above the cutoff; a shorter plain-allpass loop adds the high-frequency splash.
+// no published code or calibration copied. Four unequal coupled springs run staggered
+// cascades of first-order allpasses stretched by K samples inside a feedback loop. Below
+// the cutoff fs/(2K) (~4.4 kHz) group delay rises with frequency so every echo is a chirp;
+// staggered dispersion and lengths thicken the wash into a multi-spring tank, while two
+// shorter modulated splash loops carry early high-frequency attack shimmer.
 class SpringChirp
 {
 public:
-  static constexpr int kStages = 100, kSplashStages = 24;
-  static constexpr double kCutoff = 4400., kModDepthSeconds = .00015;
-  static constexpr std::array<double, 2> kEcho{.0563, .0691}; // seconds per round trip
+  static constexpr int kSprings = 4, kStages = 84, kSplashStages = 24;
+  static constexpr double kCutoff = 4400., kModDepthSeconds = .00022, kSplashModSeconds = .00012;
+  static constexpr double kHighDecayRatio = .35;
+  static constexpr std::array<double, kSprings> kEcho{.0437, .0541, .0667, .0793}; // seconds per round trip
+  static constexpr std::array<double, 2> kSplashEcho{.0173, .0239};
+  static constexpr std::array<double, kSprings> kDispersionScale{.88, 1.00, 1.08, .95};
   void Reset(double rate)
   {
     mRate = rate;
@@ -168,18 +171,19 @@ public:
     const double delta = mEffectiveStretch - mStretch;
     mFracC = (1. - delta) / (1. + delta);
     const int modMargin = static_cast<int>(std::ceil(rate * kModDepthSeconds)) + 8;
+    const int splashMargin = static_cast<int>(std::ceil(rate * kSplashModSeconds)) + 8;
     mCascade.assign(static_cast<size_t>(kStages * mStretch), {});
-    for (int s = 0; s < 2; ++s)
-    {
+    for (int s = 0; s < kSprings; ++s)
       mLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s])) + modMargin);
-      mSplashLoop[s].Reset(static_cast<int>(std::ceil(rate * kEcho[s] * .9)) + 8);
-    }
+    for (int s = 0; s < 2; ++s)
+      mSplashLoop[s].Reset(static_cast<int>(std::ceil(rate * kSplashEcho[s])) + splashMargin);
     // Matched Butterworth filters at the split between the chirp and splash.
     const double w = 2. * grid_fx::pi * std::min(kCutoff, .45 * rate) / rate, alpha = std::sin(w) / std::sqrt(2.);
     const double a0 = 1. + alpha, cosW = std::cos(w);
     mLowPass = {(1. - cosW) * .5 / a0, (1. - cosW) / a0, (1. - cosW) * .5 / a0};
     mHighPass = {(1. + cosW) * .5 / a0, -(1. + cosW) / a0, (1. + cosW) * .5 / a0};
     mA = {-2. * cosW / a0, (1. - alpha) / a0};
+    mSplashLoopHP = std::exp(-2. * grid_fx::pi * 800. / rate);
     mConfigured = false;
     mLastDecay = mLastDrip = mLastDamping = -1.;
     Clear();
@@ -187,12 +191,14 @@ public:
   // Called on Reset and when the tank is switched in, so it never resumes a stale tail.
   void Clear()
   {
-    std::fill(mCascade.begin(), mCascade.end(), SpringPair{});
+    std::fill(mCascade.begin(), mCascade.end(), SpringPairs{});
     mFracState = {};
     for (auto& l : mLoop) l.Clear();
     for (auto& l : mSplashLoop) l.Clear();
-    mSplash = {}; mTail = mDamp = mSplashDamp = mModPhase = {};
-    mChirpFilterState = mSplashFilterState = {};
+    mSplash = {}; mDampState = mDamp = mModPhase = {};
+    mSplashDamp = mSplashHP = mSplashPhase = {};
+    mChirpFilterState = {};
+    mSplashFilterState = {};
     mIndex = 0;
   }
   // Decay is seconds to -60 dB; drip 0..1 sets the chirp strength; damping is a one-pole coefficient.
@@ -201,101 +207,152 @@ public:
     if (mConfigured && decay == mLastDecay && drip == mLastDrip && damping == mLastDamping)
       return;
     mLastDecay = decay; mLastDrip = drip; mLastDamping = damping; mConfigured = true;
-    mA1 = .45 * drip; // 0: plain delays; the audible chirp is strongest near 0.45
     mDamping = damping;
-    // Loop time: the echo plus the cascade's group delay at 1 kHz, so the 1 kHz band decays as set.
     const double w = 2. * grid_fx::pi * 1000. / mRate * mEffectiveStretch;
-    const double perStage = mEffectiveStretch * (1. - mA1 * mA1) / (1. + mA1 * mA1 + 2. * mA1 * std::cos(w));
-    for (int s = 0; s < 2; ++s)
+    const double cosW = std::cos(w);
+    for (int s = 0; s < kSprings; ++s)
     {
+      const double a1 = .45 * drip * kDispersionScale[s];
+      mA1[s] = a1;
+      mFeedthrough[s] = 1. - a1 * a1;
+      // Loop time: the echo plus the cascade's group delay at 1 kHz, so the 1 kHz band decays as set.
+      const double perStage = mEffectiveStretch * (1. - a1 * a1) / (1. + a1 * a1 + 2. * a1 * cosW);
       mGain[s] = std::pow(.001, (kEcho[s] + kStages * perStage / mRate) / decay);
-      mSplashGain[s] = std::pow(.001, (kEcho[s] * .9 + kSplashStages * 1.5 / mRate) / decay);
+      mHighRatio[s] = std::pow(mGain[s], 1. / kHighDecayRatio - 1.);
     }
+    for (int s = 0; s < 2; ++s)
+      mSplashGain[s] = .82 * std::pow(.001, (kSplashEcho[s] + kSplashStages * 1.5 / mRate) / decay);
   }
-  // Mono excitation per spring; returns the two springs' outputs.
+  // Stereo excitation; distributes across four coupled dispersive springs and returns stereo.
   std::array<double, 2> Tick(const std::array<double, 2>& input, double live = 1.)
   {
-    std::array<double, 2> out{};
-    // Chirp loops: nested Thiran-interpolated stretched allpasses with mild orthogonal
-    // stereo coupling and low-pass filtering inside the loop to suppress images >4.4 kHz.
-    constexpr double kCos = .9901475429766743, kSin = .14002800840280097;
-    const double fb0 = kCos * mDamp[0] + kSin * mDamp[1];
-    const double fb1 = -kSin * mDamp[0] + kCos * mDamp[1];
-    SpringPair dispersed{input[0] + mGain[0] * live * fb0, input[1] + mGain[1] * live * fb1};
+    // Orthogonal two-stage bridge coupling: keeps strong individual spring identity while
+    // weaving energy across all four springs without changing total loop norm.
+    constexpr double kPairCos = .9605906651092427, kPairSin = .2779668582852692; // ~16.1 deg
+    constexpr double kCrossCos = .9759167619387474, kCrossSin = .2181432413965425; // ~12.6 deg
+    const double p0 = kPairCos * mDamp[0] + kPairSin * mDamp[1];
+    const double p1 = -kPairSin * mDamp[0] + kPairCos * mDamp[1];
+    const double p2 = kPairCos * mDamp[2] + kPairSin * mDamp[3];
+    const double p3 = -kPairSin * mDamp[2] + kPairCos * mDamp[3];
+    const std::array<double, kSprings> coupled{
+      kCrossCos * p0 + kCrossSin * p2,
+      kCrossCos * p1 + kCrossSin * p3,
+      -kCrossSin * p0 + kCrossCos * p2,
+      -kCrossSin * p1 + kCrossCos * p3
+    };
+    const std::array<double, kSprings> send{
+      .75 * input[0],
+      .75 * input[1],
+      .64 * input[0] + .11 * input[1],
+      .11 * input[0] + .64 * input[1]
+    };
+    SpringPairs dispersed{{
+      {send[0] + mGain[0] * live * coupled[0], send[1] + mGain[1] * live * coupled[1]},
+      {send[2] + mGain[2] * live * coupled[2], send[3] + mGain[3] * live * coupled[3]}
+    }};
     auto* slots = mCascade.data() + mIndex * kStages;
 #if defined(_M_X64) || defined(__SSE2__)
-    const auto fraction = _mm_set1_pd(mFracC), coefficient = _mm_set1_pd(mA1);
-    const auto feedthrough = _mm_set1_pd(1. - mA1 * mA1);
+    const auto fraction = _mm_set1_pd(mFracC);
+    const auto coeff0 = _mm_loadu_pd(mA1.data()), coeff1 = _mm_loadu_pd(mA1.data() + 2);
+    const auto feed0 = _mm_loadu_pd(mFeedthrough.data()), feed1 = _mm_loadu_pd(mFeedthrough.data() + 2);
     const auto sign = _mm_set1_pd(-0.), limit = _mm_set1_pd(1.e-30);
     const auto flush = [&](const __m128d value) {
       return _mm_andnot_pd(_mm_cmplt_pd(_mm_andnot_pd(sign, value), limit), value);
     };
-    auto signal = _mm_loadu_pd(dispersed.data());
+    auto sig0 = _mm_loadu_pd(dispersed[0].data()), sig1 = _mm_loadu_pd(dispersed[1].data());
     for (int stage = 0; stage < kStages; ++stage)
     {
-      auto* slot = slots[stage].data();
-      auto* state = mFracState[stage].data();
-      const auto old = _mm_loadu_pd(slot);
-      const auto delayed = _mm_add_pd(_mm_mul_pd(fraction, old), _mm_loadu_pd(state));
-      _mm_storeu_pd(state, flush(_mm_sub_pd(old, _mm_mul_pd(fraction, delayed))));
-      const auto next = flush(_mm_sub_pd(signal, _mm_mul_pd(coefficient, delayed)));
-      // Advance the cascade independently of the flushed state store.
-      signal = _mm_add_pd(_mm_mul_pd(coefficient, signal), _mm_mul_pd(feedthrough, delayed));
-      _mm_storeu_pd(slot, next);
+      for (int p = 0; p < 2; ++p)
+      {
+        auto* slot = slots[stage][p].data();
+        auto* state = mFracState[stage][p].data();
+        const auto old = _mm_loadu_pd(slot);
+        const auto delayed = _mm_add_pd(_mm_mul_pd(fraction, old), _mm_loadu_pd(state));
+        _mm_storeu_pd(state, flush(_mm_sub_pd(old, _mm_mul_pd(fraction, delayed))));
+        const auto coeff = p == 0 ? coeff0 : coeff1;
+        const auto feed = p == 0 ? feed0 : feed1;
+        auto& sig = p == 0 ? sig0 : sig1;
+        const auto next = flush(_mm_sub_pd(sig, _mm_mul_pd(coeff, delayed)));
+        sig = _mm_add_pd(_mm_mul_pd(coeff, sig), _mm_mul_pd(feed, delayed));
+        _mm_storeu_pd(slot, next);
+      }
     }
-    _mm_storeu_pd(dispersed.data(), signal);
+    _mm_storeu_pd(dispersed[0].data(), sig0);
+    _mm_storeu_pd(dispersed[1].data(), sig1);
 #elif defined(__aarch64__) || defined(_M_ARM64)
-    const double feedthrough = 1. - mA1 * mA1;
+    const auto coeff0 = vld1q_f64(mA1.data()), coeff1 = vld1q_f64(mA1.data() + 2);
+    const auto feed0 = vld1q_f64(mFeedthrough.data()), feed1 = vld1q_f64(mFeedthrough.data() + 2);
     const auto limit = vdupq_n_f64(1.e-30), zero = vdupq_n_f64(0.);
     const auto flush = [&](float64x2_t value) {
       return vbslq_f64(vcltq_f64(vabsq_f64(value), limit), zero, value);
     };
-    auto signal = vld1q_f64(dispersed.data());
+    auto sig0 = vld1q_f64(dispersed[0].data()), sig1 = vld1q_f64(dispersed[1].data());
     for (int stage = 0; stage < kStages; ++stage)
     {
-      auto* slot = slots[stage].data();
-      auto* state = mFracState[stage].data();
-      const auto old = vld1q_f64(slot);
-      const auto delayed = vfmaq_n_f64(vld1q_f64(state), old, mFracC);
-      vst1q_f64(state, flush(vfmsq_n_f64(old, delayed, mFracC)));
-      const auto next = flush(vfmsq_n_f64(signal, delayed, mA1));
-      // Expand a * (signal - a * delayed) + delayed so the next stage
-      // does not wait on the denormal-protected state store.
-      signal = vfmaq_n_f64(vmulq_n_f64(delayed, feedthrough), signal, mA1);
-      vst1q_f64(slot, next);
+      for (int p = 0; p < 2; ++p)
+      {
+        auto* slot = slots[stage][p].data();
+        auto* state = mFracState[stage][p].data();
+        const auto old = vld1q_f64(slot);
+        const auto delayed = vfmaq_n_f64(vld1q_f64(state), old, mFracC);
+        vst1q_f64(state, flush(vfmsq_n_f64(old, delayed, mFracC)));
+        const auto coeff = p == 0 ? coeff0 : coeff1;
+        const auto feed = p == 0 ? feed0 : feed1;
+        auto& sig = p == 0 ? sig0 : sig1;
+        const auto next = flush(vfmsq_f64(sig, delayed, coeff));
+        sig = vfmaq_f64(vmulq_f64(delayed, feed), sig, coeff);
+        vst1q_f64(slot, next);
+      }
     }
-    vst1q_f64(dispersed.data(), signal);
+    vst1q_f64(dispersed[0].data(), sig0);
+    vst1q_f64(dispersed[1].data(), sig1);
 #else
     for (int stage = 0; stage < kStages; ++stage)
     {
-      // Interleave the two independent springs for contiguous state access
-      // and vectorization across springs, keeping each cascade in stage order.
       auto& slot = slots[stage];
       auto& state = mFracState[stage];
-      for (int spring = 0; spring < 2; ++spring)
+      for (int s = 0; s < kSprings; ++s)
       {
-        const double old = slot[spring], delayed = mFracC * old + state[spring];
-        state[spring] = grid_fx::Flush(old - mFracC * delayed);
-        const double next = grid_fx::Flush(dispersed[spring] - mA1 * delayed);
-        dispersed[spring] = mA1 * next + delayed;
-        slot[spring] = next;
+        const int p = s >> 1, l = s & 1;
+        const double old = slot[p][l], delayed = mFracC * old + state[p][l];
+        state[p][l] = grid_fx::Flush(old - mFracC * delayed);
+        const double next = grid_fx::Flush(dispersed[p][l] - mA1[s] * delayed);
+        dispersed[p][l] = mA1[s] * next + delayed;
+        slot[p][l] = next;
       }
     }
 #endif
-    const double splashFb0 = kCos * mSplashDamp[0] + kSin * mSplashDamp[1];
-    const double splashFb1 = -kSin * mSplashDamp[0] + kCos * mSplashDamp[1];
-    const std::array<double, 2> splashFb{splashFb0, splashFb1};
-    constexpr std::array<double, 2> kModHz{.37, .53};
-    for (int s = 0; s < 2; ++s)
+    constexpr std::array<double, kSprings> kModHz{.31, .41, .53, .67};
+    std::array<double, kSprings> chirps{};
+    for (int s = 0; s < kSprings; ++s)
     {
-      mLoop[s].Push(dispersed[s]);
+      mLoop[s].Push(dispersed[s >> 1][s & 1]);
       const double delay = mRate * kEcho[s] + kModDepthSeconds * mRate * std::sin(mModPhase[s]);
-      mTail[s] = mLoop[s].ReadCubic(delay);
-      const double chirp = FilterReturn(mTail[s], mLowPass, mChirpFilterState[s]);
-      mDamp[s] = grid_fx::Flush(chirp + mDamping * (mDamp[s] - chirp));
+      const double tail = mLoop[s].ReadCubic(delay);
+      const double chirp = FilterReturn(tail, mLowPass, mChirpFilterState[s]);
+      chirps[s] = chirp;
+      // Contractive high-shelf damping decouples Damping from Decay across long spring tails.
+      const double lp = grid_fx::Flush(chirp + mDamping * (mDampState[s] - chirp));
+      mDampState[s] = lp;
+      mDamp[s] = mHighRatio[s] * chirp + (1. - mHighRatio[s]) * lp;
       mModPhase[s] += 2. * grid_fx::pi * kModHz[s] / mRate;
       if (mModPhase[s] >= 2. * grid_fx::pi) mModPhase[s] -= 2. * grid_fx::pi;
-      // Short allpass loop: the high-pass keeps midrange energy in the main chirp.
+    }
+
+    // Early splash loops: shorter modulated paths with in-loop high-pass keep pick
+    // shimmer tight against the attack without building static low-mid combs.
+    constexpr double kSplashCos = .96, kSplashSin = .28;
+    const std::array<double, 2> splashFb{
+      kSplashCos * mSplashDamp[0] + kSplashSin * mSplashDamp[1],
+      -kSplashSin * mSplashDamp[0] + kSplashCos * mSplashDamp[1]
+    };
+    constexpr std::array<double, 2> kSplashModHz{.79, 1.07};
+    std::array<double, 2> out{
+      .55 * (chirps[0] + chirps[2]) + .15 * (chirps[1] - chirps[3]),
+      .55 * (chirps[1] + chirps[3]) + .15 * (chirps[0] - chirps[2])
+    };
+    for (int s = 0; s < 2; ++s)
+    {
       double h = .5 * input[s] + mSplashGain[s] * live * splashFb[s];
       for (int stage = 0; stage < kSplashStages; ++stage)
       {
@@ -305,9 +362,14 @@ public:
         mSplash[s][stage] = next;
       }
       mSplashLoop[s].Push(h);
-      const double splash = mSplashLoop[s].Read(mRate * kEcho[s] * .9);
-      mSplashDamp[s] = grid_fx::Flush(splash + mDamping * (mSplashDamp[s] - splash));
-      out[s] = chirp + .3 * FilterReturn(splash, mHighPass, mSplashFilterState[s]);
+      const double splashDelay = mRate * kSplashEcho[s] + kSplashModSeconds * mRate * std::sin(mSplashPhase[s]);
+      const double splash = mSplashLoop[s].ReadCubic(splashDelay);
+      mSplashHP[s] = grid_fx::Flush(splash + mSplashLoopHP * (mSplashHP[s] - splash));
+      const double high = splash - mSplashHP[s];
+      mSplashDamp[s] = grid_fx::Flush(high + mDamping * (mSplashDamp[s] - high));
+      mSplashPhase[s] += 2. * grid_fx::pi * kSplashModHz[s] / mRate;
+      if (mSplashPhase[s] >= 2. * grid_fx::pi) mSplashPhase[s] -= 2. * grid_fx::pi;
+      out[s] += .34 * FilterReturn(splash, mHighPass, mSplashFilterState[s]);
     }
     if (++mIndex == mStretch) mIndex = 0;
     return out;
@@ -315,11 +377,17 @@ public:
 
   bool ReadsFit() const
   {
-    for (int s = 0; s < 2; ++s)
+    for (int s = 0; s < kSprings; ++s)
     {
       const double minDelay = mRate * (kEcho[s] - kModDepthSeconds);
       const double maxDelay = mRate * (kEcho[s] + kModDepthSeconds);
       if (minDelay < 2. || maxDelay > mLoop[s].MaxDelay() - 1.) return false;
+    }
+    for (int s = 0; s < 2; ++s)
+    {
+      const double minDelay = mRate * (kSplashEcho[s] - kSplashModSeconds);
+      const double maxDelay = mRate * (kSplashEcho[s] + kSplashModSeconds);
+      if (minDelay < 2. || maxDelay > mSplashLoop[s].MaxDelay() - 1.) return false;
     }
     return true;
   }
@@ -334,14 +402,18 @@ private:
   }
 
   using SpringPair = std::array<double, 2>;
-  std::vector<SpringPair> mCascade;
-  std::array<SpringPair, kStages> mFracState{};
-  std::array<grid_fx::DelayLine, 2> mLoop, mSplashLoop;
+  using SpringPairs = std::array<SpringPair, 2>;
+  std::vector<SpringPairs> mCascade;
+  std::array<SpringPairs, kStages> mFracState{};
+  std::array<grid_fx::DelayLine, kSprings> mLoop;
+  std::array<grid_fx::DelayLine, 2> mSplashLoop;
   std::array<std::array<double, kSplashStages>, 2> mSplash{};
-  std::array<std::array<double, 2>, 2> mChirpFilterState{}, mSplashFilterState{};
+  std::array<std::array<double, 2>, kSprings> mChirpFilterState{};
+  std::array<std::array<double, 2>, 2> mSplashFilterState{};
   std::array<double, 3> mLowPass{}, mHighPass{};
-  std::array<double, 2> mA{}, mGain{}, mSplashGain{}, mTail{}, mDamp{}, mSplashDamp{}, mModPhase{};
-  double mRate = 48000., mEffectiveStretch = 5., mFracC = 0., mA1 = .65, mDamping = 0.;
+  std::array<double, 2> mA{}, mSplashGain{}, mSplashDamp{}, mSplashHP{}, mSplashPhase{};
+  std::array<double, kSprings> mA1{}, mFeedthrough{}, mGain{}, mHighRatio{}, mDamp{}, mDampState{}, mModPhase{};
+  double mRate = 48000., mEffectiveStretch = 5., mFracC = 0., mDamping = 0., mSplashLoopHP = 0.;
   double mLastDecay = -1., mLastDrip = -1., mLastDamping = -1.;
   int mStretch = 5, mIndex = 0;
   bool mConfigured = false;
@@ -374,8 +446,9 @@ public:
       mTank[tank].Reset(static_cast<int>(.1 * rate));
       for (int section = 0; section < 16; ++section)
       {
-        mDispersion[tank][section].Reset(static_cast<int>(.001 * rate));
-        mStretch[tank][section] = std::max(1., rate * (.00037 + .000021 * section + .000013 * tank));
+        mDispersion[tank][section].Reset(static_cast<int>(.001 * rate) + 4);
+        // Fixed taps stay within the cubic margin. Even the longest is only 0.711 ms.
+        mStretch[tank][section] = std::max(2., rate * (.00037 + .000021 * section + .000013 * tank));
       }
     }
   }
@@ -388,13 +461,13 @@ public:
     constexpr std::array<double, 3> length{.0473, .0617, .0791};
     constexpr std::array<double, 3> pan{.85, .5, .15};
     const double hp = mHpCoeff;
-    // Tank: Classic or Dispersive. A switch crossfades over 20 ms; the incoming engine
-    // starts silent, and only the selected engine runs once the fade completes.
+    // Tank: Classic or Dispersive. A switch crossfades smoothly over 30 ms; the incoming
+    // engine starts silent, and only the selected engine runs once the fade completes.
     const double tank = controls.extra.springTank >= .5 ? 1. : 0.;
     if (mFirstTank) { mTankWeight = tank; mFirstTank = false; }
     else if (tank == 1. && mTankWeight == 0.) mChirp.Clear();
     else if (tank == 0. && mTankWeight == 1.) ClearClassic();
-    const double tankStep = 1. / (.02 * mRate);
+    const double tankStep = 1. / (.03 * mRate);
     for (int i = 0; i < frames; ++i)
     {
       mMixLaw.Tick(controls.constantDry);
@@ -437,18 +510,19 @@ public:
         send[ch] = delaySamples < 1. ? excited + delaySamples * (delayed - excited) : delayed;
       }
       mTankWeight += std::clamp(tank - mTankWeight, -tankStep, tankStep);
+      const double weight = mTankWeight * mTankWeight * (3. - 2. * mTankWeight);
       const double live = mDrain.Tick(draining);
       double wetLeft = 0., wetRight = 0.;
       for (int tank = 0; tank < 3 && mTankWeight < 1.; ++tank)
       {
         const double tap = mTank[tank].Read(mRate * length[tank]);
         mDamp[tank] = grid_fx::Flush(tap + mDamping * (mDamp[tank] - tap));
-        double wave = .4 * (pan[tank] * send[0] + (1. - pan[tank]) * send[1]) + mFeedback[tank] * live * mDamp[tank];
+        double wave = .4 * (1. - weight) * (pan[tank] * send[0] + (1. - pan[tank]) * send[1]) + mFeedback[tank] * live * mDamp[tank];
         for (int section = 0; section < 16; ++section)
         {
           auto& allpass = mDispersion[tank][section];
           const double a = .15 + .5 * c[2] * .01;
-          const double delayed = allpass.Read(mStretch[tank][section]);
+          const double delayed = allpass.ReadCubicInRange(mStretch[tank][section]);
           const double dispersed = delayed - a * wave;
           allpass.Push(wave + a * dispersed);
           wave = dispersed;
@@ -460,12 +534,13 @@ public:
       if (mTankWeight > 0.)
       {
         constexpr std::array<double, 2> springPan{.8, .2};
-        const auto springs = mChirp.Tick({kChirpInput * (springPan[0] * send[0] + (1. - springPan[0]) * send[1]),
-                                          kChirpInput * (springPan[1] * send[0] + (1. - springPan[1]) * send[1])}, live);
+        const double chirpGain = weight * kChirpInput;
+        const auto springs = mChirp.Tick({chirpGain * (springPan[0] * send[0] + (1. - springPan[0]) * send[1]),
+                                          chirpGain * (springPan[1] * send[0] + (1. - springPan[1]) * send[1])}, live);
         const double chirpLeft = springPan[0] * springs[0] + springPan[1] * springs[1];
         const double chirpRight = (1. - springPan[0]) * springs[0] + (1. - springPan[1]) * springs[1];
-        wetLeft += mTankWeight * (chirpLeft - wetLeft);
-        wetRight += mTankWeight * (chirpRight - wetRight);
+        wetLeft += weight * (chirpLeft - wetLeft);
+        wetRight += weight * (chirpRight - wetRight);
       }
       const double mid = .5 * (wetLeft + wetRight), side = .5 * (wetLeft - wetRight) * width;
       const double mix = c[3] * .01, output = mOutput(c[4] * .05, [](double x) { return std::pow(10., x); });
@@ -478,7 +553,7 @@ public:
 
 private:
   // Matches the Dispersive tank's wet level to Classic's on played material.
-  static constexpr double kChirpInput = .45;
+  static constexpr double kChirpInput = .88;
   void ClearClassic()
   {
     for (auto& line : mTank) line.Clear();
@@ -495,7 +570,7 @@ private:
   grid_fx::SmoothControls<1> mPredelayControl;
   std::array<grid_fx::DelayLine, 2> mPredelay;
   std::array<grid_fx::DelayLine, 3> mTank;
-  std::array<std::array<grid_fx::DelayLine, 16>, 3> mDispersion;
+  std::array<std::array<grid_fx::BasicDelayLine<double, true>, 16>, 3> mDispersion;
   std::array<std::array<double, 16>, 3> mStretch{};
   std::array<double, 2> mInputLow{}, mDrivePrev{}, mDriveLogCosh{};
   std::array<double, 3> mDamp{}, mFeedback{};

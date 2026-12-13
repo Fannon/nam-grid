@@ -5047,7 +5047,10 @@ public:
   void Hide(bool hide) override
   {
     IContainerBase::Hide(hide);
-    if (PLUG()) PLUG()->SetChordAnalyzerActive(!hide && mChordView);
+    if (!hide)
+      SetChordView(mChordView);
+    else if (PLUG())
+      PLUG()->SetChordAnalyzerActive(false);
   }
   void Refresh()
   {

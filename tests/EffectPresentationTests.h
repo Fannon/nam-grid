@@ -31,7 +31,7 @@ void TestEffectPresentation()
     assert(effect_presentation::HeaderControl(p));
   assert(SlotDefaultValues(SlotEffect::Tape)[17 + uTapeHeadroom] == 1.);
   assert(SlotDefaultValues(SlotEffect::ConsoleColour)[17 + uColourHeadroom] == 1.);
-  assert(effect_presentation::Position(SlotEffect::DualDelay, uDelayMotion) == 6);
+  assert(effect_presentation::Position(SlotEffect::DualDelay, uDelayMotion) == 5);
   assert(effect_presentation::Position(SlotEffect::Wah, uWahCC) == 3);
   assert(effect_presentation::DetailPages(SlotEffect::ParametricEQ) == 2);
   assert(effect_presentation::DetailPage(SlotEffect::ParametricEQ, uEQOutput) == 1);
@@ -102,6 +102,12 @@ void TestEffectPresentation()
             if (endsWith(" Mix")) mix = position;
           }
           if (output >= 0 && mix >= 0) assert(output < mix); // Mix is the last module control.
+          if (IsDelay(effect) || IsReverb(effect) || effect == SlotEffect::ShimmerReverb || effect == SlotEffect::CosmicEcho)
+          {
+            assert(mix >= 0);
+            assert(std::none_of(occupied.begin() + mix + 1, occupied.end(), [](bool used) { return used; }));
+            if (output >= 0) assert(output == mix - 1);
+          }
           // Both rows fill from the left without gaps (a mode may hide one control), and a
           // module with up to four controls uses only the top row.
           if (alternate) continue;
@@ -177,7 +183,7 @@ void TestEffectPresentation()
   assert(effect_presentation::Position(SlotEffect::PedalDrive, uPedalCharacter) == 3);
   assert(effect_presentation::Position(SlotEffect::PedalDrive, uPedalMix) == 7);
   for (const auto [control, place] : {std::pair{uSpaceReplace, 0}, {uSpaceBrightness, 1}, {uSpaceDetune, 2}, {uSpaceSize, 3},
-                                      {uSpaceOutput, 4}, {uSpaceResolution, 5}, {uReverbDuck, 6}, {uSpaceMix, 7}})
+                                      {uSpaceResolution, 4}, {uReverbDuck, 5}, {uSpaceOutput, 6}, {uSpaceMix, 7}})
     assert(effect_presentation::Position(SlotEffect::GalacticSpace, control) == place);
   // Pedal Distortion: Gain and the three tone controls on top; Level, Tight, Mid freq and Mix below.
   for (const auto [control, place] : {std::pair{uPDistGain, 0}, {uPDistBass, 1}, {uPDistMid, 2}, {uPDistTreble, 3},

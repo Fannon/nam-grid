@@ -270,21 +270,26 @@ inline int TablePosition(SlotEffect e, int p)
                                           uFilterDecay, uFilterOutput, uFilterMix};
   static constexpr int OctaverOrder[]{uOctDry, uOctSub, uOctSub2, uOctTone, uOctTrackingFilter, uOctOutput};
   static constexpr int DoublerOrder[]{uDoubleDetune, uDoubleDelay, uDoubleSpread, uDoubleHumanize, uDoubleHighCut, uDoubleOutput, uDoubleMix};
-  static constexpr int DigitalDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayOutput, uDelayMotion, uDuckRelease, uDelayMix};
-  static constexpr int SpaceTapeOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayOutput, uDelayMotion, uEchoSpring, uDelayMix};
-  static constexpr int BBDOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayOutput, uEchoRate, uDelayMotion, uDelayMix};
-  static constexpr int PitchDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoInterval, uDelayOutput, uEchoDetune, uEchoShiftBlend, uDelayMix};
-  static constexpr int FeedbackFXOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoRate, uDelayOutput, uEchoDepth, uEchoResonance, uDelayMix};
+  static constexpr int TapeDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayMotion, uDelayOutput, uDelayMix};
+  static constexpr int DiffusedDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayDiffusion, uDelayMotion, uDelayOutput, uDelayMix};
+  static constexpr int CosmicOrder[]{uCosmicTime, uCosmicFeedback, uCosmicTone, uCosmicWarp, uCosmicDensity, uCosmicMotion, uCosmicMix};
+  static constexpr int ShimmerOrder[]{uShimmerDecay, uShimmerTone, uShimmerPitch, uShimmerAmount, uShimmerMod, uShimmerDensity, uShimmerBloom, uShimmerMix};
+  static constexpr int AirHallOrder[]{uAirHallSustain, uAirHallResolution, uAirHallTone, uAirHallEarly, uAirHallPosition, uAirHallOutput, uAirHallMix};
+  static constexpr int DigitalDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayMotion, uDuckRelease, uDelayOutput, uDelayMix};
+  static constexpr int SpaceTapeOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayMotion, uEchoSpring, uDelayOutput, uDelayMix};
+  static constexpr int BBDOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uEchoRate, uDelayMotion, uDelayOutput, uDelayMix};
+  static constexpr int PitchDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoInterval, uEchoDetune, uEchoShiftBlend, uDelayOutput, uDelayMix};
+  static constexpr int FeedbackFXOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoRate, uEchoDepth, uEchoResonance, uDelayOutput, uDelayMix};
   static constexpr int PatternDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoWidth, uDelayOutput, uDelayMix};
-  static constexpr int GranularDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uGrainLength, uDelayOutput, uGrainScatter, uGrainDensity, uDelayMix};
-  static constexpr int DualDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDualRatio, uDelayOutput, uDualBalance, uDelayMotion, uDelayMix};
+  static constexpr int GranularDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uGrainLength, uGrainScatter, uGrainDensity, uDelayOutput, uDelayMix};
+  static constexpr int DualDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDualRatio, uDualBalance, uDelayMotion, uDelayOutput, uDelayMix};
   static constexpr int ReverseDelayOrder[]{uDelayTime, uReverseFeedback, uDelayTone, uDelayOutput, uDelayMix};
   static constexpr int RoomReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbMix};
   static constexpr int PlateReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int CloudReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int HallReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int AirPlateOrder[]{uAirPlateInput, uAirPlateSustain, uAirPlateResolution, uAirPlatePredelay, uAirPlateLowCut, uAirPlateOutput, uAirPlateMix};
-  static constexpr int GalacticSpaceOrder[]{uSpaceReplace, uSpaceBrightness, uSpaceDetune, uSpaceSize, uSpaceOutput, uSpaceResolution, uReverbDuck, uSpaceMix};
+  static constexpr int GalacticSpaceOrder[]{uSpaceReplace, uSpaceBrightness, uSpaceDetune, uSpaceSize, uSpaceResolution, uReverbDuck, uSpaceOutput, uSpaceMix};
   static constexpr int SpringReverbOrder[]{uSpringDecay, uSpringDwell, uSpringDrip, uReverbTone, uSpringPredelay, uSpringOutput, uSpringMix};
   static constexpr int FreezeOrder[]{uFreezeWindow, uFreezeFade, uFreezeTone, uFreezeAttack, uFreezeRelease, uFreezeMix};
   static constexpr int StutterOrder[]{uStutterTime, uStutterHold, uStutterDuty, uStutterFade, uStutterMix};
@@ -324,6 +329,13 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::SynthFilter: order = SynthFilterOrder; break;
     case SlotEffect::Octaver: order = OctaverOrder; break;
     case SlotEffect::Doubler: order = DoublerOrder; break;
+    case SlotEffect::AnalogDelay:
+    case SlotEffect::TapeDelay:
+    case SlotEffect::MultiHeadDelay: order = TapeDelayOrder; break;
+    case SlotEffect::DiffusedDelay: order = DiffusedDelayOrder; break;
+    case SlotEffect::CosmicEcho: order = CosmicOrder; break;
+    case SlotEffect::ShimmerReverb: order = ShimmerOrder; break;
+    case SlotEffect::AirHall: order = AirHallOrder; break;
     case SlotEffect::DigitalDelay: order = DigitalDelayOrder; break;
     case SlotEffect::SpaceTapeEcho: order = SpaceTapeOrder; break;
     case SlotEffect::BucketBrigade: order = BBDOrder; break;

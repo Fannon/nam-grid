@@ -148,6 +148,36 @@ void TestExpandedDelays()
       assert(up > 10. && down > 10. && down > .25 * up);
     }
 
+    // Stereo Octaves keeps the downshift's upper harmonics even when its
+    // companion octave-up voice needs strong input band-limiting.
+    for (double interval : {-12., 12.})
+    {
+      constexpr double inputHz = 13500., downHz = .5 * inputHz;
+      UtilityControls octaves;
+      octaves.delay = {120., 0., 16000., 0., 100.};
+      Option(octaves, uEchoInterval, interval);
+      Option(octaves, uEchoShiftBlend, 100.);
+      Option(octaves, uPitchDelayMode, 2.);
+      Audio source{std::vector<double>(rate), std::vector<double>(rate)};
+      for (int i = 0; i < rate; ++i)
+        source[0][i] = source[1][i] = .2 * std::sin(2. * grid_fx::pi * inputHz * i / rate);
+      const auto stereo = Render(E::PitchDelay, octaves, rate, 64, source);
+      const double down = Band(stereo[interval < 0. ? 0 : 1], rate, .5, 1., downHz);
+      Option(octaves, uPitchDelayMode, 0.);
+      Option(octaves, uEchoInterval, -12.);
+      const auto forward = Render(E::PitchDelay, octaves, rate, 64, source);
+      const double reference = Band(forward[0], rate, .5, 1., downHz);
+      assert(reference > 100. && down > .95 * reference);
+      Option(octaves, uPitchDelayMode, 2.);
+      Option(octaves, uEchoInterval, interval);
+      SlotExpandedDelay delay;
+      delay.Reset(rate, 64, E::PitchDelay);
+      for (int i = 0; i < rate; i += 64)
+        delay.Process(source[0].data() + i, nullptr, std::min(64, rate - i), octaves, false);
+      const double mono = Band(source[0], rate, .5, 1., downHz);
+      assert(mono > .475 * reference && mono < .525 * reference);
+    }
+
     // FeedbackFXDelay: Phaser preserves deep notches at Resonance = 100%, Sweep narrows Q with
     // Resonance, and Ring mode produces distinct quadrature stereo channels.
     {

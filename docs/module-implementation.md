@@ -116,8 +116,10 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   [Raffel and Smith](https://dafx10.iem.at/papers/RaffelSmith_DAFx10_P42.pdf).
   Dual Delay adds subtle independent stereo LFO modulation (`uDelayMotion`, 0.55/0.71 Hz,
   ±0.75 ms at 100%) and a ~70 Hz one-pole feedback high-pass filter.
-  Pitch Delay uses the waveform-matched shifter for forward playback. Reversed mode
-  uses two complementary Hann windows; Granular Delay scales from 2 up to 6 overlapping
+  Pitch Delay uses the waveform-matched shifter for forward playback. In Stereo
+  Octaves, each voice has its own pitch-dependent prefilter, including when both
+  voices are summed in mono. Reversed mode uses two complementary Hann windows.
+  Granular Delay scales from 2 up to 6 overlapping
   true-length Hann grains with Density, constant-power normalized, behind a four-pole
   low-pass before upward playback. Pattern Delay uses normalized summed returns or an
   orthogonal four-line Householder matrix.

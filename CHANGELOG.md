@@ -27,6 +27,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 - **Spring Reverb** in Dispersive mode keeps the bright splash on pick attacks and has less midrange slap before the main chirp. This changes the early reflections in existing Dispersive rigs.
 
+- **Pitch Delay** keeps more pick attack and high harmonics in the lower voice of Stereo Octaves. Existing Stereo Octaves rigs can have a clearer low octave with brighter Tone settings.
+
 - **Shimmer** uses less CPU and keeps high harmonics from folding into the tail at large upward shifts. Existing rigs with Pitch above +12 semitones can have smoother tails.
 
 - Auto Swell’s **Legato chord retrigger** and **Round synth pluck** presets respond to quieter signals. Filter’s **Funk quack** retains more dry attack through hard strums.

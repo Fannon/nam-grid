@@ -4,6 +4,8 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Added a **Chords** analyzer mode alongside the **Tuner** (on clean pre-grid input) that identifies played notes and chords via **Auto**, **Arpeggio** (accumulates picked notes), and **Strum** (polyphonic pitch-class analysis with harmonic suppression) modes, with Hold, Clear, live 12-note chroma bars, and recent chord history.
+
 ## [0.10.0] - 2026-12-13
 
 Original DSP replacements for the remaining Airwindows effects, broad reverb and delay sonic upgrades, offline NAM/IR capture profiling with upgraded editor displays, expanded factory presets, and startup/audio-thread performance improvements. Existing projects, presets, and host automation keep loading; several effects deliberately sound different at the same settings, as detailed below.

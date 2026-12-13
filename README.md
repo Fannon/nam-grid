@@ -1,7 +1,5 @@
 # NAM Grid
 
-[![Build Native](https://github.com/Fannon/nam-grid/actions/workflows/build-native.yml/badge.svg)](https://github.com/Fannon/nam-grid/actions/workflows/build-native.yml)
-
 An open-source guitar rig in one **CLAP / VST3 plugin**. Combine
 [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin) captures,
 cabinet impulse responses and built-in effects, then route the lanes in sequence or blend them in parallel

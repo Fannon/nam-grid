@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 
 namespace grid_fx
 {
@@ -8,17 +9,24 @@ namespace grid_fx
 class TapeReadHead
 {
 public:
-  void Reset() { mTap = -1.; }
+  void Reset() { *this = {}; }
   double Tick(double target)
   {
+    if (!std::isfinite(target)) [[unlikely]] return mTap;
+    target = std::max(1., target);
+    if (!mInitialized) [[unlikely]]
+    {
+      mInitialized = true;
+      return mTap = target;
+    }
     // Limit the combined time and wow/flutter trajectory to forward playback
     // between one eighth and twice normal speed, even on a large Time jump.
-    mTap = mTap < 0. ? target : std::clamp(target, mTap - 1., mTap + .875);
-    return mTap;
+    return mTap = std::clamp(target, mTap - 1., mTap + .875);
   }
   double Tap() const { return mTap; }
 
 private:
-  double mTap = -1.;
+  double mTap = 1.;
+  bool mInitialized = false;
 };
 }

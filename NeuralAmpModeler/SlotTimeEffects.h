@@ -250,7 +250,6 @@ public:
     const auto& range = kEffectParameters[uDelayTime];
     const double time = !std::isfinite(values[0]) ? (mHasTime ? mTime : range.initial)
       : (controls.sync ? values[0] : std::clamp(values[0], range.minimum, range.maximum));
-    const bool analog = effect == SlotEffect::AnalogDelay;
     const bool crossfade = effect == SlotEffect::DigitalDelay && controls.extra.delayTimeChange >= .5;
     if (crossfade && !mJump && mHasTime && std::abs(time - mTime) > kJumpMs)
     {
@@ -268,6 +267,7 @@ public:
       ? std::clamp(static_cast<int>(controls.DelayOption(uDigitalDelayVoice)), 0, 2) : 0;
     const double dcCoefficient = std::exp(-2. * grid_fx::pi * 70. / mRate);
     const double envelopeAttack = std::exp(-1. / (.003 * mRate));
+    const bool analog = effect == SlotEffect::AnalogDelay;
     for (int i = 0; i < frames; ++i)
     {
       mMixLaw.Tick(controls.constantDry);

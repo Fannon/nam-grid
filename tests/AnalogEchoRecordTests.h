@@ -33,7 +33,7 @@ inline double AnalogSweep(double frequency, double outputHz)
 inline double BBDProbe(double high)
 {
   constexpr int block = 128, measurement = 24000;
-  constexpr double note = 330.;
+  constexpr int note = 330;
   std::vector<double> audio(3 * kRate);
   for (int i = 0; i < static_cast<int>(audio.size()); ++i)
     audio[i] = .05 * std::sin(2. * grid_fx::pi * note * i / kRate)

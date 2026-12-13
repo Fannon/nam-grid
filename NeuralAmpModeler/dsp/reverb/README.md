@@ -8,6 +8,9 @@ the permissive source notices.
 - DiffusionFDN follows Signalsmith Basics' multistage diffuser + Householder FDN
   structure. It uses normalized matrices, deterministic tap spacing, two-channel
   mapping, per-line RT60 feedback gains and contractive bass/treble shelving.
+  Room and Hall crossfade the five diffuser banks together on Size changes.
+  The moving feedback lines use cubic reads and the attenuation for each
+  scattering output follows its destination delay length.
   Source: Signalsmith-Audio/basics `369e906e03760ec219d07b06fa06dc4fd099f377`,
   `include/signalsmith-basics/reverb.h` (MIT).
 - PlateTank follows the Griesinger/Dattorro topology in Emilie Gillet's Clouds:

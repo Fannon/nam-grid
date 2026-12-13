@@ -203,6 +203,14 @@ inline void TankCalibration()
     const double hallLow = bandDecay(SlotEffect::HallReverb, 100., 6000., 100.);
     const double roomLow = bandDecay(SlotEffect::RoomReverb, 100., 6000., 100.);
     assert(hallLow > roomLow * 1.15);
+    // Smaller spaces revisit the feedback interpolator more often. At bright
+    // damping this must not take another half second off a 3 s treble tail.
+    for (auto effect : {SlotEffect::RoomReverb, SlotEffect::HallReverb})
+    {
+      const double shortLines = bandDecay(effect, 25., 10000., 5000.);
+      const double longLines = bandDecay(effect, 200., 10000., 5000.);
+      assert(shortLines > 2.2 && longLines < 3.2 && std::abs(longLines - shortLines) < .35);
+    }
   }
 }
 

@@ -1,0 +1,26 @@
+{
+  "name": "NG Cosmic",
+  "shortName": "NG Cosmic",
+  "manufacturer": "Simon Heimler",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "NGCe",
+  "category": "Reverb",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "file64": "VST/nam-grid-cosmic-echo-arm64.so",
+  "knobs": [
+    { "parameter": 9, "label": "Style" },
+    { "parameter": 2, "label": "Time" },
+    { "parameter": 8, "label": "Mix" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 4, "label": "Feedback" },
+    { "parameter": 6, "label": "Tone" },
+    { "parameter": 0, "label": "Output" }
+  ],
+  "description": "NAM Grid Cosmic Echo ambient echoes and reverbs for MPC.",
+  "url": "https://github.com/Fannon/nam-grid",
+  "license": "MIT"
+}

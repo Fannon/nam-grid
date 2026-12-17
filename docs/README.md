@@ -22,6 +22,7 @@ The player guides are published at **[fannon.github.io/nam-grid](https://fannon.
 | [Factory presets](factory-presets.md) | Every module bank, with guitar, synth and rhythmic starting points |
 | [Tuner](tuner.md) | Tuning without leaving your rig |
 | [Modulation & scenes](performance.md) | LFO, envelope, sequencer, macros, the matrix and performance scenes |
+| [NAM Grid on Akai MPC](mpc.md) | Experimental: the Amp, Pedals, Delay, Cosmic Echo, Lo-Fi and Mod plugins for Akai MPCs, their library folders and limits |
 
 ## Modules
 

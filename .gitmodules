@@ -13,3 +13,6 @@
 [submodule "nam-a2-engine"]
 	path = nam-a2-engine
 	url = https://github.com/tone-3000/nam-a2-engine.git
+[submodule "mpc-plugin-sdk"]
+	path = mpc-plugin-sdk
+	url = https://github.com/inmusic-software/mpc-plugin-builder-sdk.git

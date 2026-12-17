@@ -1,0 +1,26 @@
+{
+  "name": "NG Mod",
+  "shortName": "NG Mod",
+  "manufacturer": "Simon Heimler",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "NGMd",
+  "category": "Modulation",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "file64": "VST/nam-grid-mod-arm64.so",
+  "knobs": [
+    { "parameter": 1, "label": "Type" },
+    { "parameter": 5, "label": "Rate/Brt" },
+    { "parameter": 6, "label": "Dpth/Wdt" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 7, "label": "Char/Mix" },
+    { "parameter": 2, "label": "Sync" },
+    { "parameter": 0, "label": "Output" }
+  ],
+  "description": "NAM Grid Mod: Juno Chorus, Uni-Vibe, Rotary and Harmonic Tremolo.",
+  "url": "https://github.com/Fannon/nam-grid",
+  "license": "MIT"
+}

@@ -1,0 +1,26 @@
+{
+  "name": "NG Pedals",
+  "shortName": "NG Pedals",
+  "manufacturer": "Simon Heimler",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "NGPd",
+  "category": "Distortion",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "file64": "VST/nam-grid-pedals-arm64.so",
+  "knobs": [
+    { "parameter": 9, "label": "Voice" },
+    { "parameter": 10, "label": "Drive" },
+    { "parameter": 11, "label": "Level" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 12, "label": "Tone" },
+    { "parameter": 13, "label": "Mix" },
+    { "parameter": 1, "label": "Comp On" }
+  ],
+  "description": "Optional Pedal Comp into Clean Boost, Tube Boost or any NAM Grid Pedal Drive or Pedal Distortion voice.",
+  "url": "https://github.com/Fannon/nam-grid",
+  "license": "MIT"
+}

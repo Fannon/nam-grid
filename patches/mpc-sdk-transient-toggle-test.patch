@@ -1,0 +1,61 @@
+diff --git a/tools/host-sim/host_sim.cpp b/tools/host-sim/host_sim.cpp
+index e95633ef61374c65a7444da53d8bf7eafae3362b..c47d5d0ce6680131cdd65a5100b75d0e1f544c5c 100644
+--- a/tools/host-sim/host_sim.cpp
++++ b/tools/host-sim/host_sim.cpp
+@@ -1260,6 +1260,7 @@ static bool writeWav(const std::string& path, const std::vector<int16_t>& data,
+ 
+ struct TestOptions
+ {
++    std::set<std::string> transientToggles; // Named actions that must be Off after loading state.
+     double seconds = 2.0;
+     double sr = 44100.0;
+     int block = 128;
+@@ -1547,9 +1548,15 @@ static int runTest(const std::string& path, const TestOptions& opt)
+         else
+         {
+             std::vector<uint8_t> saved((const uint8_t*)chunkPtr, (const uint8_t*)chunkPtr + n);
++            std::vector<std::string> transient((size_t)numParams);
+             std::vector<float> savedVals((size_t)numParams);
+             std::vector<std::string> savedText((size_t)numParams);
+             for (int i = 0; i < numParams; ++i) { savedVals[(size_t)i] = getParam(e, i); savedText[(size_t)i] = getStr(e, effGetParamDisplay, i); }
++            for (int i = 0; i < numParams; ++i)
++            {
++                auto name = getStr(e, effGetParamName, i);
++                if (opt.transientToggles.count(name)) transient[(size_t)i] = name;
++            }
+             rep.info("state chunk is %ld bytes", (long)n);
+ 
+             for (int i = 0; i < numParams; ++i) setParam(e, i, uni(rng));
+@@ -1567,6 +1574,16 @@ static int runTest(const std::string& path, const TestOptions& opt)
+             for (int i = 0; i < numParams; ++i)
+             {
+                 float now = getParam(e, i);
++                const auto& action = transient[(size_t)i];
++                if (!action.empty())
++                {
++                    if (now != 0.0f || getStr(e, effGetParamDisplay, i) != "Off" || getStr(e, effGetParamName, i) != action)
++                    {
++                        ++bad;
++                        rep.fail("transient toggle %s did not restore to Off", action.c_str());
++                    }
++                    continue;
++                }
+                 if (std::fabs(now - savedVals[(size_t)i]) <= 1e-4f) continue;
+                 if (getStr(e, effGetParamDisplay, i) == savedText[(size_t)i]) { ++quant; continue; }
+                 ++bad;
+@@ -2069,6 +2086,7 @@ static void usage()
+         "      --wav out.wav   write the main pass as 16-bit stereo WAV\n"
+         "      --notes a,b,c   MIDI notes to play for instruments (default 60)\n"
+         "      --playing       report the transport as playing\n"
++        "      --transient-toggle NAME  require this toggle to reset to Off on state recall (repeatable)\n"
+         "      --seed N        seed for the random parameter tests (default 1234)\n"
+         "      --verbose       log every opcode in both directions\n\n"
+         "  host_sim <plugin> render --out out.wav [options]\n"
+@@ -2150,6 +2168,7 @@ int main(int argc, char** argv)
+         else if (a == "--sr") opt.sr = std::atof(next("--sr"));
+         else if (a == "--block") opt.block = std::atoi(next("--block"));
+         else if (a == "--wav") opt.wav = next("--wav");
++        else if (a == "--transient-toggle") opt.transientToggles.insert(next("--transient-toggle"));
+         else if (a == "--seed") opt.seed = (unsigned)std::strtoul(next("--seed"), nullptr, 10);
+         else if (a == "--notes")
+         {

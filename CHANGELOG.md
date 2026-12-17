@@ -4,6 +4,24 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+### NAM Grid for Akai MPC (experimental)
+
+- **Six plugins for standalone Akai MPCs** (MPC OS 3.10.1 or later, 64-bit models such as MPC One G2, Live III and XL, plus Knob FX mappings for MPC Sample v1.4.0+), using the same DSP as the desktop plugin. Amp, Delay and Cosmic Echo leave an insert free for another effect; Lo-Fi and Mod suit any track or bus:
+  - **NG Pedals:** one Voice menu with None, Clean Boost, Tube Boost and every Pedal Drive and Pedal Distortion voice, with optional Pedal Comp in front, Boost Voicing and Pedal Drive Level match.
+  - **NG Amp:** Gate → Pedal Comp → Pedal Drive → NAM capture → cabinet IR, in mono. Only the amp is enabled by default. Use Comp Level with Sustain at zero for clean boost. Bring your own captures and IRs into a **NAM Grid** folder on any of the MPC's drives, chosen by Folder and File. Captures start at Lite quality, and **Normalize** levels them to the same loudness.
+  - **NG Delay:** all thirteen desktop delay models in one insert, including Space Tape Echo with spring reverb, Dual Delay Modulation, and Granular Delay's Shimmer mode. Choose a Digital Delay voice, edit Pattern Delay's four taps or sync any delay to the MPC's tempo.
+  - **NG Cosmic:** every Cosmic Echo style and its desktop factory recipes, including Velvet Chamber, Solstice Hall and Sunken Cathedral.
+  - **NG Lo-Fi:** LoFi Tape Machine, magnetic Tape (with Wow, Flutter and Headroom) and Bitcrusher (with Drive and Mode).
+  - **NG Mod:** Juno Chorus, Uni-Vibe (with Voicing), Rotary (with Wet output) and Harmonic Tremolo (with Voicing).
+
+  Their names start with **NG** to fit the MPC's effect displays. Each page is four columns of four controls, one Q-Link bank each, in the desktop editor's look, with green/red toggles; options keep fixed places when you switch modules. They are separate from the desktop plugin. See [NAM Grid on Akai MPC](docs/mpc.md).
+
+- **MPC preset recall:** parameter-only presets retain knob values and tempo divisions; opening another project clears the previous project's remembered module settings and replaces its learned Smart Gate profile. Invalid, incompatible or truncated presets leave the current settings intact. Saving immediately after choosing a capture or IR keeps the new selection.
+- **NG Amp:** disabled Low cut and High cut settings display **Off**.
+- **NG Amp Library page:** see full capture and IR file names, folders, loading/error status and normalization availability. Repaired files can be retried by browsing folders or rescanning. Gate Off and Pedal None pages now explain how to add a processor.
+
+### Desktop
+
 - **48 kHz A2 and A2 Lite captures** use substantially less CPU on x86-64 with TONE3000’s SIMD engine. Apple Silicon also sees gains at very small buffers, while A2 Lite can use slightly more CPU at larger buffers. Audio comparisons found only small rounding differences in existing rigs.
 - Added a **Chords** analyzer mode alongside the **Tuner** (on clean pre-grid input) that identifies played notes and chords via **Auto**, **Arpeggio** (accumulates picked notes), and **Strum** (polyphonic pitch-class analysis with harmonic suppression) modes, with Hold, Clear, live 12-note chroma bars, and recent chord history.
 

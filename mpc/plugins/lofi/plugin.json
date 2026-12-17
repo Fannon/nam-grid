@@ -1,0 +1,26 @@
+{
+  "name": "NG Lo-Fi",
+  "shortName": "NG Lo-Fi",
+  "manufacturer": "Simon Heimler",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "NGLf",
+  "category": "Lo-Fi",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "file64": "VST/nam-grid-lofi-arm64.so",
+  "knobs": [
+    { "parameter": 1, "label": "Type" },
+    { "parameter": 2, "label": "Tone/Drv" },
+    { "parameter": 3, "label": "Color" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 4, "label": "Shape" },
+    { "parameter": 5, "label": "Flutter" },
+    { "parameter": 0, "label": "Output" }
+  ],
+  "description": "NAM Grid Lo-Fi: LoFi Tape Machine, magnetic Tape and Bitcrusher.",
+  "url": "https://github.com/Fannon/nam-grid",
+  "license": "MIT"
+}

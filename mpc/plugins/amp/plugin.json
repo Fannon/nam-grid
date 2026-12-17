@@ -1,0 +1,26 @@
+{
+  "name": "NG Amp",
+  "shortName": "NG Amp",
+  "manufacturer": "Simon Heimler",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "NGAm",
+  "category": "Amp",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "file64": "VST/nam-grid-amp-arm64.so",
+  "knobs": [
+    { "parameter": 15, "label": "Folder" },
+    { "parameter": 16, "label": "Capture" },
+    { "parameter": 18, "label": "Input" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 19, "label": "Bass" },
+    { "parameter": 21, "label": "Treble" },
+    { "parameter": 0, "label": "Output" }
+  ],
+  "description": "Gate, independent Pedal Comp and Pedal Drive, NAM capture and optional cabinet IR.",
+  "url": "https://github.com/Fannon/nam-grid",
+  "license": "MIT"
+}

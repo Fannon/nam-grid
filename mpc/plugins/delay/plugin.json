@@ -1,0 +1,26 @@
+{
+  "name": "NG Delay",
+  "shortName": "NG Delay",
+  "manufacturer": "Simon Heimler",
+  "version": "0.1.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "NGDl",
+  "category": "Delay",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "file64": "VST/nam-grid-delay-arm64.so",
+  "knobs": [
+    { "parameter": 6, "label": "Time" },
+    { "parameter": 7, "label": "Feedback" },
+    { "parameter": 12, "label": "Mix" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 35, "label": "Model" },
+    { "parameter": 8, "label": "Tone" },
+    { "parameter": 2, "label": "Sync" }
+  ],
+  "description": "Thirteen tempo-synced delay models, including Space Tape Echo, Pitch, Pattern and Granular Delay.",
+  "url": "https://github.com/Fannon/nam-grid",
+  "license": "MIT"
+}

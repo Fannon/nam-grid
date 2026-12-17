@@ -37,7 +37,7 @@ SUITES = {
 
 # Module slug -> (stage test cases, aliasing --module key or None).
 MODULE_MAP = {
-    'nam': (['stage-core-nam', 'a2-planar', 'pr4-hotpath-prewarm'], 'nam'),
+    'nam': (['stage-core-nam', 'a2-engine', 'pr4-hotpath-prewarm'], 'nam'),
     'cabinet-ir': (['ir-controls', 'pr4-hotpath-prewarm'], 'cabinet-ir'),
     'noise-gate': (['dynamics', 'gate-low-e-stability'], 'noise-gate'),
     'smooth-comp': (['dynamics'], 'smooth-comp'),

@@ -4,6 +4,14 @@
 #include "SlotDefaults.h"
 #include "UserPaths.h"
 #include "../NeuralAmpModelerCore/NAM/get_dsp.h"
+#include "../nam-a2-engine/adapters/nam-core/a2_engine_install.h"
+#include <mutex>
+
+inline void EnsureA2EngineInstalled()
+{
+  static std::once_flag once;
+  std::call_once(once, [] { nam_a2_engine::install(); });
+}
 
 enum class SlotEditMode
 {
@@ -43,6 +51,7 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block, IRLen
     throw std::runtime_error("This effect does not use a second IR file");
   if (!config.path.empty() && config.effect == SlotEffect::NAM)
   {
+    EnsureA2EngineInstalled();
     auto model = nam::get_dsp(user_paths::FromUtf8(config.path));
     if (model->NumInputChannels() != 1 || model->NumOutputChannels() != 1)
       throw std::runtime_error("NAM slots require a mono input and output model");

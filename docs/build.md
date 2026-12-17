@@ -41,7 +41,8 @@ source of these changes.
 
 | Submodule | Upstream and pin | Patches | Remove when |
 | --- | --- | --- | --- |
-| `NeuralAmpModelerCore` | [sdatkinson/NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) `v0.6.0` | `nam-core-a2-planar`: planar NEON A2 kernels from [Core PR #313](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/313). `nam-core-linear-prewarm`: clear Linear model history, from [Core PR #352](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/352). | Each PR is in the pinned release |
+| `NeuralAmpModelerCore` | [sdatkinson/NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) `a17870c` (`0.7.0`) | None | |
+| `nam-a2-engine` | [tone-3000/nam-a2-engine](https://github.com/tone-3000/nam-a2-engine) `69e58b7` (`v2.1.0`) | None | |
 | `AudioDSPTools` | [sdatkinson/AudioDSPTools](https://github.com/sdatkinson/AudioDSPTools) `v0.1.2` | `audio-dsp-001` WAV decoding safety, polarity and extensible files without a `fact` chunk, `002` resampler warm-up, `003` GCC build, `004` stereo IR loading, `005` macOS Lanczos table storage | `v0.2.0` covers `004` with a different stereo API ([#28](https://github.com/sdatkinson/AudioDSPTools/pull/28)) and the alias half of `003` ([#26](https://github.com/sdatkinson/AudioDSPTools/pull/26)); `001`/`002`/`005` are local |
 | `iPlug2` | [iPlug2/iPlug2](https://github.com/iPlug2/iPlug2) `d54f690` | `iplug2-clap-enum-metadata`, `iplug2-clap-host-contract`, `iplug2-clap-latency-reporting` (CLAP adapter fixes), `iplug2-process-denormals` (scoped FTZ/DAZ guard around `IPlugCLAP::process` float32 conversion), `iplug2-vst3-process-denormals` (scope denormal handling around VST3 processing, float conversion and bypass), `iplug2-text-entry-keyboard`, `iplug2-text-entry-commit-once` (Windows text entry finishes before its completion handler runs, so a confirmation dialog cannot reopen from the display timer), `iplug2-macos-layer-ownership` (macOS layer/device lifetime fix from [upstream `7c4340e`](https://github.com/iPlug2/iPlug2/commit/7c4340e30)), `iplug2-macos-metal-prefix` (format-specific Metal class names from [upstream `96870c7`](https://github.com/iPlug2/iPlug2/commit/96870c713)), and on Linux only `iplug2-linux-support` from [iPlug2 PR #1336](https://github.com/iPlug2/iPlug2/pull/1336) | Each fix is upstream |
 | `eigen` | [libeigen/eigen](https://gitlab.com/libeigen/eigen) `ed8cda3` | None | |
@@ -167,12 +168,11 @@ first dialog, stacking another confirmation box, save or error notice per timer 
 The CLAP smoke test keeps a replace-module-preset box open across timer ticks and
 asserts that only one appears.
 
-Supported ARM targets select the backported planar NEON A2 kernels automatically;
-other targets retain the portable implementation. Release stage tests compare
-both implementations bit-for-bit, including odd block sizes and repeated prewarm.
-Do not enable fast-math: those transformations invalidate the arithmetic-order
-guarantee. To compare the portable path, add
-`-DCMAKE_CXX_FLAGS=-DNAM_DISABLE_A2_PLANAR` when configuring a separate build.
+48 kHz A2-Lite and A2-Full captures use TONE3000's `nam-a2-engine` (`engines/simd`: NEON on
+ARM64/ARMv7, runtime-dispatched AVX2+FMA/AVX/SSE2 on x86-64) registered through Core's
+`nam::a2::set_factory` hook, with Core's built-in `A2FastModel` as fallback. Release stage
+tests verify agreement (`ESR < -100 dB`), odd block sizes, constant-input `prewarm`, and
+zero audio-thread allocations between both engines.
 
 macOS uses AudioFFT's Apple Accelerate backend for cabinet IR convolution.
 The Lanczos resampler reserves its runtime-generated tables in Mach-O zero-fill storage.

@@ -1,5 +1,5 @@
 #include "StageTestHarness.h"
-#include "A2PlanarTests.h"
+#include "A2EngineTests.h"
 #include "GridDCBlocker.h"
 #include "../AudioDSPTools/dsp/RecursiveLinearFilter.h"
 #include "../NeuralAmpModelerCore/NAM/activations.h"
@@ -611,7 +611,7 @@ void RunRealCaptureSuite(int count, char** paths)
 std::vector<StageCase> StageCasesCore()
 {
   return {
-    {"a2-planar", "core", TestA2Planar},
+    {"a2-engine", "core", TestA2Engine},
     {"stage-core-nam", "core", TestStageCoreNAMAndExchange},
     {"metering-transparency", "core", TestMeteringTransparency},
     {"settled-smoothing", "core", TestSettledSmoothing},

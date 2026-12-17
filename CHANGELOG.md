@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Integrated **NeuralAmpModelerCore 0.7.0** and TONE3000's **`nam-a2-engine`** (`v2.1.0`) SIMD kernels for 48 kHz A2-Lite and A2-Full captures (runtime-dispatched SSE2/AVX/AVX2+FMA on x86-64 Windows/Linux, planar NEON on ARM64, and O(1) constant-input prewarming). Existing rigs keep identical sound within `-132 dB` ESR (matching Core's `float32` path) with large CPU headroom gains on x86-64 and faster tiny-buffer / reset behavior on Apple Silicon.
 - Added a **Chords** analyzer mode alongside the **Tuner** (on clean pre-grid input) that identifies played notes and chords via **Auto**, **Arpeggio** (accumulates picked notes), and **Strum** (polyphonic pitch-class analysis with harmonic suppression) modes, with Hold, Clear, live 12-note chroma bars, and recent chord history.
 
 ## [0.10.0] - 2026-12-13

@@ -100,10 +100,12 @@ foreach(format IN LISTS NAM_FORMATS)
   endif()
 endforeach()
 file(GLOB NAM_CORE_SOURCES CONFIGURE_DEPENDS
-  "../NeuralAmpModelerCore/NAM/*.cpp" "../NeuralAmpModelerCore/NAM/wavenet/*.cpp")
+  "../NeuralAmpModelerCore/NAM/*.cpp" "../NeuralAmpModelerCore/NAM/wavenet/*.cpp"
+  "../NeuralAmpModelerCore/NAM/standard/a2/*.cpp")
 add_executable(nam-capture-profile EXCLUDE_FROM_ALL ../scripts/capture-profile.cpp ${NAM_CORE_SOURCES})
-target_include_directories(nam-capture-profile PRIVATE ../eigen ../NeuralAmpModelerCore/NAM
-  ../NeuralAmpModelerCore/Dependencies/nlohmann)
+target_include_directories(nam-capture-profile PRIVATE ../eigen ../NeuralAmpModelerCore
+  ../NeuralAmpModelerCore/NAM ../NeuralAmpModelerCore/Dependencies/nlohmann)
+target_link_libraries(nam-capture-profile PRIVATE nam_a2::nam_core)
 target_compile_features(nam-capture-profile PRIVATE cxx_std_20)
 target_compile_definitions(nam-capture-profile PRIVATE NOMINMAX NAM_ENABLE_A2_FAST)
 add_executable(nam-ir-profile EXCLUDE_FROM_ALL ../scripts/ir-profile.cpp ../AudioDSPTools/dsp/wav.cpp
@@ -159,8 +161,9 @@ set(NAM_STAGE_TEST_SOURCES
 add_executable(nam-stage-tests ${NAM_STAGE_TEST_SOURCES} ${NAM_CORE_SOURCES} ${NAM_IR_SOURCES}
   ../AudioDSPTools/dsp/dsp.cpp ../AudioDSPTools/dsp/RecursiveLinearFilter.cpp
   ../AudioDSPTools/dsp/ImpulseResponse.cpp ../AudioDSPTools/dsp/wav.cpp)
-target_include_directories(nam-stage-tests PRIVATE . ../eigen
+target_include_directories(nam-stage-tests PRIVATE . ../eigen ../NeuralAmpModelerCore
   ../NeuralAmpModelerCore/Dependencies/nlohmann ../iPlug2/IPlug ../iPlug2/WDL)
+target_link_libraries(nam-stage-tests PRIVATE nam_a2::nam_core)
 target_compile_features(nam-stage-tests PRIVATE cxx_std_20)
 target_compile_definitions(nam-stage-tests PRIVATE NAM_ENABLE_A2_FAST EIGEN_RUNTIME_NO_MALLOC NOMINMAX ${NAM_IR_DEFINES})
 if(APPLE)
@@ -180,8 +183,9 @@ endforeach()
 add_executable(nam-aliasing-tests ../tests/aliasing_tests.cpp ${NAM_CORE_SOURCES} ${NAM_IR_SOURCES}
   ../AudioDSPTools/dsp/dsp.cpp ../AudioDSPTools/dsp/RecursiveLinearFilter.cpp
   ../AudioDSPTools/dsp/ImpulseResponse.cpp ../AudioDSPTools/dsp/wav.cpp)
-target_include_directories(nam-aliasing-tests PRIVATE . ../eigen
+target_include_directories(nam-aliasing-tests PRIVATE . ../eigen ../NeuralAmpModelerCore
   ../NeuralAmpModelerCore/Dependencies/nlohmann ../iPlug2/IPlug ../iPlug2/WDL)
+target_link_libraries(nam-aliasing-tests PRIVATE nam_a2::nam_core)
 target_compile_features(nam-aliasing-tests PRIVATE cxx_std_20)
 target_compile_definitions(nam-aliasing-tests PRIVATE NAM_ENABLE_A2_FAST EIGEN_RUNTIME_NO_MALLOC NOMINMAX ${NAM_IR_DEFINES})
 if(APPLE)
@@ -304,7 +308,7 @@ if(TARGET iPlug2::CLAP AND IPLUG2_CLAP_SUPPORTED)
     add_dependencies(nam-parameter-contract nam-editor-host-tests)
   endif()
   foreach(test_target nam-clap-smoke nam-fx-audition nam-tuner-tests nam-parameter-contract)
-    target_include_directories(${test_target} PRIVATE ${CLAP_SDK_DIR}/include
+    target_include_directories(${test_target} PRIVATE ${CLAP_SDK_DIR}/include ../eigen
       ../NeuralAmpModelerCore/Dependencies/nlohmann)
     target_compile_features(${test_target} PRIVATE cxx_std_20)
     target_compile_definitions(${test_target} PRIVATE NOMINMAX NAM_ENABLE_A2_FAST)
@@ -328,8 +332,8 @@ iplug_add_plugin(nam-grid
   # MIDI input only retriggers modulation; no VST3 MIDI-CC proxy parameters (see config.h).
   DEFINES NAM_ENABLE_A2_FAST GRAYED_ALPHA=0.5f VST3_NUM_CC_CHANS=0 ${NAM_IR_DEFINES})
 target_include_directories(_nam-grid-base INTERFACE
-  ../eigen ../NeuralAmpModelerCore/Dependencies/nlohmann)
-target_link_libraries(_nam-grid-base INTERFACE Threads::Threads)
+  ../eigen ../NeuralAmpModelerCore ../NeuralAmpModelerCore/Dependencies/nlohmann)
+target_link_libraries(_nam-grid-base INTERFACE Threads::Threads nam_a2::nam_core)
 if(APPLE)
   target_link_libraries(_nam-grid-base INTERFACE "-framework Accelerate")
 endif()

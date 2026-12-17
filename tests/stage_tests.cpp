@@ -1,5 +1,7 @@
 #include "StageTestHarness.h"
 #include "../NeuralAmpModelerCore/NAM/activations.h"
+#include "../nam-a2-engine/adapters/nam-core/a2_engine_install.h"
+#include <mutex>
 #include <cassert>
 #include <chrono>
 #include <cstdlib>
@@ -42,6 +44,8 @@ void operator delete[](void* p, size_t) noexcept
 
 std::unique_ptr<NAMStage::Prepared> prepare(nlohmann::json j, double rate)
 {
+  static std::once_flag a2Once;
+  std::call_once(a2Once, [] { nam_a2_engine::install(); });
   nam::dspData config;
   config.version = j.value("version", "0.7.0");
   config.architecture = j["architecture"];

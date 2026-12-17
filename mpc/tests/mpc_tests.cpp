@@ -1,6 +1,8 @@
 // NAM Grid MPC plugins: layout checks and plugin behaviour through the VST2 entry point.
 // Built and run by `python mpc/build.py --test`. Uses a temporary library folder
 // (NAM_GRID_MPC_LIBRARY) and the Amp's assembled plugin folder (MPC_PLUGIN_FOLDER).
+#include "nam_a2full.h"
+#include "nam_a2lite.h"
 #include "../plugins/amp/Amp.cpp"
 #include "../plugins/cosmic-echo/CosmicEcho.cpp"
 #include "../plugins/delay/Delay.cpp"
@@ -15,6 +17,7 @@
 #include <functional>
 #include <random>
 #include <set>
+#include <string_view>
 #include <tuple>
 #if defined(__linux__)
   #include <sys/stat.h>
@@ -956,6 +959,13 @@ int main(int argc, char** argv)
   TestCosmicEcho();
   TestNewPlugins();
   TestLibraryDetails(library);
+  // The actual Amp worker must install the engine before loading a capture.
+  CHECK(nam::a2::set_factory(nam_a2_engine::factory) == nam_a2_engine::factory);
+#if defined(__aarch64__) || defined(_M_ARM64)
+  CHECK(std::string_view(nam_a2full_instruction_set()) == "neon");
+  CHECK(std::string_view(nam_a2lite_instruction_set()) == "neon");
+#endif
+  std::printf("A2 kernels: Full=%s, Lite=%s\n", nam_a2full_instruction_set(), nam_a2lite_instruction_set());
   std::error_code ec;
   std::filesystem::remove_all(std::filesystem::u8path(FolderOf(library)), ec);
   if (gFailures) std::fprintf(stderr, "%d check(s) failed\n", gFailures);

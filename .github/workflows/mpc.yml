@@ -10,6 +10,7 @@ on:
       - 'mpc-plugin-sdk'
       - 'NeuralAmpModeler/**'
       - 'NeuralAmpModelerCore'
+      - 'nam-a2-engine'
       - 'AudioDSPTools'
       - 'eigen'
       - 'iPlug2'

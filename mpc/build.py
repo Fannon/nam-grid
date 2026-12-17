@@ -56,18 +56,26 @@ SHARED_SOURCES = [os.path.join(ROOT, "NeuralAmpModeler", "AdaptiveIR.cpp"),
                   os.path.join(ROOT, "AudioDSPTools", "dsp", "RecursiveLinearFilter.cpp"),
                   os.path.join(ROOT, "AudioDSPTools", "dsp", "ImpulseResponse.cpp"),
                   os.path.join(ROOT, "AudioDSPTools", "dsp", "wav.cpp")]
-for _folder in ("NAM", os.path.join("NAM", "wavenet")):
+for _folder in ("NAM", os.path.join("NAM", "wavenet"), os.path.join("NAM", "standard", "a2")):
     _d = os.path.join(ROOT, "NeuralAmpModelerCore", _folder)
     SHARED_SOURCES += sorted(os.path.join(_d, f) for f in os.listdir(_d) if f.endswith(".cpp"))
 
+A2_ENGINE = os.path.join(ROOT, "nam-a2-engine")
+A2_SIMD = os.path.join(A2_ENGINE, "engines", "simd")
+SHARED_SOURCES += [os.path.join(A2_ENGINE, "adapters", "nam-core", "a2_engine_dsp.cpp"),
+                   os.path.join(A2_SIMD, "a2lite", "nam_a2lite.c"),
+                   os.path.join(A2_SIMD, "a2full", "nam_a2full.c")]
+
 INCLUDES = [os.path.join(MPC, "src"), os.path.join(SDK, "framework"), os.path.join(ROOT, "NeuralAmpModeler"),
             os.path.join(ROOT, "eigen"), os.path.join(ROOT, "NeuralAmpModelerCore", "Dependencies", "nlohmann"),
-            os.path.join(ROOT, "iPlug2", "IPlug"), os.path.join(ROOT, "iPlug2", "WDL")]
+            os.path.join(ROOT, "iPlug2", "IPlug"), os.path.join(ROOT, "iPlug2", "WDL"),
+            os.path.join(ROOT, "NeuralAmpModelerCore"), os.path.join(A2_SIMD, "a2lite"), os.path.join(A2_SIMD, "a2full")]
 DEFINES = ["NAM_ENABLE_A2_FAST", "NOMINMAX", "EIGEN_RUNTIME_NO_MALLOC", "NDEBUG"]
 # -fsigned-char: WDL requires a signed char, which ARM does not use by default.
-COMMON = ["-std=c++20", "-fPIC", "-fsigned-char", "-fvisibility=hidden", "-fvisibility-inlines-hidden",
-          "-ffunction-sections", "-fdata-sections", "-Wno-deprecated-declarations", "-Wno-unused-value",
-          "-Wno-switch", "-Wno-deprecated-enum-enum-conversion"]
+COMMON = ["-fPIC", "-fsigned-char", "-fvisibility=hidden", "-ffunction-sections", "-fdata-sections",
+          "-Wno-deprecated-declarations", "-Wno-unused-value", "-Wno-switch"]
+CXX = ["c++", "-std=c++20", "-fvisibility-inlines-hidden", "-Wno-deprecated-enum-enum-conversion"]
+C = ["cc", "-std=c99"]
 
 # Test/gallery capture fixture (not bundled in shipped plugin folders; users bring their own captures).
 TEST_CAPTURE = os.path.join(ROOT, "tests", "fixtures", "gallery", "riffsmith-clean.nam")
@@ -195,16 +203,17 @@ def is_elf(target):
 def compile_sources(zig, target, sources, args, label, extra_defines=(), obj_target=None):
     """Compiles changed sources to objects; returns False on failure."""
     opt = ["-O0", "-g"] if args.debug else ["-O2"]
-    base = zig + ["c++"] + TARGET_FLAGS[target] + COMMON + opt + ["-I" + i for i in INCLUDES]
-    base += ["-D" + d for d in list(DEFINES) + list(extra_defines)]
+    flags = TARGET_FLAGS[target] + COMMON + opt + ["-I" + i for i in INCLUDES]
+    flags += ["-D" + d for d in list(DEFINES) + list(extra_defines)]
     if is_elf(target):
-        base.append("-D_LARGEFILE64_SOURCE")  # readdir64/stat64 for the library scan
+        flags.append("-D_LARGEFILE64_SOURCE")  # readdir64/stat64 for the library scan
     compiler = compiler_identity(zig)
     jobs = []
     for source in sources:
         obj = object_path(obj_target or target, source)
         dep = obj[:-2] + ".d"
-        argv = base + ["-c", source, "-o", obj, "-MMD", "-MF", dep]
+        language = C if source.endswith(".c") else CXX
+        argv = zig + language + flags + ["-c", source, "-o", obj, "-MMD", "-MF", dep]
         receipt = obj + ".command.json"
         signature = {"compiler": compiler, "argv": argv}
         if up_to_date(obj, dep) and matching_command(receipt, signature):

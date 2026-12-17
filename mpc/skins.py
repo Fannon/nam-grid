@@ -46,7 +46,7 @@ def set_field(obj, key, value):
 def text_entry(name, bounds, text=None, handle=None, colour="ffe8ebef", height=22.0, invalidating=None):
     data = _original_label("Value" if handle else "Text", colour, height, "left verticallyCentred", text)
     return gen_ui.entry(name, "Label", data, bounds, "No", "Hide" if handle or invalidating else "Show", "Always",
-                        remap=[("Data", handle)] if handle else [], invalidating=invalidating)
+                        remap=[("Data", handle or "Parameter 0")], invalidating=invalidating)
 
 
 def library_labels():
@@ -56,27 +56,27 @@ def library_labels():
         labels.extend([
             {"name": section + " title", "bounds": [x, 10, 560, 32], "text": title, "accent": True},
             {"name": section + " status", "bounds": [x, 48, 560, 32], "param": section + " Info 1", "accent": True},
-            {"name": section + " reason", "bounds": [x, 82, 560, 30], "param": section + " Info 2", "size": 20},
-            {"name": section + " file heading", "bounds": [x, 121, 560, 26], "text": "FILE", "accent": True, "size": 18},
+            {"name": section + " reason", "bounds": [x, 82, 560, 30], "param": section + " Info 2"},
+            {"name": section + " file heading", "bounds": [x, 121, 560, 26], "text": "FILE", "accent": True},
         ])
         for line in range(10):
             labels.append({"name": section + " name " + str(line), "bounds": [x, 150 + 22 * line, 560, 22],
-                           "param": section + " Info " + str(line + 3), "size": 17})
-        labels.append({"name": section + " folder heading", "bounds": [x, 374, 560, 24], "text": "FOLDER", "accent": True, "size": 18})
+                           "param": section + " Info " + str(line + 3)})
+        labels.append({"name": section + " folder heading", "bounds": [x, 374, 560, 24], "text": "FOLDER", "accent": True})
         for line in range(3):
             labels.append({"name": section + " folder " + str(line), "bounds": [x, 403 + 23 * line, 560, 23],
-                           "param": section + " Info " + str(line + 13), "size": 17})
+                           "param": section + " Info " + str(line + 13)})
         labels.append({"name": section + " browse hint", "bounds": [x, 550, 560, 32],
-                       "text": "Choose Folder and " + ("Capture on AMP." if section == "Amp" else "IR on CAB."), "size": 20})
+                       "text": "Choose Folder and " + ("Capture on AMP." if section == "Amp" else "IR on CAB.")})
     labels.extend([
-        {"name": "normalize heading", "bounds": [38, 480, 560, 26], "text": "NORMALIZE", "accent": True, "size": 18},
-        {"name": "normalize status", "bounds": [38, 510, 560, 28], "param": "Normalize Status", "size": 20},
+        {"name": "normalize heading", "bounds": [38, 480, 560, 26], "text": "NORMALIZE", "accent": True},
+        {"name": "normalize status", "bounds": [38, 510, 560, 28], "param": "Normalize Status"},
     ])
     return labels
 
 
-def _tab_component(page, style):
-    comp = _original_tab(page, style)
+def _tab_component(page, style, extra=()):
+    comp = _original_tab(page, style, extra)
     children = dict(comp)["componentsData"]
     # Hide generic controls (and their fixed segment captions) when the current module
     # leaves their name empty. Conditional notes keep the SDK's normal Hide behavior.
@@ -85,8 +85,6 @@ def _tab_component(page, style):
         for ctl in page.controls:
             if ctl.param and (name == ctl.param.name or name.startswith(ctl.param.name + " seg ")):
                 set_field(dict(child)["bounds"], "showWhenDataModelInvalid", "HideOnInvalidName")
-                if name != ctl.param.name:
-                    set_field(child, "handle remapping", gen_ui.obj(("version", 1), ("map", [gen_ui.obj(("key", "Data"), ("value", ctl.param.handle))])))
                 break
     notes = _notes.get(page.name, {})
     if notes.get("library"):
@@ -101,7 +99,7 @@ def _tab_component(page, style):
     used = sorted({i % 4 for i, ctl in enumerate(page.controls) if ctl.widget != "empty"})
     texts = _headings.get(page.name, [""] * 4)
     anchors = _anchors.get(page.name, [None] * 4)
-    extra = []
+    panels = []
     for c in used:
         # A column whose controls the current module does not use disappears with them: its
         # panel and heading follow the visibility (name) of the column's anchor control.
@@ -109,25 +107,25 @@ def _tab_component(page, style):
         show = "HideOnInvalidName" if anchor else "Show"
         remap = [("Data", _handles[anchor])] if anchor else []
         # Panels first, so they are drawn behind the controls; they ignore touches.
-        extra.append(gen_ui.entry("panel %d" % c, "columnPanel", gen_ui.obj(("version", 1), ("handleName", "Data")),
+        panels.append(gen_ui.entry("panel %d" % c, "columnPanel", gen_ui.obj(("version", 1), ("handleName", "Data")),
                                   COLUMN_BOUNDS[c], "No", show, "Always", remap=remap))
         bounds = "%d 8 %d 32" % (gen_ui.SLOT_X[c] + 15, gen_ui.SLOT_W - 30)
         if texts[c].startswith("@"):
             # A live heading: the value of a parameter, such as the chosen voice or style.
-            extra.append(gen_ui.entry("heading %d" % c, "Label", _original_label("Value", style["accent"], 22.0, "left"),
+            panels.append(gen_ui.entry("heading %d" % c, "Label", _original_label("Value", style["accent"], 22.0, "left"),
                                       bounds, "No", "Hide" if anchor else "Show", "Always",
                                       remap=[("Data", _handles[texts[c][1:]])],
                                       invalidating=["FilterEmptyStrings/" + _handles[anchor]] if anchor else None))
         elif texts[c]:
             data = _original_label("Text", style["accent"], 22.0, "left", texts[c])
-            extra.append(gen_ui.entry("heading %d" % c, "Label", data, bounds, "No", show, "Always", remap=remap))
-    children[0:0] = extra
+            panels.append(gen_ui.entry("heading %d" % c, "Label", data, bounds, "No", show, "Always", remap=remap or [("Data", "Parameter 0")]))
+    children[0:0] = panels
     if notes.get("empty"):
         hint = notes["empty"]
         condition = "IndexedEnabling/%d/%d/%s" % (hint["choice"], hint["count"], _handles[hint["param"]])
         children.extend([
             text_entry("empty title", "38 130 248 42", hint["title"], colour=style["accent"], height=26, invalidating=[condition]),
-            text_entry("empty help", "38 182 248 70", hint["text"], colour=style["text"], height=21, invalidating=[condition]),
+            text_entry("empty help", "38 182 248 70", hint["text"], colour=style["text"], height=22, invalidating=[condition]),
         ])
     return comp
 

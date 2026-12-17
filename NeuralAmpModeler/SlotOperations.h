@@ -82,6 +82,27 @@ inline PreparedSlot PrepareSlot(SlotConfig config, double rate, int block, IRLen
       loadWav(config.path, dataA, rightA);
     if (!config.pathB.empty())
       loadWav(config.pathB, dataB, rightB);
+    if (irLength == IRLengthChoice::Detect)
+    {
+      const auto hasLongTail = [previewRate](const auto& left, const auto& right) {
+        if (left.mRawAudio.empty()) return false;
+        const auto limit = std::ceil(AdaptiveIR::cabinetSamples * left.mRawAudioSampleRate / previewRate);
+        if (limit >= left.mRawAudio.size()) return false;
+        const auto cutoff = static_cast<size_t>(limit);
+        // Ignore padding and residual noise below -60 dB relative to each channel's peak.
+        const auto hasTail = [cutoff](const auto& taps) {
+          if (taps.size() <= cutoff) return false;
+          float peak = 0.f;
+          for (float tap : taps) peak = std::max(peak, std::abs(tap));
+          return std::any_of(taps.begin() + cutoff, taps.end(), [peak](float tap) {
+            return std::abs(tap) > peak * .001f;
+          });
+        };
+        return hasTail(left.mRawAudio) || hasTail(right);
+      };
+      config.values[17 + uIRLength] = static_cast<int>(hasLongTail(dataA, rightA) || hasLongTail(dataB, rightB)
+        ? AdaptiveIR::Mode::Long : AdaptiveIR::Mode::Cabinet);
+    }
     const auto mode = static_cast<AdaptiveIR::Mode>(config.values[17 + uIRLength]);
     if (computePreview)
     {

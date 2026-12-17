@@ -105,7 +105,7 @@ Each plugin maps its 6 most-used controls to the MPC Sample's three normal and t
 
 NAM captures use the most CPU. Watch the MPC's CPU meter while you build a rig:
 
-- One capture per track is the safe start. Captures start at Lite quality; Full and larger capture sizes use more.
+- Captures start at Lite quality. Eligible 48 kHz A2 captures in both Lite and Full use ARM NEON kernels. Full and larger captures use more CPU.
 - NG Amp works in mono, like the capture: it sums a stereo input, so its gate, comp, drive and cabinet run once rather than per channel, and sends the result to both sides.
 - Captures recorded at 48 kHz are converted to the MPC's 44.1 kHz, which costs some CPU and adds a fraction of a millisecond of delay.
 - Pedal Drive, Pedal Distortion and Cosmic Echo cost more than the gates, delays, Lo-Fi and Mod modules.

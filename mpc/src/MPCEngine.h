@@ -1158,6 +1158,7 @@ private:
       {
         std::string text;
         if (!ReadWholeFile(config.path, text)) throw std::runtime_error("Cannot read the capture");
+        EnsureA2EngineInstalled();
         model = nam::get_dsp(nlohmann::json::parse(text));
       }
       prepared = PrepareSlot(config, mRate, mBlock, IRLengthChoice::Keep, std::move(model), /*computePreview=*/false);

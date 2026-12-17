@@ -19,7 +19,7 @@ if SDK_TOOLS not in sys.path:
     sys.path.insert(0, SDK_TOOLS)
 import make_ui_kit as kit  # noqa: E402
 
-VERSION = "nam-grid-kit-4"  # Bump when the drawing changes, to refresh the cache.
+VERSION = "nam-grid-kit-5"  # Bump when the drawing changes, to refresh the cache.
 
 # The desktop editor's palette (grid_ui), as RGBA.
 SURFACE = (23, 26, 30, 255)
@@ -97,7 +97,7 @@ def toggle(on):
 
 
 def segment(width, on):
-    h = 40
+    h = kit.SEGMENT_H
     c = kit.Canvas(width, h)
     kit.rrect(c, 1, 1, width - 2, h - 2, 3.0, MUTED if on else BORDER)
     kit.rrect(c, 2, 2, width - 4, h - 4, 2.0, RAISED if on else SURFACE)
@@ -116,7 +116,7 @@ def renderers():
         "toggle_on.png": (lambda: toggle(True), 64),
         "toggle_off.png": (lambda: toggle(False), 64),
     }
-    for n, width in ((2, 122), (3, 80), (4, 58)):
+    for n, width in kit.SEGMENT_WIDTHS.items():
         table["seg%d_on.png" % n] = (lambda w=width: segment(w, True), width)
         table["seg%d_off.png" % n] = (lambda w=width: segment(w, False), width)
     return table

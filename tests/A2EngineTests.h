@@ -5,11 +5,81 @@
 #include "../NeuralAmpModelerCore/NAM/standard/a2/model.h"
 #include "../nam-a2-engine/adapters/nam-core/a2_engine_install.h"
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <string_view>
+#include <thread>
 #include <typeinfo>
 #include <vector>
+
+inline void TestConcurrentA2Loads()
+{
+  const auto lite = fixture::model(3, 123);
+  const auto full = fixture::model(8, 456);
+  std::array<std::thread, 4> loaders;
+  std::atomic<size_t> ready{0};
+  nam_a2_engine::install();
+  for (size_t i = 0; i < loaders.size(); ++i)
+    loaders[i] = std::thread([&, i] {
+      ++ready;
+      while (ready.load() < loaders.size())
+        std::this_thread::yield();
+      auto model = nam::get_dsp(i % 2 == 0 ? lite : full);
+      model->ResetAndPrewarm(48000., 37);
+      NAM_SAMPLE input = .1, output = 0.;
+      NAM_SAMPLE* inputs[] = {&input};
+      NAM_SAMPLE* outputs[] = {&output};
+      model->process(inputs, outputs, 1);
+      assert(std::isfinite(output));
+    });
+  for (auto& loader : loaders)
+    loader.join();
+}
+
+inline void TestA2InheritedSampleRate()
+{
+  static int engineCreations = 0;
+  nam::a2::set_factory([](nam::a2::SlimmingMode mode, const std::vector<float>& weights) {
+    ++engineCreations;
+    return nam_a2_engine::factory(mode, weights);
+  });
+
+  auto packed = fixture::packed();
+  for (auto& entry : packed["config"]["submodels"])
+    entry["model"].erase("sample_rate");
+  engineCreations = 0;
+  auto container = nam::get_dsp(packed);
+  assert(container->GetExpectedSampleRate() == 48000. && engineCreations == 2);
+
+  const auto& child = packed["config"]["submodels"][0]["model"];
+  auto sequential = nlohmann::json{{"version", "0.7.0"}, {"architecture", "Sequential"},
+                                  {"sample_rate", 48000.}, {"weights", nlohmann::json::array()},
+                                  {"config", {{"models", nlohmann::json::array({child})}}}};
+  engineCreations = 0;
+  auto sequence = nam::get_dsp(sequential);
+  assert(sequence->GetExpectedSampleRate() == 48000. && engineCreations == 1);
+
+  packed["sample_rate"] = 44100.;
+  packed["config"]["submodels"][1]["model"]["sample_rate"] = 44100.;
+  engineCreations = 0;
+  auto otherRate = nam::get_dsp(packed);
+  assert(otherRate->GetExpectedSampleRate() == 44100. && engineCreations == 0);
+
+  packed["config"]["submodels"][1]["model"]["sample_rate"] = 48000.;
+  bool rejectedMismatch = false;
+  try
+  {
+    nam::get_dsp(packed);
+  }
+  catch (const std::runtime_error& error)
+  {
+    rejectedMismatch = std::string_view(error.what()).find("submodel sample rate mismatch") != std::string_view::npos;
+  }
+  assert(rejectedMismatch);
+}
 
 inline void TestA2Engine()
 {
@@ -17,6 +87,9 @@ inline void TestA2Engine()
   {
     ~RestoreA2Engine() { nam_a2_engine::install(); }
   } restore;
+
+  TestConcurrentA2Loads();
+  TestA2InheritedSampleRate();
 
   auto esrDb = [](const std::vector<NAM_SAMPLE>& expected, const std::vector<NAM_SAMPLE>& actual) {
     double err = 0., energy = 0.;

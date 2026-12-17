@@ -98,6 +98,7 @@ def update_patch_stack(directory, patches):
 def apply_dependency_patches():
     CACHE.mkdir(parents=True, exist_ok=True)
     for dependency, pattern in (("NeuralAmpModelerCore", "nam-core-*.patch"),
+                                ("nam-a2-engine", "nam-a2-engine-*.patch"),
                                 ("AudioDSPTools", "audio-dsp-*.patch"),
                                 ("iPlug2", "iplug2-*.patch")):
         directory = ROOT / dependency

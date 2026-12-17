@@ -1,0 +1,102 @@
+diff --git a/NAM/container.cpp b/NAM/container.cpp
+index 20390b92597f132c31e901871302f8ffe5af719f..b2b58399c21122751395d501ba488ae72c7e1be0 100644
+--- a/NAM/container.cpp
++++ b/NAM/container.cpp
+@@ -166,7 +166,7 @@ std::unique_ptr<DSP> ContainerConfig::create(std::vector<float> weights, double
+     const auto& model_json = entry.at("model");
+ 
+     // Each submodel is a full NAM model spec (has architecture, config, weights, etc.)
+-    auto dsp = get_dsp(model_json);
++    auto dsp = get_dsp(model_json, {.fallback_sample_rate = sampleRate});
+ 
+     submodels.push_back({max_val, std::move(dsp)});
+   }
+diff --git a/NAM/get_dsp.cpp b/NAM/get_dsp.cpp
+index 4e205e36c9c1af6567d8cc78cc99c6fead443997..38a555d83298d0d1a32c3179403208127e1bed5f 100644
+--- a/NAM/get_dsp.cpp
++++ b/NAM/get_dsp.cpp
+@@ -256,14 +256,15 @@ std::unique_ptr<DSP> create_dsp(std::unique_ptr<ModelConfig> config, std::vector
+ namespace
+ {
+ 
+-std::unique_ptr<DSP> get_dsp_with_current_prewarm_default(dspData& conf)
++std::unique_ptr<DSP> get_dsp_with_current_prewarm_default(dspData& conf, double fallback_sample_rate)
+ {
+   verify_config_version(conf.version);
+ 
+   // Extract metadata from JSON
+   ModelMetadata metadata;
+   metadata.version = conf.version;
+-  metadata.sample_rate = conf.expected_sample_rate;
++  metadata.sample_rate = conf.expected_sample_rate == NAM_UNKNOWN_EXPECTED_SAMPLE_RATE
++                           ? fallback_sample_rate : conf.expected_sample_rate;
+ 
+   if (!conf.metadata.is_null())
+   {
+@@ -277,7 +278,7 @@ std::unique_ptr<DSP> get_dsp_with_current_prewarm_default(dspData& conf)
+     metadata.output_level = extract("output_level_dbu");
+   }
+ 
+-  auto model_config = ConfigParserRegistry::instance().parse(conf.architecture, conf.config, conf.expected_sample_rate);
++  auto model_config = ConfigParserRegistry::instance().parse(conf.architecture, conf.config, metadata.sample_rate);
+   return create_dsp(std::move(model_config), std::move(conf.weights), metadata);
+ }
+ 
+@@ -286,10 +287,10 @@ std::unique_ptr<DSP> get_dsp_with_current_prewarm_default(dspData& conf)
+ std::unique_ptr<DSP> get_dsp(dspData& conf, DspLoadOptions options)
+ {
+   if (!options.prewarm.has_value())
+-    return get_dsp_with_current_prewarm_default(conf);
++    return get_dsp_with_current_prewarm_default(conf, options.fallback_sample_rate);
+ 
+   ScopedPrewarmOnResetDefault scoped_prewarm_default(*options.prewarm);
+-  auto dsp = get_dsp_with_current_prewarm_default(conf);
++  auto dsp = get_dsp_with_current_prewarm_default(conf, options.fallback_sample_rate);
+   if (dsp != nullptr)
+     dsp->SetPrewarmOnReset(scoped_prewarm_default.PreviousPrewarmOnReset());
+   return dsp;
+diff --git a/NAM/get_dsp.h b/NAM/get_dsp.h
+index 4783d71ea3162f11aa88c529bc38309733dd1893..bcb4f258e11b2bb658d09923e837a548333de71c 100644
+--- a/NAM/get_dsp.h
++++ b/NAM/get_dsp.h
+@@ -75,6 +75,9 @@ struct DspLoadOptions
+   /// during get_dsp(), or true to force prewarm during get_dsp(). When an override is provided, the returned model is
+   /// restored to the caller's previous prewarm-on-reset default before get_dsp() returns.
+   std::optional<bool> prewarm = std::nullopt;
++
++  /// Sample rate inherited from an enclosing model when the child rate is unknown.
++  double fallback_sample_rate = NAM_UNKNOWN_EXPECTED_SAMPLE_RATE;
+ };
+ 
+ /// \brief Get NAM from a .nam model or mono/stereo .wav impulse response
+diff --git a/NAM/sequential.cpp b/NAM/sequential.cpp
+index f0e542759754c19a61f30b9c6d28ce253b329e1b..9ea6d56129c8abe20a6aa5aee64f033d31f3d2a3 100644
+--- a/NAM/sequential.cpp
++++ b/NAM/sequential.cpp
+@@ -78,7 +78,7 @@ void validate_channel_links(const std::vector<std::unique_ptr<nam::DSP>>& models
+   }
+ }
+ 
+-std::vector<std::unique_ptr<nam::DSP>> build_models(const nlohmann::json& config)
++std::vector<std::unique_ptr<nam::DSP>> build_models(const nlohmann::json& config, double sample_rate)
+ {
+   if (!config.contains("models"))
+     throw std::runtime_error("Sequential: config must contain a 'models' array");
+@@ -100,7 +100,7 @@ std::vector<std::unique_ptr<nam::DSP>> build_models(const nlohmann::json& config
+       throw std::runtime_error(
+         "Sequential: each child must be a complete NAM model with version, architecture, config, and weights");
+     }
+-    models.push_back(nam::get_dsp(model_json));
++    models.push_back(nam::get_dsp(model_json, {.fallback_sample_rate = sample_rate}));
+   }
+ 
+   return models;
+@@ -252,7 +252,7 @@ std::unique_ptr<DSP> SequentialConfig::create(std::vector<float> weights, const
+   if (!weights.empty())
+     throw std::runtime_error("Sequential: top-level weights must be empty; weights belong to the child models");
+ 
+-  auto models = build_models(raw_config);
++  auto models = build_models(raw_config, sampleRate);
+   return std::make_unique<SequentialModel>(std::move(models), sampleRate);
+ }
+ 

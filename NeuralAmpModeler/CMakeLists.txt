@@ -163,7 +163,7 @@ add_executable(nam-stage-tests ${NAM_STAGE_TEST_SOURCES} ${NAM_CORE_SOURCES} ${N
   ../AudioDSPTools/dsp/ImpulseResponse.cpp ../AudioDSPTools/dsp/wav.cpp)
 target_include_directories(nam-stage-tests PRIVATE . ../eigen ../NeuralAmpModelerCore
   ../NeuralAmpModelerCore/Dependencies/nlohmann ../iPlug2/IPlug ../iPlug2/WDL)
-target_link_libraries(nam-stage-tests PRIVATE nam_a2::nam_core)
+target_link_libraries(nam-stage-tests PRIVATE nam_a2::nam_core Threads::Threads)
 target_compile_features(nam-stage-tests PRIVATE cxx_std_20)
 target_compile_definitions(nam-stage-tests PRIVATE NAM_ENABLE_A2_FAST EIGEN_RUNTIME_NO_MALLOC NOMINMAX ${NAM_IR_DEFINES})
 if(APPLE)

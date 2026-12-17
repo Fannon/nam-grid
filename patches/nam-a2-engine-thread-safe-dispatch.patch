@@ -1,0 +1,84 @@
+diff --git a/engines/simd/src/a2_simd_engine.h b/engines/simd/src/a2_simd_engine.h
+index bda84f6541d738f6780ce2334dd030396e100def..84b8c42a3c92c80441c147cd9ccd2c5a33a61cd1 100644
+--- a/engines/simd/src/a2_simd_engine.h
++++ b/engines/simd/src/a2_simd_engine.h
+@@ -178,36 +178,30 @@ static unsigned a2_simd_xcr0(void)
+ 
+ /* 0: sse2, 1: avx, 2: avx2 and fma. AVX needs the operating system to save
+  * the YMM registers (OSXSAVE, and XCR0 bits 1 and 2) as well as a processor
+- * that has them. */
++ * that has them. Each instance selects its kernel during init, which may run
++ * concurrently with other instances. */
+ static int a2_simd_x86_level(void)
+ {
+-    static int level = -1;
+-    if (level < 0) {
+-        unsigned r[4];
+-        a2_simd_cpuid(0, r);
+-        const unsigned leaves = r[0];
+-        a2_simd_cpuid(1, r);
+-        const unsigned ecx = r[2];
+-        int found = 0;
+-        if ((ecx & (1u << 27)) && (a2_simd_xcr0() & 6) == 6 && (ecx & (1u << 28))) {
+-            found = 1;
+-            if (leaves >= 7 && (ecx & (1u << 12))) {
+-                a2_simd_cpuid(7, r);
+-                if (r[1] & (1u << 5))
+-                    found = 2;
+-            }
++    unsigned r[4];
++    a2_simd_cpuid(0, r);
++    const unsigned leaves = r[0];
++    a2_simd_cpuid(1, r);
++    const unsigned ecx = r[2];
++    int level = 0;
++    if ((ecx & (1u << 27)) && (a2_simd_xcr0() & 6) == 6 && (ecx & (1u << 28))) {
++        level = 1;
++        if (leaves >= 7 && (ecx & (1u << 12))) {
++            a2_simd_cpuid(7, r);
++            if (r[1] & (1u << 5))
++                level = 2;
+         }
++    }
+ #if defined(NAM_A2_SIMD_X86_LEVEL)
+-        if (found > NAM_A2_SIMD_X86_LEVEL)
+-            found = NAM_A2_SIMD_X86_LEVEL;
++    if (level > NAM_A2_SIMD_X86_LEVEL)
++        level = NAM_A2_SIMD_X86_LEVEL;
+ #endif
+-        level = found;
+-    }
+     return level;
+ }
+-#define A2_SIMD_RUN                                                                                                 \
+-    (a2_simd_x86_level() == 2 ? a2_simd_avx2_run : a2_simd_x86_level() == 1 ? a2_simd_avx_run : a2_simd_sse2_run)
+-#define A2_SIMD_INSTRUCTION_SET() (a2_simd_x86_level() == 2 ? "avx2+fma" : a2_simd_x86_level() == 1 ? "avx" : "sse2")
+ 
+ #elif defined(A2_SIMD_SET_WASM)
+ 
+@@ -256,7 +250,12 @@ static int a2_simd_x86_level(void)
+  * ------------------------------------------------------------------------- */
+ const char* A2_SIMD_NAME(_instruction_set)(void)
+ {
++#if defined(A2_SIMD_SET_X86)
++    const int level = a2_simd_x86_level();
++    return level == 2 ? "avx2+fma" : level == 1 ? "avx" : "sse2";
++#else
+     return A2_SIMD_INSTRUCTION_SET();
++#endif
+ }
+ 
+ void A2_SIMD_NAME(_reset)(A2_SIMD_NAME(_t) * inst)
+@@ -276,7 +275,12 @@ void A2_SIMD_NAME(_init)(A2_SIMD_NAME(_t) * inst, const A2_SIMD_NAME(_weights_t)
+ {
+     inst->weights = weights;
+     inst->state = state;
++#if defined(A2_SIMD_SET_X86)
++    const int level = a2_simd_x86_level();
++    inst->run = level == 2 ? a2_simd_avx2_run : level == 1 ? a2_simd_avx_run : a2_simd_sse2_run;
++#else
+     inst->run = A2_SIMD_RUN;
++#endif
+     A2_SIMD_NAME(_reset)(inst);
+ }
+ 

@@ -2,7 +2,7 @@
 // Fixture helpers adapted from MIT-licensed NAM Core tools/test/test_a2_fast.cpp.
 #include <random>
 #include <vector>
-#include "../NeuralAmpModelerCore/NAM/wavenet/a2_fast.h"
+#include "../NeuralAmpModelerCore/NAM/standard/a2/model.h"
 #include "json.hpp"
 namespace fixture
 {
@@ -13,19 +13,19 @@ inline nlohmann::json build_a2_config(int channels)
   json activation = json::array();
   json gating_mode = json::array();
   json secondary = json::array();
-  for (int i = 0; i < nam::wavenet::a2_fast::kNumLayers; i++)
+  for (int i = 0; i < nam::a2::kNumLayers; i++)
   {
-    activation.push_back({{"type", "LeakyReLU"}, {"negative_slope", nam::wavenet::a2_fast::kLeakySlope}});
+    activation.push_back({{"type", "LeakyReLU"}, {"negative_slope", nam::a2::kLeakySlope}});
     gating_mode.push_back("none");
     secondary.push_back(nullptr);
   }
 
   json kernel_sizes = json::array();
   json dilations = json::array();
-  for (int i = 0; i < nam::wavenet::a2_fast::kNumLayers; i++)
+  for (int i = 0; i < nam::a2::kNumLayers; i++)
   {
-    kernel_sizes.push_back(nam::wavenet::a2_fast::kKernelSizes[i]);
-    dilations.push_back(nam::wavenet::a2_fast::kDilations[i]);
+    kernel_sizes.push_back(nam::a2::kKernelSizes[i]);
+    dilations.push_back(nam::a2::kDilations[i]);
   }
 
   json film_inactive = {{"active", false}, {"shift", true}, {"groups", 1}};
@@ -40,7 +40,7 @@ inline nlohmann::json build_a2_config(int channels)
   layer["activation"] = activation;
   layer["gating_mode"] = gating_mode;
   layer["secondary_activation"] = secondary;
-  layer["head"] = {{"out_channels", 1}, {"kernel_size", nam::wavenet::a2_fast::kHeadKernelSize}, {"bias", true}};
+  layer["head"] = {{"out_channels", 1}, {"kernel_size", nam::a2::kHeadKernelSize}, {"bias", true}};
   layer["head1x1"] = {{"active", false}, {"out_channels", 1}, {"groups", 1}};
   layer["layer1x1"] = {{"active", true}, {"groups", 1}};
   layer["conv_pre_film"] = film_inactive;
@@ -67,14 +67,14 @@ inline int a2_weight_count(int channels)
 {
   const int bn = channels;
   int total = /*rechannel*/ channels;
-  for (int i = 0; i < nam::wavenet::a2_fast::kNumLayers; i++)
+  for (int i = 0; i < nam::a2::kNumLayers; i++)
   {
-    const int K = nam::wavenet::a2_fast::kKernelSizes[i];
+    const int K = nam::a2::kKernelSizes[i];
     total += bn * channels * K + bn; // conv1d weights + bias
     total += bn; // input mixin (no bias)
     total += channels * bn + channels; // layer1x1 + bias
   }
-  total += channels * nam::wavenet::a2_fast::kHeadKernelSize + 1; // head rechannel + bias
+  total += channels * nam::a2::kHeadKernelSize + 1; // head rechannel + bias
   total += 1; // trailing head_scale (read by WaveNet::set_weights_)
   return total;
 }

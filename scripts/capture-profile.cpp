@@ -1,6 +1,7 @@
 // Offline NAM measurements. This executable links NAM Core, never the plugin.
 #include "get_dsp.h"
 #include "slimmable.h"
+#include "../nam-a2-engine/adapters/nam-core/a2_engine_install.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -97,6 +98,7 @@ Json Probe(const nam::dspData& capture, double rate, int points, double hz, doub
 
 Json Profile(const std::filesystem::path& path)
 {
+  nam_a2_engine::install();
   nam::dspData capture;
   auto model = nam::get_dsp(path, capture, {.prewarm = false});
   const int outputs = model->NumOutputChannels();

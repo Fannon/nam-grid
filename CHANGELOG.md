@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- **48 kHz A2 and A2 Lite captures** use substantially less CPU on x86-64 with TONE3000’s SIMD engine. Apple Silicon also sees gains at very small buffers, while A2 Lite can use slightly more CPU at larger buffers. Audio comparisons found only small rounding differences in existing rigs.
 - Added a **Chords** analyzer mode alongside the **Tuner** (on clean pre-grid input) that identifies played notes and chords via **Auto**, **Arpeggio** (accumulates picked notes), and **Strum** (polyphonic pitch-class analysis with harmonic suppression) modes, with Hold, Clear, live 12-note chroma bars, and recent chord history.
 
 ## [0.10.0] - 2026-12-13

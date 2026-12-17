@@ -134,7 +134,10 @@ Rendered Render(E effect, const Controls& c, double rate, int bin, double amplit
     p->EnsureNoise().Restore(profile);
   }
   if (effect == E::NAM)
+  {
+    EnsureA2EngineInstalled();
     p->model = std::make_unique<ResamplingNAM>(nam::get_dsp(capture), rate);
+  }
   if (effect == E::CabinetIR)
   {
     AdaptiveIR::IRData data{{1.f, -.25f, .125f}, rate};

@@ -301,6 +301,8 @@ public:
   }
   void EndStateLoad(bool loaded)
   {
+    if (loaded && mRescanParam >= 0)
+      values_[mRescanParam]->store(0.f); // Rescan is a momentary action, even in older saved chunks.
     mLoadingState.store(false);
     if (loaded && !mExtraApplied) ApplyParametersAsEdits(); // A parameter-only chunk.
   }

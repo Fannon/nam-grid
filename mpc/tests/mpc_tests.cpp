@@ -617,10 +617,13 @@ void TestAmpState()
     a.Set("cab_on", 1.f);
     a.Set("out", .25f);
     WaitFor([&] { return a.Display("amp_file") == "a1"; });
+    a.Set("rescan", .25f); // A fractional host value below the trigger is saved without queuing a scan.
+    CHECK(a.Get("rescan") == .25f);
     chunk = a.Chunk();
   }
   Instance b(mpc_plugins::AmpSpec());
   CHECK(b.Load(chunk));
+  CHECK(b.Get("rescan") == 0.f && b.Display("rescan") == "Off");
   CHECK(Extra(b.Chunk()) == Extra(chunk));
   CHECK(b.Display("gate_type") == "Noise Gate");
   CHECK(std::abs(b.Get("gate_k1") - .3f) < 1.e-5f && std::abs(b.Get("amp_k2") - .8f) < 1.e-5f);

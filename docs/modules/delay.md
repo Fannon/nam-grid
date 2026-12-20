@@ -443,10 +443,10 @@ Overlapping fragments that spread, reverse or stutter around the echo time.
 | **Feedback** | 0–82% | 35% | Amount returned for another repeat. Higher settings make more repeats and longer tails. |
 | **High cut** | 800–12000 Hz | 7000 Hz | High-cut frequency of the repeats. Lower values darken echoes without dulling the dry guitar. |
 | **Grain** | 12–1000 ms | 80 ms | Length of each grain window in milliseconds. Density layers up to six overlapping grains without shortening them. |
-| **Interval** | -12 to +12 st | 0 st | Shift the pitch of each grain. Each feedback pass can add another shift. |
-| **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Scatter** | 0–100% | 35% | Range of random grain start times. In Glitch mode it also increases the chance and length of a latch. |
 | **Density** | 0–100% | 50% | Number of overlapping grains, from 2 at 0% up to 6 at 100%, constant-power normalized. |
+| **Interval** | -12 to +12 st | 0 st | Shift the pitch of each grain. Each feedback pass can add another shift. |
+| **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Mix** | 0–100% | 29% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:

@@ -42,7 +42,15 @@ public:
         if (v[4] != mCutoff) mProtectCoeffs = Coefficients(Pole(mCutoff = v[4]), std::sqrt(2.));
       }
       mCounter = (mCounter + 1) % 16;
-      const double l = left[i], r = right ? right[i] : l;
+      // Skip all eight tap reads in mono. Keep the history and filter
+      // decay current so returning to stereo never replays stale samples.
+      if (!right)
+      {
+        mLine.Push(Filter(0, left[i]));
+        Filter(1, 0.);
+        continue;
+      }
+      const double l = left[i], r = right[i];
       const double mid = Filter(0, .5 * (l + r));
       const double side = Filter(1, .5 * (l - r));
       // Crossfade two fixed, irregular reflection patterns. Opposing signs
@@ -54,11 +62,8 @@ public:
       const double depth = .01 * v[3], width = .01 * v[2];
       const double reflections = nearField + depth * (farField - nearField);
       const double delta = .01 * v[5] * (width * reflections + (width - 1.) * side);
-      if (right)
-      {
-        left[i] = l + delta;
-        right[i] = r - delta;
-      }
+      left[i] = l + delta;
+      right[i] = r - delta;
     }
   }
 

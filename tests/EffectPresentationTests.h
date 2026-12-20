@@ -43,7 +43,8 @@ void TestEffectPresentation()
     {
       assert(grid.Width(i) - 8.f >= 94.f);
       assert(grid.Left(i) >= grid_layout::parameterLeft && grid.Left(i) + grid.Width(i) <= grid_layout::parameterRight);
-      assert(grid.Y(i) == grid_layout::KnobGestureY(i < grid.first ? 0 : 4));
+      const int top = grid_layout::knobTop + (i < grid.first ? 0 : grid_layout::knobRowPitch);
+      assert(grid.Y(i) == top + grid_layout::knobCenter);
     }
   }
   assert(effect_presentation::Position(SlotEffect::SpaceTapeEcho, uTapeEchoPan) == 6);

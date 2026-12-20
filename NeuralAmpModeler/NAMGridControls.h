@@ -4334,8 +4334,8 @@ private:
       };
       if (effect == SlotEffect::ParametricEQ)
       {
-        mEQKnobs[3]->Hide(mDelayPage != 0);
-        mEQKnobs[4]->Hide(mDelayPage != 0);
+        mEQKnobs[3]->Hide(false);
+        mEQKnobs[4]->Hide(false);
         setEQBounds(mEQKnobs[3], grid_ui::ControlBounds(4, effect_presentation::Dials(effect)));
         setEQBounds(mEQKnobs[4], grid_ui::ControlBounds(6, effect_presentation::Dials(effect)));
       }

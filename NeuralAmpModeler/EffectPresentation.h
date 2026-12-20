@@ -738,7 +738,8 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uShiftMode: return "Wide shifts +/-2000 Hz. Fine 20 Hz scales Frequency to +/-20 Hz. Stereo Bipolar and Fine Bipolar shift left and right in opposite directions.";
     case uVibratoRetrigger: return "Gate resets Rise only after silence. Onset uses a 120 Hz detector low cut to re-trigger Rise smoothly on fresh legato attacks.";
     case uPitchMode: return "Classic balances latency and chords. Tight uses a shorter window that defers splices across pick transients. Smooth uses longer polyphonic overlaps for chords.";
-    case uCompAttack: case uPunchAttack: return "How quickly compression catches a note. Slower attack lets more pick transient through.";
+    case uPunchAttack: return "Up to 1 ms catches peaks quickly. From 1 to 6 ms, hard picks progressively get more time through before compression.";
+    case uCompAttack: return "How quickly compression catches a note. Slower attack lets more pick transient through.";
     case uUtilityBalance: return "Attenuate one side of existing stereo; this does not pan a mono voice into new stereo.";
     case uUtilityStereo: return "-100 folds to mono, zero preserves stereo, +100 doubles the side signal. Mono input stays mono.";
     case uUtilityInvertL: case uUtilityInvertR: return "Reverse this channel's polarity for phase alignment; not an on/off mute.";

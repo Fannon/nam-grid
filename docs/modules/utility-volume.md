@@ -35,6 +35,8 @@ Balance, width, polarity and a short fine delay for aligning parallel lanes.
 
 ## Stereo Module
 
+![Stereo Module editor](../screenshots/modules/stereo-module.png)
+
 Place it after a mono amp or cabinet to spread the pick attack and upper harmonics across the stereo field. The center stays intact. A mono output sounds like bypass.
 
 | Control | Range | Start | What it does |

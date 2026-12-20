@@ -80,7 +80,7 @@ Peak-hold VCA-style compressor starting with firmer 4:1 compression, a 3 dB knee
 | **Threshold** | -48 to 0 dB | -18 dB | Level above which compression starts. |
 | **Release** | 40–600 ms | 100 ms | Base recovery after loud notes; short pick transients recover faster than sustained chords. |
 | **Makeup** | 0–18 dB | 2 dB | Level compensation after compression; compare with bypass at similar loudness. |
-| **Attack** | 0.5–50 ms | 25 ms | How quickly compression catches a note. Slower attack lets more pick transient through. |
+| **Attack** | 0.5–50 ms | 25 ms | Use 0.5–1 ms to catch peaks. From 1 to 6 ms the compressor gradually lets more of a hard pick through. Longer settings keep that emphasis and slow the attack further. |
 | **Ratio** | 1–20:1 | 4:1 | Compression ratio above the fixed 3 dB knee; 4:1 retains the original Punch response. |
 | **Detector cut** | 0–500 Hz | 0 Hz | 12 dB/oct high-pass removing bass only from the compressor detector, preserving audible lows; zero is off. |
 | **Mix** | 0–100% | 80% | Balance between dry sound and effect. |

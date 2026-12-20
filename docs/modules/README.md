@@ -1,6 +1,6 @@
 # Module guide
 
-Any slot can hold a NAM capture, a cabinet IR or a built-in effect. Each category page lists its modules with their controls, ranges, starting settings and tips; the screenshots illustrate the starting settings.
+Any slot can hold a NAM capture, a cabinet IR or a built-in effect. Each category page lists controls, ranges, starting settings and tips. Screenshots show every module at its starting settings.
 
 | Category | Modules |
 | --- | --- |

@@ -279,16 +279,14 @@ inline CrusherCycle CrusherReference(const UtilityControls& c, double rate)
 inline double TailDB(double seconds, double decay)
 { return -60.*std::max(0.,seconds)/std::max(.001,decay); }
 
-// Nominal decay time at one frequency. Room/Hall use the FDN's fixed shelf
-// ratios (below 200 Hz, above Damping); Plate/Cloud apply their in-loop
-// high-shelf damping once per loop pass, independent of Size.
-inline double ReverbDecay(SlotEffect effect, double hz, double decay, double size, double damping, double rate)
+// Room/Hall use the selected bass ratio below 200 Hz and fixed damping
+// above the high shelf. Plate/Cloud apply their high shelf once per loop.
+inline double ReverbDecay(SlotEffect effect, double hz, double decay, double size, double damping, double rate,
+                          double bassRatio)
 {
   if (effect == SlotEffect::RoomReverb || effect == SlotEffect::HallReverb)
   {
-    const double lowDecay = effect == SlotEffect::HallReverb
-      ? grid_reverb::DiffusionFDN::kHallLowDecayRatio : grid_reverb::DiffusionFDN::kLowDecayRatio;
-    return decay * (hz < 200. ? lowDecay
+    return decay * (hz < 200. ? std::clamp(bassRatio, .2, 1.)
                     : hz > damping ? grid_reverb::DiffusionFDN::kHighDecayRatio : 1.);
   }
   const double pass = effect == SlotEffect::PlateReverb ? grid_reverb::PlateTank::PassSeconds(size)

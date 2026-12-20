@@ -62,17 +62,19 @@ void TestVisualizationInteractions()
       assert(std::abs(measured - effect_preview::SweepCents(.006 * .5, 2.)) < 4.);
     }
 
-    // Room/Hall shelve fixed ratios (Hall keeps warmer lows); Plate/Cloud decay
+    // Room/Hall use the selected bass ratio. Plate/Cloud decay
     // follows in-loop shelf damping and is unchanged far below it.
-    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::RoomReverb, 100., 4., 1., 3000., rate) - 4. * .65) < 1.e-12);
-    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::HallReverb, 100., 4., 1., 3000., rate) - 4. * .90) < 1.e-12);
-    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::HallReverb, 5000., 4., 1., 3000., rate) - 4. * .35) < 1.e-12);
-    assert(effect_preview::ReverbDecay(SlotEffect::RoomReverb, 1000., 4., 1., 3000., rate) == 4.);
+    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::RoomReverb, 100., 4., 1., 3000., rate, .65) - 4. * .65) < 1.e-12);
+    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::HallReverb, 100., 4., 1., 3000., rate, .90) - 4. * .90) < 1.e-12);
+    for (auto effect : {SlotEffect::RoomReverb, SlotEffect::HallReverb})
+      assert(std::abs(effect_preview::ReverbDecay(effect, 100., 4., 1., 3000., rate, .32) - 1.28) < 1.e-12);
+    assert(std::abs(effect_preview::ReverbDecay(SlotEffect::HallReverb, 5000., 4., 1., 3000., rate, .90) - 4. * .35) < 1.e-12);
+    assert(effect_preview::ReverbDecay(SlotEffect::RoomReverb, 1000., 4., 1., 3000., rate, .65) == 4.);
     for (auto effect : {SlotEffect::PlateReverb, SlotEffect::CloudReverb})
     {
-      assert(std::abs(effect_preview::ReverbDecay(effect, 20., 4., 1., 12000., rate) - 4.) < .01);
-      const double bright = effect_preview::ReverbDecay(effect, 5000., 4., 1., 8000., rate);
-      const double dark = effect_preview::ReverbDecay(effect, 5000., 4., 1., 1500., rate);
+      assert(std::abs(effect_preview::ReverbDecay(effect, 20., 4., 1., 12000., rate, 1.) - 4.) < .01);
+      const double bright = effect_preview::ReverbDecay(effect, 5000., 4., 1., 8000., rate, 1.);
+      const double dark = effect_preview::ReverbDecay(effect, 5000., 4., 1., 1500., rate, 1.);
       assert(dark < bright && bright < 4. && dark > 0.);
     }
 

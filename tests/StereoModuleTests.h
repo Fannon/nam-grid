@@ -25,7 +25,9 @@ void TestStereoModule()
       {
         assert(std::abs(left[i] + right[i] - (1. + rightGain) * dry[i]) < 1.e-14);
         if (c.extra.stereo[5] == 0.) assert(left[i] == dry[i] && right[i] == rightGain * dry[i]);
-        left[i] -= dry[i];
+        // Pure side input cancels the reflections. Measure its output
+        // directly, and measure only the added reflections for mono input.
+        if (rightGain != -1.) left[i] -= dry[i];
       }
       return left;
     };
@@ -45,6 +47,31 @@ void TestStereoModule()
     for (int i = 0; i < rate / 100; ++i) assert(distant[i] == 0.);
     c.extra.stereo[5] = 0.;
     render(c, 1200., 61, -.25);
+    // With no mid, Width should attenuate or boost only the selected band.
+    c.extra.stereo[5] = 100.;
+    const double center = energy(render(c, 2400., 61, -1.));
+    const double bass = energy(render(c, 80., 61, -1.));
+    c.extra.stereo[2] = 0.;
+    assert(energy(render(c, 2400., 61, -1.)) < .02 * center);
+    assert(std::abs(energy(render(c, 80., 61, -1.)) / bass - 1.) < .04);
+    c.extra.stereo[2] = 200.;
+    assert(energy(render(c, 2400., 61, -1.)) > 3.9 * center);
+
+    // A mono lane may return to stereo without a reset. Reflections, side
+    // filter decay and control ramps must match an equal-channel feed.
+    SlotStereoModule switched, reference;
+    switched.Reset(rate);
+    reference.Reset(rate);
+    for (int i = 0; i < rate / 20; ++i)
+    {
+      const bool monoBlock = i >= 31 && i < rate / 100;
+      if (i == 45) c.extra.stereo[3] = 5.;
+      double l = .2 * std::sin(i * .15), r = monoBlock ? l : -.4 * l;
+      double a = l, b = r;
+      switched.Process(&l, monoBlock ? nullptr : &r, 1, c);
+      reference.Process(&a, &b, 1, c);
+      if (!monoBlock) assert(l == a && r == b);
+    }
     SlotStereoModule mono;
     mono.Reset(rate);
     double sample = .125;

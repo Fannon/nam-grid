@@ -278,6 +278,8 @@ public:
       mGateAttackStep = 1. / std::max(1., openMs * .001 * mRate);
     }
     const double open = mOpenCoeff;
+    // Keep fast peak catching through 1 ms, then ease in the pick accent.
+    const double pickAccent = (1. - open) * .35 * std::clamp((attack - 1.) / 5., 0., 1.);
     const double hold = mRate * (controls.gateHold > 0. ? controls.gateHold * .001 : tight ? .015 : .04);
     const double detectorCut = std::clamp(controls.detectorCut, 0., 500.);
     if (detectorCut != mLastDetectorCut)
@@ -399,7 +401,7 @@ public:
           // reduction. Ease into the attack, then catch the body at the
           // selected speed. Small changes and the steady curve stay intact.
           const double onset = std::min(1., (target - mFast) / 12.);
-          coeff += (1. - open) * .35 * onset;
+          coeff += pickAccent * onset;
         }
         mFast = Smooth(mFast, target, coeff);
         mReduction = mFast;

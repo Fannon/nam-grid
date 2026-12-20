@@ -294,7 +294,7 @@ inline const Preset parametricEQ[]{
   {"Hollow rhythm mids", {{U(uFrequency), 780}, {U(uGain), -3.5}, {U(uQ), .8}}},
   {"Resonant synth band", {{parameter_layout::kSlotEQHighPass, 110.}, {U(uParamLowQ), 1.2},
     {parameter_layout::kSlotEQLowPass, 4200.}, {U(uParamHighQ), 2.2}, {U(uFrequency), 950.}, {U(uGain), 2.}, {U(uQ), 1.4}}},
-  {"Passive Body", {{U(uParamLowMode), 1.}, {parameter_layout::kSlotEQHighPass, 300.}, {U(uParamShelfGain), 4.},
+  {"Passive body", {{U(uParamLowMode), 1.}, {parameter_layout::kSlotEQHighPass, 300.}, {U(uParamShelfGain), 4.},
     {U(uParamLowQ), .48}, {U(uFrequency), 640.}, {U(uGain), -3.9}, {U(uQ), .55}}},
 };
 // Dynamic EQ thresholds are absolute, so each preset names where it sits. They were set so the

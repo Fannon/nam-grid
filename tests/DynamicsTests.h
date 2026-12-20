@@ -68,6 +68,22 @@ void TestCompressorMakeupGain()
 // 350 ms later. A strong pick passes Punch and a held note charges Smooth.
 static void TestCompressorCharacter()
 {
+  // At the fastest settings, even a hard transient must follow the
+  // selected one-pole attack. Measure the first step before peak hold.
+  for (double attack : {.5, 1.})
+  {
+    SlotDynamics cell;
+    cell.Reset(48000.);
+    DynamicsControls c;
+    c.compThreshold = -24.;
+    c.punchAttack = attack;
+    double sample = 1.;
+    cell.Process(&sample, 1, SlotEffect::PunchComp, c);
+    const double target = SlotDynamics::SteadyToneReductionDB(SlotEffect::PunchComp, 0., -24., c.punchRatio);
+    const double expected = target * (1. - std::exp(-1. / (48. * attack)));
+    assert(std::abs(cell.PeakReduction() - expected) < 1.e-10);
+  }
+
   for (int rate : {44100, 48000, 96000})
     for (auto effect : {SlotEffect::SmoothComp, SlotEffect::PunchComp})
     {

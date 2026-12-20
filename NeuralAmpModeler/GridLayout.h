@@ -74,9 +74,6 @@ struct DialGrid
   constexpr float Left(int position) const { return parameterLeft + (position - first * Row(position)) * Width(position); }
   constexpr int X(int position) const { return static_cast<int>(Left(position) + .5f * Width(position)); }
   constexpr int Y(int position) const { return knobTop + Row(position) * knobRowPitch + knobCenter; }
+  constexpr int ValueY(int position) const { return knobBottom + Row(position) * knobRowPitch - 6; }
 };
-inline constexpr int KnobGestureY(int position) { return DialGrid{}.Y(position); }
-inline constexpr int ToggleY(int position) { return KnobGestureY(position); }
-inline constexpr int KnobValueY(int position) { return knobBottom + DialGrid{}.Row(position) * knobRowPitch - 6; }
-inline constexpr int KnobX(int position) { return DialGrid{}.X(position); }
 }

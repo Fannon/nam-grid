@@ -33,6 +33,7 @@ A close, supportive room that adds depth without pushing the guitar far back.
 | **Pre-delay** | 0–200 ms | 8 ms | Gap before the reverb starts; separates the pick attack from the tail. |
 | **Modulation** | 0–100% | 10% | Movement of the reverb delay lines; adds a gently shifting tail. |
 | **Low cut** | 0–500 Hz | 120 Hz | Remove bass from the reverb send to keep the tail from getting boomy. |
+| **Bass decay** | 20–100% | 65% | Tail time below 200 Hz as a percentage of Decay. Lower it to clear space between chords. |
 | **Mix** | 0–100% | 12% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:
@@ -105,6 +106,8 @@ In the header:
 
 A wide, spacious hall with a long tail and separate bass and treble damping.
 
+Try **Long hall, tight bass** for a lingering tail above palm-muted riffs. Low cut controls how much bass enters the hall. Bass decay sets how long it rings.
+
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Decay** | 0.15–30 s | 3.2 s | Tail decay time. Higher values let notes overlap into a larger ambient wash. |
@@ -114,6 +117,7 @@ A wide, spacious hall with a long tail and separate bass and treble damping.
 | **Modulation** | 0–100% | 20% | Movement of the reverb delay lines; adds a gently shifting tail. |
 | **Low cut** | 0–500 Hz | 120 Hz | Remove bass from the reverb send to keep the tail from getting boomy. |
 | **Ducking** | 0–100% | 0% | Ducks only the wet reverb while playing and restores it between phrases; zero is off. |
+| **Bass decay** | 20–100% | 90% | Tail time below 200 Hz as a percentage of Decay. |
 | **Mix** | 0–100% | 22% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:

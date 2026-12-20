@@ -205,6 +205,10 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uDuckRelease, t.extra.duckRelease);
   u(uReverseFeedback, t.extra.reverseFeedback);
   u(uReverbDuck, t.extra.reverbDuck);
+  u(uRoomBassDecay, t.extra.roomBassDecay);
+  u(uHallBassDecay, t.extra.hallBassDecay);
+  family(uTapeEchoPan, t.extra.tapePan);
+  family(uStereoFrequency, t.extra.stereo);
   u(uSpringPredelay, t.extra.springPredelay);
   u(uFreezeAttack, t.extra.freezeAttack);
   u(uFreezeRelease, t.extra.freezeRelease);
@@ -463,7 +467,7 @@ inline std::vector<Destination> Destinations(SlotEffect effect, bool loaded, boo
         && effect_presentation::Visible(effect, p, sync, notch, vibrato, shelf)
         && effect_presentation::ModeVisible(effect, p, mode))
       result.push_back({standardControls + p,
-                        effect_presentation::DetailPage(effect, p) * 8 + effect_presentation::EditorPosition(effect, p),
+                        effect_presentation::DetailPage(effect, p) * effect_presentation::kMaxDials + effect_presentation::EditorPosition(effect, p),
                         effect_presentation::Label(effect, p)});
   std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.position < b.position; });
   return result;

@@ -2840,6 +2840,7 @@ void NeuralAmpModeler::_CommitSlot(size_t slot, PreparedSlot prepared, bool upda
                       : mSlotEffects[i] == SlotEffect::CosmicEcho ? 60. : mSlotEffects[i] == SlotEffect::ShimmerReverb ? 30.
                       : mSlotEffects[i] == SlotEffect::Granulator ? 30.
                       : mSlotEffects[i] == SlotEffect::FrequencyShifter ? 560.
+                      : mSlotEffects[i] == SlotEffect::StereoModule ? .25
                       : mSlotEffects[i] == SlotEffect::PitchShift ? .1
                       : mSlotEffects[i] == SlotEffect::CabinetIR ? mPreparedIRTail[i]
                       : mSlotEffects[i] == SlotEffect::Stutter ? 33. : mSlotEffects[i] == SlotEffect::Freeze ? 4. : 0.;

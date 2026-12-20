@@ -294,6 +294,8 @@ inline const Preset parametricEQ[]{
   {"Hollow rhythm mids", {{U(uFrequency), 780}, {U(uGain), -3.5}, {U(uQ), .8}}},
   {"Resonant synth band", {{parameter_layout::kSlotEQHighPass, 110.}, {U(uParamLowQ), 1.2},
     {parameter_layout::kSlotEQLowPass, 4200.}, {U(uParamHighQ), 2.2}, {U(uFrequency), 950.}, {U(uGain), 2.}, {U(uQ), 1.4}}},
+  {"Passive Body", {{U(uParamLowMode), 1.}, {parameter_layout::kSlotEQHighPass, 300.}, {U(uParamShelfGain), 4.},
+    {U(uParamLowQ), .48}, {U(uFrequency), 640.}, {U(uGain), -3.9}, {U(uQ), .55}}},
 };
 // Dynamic EQ thresholds are absolute, so each preset names where it sits. They were set so the
 // band is cut on about a quarter to a third of played audio and rests between peaks: guitar DI
@@ -604,6 +606,7 @@ inline const Preset room[]{
     {U(uReverbTone), 6500}, {U(uReverbHighPass), 190}, {U(uReverbMix), 19}}},
   {"Wide percussion ambience", {{U(uReverbDecay), .95}, {U(uReverbSize), 118}, {U(uReverbPredelay), 8},
     {U(uReverbTone), 7500}, {U(uReverbMotion), 26}, {U(uReverbMix), 19}}},
+  {"Warm wood room", {{U(uReverbDecay), 1.1}, {U(uRoomBassDecay), 96.}, {U(uReverbHighPass), 72.}, {U(uReverbTone), 4200.}}},
 };
 inline const Preset plate[]{
   {"Long silver plate", {{U(uReverbDecay), 4.8}, {U(uReverbPredelay), 55.}, {U(uReverbHighPass), 250.},
@@ -635,6 +638,7 @@ inline const Preset hall[]{
     {U(uReverbTone), 5600}, {U(uReverbHighPass), 200}, {U(uReverbMix), 24}}},
   {"Wide hall for swells", {{U(uReverbDecay), 8}, {U(uReverbSize), 155}, {U(uReverbTone), 6500}, {U(uReverbMotion), 45},
     {U(uReverbHighPass), 240}, {U(uReverbMix), 34}}},
+  {"Long hall, tight bass", {{U(uReverbDecay), 5.}, {U(uHallBassDecay), 32.}, {U(uReverbPredelay), 32.}, {U(uReverbMix), 24.}}},
 };
 inline const Preset cloud[]{
   {"Chord afterglow", {{U(uReverbDecay), 5.}, {U(uReverbPredelay), 65.}, {U(uReverbHighPass), 260.},
@@ -1061,6 +1065,16 @@ inline const Preset swell[]{
   {"Bowed keys pad", {{U(uSwellRise), 650}, {U(uSwellRelease), 350}, {U(uSwellCurve), 1.65}, {U(uSwellMix), 85}}},
   {"Swell underneath dry", {{U(uSwellRise), 1100}, {U(uSwellRelease), 500}, {U(uSwellCurve), 1.6}, {U(uSwellMix), 42}}},
 };
+inline const Preset stereoModule[]{
+  {"Close cab", {{U(uStereoFrequency), 1600.}, {U(uStereoDepth), 5.}, {U(uStereoMix), 36.}}},
+  {"Wide clean chords", {{U(uStereoFrequency), 2100.}, {U(uStereoBandwidth), 3.5}, {U(uStereoWidth), 130.}, {U(uStereoDepth), 65.}}},
+  {"Pick shimmer", {{U(uStereoFrequency), 4200.}, {U(uStereoBandwidth), 1.25}, {U(uStereoDepth), 22.}, {U(uStereoMix), 70.}}},
+  {"Tight rhythm", {{U(uStereoFrequency), 1300.}, {U(uStereoProtect), 320.}, {U(uStereoDepth), 12.}, {U(uStereoWidth), 115.}}},
+  {"Bass overtones", {{U(uStereoFrequency), 850.}, {U(uStereoProtect), 250.}, {U(uStereoDepth), 25.}, {U(uStereoMix), 60.}}},
+  {"Distant lead", {{U(uStereoFrequency), 1800.}, {U(uStereoBandwidth), 3.}, {U(uStereoDepth), 100.}, {U(uStereoMix), 72.}}},
+  {"Acoustic air", {{U(uStereoFrequency), 6500.}, {U(uStereoDepth), 55.}, {U(uStereoMix), 65.}}},
+  {"Narrow stereo mids", {{U(uStereoFrequency), 700.}, {U(uStereoBandwidth), 2.5}, {U(uStereoWidth), 0.}, {U(uStereoMix), 80.}}},
+};
 // Volume Pedal: insertion is a muting swell pedal with an audio taper on CC 11.
 inline const Preset volumePedal[]{
   // Heel at rhythm level, toe 4 dB louder for solos; Curve -100 spreads the boost over the travel.
@@ -1121,6 +1135,8 @@ inline const Preset spaceTapeEcho[]{
     {U(uDelayMotion), 26}, {U(uDelayCharacter), 31}, {U(uEchoSpring), 19}, {U(uDelayMix), 31}}},
   {"Sparse quarter-note reply", {{U(uSpaceHeads), 3}, {U(uTempoSync), 1}, {U(uTempoDivision), 5}, {U(uDelayFeedback), 34},
     {U(uDelayTone), 6000}, {U(uDelayCharacter), 22}, {U(uDelayMotion), 10}, {U(uDelayMix), 22}}},
+  {"Split slap and spring", {{U(uSpaceHeads), 0.}, {U(uDelayTime), 315.}, {U(uDelayFeedback), 18.},
+    {U(uEchoSpring), 48.}, {U(uTapeEchoPan), -66.}, {U(uTapeSpringPan), 72.}, {U(uDelayMix), 22.}}},
 };
 inline const Preset bucketBrigade[]{
   {"Compact slap", {{U(uBBDVoice), 0}, {U(uDelayTime), 123}, {U(uDelayMotion), 0}, {U(uDelayFeedback), 18}, {U(uDelayMix), 18}}},
@@ -1292,6 +1308,7 @@ inline std::span<const Preset> For(SlotEffect effect)
     case SlotEffect::Boost: return boost;
     case SlotEffect::SynthFilter: return filter;
     case SlotEffect::AutoSwell: return swell;
+    case SlotEffect::StereoModule: return stereoModule;
     case SlotEffect::VolumePedal: return volumePedal;
     case SlotEffect::AnalogDelay: return analogDelay;
     case SlotEffect::TapeDelay: return tapeDelay;

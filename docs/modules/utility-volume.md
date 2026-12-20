@@ -5,6 +5,7 @@ Stereo utilities, volume swells and transparent signal inspection.
 | Module | In short |
 | --- | --- |
 | [Utility](#utility) | Balance, Width and polarity reshape stereo; Fine delay aligns paths. |
+| [Stereo Module](#stereo-module) | Adds short stereo reflections in a selected band and preserves the mono sum. |
 | [Auto Swell](#auto-swell) | Threshold triggers the fade-in; Release closes the next gap. |
 | [Volume Pedal](#volume-pedal) | Position or a MIDI expression pedal sets the volume; Curve shapes the travel between Heel and Toe. |
 
@@ -31,6 +32,21 @@ Balance, width, polarity and a short fine delay for aligning parallel lanes.
 **Tips:**
 
 - Width cannot create stereo from a mono signal; place stereo effects after a mono capture.
+
+## Stereo Module
+
+Place it after a mono amp or cabinet to spread the pick attack and upper harmonics across the stereo field. The center stays intact. A mono output sounds like bypass.
+
+| Control | Range | Start | What it does |
+| --- | --- | --- | --- |
+| **Frequency** | 100–12000 Hz | 2400 Hz | Center of the band that feeds the reflections. |
+| **Bandwidth** | 0.5–5 oct | 2 oct | Wider settings bring more of the guitar into the stereo field. |
+| **Width** | 0–200% | 100% | At 100%, keep the existing sides and add reflections. Below 100%, narrow the selected band and reduce reflections. Above 100%, emphasize both. |
+| **Depth** | 0–100% | 35% | Blend from close reflections (about 2–9 ms) to more distant ones (11–32 ms). |
+| **Bass protect** | 40–800 Hz | 150 Hz | Roll off low frequencies in the widening path. |
+| **Mix** | 0–100% | 50% | Blend the stereo treatment into the dry signal. Zero is dry. |
+
+The display shows the band feeding the reflections. Try **Wide clean chords** on a clean cab, **Tight rhythm** on a driven guitar or **Bass overtones** on bass. **Narrow stereo mids** reduces existing width and has no effect on a mono input. Check both channel peaks when increasing Width.
 
 ## Auto Swell
 

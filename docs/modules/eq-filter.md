@@ -106,14 +106,16 @@ The top row groups the bell/notch controls and optional Shelf gain. The bottom r
 | **Low Q** | 0.1–4 | 0.71 | Shapes the low cut or shelf transition; higher values add resonance. |
 | **High cut** | 2000–20000 Hz | 20000 Hz | Removes highs above this frequency; 20000 is open. |
 | **High Q** | 0.1–4 | 0.71 | Shapes the high-cut transition; higher values add resonance. |
+| **Output** | -24 to +12 dB | 0 dB | Match the processed signal to bypass loudness. |
 
 In the header:
 
-- **Main / Output** (page toggle on the left): Switches between the main eight EQ controls and the **Output** (-24 to +12 dB, starts at 0 dB) level trim for matching bypass loudness.
 - **Band: Bell / Notch** (starts at Bell): Notch rejects a narrow band without a Gain control; Bell boosts or cuts using Gain.
 - **Low: Cut / Shelf** (starts at Cut): Choose a resonant low cut or a low shelf with its own gain. Both use Low Q.
 
 **Display:** The combined EQ curve includes both end-band frequencies, Q values and the shelf gain over the live output spectrum; the shaded band is the bell's width. The curve scale expands when boosts or resonant peaks need more room. Existing presets retain their original cut response at the default end-band Q values.
+
+Try **Passive Body** after a thin-sounding cab or on bass. A 300 Hz low shelf adds 4 dB and a broad 640 Hz bell cuts 3.9 dB. Check headroom on low notes.
 
 ![Parametric EQ in Shelf mode, with independent end-band Q](../screenshots/eq-shelf.png)
 

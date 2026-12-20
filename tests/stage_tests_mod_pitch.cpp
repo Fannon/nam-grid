@@ -11,10 +11,12 @@
 #include "PitchShiftTests.h"
 #include "ChorusVoicesTests.h"
 #include "ModPitchVoicingsTests.h"
+#include "StereoModuleTests.h"
 
 std::vector<StageCase> StageCasesModPitch()
 {
   return {
+    {"stereo-module", "mod-pitch", TestStereoModule},
     {"roadmap-effects", "mod-pitch", TestRoadmapEffects},
     {"tier1-review", "mod-pitch", TestTier1Review},
     {"tier1-upgrades", "mod-pitch", TestTier1Upgrades},

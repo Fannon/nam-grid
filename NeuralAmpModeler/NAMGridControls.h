@@ -77,7 +77,7 @@ inline NodeTone Tone(SlotEffect effect, nam_library::Gear gear)
     return {volumeColor, volumeColor, "Volume"};
   if (effect == SlotEffect::Tape)
     return {boostColor, boostColor, "Tape"};
-  if (effect == SlotEffect::Utility)
+  if (effect == SlotEffect::Utility || effect == SlotEffect::StereoModule)
     return {neutralColor, neutralColor, "Utility"};
   if (effect == SlotEffect::CabinetIR)
     return {cabColor, cabColor, "WAV / IR"};
@@ -726,11 +726,11 @@ private:
   bool mLastAssigned = false;
 };
 
-inline IRECT ControlBounds(int position)
+inline IRECT ControlBounds(int position, grid_layout::DialGrid grid = {})
 {
-  const float left = grid_layout::parameterLeft + grid_layout::parameterWidth * (position % 4);
-  const float top = grid_layout::knobTop + (position / 4) * grid_layout::knobRowPitch;
-  return IRECT(left + 4.f, top, left + grid_layout::parameterWidth - 4.f, top + grid_layout::knobBottom - grid_layout::knobTop);
+  const float left = grid.Left(position);
+  const float top = grid_layout::knobTop + grid.Row(position) * grid_layout::knobRowPitch;
+  return IRECT(left + 4.f, top, left + grid.Width(position) - 4.f, top + grid_layout::knobBottom - grid_layout::knobTop);
 }
 // The box of a switch or choice in the dial grid, centred on the dial height of the knobs.
 inline IRECT KnobAlignedBox(const IRECT& bounds)
@@ -4323,7 +4323,7 @@ private:
         if (effect_presentation::HeaderControl(i))
           setBounds(mUtilityKnobs[i], grid_ui::HeaderControlBounds(effect, i));
         else
-          setBounds(mUtilityKnobs[i], grid_ui::ControlBounds(effect_presentation::EditorPosition(effect, i)));
+          setBounds(mUtilityKnobs[i], grid_ui::ControlBounds(effect_presentation::EditorPosition(effect, i), effect_presentation::Dials(effect)));
         if (auto* knob = dynamic_cast<grid_ui::Knob*>(mUtilityKnobs[i]))
           if (std::strcmp(knob->GetLabelStr(), effect_presentation::Label(effect, i, mode)) != 0)
             knob->SetLabelStr(effect_presentation::Label(effect, i, mode));
@@ -4336,8 +4336,8 @@ private:
       {
         mEQKnobs[3]->Hide(mDelayPage != 0);
         mEQKnobs[4]->Hide(mDelayPage != 0);
-        setEQBounds(mEQKnobs[3], grid_ui::ControlBounds(4));
-        setEQBounds(mEQKnobs[4], grid_ui::ControlBounds(6));
+        setEQBounds(mEQKnobs[3], grid_ui::ControlBounds(4, effect_presentation::Dials(effect)));
+        setEQBounds(mEQKnobs[4], grid_ui::ControlBounds(6, effect_presentation::Dials(effect)));
       }
       else
       {

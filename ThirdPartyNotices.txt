@@ -10,6 +10,17 @@ NAM Grid itself is MIT licensed; see LICENSE in the source repository at
 https://github.com/Fannon/nam-grid.
 
 
+Stereo and tone design references
+---------------------------------
+
+Riverflux Audio Spatial EQ and Relic informed the band-selective stereo effect,
+bass decay and return pan controls, and the Passive Body EQ preset. The DSP is
+original NAM Grid code using the existing filter primitives. No Riverflux
+software or assets are included.
+https://riverfluxaudio.com/spatialeq
+https://riverfluxaudio.com/relic
+
+
 Expanded delay design references
 --------------------------------
 

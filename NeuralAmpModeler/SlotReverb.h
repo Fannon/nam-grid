@@ -11,7 +11,7 @@ public:
     mMixLaw.Reset(rate);
     mDrain.Reset(rate);
     mRate = std::max(1., rate); mEffect = effect; mCounter = 0;
-    mLastHighPass = mLastSize = mLastDecay = mLastTone = mLastMotion = -1.;
+    mLastBass = mLastHighPass = mLastSize = mLastDecay = mLastTone = mLastMotion = -1.;
     mControls.Reset(mRate); mExtras.Reset(mRate); mStereo.Reset(mRate);
     mInputLow = {}; mMusical.Reset(mRate); mDucker.Reset(mRate);
     for (auto& line : mPredelay) line.Reset(mRate, .201);
@@ -22,7 +22,9 @@ public:
   void Process(double* left, double* right, int frames, const UtilityControls& controls, bool draining = false)
   {
     mControls.Target(controls.reverb, uReverbDecay);
-    mMusical.Target({controls.extra.reverbDuck}, uReverbDuck);
+    const bool hall = mEffect == SlotEffect::HallReverb;
+    mMusical.Target({controls.extra.reverbDuck, hall ? controls.extra.hallBassDecay : controls.extra.roomBassDecay},
+                    {uReverbDuck, hall ? uHallBassDecay : uRoomBassDecay});
     mExtras.Target({controls.reverbMotion, controls.reverbHighPass}, uReverbMotion);
     mStereo.Target({controls.stereoReverb ? 1. : 0.}, uReverbStereo);
     for (int i = 0; i < frames; ++i)
@@ -40,12 +42,13 @@ public:
           mLowCoefficient = grid_reverb::Coefficient(extra[1], mRate);
         }
         const double size = v[1] * .01, motion = extra[0] * .01;
-        if (size != mLastSize || v[0] != mLastDecay || v[2] != mLastTone || motion != mLastMotion)
+        if (size != mLastSize || v[0] != mLastDecay || v[2] != mLastTone || motion != mLastMotion
+            || musical[1] != mLastBass)
         {
-          mLastSize = size; mLastDecay = v[0]; mLastTone = v[2]; mLastMotion = motion;
+          mLastSize = size; mLastDecay = v[0]; mLastTone = v[2]; mLastMotion = motion; mLastBass = musical[1];
           if (mEffect == SlotEffect::PlateReverb) mPlate.Configure(size, v[0], v[2], motion);
           else if (mEffect == SlotEffect::CloudReverb) mCloud.Configure(size, v[0], v[2], motion);
-          else mFDN.Configure(size, v[0], v[2], motion);
+          else mFDN.Configure(size, v[0], v[2], motion, musical[1] * .01);
         }
       }
       mCounter = (mCounter + 1) % 32;
@@ -86,10 +89,10 @@ private:
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<2> mExtras;
   grid_fx::SmoothControls<1> mStereo;
-  grid_fx::SmoothControls<1> mMusical;
+  grid_fx::SmoothControls<2> mMusical;
   grid_fx::WetDucker mDucker;
   SlotEffect mEffect = SlotEffect::RoomReverb;
   double mRate = 48000., mLowCoefficient = 0.;
-  double mLastHighPass = -1., mLastSize = -1., mLastDecay = -1., mLastTone = -1., mLastMotion = -1.;
+  double mLastBass = -1., mLastHighPass = -1., mLastSize = -1., mLastDecay = -1., mLastTone = -1., mLastMotion = -1.;
   int mCounter = 0;
 };

@@ -1556,8 +1556,8 @@ int main(int argc, char** argv)
   const auto selectChoice = [&](int control, int choice, int current, bool dismiss = false, SlotEffect effect = SlotEffect::NAM) {
     const bool header = effect_presentation::HeaderControl(control);
     const int position = effect_presentation::Position(effect, control);
-    const int x = header ? optionX(control, effect) : grid_layout::KnobX(position);
-    const int y = header ? grid_layout::optionsY : grid_layout::ToggleY(position);
+    const int x = header ? optionX(control, effect) : effect_presentation::Dials(effect).X(position);
+    const int y = header ? grid_layout::optionsY : effect_presentation::Dials(effect).Y(position);
     win_edit_menu::SelectChoice(editor, x, y, EffectChoices(control), choice, current, dismiss);
     pumpFor(50);
   };
@@ -1794,8 +1794,8 @@ int main(int argc, char** argv)
       else
       {
         const int position = effect_presentation::Position(effect, control);
-        const int x = effect_presentation::HeaderControl(control) ? optionX(control, effect) : grid_layout::KnobX(position);
-        const int y = effect_presentation::HeaderControl(control) ? grid_layout::optionsY : grid_layout::ToggleY(position);
+        const int x = effect_presentation::HeaderControl(control) ? optionX(control, effect) : effect_presentation::Dials(effect).X(position);
+        const int y = effect_presentation::HeaderControl(control) ? grid_layout::optionsY : effect_presentation::Dials(effect).Y(position);
         click(x, y); assert(save().config()[parameter] == 1.);
         click(x, y); assert(save().config() == before);
       }
@@ -2985,7 +2985,7 @@ int main(int argc, char** argv)
   load(utilities);
   selectTile(170, 120);
   for (int position : {0, 1, 2, 4, 6}) // Frequency, Gain, Q, then Low cut and High cut side by side.
-    dragAt(grid_layout::KnobX(position), grid_layout::KnobGestureY(position));
+    dragAt(effect_presentation::Dials(SlotEffect::ParametricEQ).X(position), grid_layout::KnobGestureY(position));
   auto editedUtility = save().config();
   assert(editedUtility["Pre 1 Parametric Frequency"] != utilities["Pre 1 Parametric Frequency"]);
   assert(editedUtility["Pre 1 Parametric Gain"] != utilities["Pre 1 Parametric Gain"]);
@@ -3056,25 +3056,26 @@ int main(int argc, char** argv)
         }
         // Drag down at an upper limit (Tape Mix defaults to 100%).
         const int position = effect_presentation::EditorPosition(effect, p);
-        const int x = grid_layout::KnobX(position);
+        const auto grid = effect_presentation::Dials(effect);
+        const int x = grid.X(position), y = grid.Y(position);
         if (!EffectChoices(p).empty())
         {
           const int current = static_cast<int>(before[name].get<double>());
           const int next = current >= descriptor.maximum ? static_cast<int>(descriptor.minimum) : current + 1;
           if (effect_presentation::ChoiceDropdown(p)) selectChoice(p, next, current, false, effect);
           else click(effect_presentation::HeaderControl(p) ? optionX(p, effect) : x,
-                     effect_presentation::HeaderControl(p) ? grid_layout::optionsY : grid_layout::ToggleY(position));
+                     effect_presentation::HeaderControl(p) ? grid_layout::optionsY : y);
         }
         else if (EffectChoices(p).empty() && descriptor.minimum == 0. && descriptor.maximum == 1. && descriptor.step == 1.)
           click(effect_presentation::HeaderControl(p) ? optionX(p, effect) : x,
-                effect_presentation::HeaderControl(p) ? grid_layout::optionsY : grid_layout::ToggleY(position));
+                effect_presentation::HeaderControl(p) ? grid_layout::optionsY : y);
         else
         {
           const int distance = descriptor.step == 1. && descriptor.maximum - descriptor.minimum <= 4. ? 200 : 25;
           const int delta = before[name].get<double>() >= descriptor.maximum ? distance : -distance;
-          SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, grid_layout::KnobGestureY(position)));
-          SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, grid_layout::KnobGestureY(position) + delta));
-          SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(x, grid_layout::KnobGestureY(position) + delta));
+          SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+          SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y + delta));
+          SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(x, y + delta));
         }
         pumpFor(30);
         if (save().config()[name] == before[name]) std::cerr << "Unchanged UI parameter: " << name << " effect=" << id << "\n";

@@ -1,5 +1,6 @@
 #pragma once
 #include "EffectPreview.h"
+#include "SlotStereoModule.h"
 #include "ExpandedDelayDisplay.h"
 #include "dsp/Granulator.h"
 
@@ -416,6 +417,24 @@ bool DrawEffectSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor 
       g.PathStroke(IPattern((layer ? color : muted).WithOpacity(level > 0. ? 1.f : .25f)), 1.f);
     }
     PlotFooter(g,plot,"Lane height = layer gain (0 - 2x)",marks ? "" : "36 ms");
+    return true;
+  }
+  if (effect == SlotEffect::StereoModule)
+  {
+    const double upper = std::min(20000., .45 * rate);
+    const double center = std::min(value(uStereoFrequency), .45 * rate);
+    const double k = SlotStereoModule::Damping(value(uStereoBandwidth));
+    const auto pole = [&](double hz) { return std::tan(grid_fx::pi * hz / rate); };
+    const double cutoff = pole(value(uStereoProtect)), gCenter = pole(center);
+    text.SetFormatted(96, "Stereo band | %.0f Hz | %.2f oct | %.0f%% depth", center, value(uStereoBandwidth), value(uStereoDepth));
+    caption(text.Get());
+    PlotDetail(g, plot, "The curve shows which frequencies feed the reflections. The center stays intact when folded to mono.");
+    PlotFrequencyAxis(g, plot, upper, "Band");
+    curve([&](double x) {
+      const double f = pole(20. * std::pow(upper / 20., x));
+      const double hp = cutoff / f, band = (f / gCenter - gCenter / f) / k;
+      return .95 / std::sqrt((1. + hp * hp * hp * hp) * (1. + band * band));
+    }, color);
     return true;
   }
   if (effect == SlotEffect::Doubler)

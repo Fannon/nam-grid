@@ -81,6 +81,9 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 
 ## DSP character and sources
 
+- **Stereo Module** ([SlotStereoModule.h](../NeuralAmpModeler/SlotStereoModule.h)) uses original DSP inspired by the band-selective widening in [Riverflux Spatial EQ](https://riverfluxaudio.com/spatialeq). The mid and side signals each pass through a high-pass and a unity-peak band-pass using the shared trapezoidal state-variable filter. Depth blends two sets of four fixed mid taps. Width scales those reflections and the selected side band. Mix adds the resulting change with opposite signs to left and right, preserving the mono sum and adding no reported latency. Tap memory is allocated during preparation. The longest reflection is 32.3 ms and the bypass drain allows 250 ms for filter settling.
+- **Room and Hall** use Bass decay to set the low-band decay ratio below 200 Hz, bounded at unity to keep the feedback shelves contractive. Space Tape Echo pans its echo and spring returns after feedback by transferring signal between channels, preserving their sum. The [Relic](https://riverfluxaudio.com/relic) reverb and echo controls informed these features. The Passive Body recipe approximates the broad low boost and mid dip of a passive program EQ using the existing shelf and bell.
+
 - **Delays** ([SlotTimeEffects.h](../NeuralAmpModeler/SlotTimeEffects.h)) are original MIT
   implementations: fractional delay with bounded filtered feedback (0–82%), 5–4000 ms with a
   quadratic dial and 800–12000 Hz High cut. Time changes are smoothed and bend pitch. Analog
@@ -268,13 +271,16 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   for its band-pass and body voicing, with 5 ms Position smoothing and zero-linear-delay ADAA1 peak saturation, without third-party code.
 - **Butter Comp** uses NAM Grid's stereo-linked, soft-knee compressor.
   Cream and Snap apply first-order antiderivative antialiasing to the nonlinear
-  part of the gain cell. See the [outboard implementation](console-outboard.md).
+  part of the gain cell. With linear reduction gain g, Cream scales the residual by
+  (1 + 0.6g)(1 − g), Snap by 0.32(1 − g) and Silk leaves it out. See the [outboard implementation](console-outboard.md).
 - **Smooth Compressor, Punch Compressor, and Noise Gate** ([SlotDynamics.h](../NeuralAmpModeler/SlotDynamics.h))
   use stereo-linked detection with 2nd-order TPT Butterworth sidechain filtering. Smooth
-  Compressor tracks a 15 ms true-RMS envelope with a dual-stage optical release; Punch
-  Compressor uses a 4 ms peak-hold / 25 ms decay detector with transient-adaptive snappy
-  release; Noise Gate listens through a 100 Hz–5 kHz bandpass sidechain with a 3 ms peak
-  hold, linear-gain attack slew, constant-dB/s release and exact zero mute at 80 dB Reduction.
+  Compressor tracks a 15 ms true-RMS envelope with a dual-stage optical release.
+  Its slow branch tracks 56% of the target reduction in dB. Punch Compressor uses a
+  4 ms peak hold and a 25 ms decay detector with transient-adaptive release. Its attack step
+  slows by up to 35% when target reduction exceeds current reduction by 12 dB or more.
+  Both retain the steady transfer curve and share a single gain between channels.
+  Noise Gate listens through a 100 Hz–5 kHz bandpass sidechain with a 3 ms peak hold, linear-gain attack slew, constant-dB/s release and exact zero mute at 80 dB Reduction.
 - **Dark Gate** ([DarkGate.h](../NeuralAmpModeler/dsp/DarkGate.h),
   [SlotAirDynamics.h](../NeuralAmpModeler/SlotAirDynamics.h)) combines a linked
   dynamic low-pass with an automatic gate. Quiet decays deliberately lose treble

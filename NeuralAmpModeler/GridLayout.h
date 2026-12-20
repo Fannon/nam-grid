@@ -64,11 +64,19 @@ inline constexpr int qualityLeft = visualizationLeft - 128, tempoLeft = visualiz
 // Dial centre below a control's top. Switches and choices in the dial grid share it, so their
 // boxes line up with the knobs beside them.
 inline constexpr int knobCenter = 43, knobBoxHalfHeight = 17;
-inline constexpr int KnobGestureY(int position) { return knobTop + (position / 4) * knobRowPitch + knobCenter; }
-inline constexpr int ToggleY(int position) { return KnobGestureY(position); }
-inline constexpr int KnobValueY(int position) { return knobBottom + (position / 4) * knobRowPitch - 6; }
 inline constexpr float parameterLeft = 12.f, parameterRight = visualizationLeft - 12.f;
 inline constexpr float parameterWidth = (parameterRight - parameterLeft) / 4.f;
-// Four controls per row leave a full-height visualization beside the editor.
-inline constexpr int KnobX(int position) { return static_cast<int>(parameterLeft + (position % 4 + .5f) * parameterWidth); }
+struct DialGrid
+{
+  int first = 4, second = 4;
+  constexpr int Row(int position) const { return position < first ? 0 : 1; }
+  constexpr float Width(int position) const { return (parameterRight - parameterLeft) / (Row(position) ? second : first); }
+  constexpr float Left(int position) const { return parameterLeft + (position - first * Row(position)) * Width(position); }
+  constexpr int X(int position) const { return static_cast<int>(Left(position) + .5f * Width(position)); }
+  constexpr int Y(int position) const { return knobTop + Row(position) * knobRowPitch + knobCenter; }
+};
+inline constexpr int KnobGestureY(int position) { return DialGrid{}.Y(position); }
+inline constexpr int ToggleY(int position) { return KnobGestureY(position); }
+inline constexpr int KnobValueY(int position) { return knobBottom + DialGrid{}.Row(position) * knobRowPitch - 6; }
+inline constexpr int KnobX(int position) { return DialGrid{}.X(position); }
 }

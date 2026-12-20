@@ -186,6 +186,7 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
   const double highHz=fdn ? damping*1.01 : 5000.;
   const double lowDecay=space ? decay*grid_reverb::SpaceReverb::kLowDecayRatio
                       : pedal ? decay/(plate ? 1.70 : 1.35)
+                      : fdn ? decay*.01*value(effect==SlotEffect::HallReverb ? uHallBassDecay : uRoomBassDecay)
                       : banded ? effect_preview::ReverbDecay(effect,100.,decay,size,damping,rate) : decay;
   const double highDecay=space ? decay*grid_reverb::SpaceReverb::kHighDecayRatio
                        : pedal ? decay/2.20

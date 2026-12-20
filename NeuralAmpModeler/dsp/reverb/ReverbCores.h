@@ -49,11 +49,12 @@ public:
     }
     mBass = {}; mTreble = {};
   }
-  void Configure(double size, double decay, double tone, double motion)
+  void Configure(double size, double decay, double tone, double motion, double bassRatio = -1.)
   {
     mSize = size; mMotion = motion * .0007 * mRate;
     mLowCoefficient = Coefficient(200., mRate); mHighCoefficient = Coefficient(tone, mRate);
-    const double lowDecay = mHall ? kHallLowDecayRatio : kLowDecayRatio;
+    const double lowDecay = bassRatio < 0. ? (mHall ? kHallLowDecayRatio : kLowDecayRatio)
+                                           : std::clamp(bassRatio, .2, 1.);
     for (int ch = 0; ch < 8; ++ch)
     {
       // Each scattering output feeds a permuted line. Apply loss for the

@@ -85,7 +85,8 @@ enum class SlotEffect
   GranularDelay = 72,
   Granulator = 73,
   VolumePedal = 74,
-  Last = VolumePedal,
+  StereoModule = 75,
+  Last = StereoModule,
 };
 inline const char* SlotEffectName(SlotEffect effect)
 {
@@ -141,6 +142,7 @@ inline const char* SlotEffectName(SlotEffect effect)
     case SlotEffect::Vibrato: return "Vibrato";
     case SlotEffect::Tape: return "Airwindows Tape";
     case SlotEffect::TubeBoost: return "Tube Boost";
+    case SlotEffect::StereoModule: return "Stereo Module";
     case SlotEffect::Utility: return "Utility";
     case SlotEffect::SpringReverb: return "Spring Reverb";
     case SlotEffect::Wah: return "Wah";
@@ -398,13 +400,23 @@ public:
           const double crest = std::clamp((mFast - mSlow) / std::max(1., mFast), 0., 1.);
           coeff = close + crest * (mFastClose - close);
         }
+        else
+        {
+          // A fresh pick opens a large gap between requested and actual
+          // reduction. Ease into the attack, then catch the body at the
+          // selected speed. Small changes and the steady curve stay intact.
+          const double onset = std::min(1., (target - mFast) / 12.);
+          coeff += (1. - open) * .35 * onset;
+        }
         mFast = Smooth(mFast, target, coeff);
         mReduction = mFast;
       }
       else
       {
         mFast = Smooth(mFast, target, target > mFast ? open : close);
-        mSlow = Smooth(mSlow, .4 * target, mSlowCoeff);
+        // The optical memory builds under held chords. It stays below the
+        // main envelope until release, leaving short picks free to recover.
+        mSlow = Smooth(mSlow, .56 * target, mSlowCoeff);
         const double width = std::min(.5, std::min(mSlow, mFast));
         const double overlap = std::max(0., width - std::abs(mFast - mSlow));
         mReduction = std::max(mFast, mSlow) + (width > 0. ? .25 * overlap * overlap / width : 0.);

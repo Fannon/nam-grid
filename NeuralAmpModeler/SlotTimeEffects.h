@@ -42,7 +42,12 @@ public:
   {
     whole = whole < 1 ? 1 : (whole > mMaxInt ? mMaxInt : whole);
     const auto w = static_cast<size_t>(whole);
-    return static_cast<double>(mData[Index(w)]);
+    return ReadIntInRange(w);
+  }
+  // For fixed taps whose bounds were established at preparation time.
+  double ReadIntInRange(size_t whole) const
+  {
+    return static_cast<double>(mData[Index(whole)]);
   }
   // Precondition: 1 <= delay <= MaxDelay(), e.g. already clamped by the caller.
   double ReadInRange(double delay) const
@@ -51,13 +56,23 @@ public:
     // negative fractional position can round up to size(), an out-of-bounds read.
     // Signed conversions are single x64 instructions (unsigned ones are not on MSVC);
     // the clamped value is positive and exactly representable either way.
-    const auto integer = static_cast<int64_t>(delay);
-    const auto whole = static_cast<size_t>(integer);
-    const double fraction = delay - static_cast<double>(integer);
-    const auto a = Index(whole);
+    return ReadInRange(LinearTap(delay));
+  }
+  // A fixed delay can reuse the integer offset and interpolation fraction
+  // until its position changes. The same range precondition applies.
+  struct LinearTap
+  {
+    explicit LinearTap(double delay) : whole(static_cast<int64_t>(delay)), fraction(delay - static_cast<double>(whole)) {}
+    LinearTap() = default;
+    int64_t whole = 1;
+    double fraction = 0.;
+  };
+  double ReadInRange(LinearTap tap) const
+  {
+    const auto a = Index(static_cast<size_t>(tap.whole));
     const auto b = PowerOfTwo ? (a - 1) & Mask() : (a == 0 ? mData.size() - 1 : a - 1);
     const double first = mData[a], second = mData[b];
-    return first + fraction * (second - first);
+    return first + tap.fraction * (second - first);
   }
   // Four-point cubic interpolation for moving audio taps. The outer samples
   // are bounded by the prepared ring, including during timing automation.

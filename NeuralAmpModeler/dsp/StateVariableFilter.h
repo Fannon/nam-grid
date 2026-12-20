@@ -14,7 +14,18 @@ struct StateVariable
   void Reset() { first = second = 0.; }
   Outputs Tick(double x, double g, double damping)
   {
-    const double a = 1. / (1. + g * (g + damping));
+    return Tick(x, Coefficients(g, damping));
+  }
+  // Share one set across channels when the controls move at a lower rate.
+  struct Coefficients
+  {
+    explicit Coefficients(double pole = 0., double k = 0.)
+      : g(pole), damping(k), a(1. / (1. + g * (g + damping))) {}
+    double g, damping, a;
+  };
+  Outputs Tick(double x, const Coefficients& coefficients)
+  {
+    const auto& [g, damping, a] = coefficients;
     const double delta = x - second;
     const double band = a * (first + g * delta);
     const double low = second + g * band;

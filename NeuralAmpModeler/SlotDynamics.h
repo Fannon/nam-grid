@@ -215,7 +215,8 @@ public:
     for (auto& s : mCompHpf) s = {};
     for (auto& s : mGateHpf) s = {};
     mGateLowL = mGateLowR = 0.;
-    mEnvelope = mPower = mPeak = mPeakHold = mReduction = mFast = mSlow = mHold = 0.;
+    mPower = mPeak = mPeakHold = mReduction = mFast = mSlow = mHold = 0.;
+    mPeakDB = -240.;
     mMinimumMonitorGain = 1.;
     mMakeupDB = 0.; mMakeupGain = 1.;
     mGateReductionDB = 0.; mGateGain = 1.; mGateLinear = 1.;
@@ -317,11 +318,7 @@ public:
           mGateLowR = Smooth(mGateLowR, hpR, mGateLpfCoeff);
           magnitude = std::max(magnitude, std::abs(mGateLowR));
         }
-        if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = mGatePeakHold; }
-        else if (mPeakHold > 0.) { mPeakHold = std::max(0., mPeakHold - 1.); }
-        else { mPeak = Smooth(mPeak, magnitude, mGatePeakDecay); }
-        mEnvelope = mPeak;
-        level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+        level = PeakLevel(magnitude, mGatePeakHold, mGatePeakDecay);
       }
       else
       {
@@ -330,11 +327,7 @@ public:
         if (punch)
         {
           const double magnitude = right ? std::max(std::abs(detL), std::abs(detR)) : std::abs(detL);
-          if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = mCompPeakHold; }
-          else if (mPeakHold > 0.) { mPeakHold = std::max(0., mPeakHold - 1.); }
-          else { mPeak = Smooth(mPeak, magnitude, mCompPeakDecay); }
-          mEnvelope = mPeak;
-          level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+          level = PeakLevel(magnitude, mCompPeakHold, mCompPeakDecay);
         }
         else
         {
@@ -465,6 +458,18 @@ public:
   double PeakReduction() const { return -20.*std::log10(std::max(1.e-12,mMinimumMonitorGain)); }
 
 private:
+  // Gate and Punch hold the detector peak for several milliseconds.
+  // Keep the exact dB value until that peak changes, even across blocks.
+  double PeakLevel(double magnitude, double hold, double decay)
+  {
+    const double previous = mPeak;
+    if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = hold; }
+    else if (mPeakHold > 0.) mPeakHold = std::max(0., mPeakHold - 1.);
+    else mPeak = Smooth(mPeak, magnitude, decay);
+    if (mPeak != previous)
+      mPeakDB = mPeak <= 1.e-12 ? -240. : 20. * std::log10(mPeak);
+    return mPeakDB;
+  }
   // Second-order TPT Butterworth high-pass for sidechain filtering.
   struct HpfCoeffs
   {
@@ -500,7 +505,7 @@ private:
   }
   HpfCoeffs mCompHpfCoeffs{}, mGateHpfCoeffs{};
   std::array<HpfState, 2> mCompHpf{}, mGateHpf{};
-  double mRate = 48000., mSmooth = 0., mEnvelope = 0., mPower = 0., mPeak = 0., mPeakHold = 0.;
+  double mRate = 48000., mSmooth = 0., mPeakDB = -240., mPower = 0., mPeak = 0., mPeakHold = 0.;
   double mReduction = 0., mFast = 0., mSlow = 0., mHold = 0.;
   double mThreshold = 0., mAmount = 0., mMix = 1.;
   double mGateLowL = 0., mGateLowR = 0., mRatio = 2.5, mHysteresis = 3.;

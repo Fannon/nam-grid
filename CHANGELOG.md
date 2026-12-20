@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Reduced CPU use in **Stereo Module**, **Punch Compressor**, **Noise Gate**, **Room** and **Hall** without changing their sound.
 - **Smooth Compressor** holds on to sustained chords a little longer. **Punch Compressor** lets more of a hard pick through. **Butter Comp** adds more warmth in Cream and Snap. Existing rigs with these sounds will change slightly at the same settings. Silk keeps its clean sound.
 - **Space Tape Echo**, **Hall**, **Parametric EQ** and **Granular Delay** show up to five dials per row. EQ Output and Granular Delay Interval are now on the main page.
 - Added **Stereo Module** under Utility / Volume. Widen a mono cab with short reflections in a chosen frequency band while keeping the mono sum intact.

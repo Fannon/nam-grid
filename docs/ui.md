@@ -45,7 +45,7 @@ Every module editor uses the same layout:
 
 - **Top row:** slot ID, category badges, then the module name with its selected mode. Click the slot ID to enable or bypass the module, as on its grid card; both control the same automatable Enabled parameter. Hover over the name for a description of the module. Browser and previous/next align on the right.
 - **Options:** tempo sync and sound-specific choices such as **Style**, **Mode**, **Quality** or **Heads**, on the right below the top row. Click a two-choice option to toggle it; longer lists open a menu.
-- **Knobs:** up to four per row, filled from the left. **Output** comes before **Mix**. All eight positions are available for sound controls.
+- **Knobs** fill from the left, with **Output** before **Mix**. Each row fits up to five controls. Modules with up to eight knobs use four columns.
 - **Display:** a visual guide to the module's response or your playing, with that module's input, output and gain in its footer.
 
 Drag a knob or click its value to type a number; double-click restores its starting value, and right-click assigns [modulation](performance.md). Every knob and **Enabled** can be automated by your DAW; other header options are saved with the rig but cannot be automated.

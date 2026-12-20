@@ -49,7 +49,7 @@ In the header:
 
 ![Smooth Compressor editor](../screenshots/modules/smooth-compressor.png)
 
-Optical-style 15 ms RMS compressor starting with gentle 2.5:1 compression and a soft 9 dB knee for smooth leveling and sustain. A dual-stage optical release lets short peaks recover cleanly while sustained playing settles with a slower glue tail.
+Optical-style 15 ms RMS compressor starting with gentle 2.5:1 compression and a soft 9 dB knee for smooth leveling and sustain. Short peaks recover quickly. Sustained chords build up more gain reduction in the slow release stage, so the level comes back gradually between phrases.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -73,14 +73,14 @@ Optical-style 15 ms RMS compressor starting with gentle 2.5:1 compression and a 
 
 ![Punch Compressor editor](../screenshots/modules/punch-compressor.png)
 
-Peak-hold VCA-style compressor starting with firmer 4:1 compression, a 3 dB knee, and a slower default attack so the pick transient passes. A 4 ms peak hold prevents low-note ripple, and program-adaptive release snaps back faster after short transients than after sustained chords. Mix gives parallel compression.
+Peak-hold VCA-style compressor starting with firmer 4:1 compression, a 3 dB knee, and a slower default attack. Strong picks get a little extra time before the compressor grips the body of the note. A 4 ms peak hold prevents low-note ripple, and program-adaptive release snaps back faster after short transients than after sustained chords. Mix gives parallel compression.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Threshold** | -48 to 0 dB | -18 dB | Level above which compression starts. |
 | **Release** | 40–600 ms | 100 ms | Base recovery after loud notes; short pick transients recover faster than sustained chords. |
 | **Makeup** | 0–18 dB | 2 dB | Level compensation after compression; compare with bypass at similar loudness. |
-| **Attack** | 0.5–50 ms | 25 ms | How quickly compression catches a note. Slower attack lets more pick transient through. |
+| **Attack** | 0.5–50 ms | 25 ms | Use 0.5–1 ms to catch peaks. From 1 to 6 ms the compressor gradually lets more of a hard pick through. Longer settings keep that emphasis and slow the attack further. |
 | **Ratio** | 1–20:1 | 4:1 | Compression ratio above the fixed 3 dB knee; 4:1 retains the original Punch response. |
 | **Detector cut** | 0–500 Hz | 0 Hz | 12 dB/oct high-pass removing bass only from the compressor detector, preserving audible lows; zero is off. |
 | **Mix** | 0–100% | 80% | Balance between dry sound and effect. |
@@ -99,7 +99,7 @@ Peak-hold VCA-style compressor starting with firmer 4:1 compression, a 3 dB knee
 
 Butter Comp evens out picks before an amp and holds a stereo rig together after chorus or delay. A loud note on either side turns both sides down equally. An 85 Hz filter in the detector lets low strings ring without rolling bass out of the guitar signal.
 
-The **Style** selector in the header starts on **Silk** for clean leveling. **Cream** adds asymmetric warmth as the compressor works harder. **Snap** catches the pick and recovers sooner between strums, with a light touch of warmth.
+The **Style** selector in the header starts on **Silk** for clean leveling. **Cream** brings out even harmonics as compression builds. **Snap** catches the pick and recovers sooner between strums, with a lighter harmonic edge.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |

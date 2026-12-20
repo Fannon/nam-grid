@@ -271,7 +271,7 @@ public:
       }
     }
     mSlices.Reset(rate);
-    mControls.Reset(rate); mOptions.Reset(rate); mExtras.Reset(rate);
+    mControls.Reset(rate); mOptions.Reset(rate); mExtras.Reset(rate); mPan.Reset(rate);
     mMix.Reset(rate); mDrain.Reset(rate);
     mMode = -1; mModeGain = 1.; mCounter = 0; mPitchHold = 0;
     mLayerGain = 1.; mLayerHold = 0;
@@ -301,6 +301,7 @@ public:
       mPitchGain = pitchTarget;
     }
     const bool tape = mEffect == SlotEffect::SpaceTapeEcho;
+    if (tape) mPan.Target(c.extra.tapePan, uTapeEchoPan);
     const bool analog = mEffect == SlotEffect::BucketBrigade;
     const bool pitch = mEffect == SlotEffect::PitchDelay;
     const bool granular = mEffect == SlotEffect::GranularDelay;
@@ -574,6 +575,20 @@ public:
           channel.line[0].Push(send);
         }
       }
+      // Stereo pan transfers the far channel to the near one, preserving
+      // the folded sum. Only the returns move, never the feedback or dry.
+      if (tape && right)
+      {
+        const auto& pan = mPan.Tick();
+        const auto place = [](double& l, double& r, double position) {
+          if (position == 0.) return;
+          const double transfer = .01 * position * (position > 0. ? l : r);
+          l -= transfer;
+          r += transfer;
+        };
+        place(wet[0], wet[1], pan[0]);
+        if (spring) place(mSpringInput[0][i], mSpringInput[1][i], pan[1]);
+      }
       const double mix = v[4] * .01;
       const double output = mOutput(extra[1] * .05, [](double x) { return std::pow(10., x); });
       for (int ch = 0; ch < channels; ++ch)
@@ -720,7 +735,7 @@ private:
   expanded_delay::Slices mSlices;
   grid_fx::SmoothControls<5> mControls;
   grid_fx::SmoothControls<uDigitalDelayVoice - uSpaceHeads + 1> mOptions;
-  grid_fx::SmoothControls<2> mExtras;
+  grid_fx::SmoothControls<2> mExtras, mPan;
   grid_fx::MixLaw mMix;
   grid_fx::DrainRamp mDrain;
   grid_fx::Memo mOutput;

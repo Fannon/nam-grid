@@ -148,7 +148,7 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
     case SlotEffect::ButterComp:
     case SlotEffect::DigitalBlack: case SlotEffect::PedalDrive: case SlotEffect::PedalComp:
     case SlotEffect::PedalDistortion: case SlotEffect::Granulator: case SlotEffect::VolumePedal:
-    case SlotEffect::DynamicEQ: case SlotEffect::GraphicEQ: case SlotEffect::Reserved63: break;
+    case SlotEffect::StereoModule: case SlotEffect::DynamicEQ: case SlotEffect::GraphicEQ: case SlotEffect::Reserved63: break;
   }
   return v;
 }

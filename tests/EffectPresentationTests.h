@@ -33,9 +33,23 @@ void TestEffectPresentation()
   assert(SlotDefaultValues(SlotEffect::ConsoleColour)[17 + uColourHeadroom] == 1.);
   assert(effect_presentation::Position(SlotEffect::DualDelay, uDelayMotion) == 5);
   assert(effect_presentation::Position(SlotEffect::Wah, uWahCC) == 3);
-  assert(effect_presentation::DetailPages(SlotEffect::ParametricEQ) == 2);
-  assert(effect_presentation::DetailPage(SlotEffect::ParametricEQ, uEQOutput) == 1);
-  assert(effect_presentation::EditorPosition(SlotEffect::ParametricEQ, uEQOutput) == 0);
+  assert(effect_presentation::Position(SlotEffect::RoomReverb, uRoomBassDecay) == 6);
+  for (auto e : {SlotEffect::SpaceTapeEcho, SlotEffect::HallReverb, SlotEffect::ParametricEQ, SlotEffect::GranularDelay})
+  {
+    const auto grid = effect_presentation::Dials(e);
+    assert(effect_presentation::DetailPages(e) == 1);
+    assert(grid.first == (e == SlotEffect::SpaceTapeEcho ? 5 : 4) && grid.second == 5);
+    for (int i = 0; i < grid.first + grid.second; ++i)
+    {
+      assert(grid.Width(i) - 8.f >= 94.f);
+      assert(grid.Left(i) >= grid_layout::parameterLeft && grid.Left(i) + grid.Width(i) <= grid_layout::parameterRight);
+      const int top = grid_layout::knobTop + (i < grid.first ? 0 : grid_layout::knobRowPitch);
+      assert(grid.Y(i) == top + grid_layout::knobCenter);
+    }
+  }
+  assert(effect_presentation::Position(SlotEffect::SpaceTapeEcho, uTapeEchoPan) == 6);
+  assert(effect_presentation::Position(SlotEffect::SpaceTapeEcho, uTapeSpringPan) == 7);
+  assert(effect_presentation::Position(SlotEffect::ParametricEQ, uEQOutput) == 8);
   assert(effect_presentation::ReplacedControl(SlotEffect::ConsoleEQ, uConsoleBassLowFreq) == uConsoleBassFreq);
   assert(effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassFreq, 0)
          && !effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassLowFreq, 0));
@@ -63,6 +77,8 @@ void TestEffectPresentation()
           const auto defaults = SlotDefaultValues(effect);
           for (int p = 0; p < kUtilityControls; ++p)
             assert(defaults[17+p] >= kEffectParameters[p].minimum && defaults[17+p] <= kEffectParameters[p].maximum);
+          const auto grid = effect_presentation::Dials(effect);
+          const int capacity = grid.first + grid.second;
           auto occupied = effect_presentation::FixedPlaces(effect);
           int output = -1, mix = -1;
           for (int p = 0; p < kUtilityControls; ++p)
@@ -88,11 +104,11 @@ void TestEffectPresentation()
             }
             if (!effect_presentation::MainGrid(effect, p)) continue; // Display drags, detail pages and mode substitutes.
             const int position = effect_presentation::Position(effect, p);
-            if (position < 0 || position >= 8 || occupied[position])
+            if (position < 0 || position >= capacity || occupied[position])
               std::cerr << "Control overlap: effect=" << static_cast<int>(effect) << " parameter="
                         << kEffectParameters[p].name << " position=" << position
                         << " sync=" << sync << " alternate=" << alternate << '\n';
-            assert(position >= 0 && position < 8 && !occupied[position]);
+            assert(position >= 0 && position < capacity && !occupied[position]);
             occupied[position] = true;
             const std::string_view name = kEffectParameters[p].name;
             const auto endsWith = [&](std::string_view suffix) {
@@ -111,12 +127,13 @@ void TestEffectPresentation()
           // Both rows fill from the left without gaps (a mode may hide one control), and a
           // module with up to four controls uses only the top row.
           if (alternate) continue;
-          for (int position = 1; position < 8; ++position)
-            if (position != 4 && occupied[position] && !occupied[position - 1])
+          for (int position = 1; position < capacity; ++position)
+            if (position != grid.first && occupied[position] && !occupied[position - 1])
               std::cerr << "Gap: effect=" << static_cast<int>(effect) << " position=" << position - 1 << '\n';
-          for (int position = 1; position < 8; ++position)
-            assert(position == 4 || !occupied[position] || occupied[position - 1]);
-          if (std::count(occupied.begin(), occupied.end(), true) <= 4) assert(!occupied[4] && !occupied[5] && !occupied[6] && !occupied[7]);
+          for (int position = 1; position < capacity; ++position)
+            assert(position == grid.first || !occupied[position] || occupied[position - 1]);
+          if (std::count(occupied.begin(), occupied.end(), true) <= grid.first)
+            assert(std::none_of(occupied.begin() + grid.first, occupied.end(), [](bool used) { return used; }));
         }
   // Mode selectors and saved options live in the header, never in the knob grid.
   {

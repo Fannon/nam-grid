@@ -70,6 +70,7 @@ MODULE_MAP = {
     'graphic-eq': (['graphic-eq', 'eq-bandwidth'], 'graphic-eq'),
     'synth-filter': (['envelope-filter-controls', 'eq-response'], 'synth-filter'),
     'auto-swell': (['stereo-guitar-effects'], 'auto-swell'),
+    'stereo-module': (['stereo-module'], 'stereo-module'),
     'volume-pedal': (['volume-pedal'], 'volume-pedal'),
     'wah': (['stereo-guitar-effects', 'tier3-dsp-polish'], 'wah'),
     'digital-delay': (['time-effects', 'digital-delay-voice', 'delay-time-change', 'max-tempo-window', 'cross-rate-delay-capacity'], 'digital-delay'),
@@ -89,10 +90,10 @@ MODULE_MAP = {
     'cosmic-echo': (['cosmic-echo', 'cosmic-bypass-drain', 'cross-rate-delay-capacity'], 'cosmic-echo'),
     'spring': (['spring-tank', 'cross-rate-delay-capacity'], 'spring'),
     'spring-reverb': (['spring-tank', 'cross-rate-delay-capacity'], 'spring'),
-    'room-reverb': (['time-effects', 'cross-rate-delay-capacity'], 'room-reverb'),
+    'room-reverb': (['bass-decay', 'time-effects', 'cross-rate-delay-capacity'], 'room-reverb'),
     'plate-reverb': (['time-effects', 'cross-rate-delay-capacity'], 'plate-reverb'),
     'cloud-reverb': (['time-effects', 'cross-rate-delay-capacity'], 'cloud-reverb'),
-    'hall-reverb': (['time-effects', 'cross-rate-delay-capacity'], 'hall-reverb'),
+    'hall-reverb': (['bass-decay', 'time-effects', 'cross-rate-delay-capacity'], 'hall-reverb'),
     'air-plate': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'air-plate'),
     'air-hall': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'air-hall'),
     'galactic-space': (['reverb-delay-candidates', 'cross-rate-delay-capacity'], 'galactic-space'),
@@ -291,6 +292,10 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
         if name in ('SlotEQ.h', 'SlotDynamicEQ.h', 'SlotGraphicEQ.h', 'EQResponse.h', 'EQSignalSpectrum.h',
                     'EQResponseTests.h', 'DynamicEQTests.h', 'GraphicEQTests.h', 'EQBandwidthTests.h'):
             add_domain('eq')
+            continue
+
+        if name == 'SlotStereoModule.h':
+            add_domain('mod-pitch')
             continue
 
         if name == 'SlotTimeEffects.h':

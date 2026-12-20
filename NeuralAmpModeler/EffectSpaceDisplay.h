@@ -184,12 +184,14 @@ void DrawSpaceSetup(IGraphics& g, SlotEffect effect, const IRECT& plot, IColor c
                                  grid_reverb::SpaceReverb::ClockHz(rate, value(uSpaceResolution)))
                      : value(uReverbTone);
   const double highHz=fdn ? damping*1.01 : 5000.;
+  const double bassRatio=effect==SlotEffect::HallReverb ? .01*value(uHallBassDecay)
+                        : effect==SlotEffect::RoomReverb ? .01*value(uRoomBassDecay) : 1.;
   const double lowDecay=space ? decay*grid_reverb::SpaceReverb::kLowDecayRatio
                       : pedal ? decay/(plate ? 1.70 : 1.35)
-                      : banded ? effect_preview::ReverbDecay(effect,100.,decay,size,damping,rate) : decay;
+                      : banded ? effect_preview::ReverbDecay(effect,100.,decay,size,damping,rate,bassRatio) : decay;
   const double highDecay=space ? decay*grid_reverb::SpaceReverb::kHighDecayRatio
                        : pedal ? decay/2.20
-                       : banded ? effect_preview::ReverbDecay(effect,highHz,decay,size,damping,rate) : decay;
+                       : banded ? effect_preview::ReverbDecay(effect,highHz,decay,size,damping,rate,bassRatio) : decay;
   if(banded)
   {
     if(space) text.SetFormatted(112,"Bloom %.0f ms | Amber <%.0f Hz %.1f s | gray >%.1fk %.1f s",

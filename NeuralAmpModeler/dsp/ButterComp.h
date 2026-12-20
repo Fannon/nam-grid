@@ -137,7 +137,10 @@ private:
     const double makeup = mMakeupDB * floor * floor * (3. - 2. * floor);
     mMakeup += mMakeupStep * (makeup - mMakeup);
     mTargetWet = std::pow(10., (mMakeup - gr) / 20.);
-    mTargetColour = (mStyle == 1 ? 1. : mStyle == 2 ? .2 : 0.) * (1. - mTargetGain);
+    // Bring Cream forward at moderate reduction, tapering the extra
+    // colour as the cell clamps down. Snap keeps a lighter attack accent.
+    const double strength = mStyle == 1 ? 1. + .6 * mTargetGain : mStyle == 2 ? .32 : 0.;
+    mTargetColour = strength * (1. - mTargetGain);
   }
 
   // First-order ADAA applied only to the asymmetric residual. On either

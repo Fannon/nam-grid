@@ -128,8 +128,6 @@ inline int DetailPage(SlotEffect e, int p)
     if (p >= uTapTime1 && p <= uTapLevel4) return 1;
     if (p >= uTapPan1 && p <= uTapPan4) return 2;
   }
-  if (e == SlotEffect::GranularDelay && p == uEchoInterval) return 1;
-  if (e == SlotEffect::ParametricEQ && p == uEQOutput) return 1;
   return 0;
 }
 // The dynamics and meter displays keep their footer scales (none has time marks), and
@@ -148,14 +146,16 @@ inline bool KeepsFooter(SlotEffect e)
     default: return false;
   }
 }
-inline int DetailPages(SlotEffect e)
-{ return e == SlotEffect::PatternDelay ? 3 : e == SlotEffect::GranularDelay || e == SlotEffect::ParametricEQ ? 2 : 1; }
-inline const char* PageLabel(SlotEffect e, int page)
+inline int DetailPages(SlotEffect e) { return e == SlotEffect::PatternDelay ? 3 : 1; }
+inline const char* PageLabel(SlotEffect, int page)
+{ return page == 0 ? "Main" : page == 1 ? "Timing / Level" : "Pan"; }
+
+inline constexpr int kMaxDials = 10;
+inline constexpr grid_layout::DialGrid Dials(SlotEffect e)
 {
-  if (page == 0) return "Main";
-  if (e == SlotEffect::GranularDelay) return "Pitch";
-  if (e == SlotEffect::ParametricEQ) return "Output";
-  return page == 1 ? "Timing / Level" : "Pan";
+  if (e == SlotEffect::SpaceTapeEcho) return {5, 5};
+  if (e == SlotEffect::HallReverb || e == SlotEffect::ParametricEQ || e == SlotEffect::GranularDelay) return {4, 5};
+  return {};
 }
 // A control that takes another dial's place while its mode is selected, or -1.
 // Feedback FX Delay's Ring mode replaces Rate with Carrier; Console EQ Classic
@@ -237,7 +237,7 @@ inline bool Visible(SlotEffect e, int p, bool sync = false, bool notch = false, 
   if (e == SlotEffect::UniVibe && p == uModMix && vibrato) return false;
   return UsesUtility(e, p);
 }
-// The eight positions are 0-3 (top row) and 4-7 (bottom row). Enabled lives in
+// Positions run left to right across the two rows in Dials(). Enabled lives in
 // the header. Main controls fill from the left; Output precedes Mix.
 inline constexpr int kOutputPosition = 4;
 inline int TablePosition(SlotEffect e, int p)
@@ -276,18 +276,19 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int ShimmerOrder[]{uShimmerDecay, uShimmerTone, uShimmerPitch, uShimmerAmount, uShimmerMod, uShimmerDensity, uShimmerBloom, uShimmerMix};
   static constexpr int AirHallOrder[]{uAirHallSustain, uAirHallResolution, uAirHallTone, uAirHallEarly, uAirHallPosition, uAirHallOutput, uAirHallMix};
   static constexpr int DigitalDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayMotion, uDuckRelease, uDelayOutput, uDelayMix};
-  static constexpr int SpaceTapeOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayMotion, uEchoSpring, uDelayOutput, uDelayMix};
+  static constexpr int SpaceTapeOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uDelayMotion,
+                                        uEchoSpring, uTapeEchoPan, uTapeSpringPan, uDelayOutput, uDelayMix};
   static constexpr int BBDOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDelayCharacter, uEchoRate, uDelayMotion, uDelayOutput, uDelayMix};
   static constexpr int PitchDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoInterval, uEchoDetune, uEchoShiftBlend, uDelayOutput, uDelayMix};
   static constexpr int FeedbackFXOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoRate, uEchoDepth, uEchoResonance, uDelayOutput, uDelayMix};
   static constexpr int PatternDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uEchoWidth, uDelayOutput, uDelayMix};
-  static constexpr int GranularDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uGrainLength, uGrainScatter, uGrainDensity, uDelayOutput, uDelayMix};
+  static constexpr int GranularDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uGrainLength, uGrainScatter, uGrainDensity, uEchoInterval, uDelayOutput, uDelayMix};
   static constexpr int DualDelayOrder[]{uDelayTime, uDelayFeedback, uDelayTone, uDualRatio, uDualBalance, uDelayMotion, uDelayOutput, uDelayMix};
   static constexpr int ReverseDelayOrder[]{uDelayTime, uReverseFeedback, uDelayTone, uDelayOutput, uDelayMix};
-  static constexpr int RoomReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbMix};
+  static constexpr int RoomReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uRoomBassDecay, uReverbMix};
   static constexpr int PlateReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
   static constexpr int CloudReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
-  static constexpr int HallReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uReverbDuck, uReverbMix};
+  static constexpr int HallReverbOrder[]{uReverbDecay, uReverbSize, uReverbTone, uReverbPredelay, uReverbMotion, uReverbHighPass, uHallBassDecay, uReverbDuck, uReverbMix};
   static constexpr int AirPlateOrder[]{uAirPlateInput, uAirPlateSustain, uAirPlateResolution, uAirPlatePredelay, uAirPlateLowCut, uAirPlateOutput, uAirPlateMix};
   static constexpr int GalacticSpaceOrder[]{uSpaceReplace, uSpaceBrightness, uSpaceDetune, uSpaceSize, uSpaceResolution, uReverbDuck, uSpaceOutput, uSpaceMix};
   static constexpr int SpringReverbOrder[]{uSpringDecay, uSpringDwell, uSpringDrip, uReverbTone, uSpringPredelay, uSpringOutput, uSpringMix};
@@ -342,11 +343,9 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::PitchDelay: order = PitchDelayOrder; break;
     case SlotEffect::FeedbackFXDelay: order = FeedbackFXOrder; break;
     case SlotEffect::PatternDelay: order = PatternDelayOrder; break;
-    case SlotEffect::GranularDelay:
-      if (p == uEchoInterval) return 0; // Detail page, independent of the main dial grid.
-      order = GranularDelayOrder; break;
+    case SlotEffect::GranularDelay: order = GranularDelayOrder; break;
     case SlotEffect::ParametricEQ:
-      if (p == uEQOutput) return 0; // Detail page, independent of the main dial grid.
+      if (p == uEQOutput) return 8;
       break;
     case SlotEffect::ReverseDelay: order = ReverseDelayOrder; break;
     case SlotEffect::DualDelay: order = DualDelayOrder; break;
@@ -378,9 +377,9 @@ inline int TablePosition(SlotEffect e, int p)
   return kEffectParameters[p].position;
 }
 // Places held by the slot's own dynamics and EQ knobs rather than by module controls.
-inline std::array<bool, 8> FixedPlaces(SlotEffect e)
+inline std::array<bool, kMaxDials> FixedPlaces(SlotEffect e)
 {
-  std::array<bool, 8> fixed{};
+  std::array<bool, kMaxDials> fixed{};
   if (e == SlotEffect::NoiseGate || e == SlotEffect::SmoothComp || e == SlotEffect::PunchComp
       || e == SlotEffect::ToneEQ || e == SlotEffect::CutEQ)
     fixed[0] = fixed[1] = fixed[2] = true;
@@ -403,8 +402,9 @@ inline int Position(SlotEffect e, int p)
           if (Visible(e, q, sync, alternate, alternate, alternate)) used[TablePosition(e, q)] = true;
   const int own = TablePosition(e, p);
   const auto placesBefore = [&](int from) { return static_cast<int>(std::count(used.begin() + from, used.begin() + own, true)); };
-  if (std::count(used.begin(), used.end(), true) <= 4) return placesBefore(0);
-  return own < 4 ? own : kOutputPosition + placesBefore(kOutputPosition);
+  const int first = Dials(e).first;
+  if (std::count(used.begin(), used.end(), true) <= first) return placesBefore(0);
+  return own < first ? own : first + placesBefore(first);
 }
 // Dial place in the editor. Detail-page controls use their own table place on that
 // page; a mode substitute takes the place of the control it replaces.
@@ -500,6 +500,15 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uChorusVoices: return "1 voice is the classic single moving delay. 3 voices add two more delays a third of a cycle apart, at slightly different depths and delays, for a lusher, denser chorus.";
     case uDelayTimeChange: return "Glide bends pitch as Time moves, like tape. Crossfade fades to the new time over 30 ms without a pitch sweep; changes of 1 ms or less per update, such as gentle modulation, still glide.";
     case uReverseFeedback: return "Returns reversed playback into the next capture, creating repeating reversed phrases.";
+    case uRoomBassDecay: case uHallBassDecay: return "Tail time below 200 Hz as a percentage of Decay. Turn down to clear bass between chords.";
+    case uTapeEchoPan: return "Place tape repeats left or right without changing the feedback loop. Zero keeps the original stereo image.";
+    case uTapeSpringPan: return "Place the spring return independently of the echoes. Zero keeps the original stereo image.";
+    case uStereoFrequency: return "Center frequency of the band that feeds the stereo reflections.";
+    case uStereoBandwidth: return "Width of the selected frequency band in octaves. Raise it to include more of the guitar.";
+    case uStereoWidth: return "Adjust the selected band's stereo spread. At 100% the original sides stay intact and reflections add width.";
+    case uStereoDepth: return "Blend from close reflections to more distant ones without bending pitch.";
+    case uStereoProtect: return "Roll off lows in the widening path to keep bass focused in the center.";
+    case uStereoMix: return "Blend in the stereo effect. The mono sum stays unchanged at every setting.";
     case uReverbDuck: return "Ducks only the wet reverb while playing and restores it between phrases; zero is off.";
     case uSpringPredelay: return "Time before the spring is excited; zero retains the immediate spring response.";
     case uFreezeAttack: return "Fade-in time for the held layer, independent of the loop-seam Crossfade.";
@@ -729,7 +738,8 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uShiftMode: return "Wide shifts +/-2000 Hz. Fine 20 Hz scales Frequency to +/-20 Hz. Stereo Bipolar and Fine Bipolar shift left and right in opposite directions.";
     case uVibratoRetrigger: return "Gate resets Rise only after silence. Onset uses a 120 Hz detector low cut to re-trigger Rise smoothly on fresh legato attacks.";
     case uPitchMode: return "Classic balances latency and chords. Tight uses a shorter window that defers splices across pick transients. Smooth uses longer polyphonic overlaps for chords.";
-    case uCompAttack: case uPunchAttack: return "How quickly compression catches a note. Slower attack lets more pick transient through.";
+    case uPunchAttack: return "Up to 1 ms catches peaks quickly. From 1 to 6 ms, hard picks progressively get more time through before compression.";
+    case uCompAttack: return "How quickly compression catches a note. Slower attack lets more pick transient through.";
     case uUtilityBalance: return "Attenuate one side of existing stereo; this does not pan a mono voice into new stereo.";
     case uUtilityStereo: return "-100 folds to mono, zero preserves stereo, +100 doubles the side signal. Mono input stays mono.";
     case uUtilityInvertL: case uUtilityInvertR: return "Reverse this channel's polarity for phase alignment; not an on/off mute.";
@@ -917,6 +927,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::Stutter: return "Window sets repeats; Gate length and Edge fade carve each pulse.";
     case SlotEffect::Bitcrusher: return "Bits add grain; Sample rate adds aliasing, High cut softens the result.";
     case SlotEffect::RingMod: return "Frequency and Depth create metallic sidebands; Mix restores dry tone.";
+    case SlotEffect::StereoModule: return "Adds stereo reflections to a selected frequency band while preserving the mono sum.";
     case SlotEffect::Utility: return "Balance, Width and polarity reshape stereo; Fine delay aligns paths.";
     default: return "";
   }

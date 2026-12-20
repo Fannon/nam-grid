@@ -266,6 +266,15 @@ void TestExpandedDelays()
     const auto spring = Render(E::SpaceTapeEcho, c, rate, 37, impulse);
     assert(Peak(spring[0], rate, .047, .099) > .005); // Spring is excited before the first tape head.
 
+    c.extra.tapePan = {-100., 100.};
+    const auto split = Render(E::SpaceTapeEcho, c, rate, 37, impulse);
+    for (int i = 0; i < count; ++i)
+    {
+      // Only echoes on the left, only the spring on the right, and the same mono sum.
+      assert(std::abs(split[0][i] - (tape[0][i] + tape[1][i])) < 1.e-12);
+      assert(std::abs(split[0][i] + split[1][i] - spring[0][i] - spring[1][i]) < 1.e-12);
+    }
+    c.extra.tapePan = {};
     c.delay[0] = 400.;
     Option(c, uTapTime1, 30.);
     Option(c, uTapTime3, 64.);

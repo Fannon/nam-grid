@@ -1540,6 +1540,7 @@ int main(int argc, char** argv)
     }
     assert(false && "Module header bypass did not respond");
   };
+  constexpr grid_layout::DialGrid standardDials{};
   const auto optionX = [](int p, SlotEffect effect = SlotEffect::NAM) {
     const auto bounds = effect_presentation::HeaderBounds(effect, p);
     return static_cast<int>((bounds.left + bounds.right) * .5f);
@@ -1556,8 +1557,8 @@ int main(int argc, char** argv)
   const auto selectChoice = [&](int control, int choice, int current, bool dismiss = false, SlotEffect effect = SlotEffect::NAM) {
     const bool header = effect_presentation::HeaderControl(control);
     const int position = effect_presentation::Position(effect, control);
-    const int x = header ? optionX(control, effect) : grid_layout::KnobX(position);
-    const int y = header ? grid_layout::optionsY : grid_layout::ToggleY(position);
+    const int x = header ? optionX(control, effect) : effect_presentation::Dials(effect).X(position);
+    const int y = header ? grid_layout::optionsY : effect_presentation::Dials(effect).Y(position);
     win_edit_menu::SelectChoice(editor, x, y, EffectChoices(control), choice, current, dismiss);
     pumpFor(50);
   };
@@ -1621,7 +1622,7 @@ int main(int argc, char** argv)
     click(modeX, grid_layout::moduleButtonY);
     assert(save().config()["Lane Mode"] == grid_performance::Parallel);
     const auto dragRouting = [&](int position) {
-      const int x = grid_layout::KnobX(position), y = grid_layout::KnobGestureY(position);
+      const int x = standardDials.X(position), y = standardDials.Y(position);
       SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x,y));
       SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x,y-30));
       SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(x,y-30)); pumpFor(50);
@@ -1794,8 +1795,8 @@ int main(int argc, char** argv)
       else
       {
         const int position = effect_presentation::Position(effect, control);
-        const int x = effect_presentation::HeaderControl(control) ? optionX(control, effect) : grid_layout::KnobX(position);
-        const int y = effect_presentation::HeaderControl(control) ? grid_layout::optionsY : grid_layout::ToggleY(position);
+        const int x = effect_presentation::HeaderControl(control) ? optionX(control, effect) : effect_presentation::Dials(effect).X(position);
+        const int y = effect_presentation::HeaderControl(control) ? grid_layout::optionsY : effect_presentation::Dials(effect).Y(position);
         click(x, y); assert(save().config()[parameter] == 1.);
         click(x, y); assert(save().config() == before);
       }
@@ -2127,9 +2128,9 @@ int main(int argc, char** argv)
     assert(noiseCopy["NoisePrintProfiles"][1] == learnedNoiseState["NoisePrintProfiles"][0]);
     assert(noiseCopy["Pre 2 Noise Gate Threshold"] == learnedNoiseState["Pre 1 Noise Gate Threshold"]);
     selectTile(170, 120);
-    SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(grid_layout::KnobX(5), grid_layout::KnobGestureY(5)));
-    SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(grid_layout::KnobX(5), grid_layout::KnobGestureY(5) - 25));
-    SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(grid_layout::KnobX(5), grid_layout::KnobGestureY(5) - 25));
+    SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(standardDials.X(5), standardDials.Y(5)));
+    SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(standardDials.X(5), standardDials.Y(5) - 25));
+    SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(standardDials.X(5), standardDials.Y(5) - 25));
     pumpFor(100);
     assert(save().config()["Pre 1 Noise Gate Threshold"] > learnedNoiseState["Pre 1 Noise Gate Threshold"]);
     // Learn is an actual toggle in the module header, where switches and modes live.
@@ -2316,7 +2317,7 @@ int main(int argc, char** argv)
   {
     auto rig = browserState;
     rig["SlotEffects"][0] = static_cast<int>(SlotEffect::Utility);
-    const int knobX = grid_layout::KnobX(1), knobY = grid_layout::KnobGestureY(1);
+    const int knobX = standardDials.X(1), knobY = standardDials.Y(1);
     for (int point = -1; point <= 16; ++point)
     {
       load(rig); selectTile(170, 120);
@@ -2496,7 +2497,7 @@ int main(int argc, char** argv)
     const auto before = liveValue(parameter);
     click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
     host.dirty = host.flushRequested = false;
-    dragAt(grid_layout::KnobX(knob), grid_layout::KnobGestureY(knob));
+    dragAt(standardDials.X(knob), standardDials.Y(knob));
     const auto audition = liveValue(parameter);
     assert(std::abs(audition - before) > .01);
     assert(save().config() == committed);
@@ -2504,7 +2505,7 @@ int main(int argc, char** argv)
     keyAtEditor(VK_ESCAPE);
     assert(std::abs(liveValue(parameter) - before) < .01 && save().config() == committed);
     click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
-    dragAt(grid_layout::KnobX(knob), grid_layout::KnobGestureY(knob));
+    dragAt(standardDials.X(knob), standardDials.Y(knob));
     const auto accepted = liveValue(parameter);
     keyAtEditor(VK_RETURN);
     assert(host.dirty);
@@ -2513,7 +2514,7 @@ int main(int argc, char** argv)
     {
       click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
       enterBrowserSearch("DRIVE"); keyAtEditor(VK_RETURN);
-      dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+      dragAt(standardDials.X(0), standardDials.Y(0));
       const auto gain = liveValue(parameter);
       assert(save().config()["SlotPaths"][0] == committed["SlotPaths"][0]);
       keyAtEditor(VK_RETURN);
@@ -2542,7 +2543,7 @@ int main(int argc, char** argv)
   assert(rawValue("Pre 1 Cosmic Style") == 1. && save().config()["Pre 1 Cosmic Style"] == 1.);
   load(moduleBrowser); selectTile(170, 120);
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  dragAt(standardDials.X(0), standardDials.Y(0));
   const auto editedBass = liveValue("Pre 1 EQ Bass");
   enterBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN);
   click(grid_layout::pageRight - 19, 64); // The Modules search cross follows the window width.
@@ -2564,7 +2565,7 @@ int main(int argc, char** argv)
   assert(save().config()["SlotEffects"][0] != static_cast<int>(SlotEffect::ConsoleEQ)); // Auditioned, not saved.
   click(kCloseX, grid_layout::pageHeaderY);
   assert(save().config()["Pre 1 EQ Bass"] == 6.);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0)); // The browser closed: the editor takes gestures again.
+  dragAt(standardDials.X(0), standardDials.Y(0)); // The browser closed: the editor takes gestures again.
   assert(save().config()["Pre 1 EQ Bass"] != 6.);
   load(moduleBrowser); selectTile(170, 120);
   click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY);
@@ -2578,7 +2579,7 @@ int main(int argc, char** argv)
   click(grid_layout::pageRight - 166, grid_layout::pageHeaderY);
   click(300, grid_layout::pageHeaderY); // Modules tab
   enterBrowserSearch("CONSOLE EQ"); keyAtEditor(VK_RETURN);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  dragAt(standardDials.X(0), standardDials.Y(0));
   assert(save().config() == beforeLibraryAudition);
   click(672, grid_layout::pageHeaderY); // Switching to complete rigs cancels the slot audition.
   assert(save().config() == beforeLibraryAudition);
@@ -2645,7 +2646,7 @@ int main(int argc, char** argv)
   cloud["SlotPaths"][0] = "";
   cloud["Pre 1 Reverb Decay"] = 12.;
   load(cloud); selectTile(170, 120); pumpFor(60);
-  resetDial(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  resetDial(standardDials.X(0), standardDials.Y(0));
   assert(std::abs(save().config()["Pre 1 Reverb Decay"].get<double>() - 6.) < 1.e-6);
   win_edit_menu::SelectNamedItem(editor, 220, grid_layout::moduleButtonY, L"Room"); pumpFor(30);
   assert(std::abs(save().config()["Pre 1 Reverb Decay"].get<double>() - .8) < 1.e-6);
@@ -2653,12 +2654,12 @@ int main(int argc, char** argv)
   load(eqUI); selectTile(170, 120); pumpFor(60);
   // Numeric text is below each dial; entry and reset must retain its binding.
   InvalidateRect(editor, nullptr, FALSE); UpdateWindow(editor);
-  click(grid_layout::KnobX(0), grid_layout::KnobValueY(0));
-  SendMessage(editor, WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(grid_layout::KnobX(0), grid_layout::KnobValueY(0)));
-  SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(grid_layout::KnobX(0), grid_layout::KnobValueY(0)));
+  click(standardDials.X(0), standardDials.ValueY(0));
+  SendMessage(editor, WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(standardDials.X(0), standardDials.ValueY(0)));
+  SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(standardDials.X(0), standardDials.ValueY(0)));
   keyAtEditor('3'); keyAtEditor(VK_RETURN);
   assert(save().config()["Pre 1 EQ Bass"] == 3.);
-  resetDial(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  resetDial(standardDials.X(0), standardDials.Y(0));
   assert(save().config()["Pre 1 EQ Bass"] == 0.);
   {
     auto previous = save().config();
@@ -2666,7 +2667,7 @@ int main(int argc, char** argv)
     cosmic["SlotEffects"][0] = static_cast<int>(SlotEffect::CosmicEcho);
     load(cosmic); selectTile(170, 120);
     InvalidateRect(editor, nullptr, FALSE); UpdateWindow(editor);
-    click(grid_layout::KnobX(0), grid_layout::KnobValueY(0));
+    click(standardDials.X(0), standardDials.ValueY(0));
     keyAtEditor('2'); keyAtEditor('5'); keyAtEditor('0'); keyAtEditor(VK_RETURN);
     // Time uses a power curve, so the host's normalized round trip need not be bit-exact.
     const double enteredTime = save().config()["Pre 1 Cosmic Time"].get<double>();
@@ -2944,13 +2945,13 @@ int main(int argc, char** argv)
     return 0;
   }
   load(eqUI); selectTile(170, 120);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  dragAt(standardDials.X(0), standardDials.Y(0));
   assert(save().config()["Pre 1 EQ Bass"] != 0.);
   selectTile(390, 120); // Select IN2 Cut EQ; only its controls may receive gestures.
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  dragAt(standardDials.X(0), standardDials.Y(0));
   assert(save().config()["Pre 2 EQ Low Cut"] != 0.);
   selectTile(610, 120); // Select IN3 IR loader; its Output sits below the first column.
-  dragAt(grid_layout::KnobX(4), grid_layout::KnobGestureY(4));
+  dragAt(standardDials.X(4), standardDials.Y(4));
   assert(save().config()["Pre 3 IR Output"] != -18.);
   {
     auto original = save().config();
@@ -2960,7 +2961,7 @@ int main(int argc, char** argv)
       const auto key = std::string("Pre 3 ") + kEffectParameters[p].name;
       const double before = save().config()[key];
       const int position = effect_presentation::Position(SlotEffect::CabinetIR, p);
-      dragAt(grid_layout::KnobX(position), grid_layout::KnobGestureY(position),
+      dragAt(standardDials.X(position), standardDials.Y(position),
              before == kEffectParameters[p].maximum ? -25 : 25);
       assert(save().config()[key] != before);
     }
@@ -2984,8 +2985,9 @@ int main(int argc, char** argv)
   utilities["Pre 1 EQ High Cut"] = 10000.;
   load(utilities);
   selectTile(170, 120);
+  constexpr auto parametricDials = effect_presentation::Dials(SlotEffect::ParametricEQ);
   for (int position : {0, 1, 2, 4, 6}) // Frequency, Gain, Q, then Low cut and High cut side by side.
-    dragAt(grid_layout::KnobX(position), grid_layout::KnobGestureY(position));
+    dragAt(parametricDials.X(position), parametricDials.Y(position));
   auto editedUtility = save().config();
   assert(editedUtility["Pre 1 Parametric Frequency"] != utilities["Pre 1 Parametric Frequency"]);
   assert(editedUtility["Pre 1 Parametric Gain"] != utilities["Pre 1 Parametric Gain"]);
@@ -2995,10 +2997,10 @@ int main(int argc, char** argv)
   if (argc == 4)
     CaptureEditor(editor, std::filesystem::path(argv[3]) / "parametric-eq.bmp");
   selectTile(390, 120);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  dragAt(standardDials.X(0), standardDials.Y(0));
   assert(save().config()["Pre 2 Boost Gain"] != utilities["Pre 2 Boost Gain"]);
-  dragAt(grid_layout::KnobX(1), grid_layout::KnobGestureY(1));
-  dragAt(grid_layout::KnobX(2), grid_layout::KnobGestureY(2));
+  dragAt(standardDials.X(1), standardDials.Y(1));
+  dragAt(standardDials.X(2), standardDials.Y(2));
   assert(save().config()["Pre 2 Boost Tilt"] != utilities["Pre 2 Boost Tilt"]);
   assert(save().config()["Pre 2 EQ Low Cut"] != utilities["Pre 2 EQ Low Cut"]);
   assert(save().config()["Pre 2 NAM Input"] == utilities["Pre 2 NAM Input"]);
@@ -3056,25 +3058,26 @@ int main(int argc, char** argv)
         }
         // Drag down at an upper limit (Tape Mix defaults to 100%).
         const int position = effect_presentation::EditorPosition(effect, p);
-        const int x = grid_layout::KnobX(position);
+        const auto grid = effect_presentation::Dials(effect);
+        const int x = grid.X(position), y = grid.Y(position);
         if (!EffectChoices(p).empty())
         {
           const int current = static_cast<int>(before[name].get<double>());
           const int next = current >= descriptor.maximum ? static_cast<int>(descriptor.minimum) : current + 1;
           if (effect_presentation::ChoiceDropdown(p)) selectChoice(p, next, current, false, effect);
           else click(effect_presentation::HeaderControl(p) ? optionX(p, effect) : x,
-                     effect_presentation::HeaderControl(p) ? grid_layout::optionsY : grid_layout::ToggleY(position));
+                     effect_presentation::HeaderControl(p) ? grid_layout::optionsY : y);
         }
         else if (EffectChoices(p).empty() && descriptor.minimum == 0. && descriptor.maximum == 1. && descriptor.step == 1.)
           click(effect_presentation::HeaderControl(p) ? optionX(p, effect) : x,
-                effect_presentation::HeaderControl(p) ? grid_layout::optionsY : grid_layout::ToggleY(position));
+                effect_presentation::HeaderControl(p) ? grid_layout::optionsY : y);
         else
         {
           const int distance = descriptor.step == 1. && descriptor.maximum - descriptor.minimum <= 4. ? 200 : 25;
           const int delta = before[name].get<double>() >= descriptor.maximum ? distance : -distance;
-          SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, grid_layout::KnobGestureY(position)));
-          SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, grid_layout::KnobGestureY(position) + delta));
-          SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(x, grid_layout::KnobGestureY(position) + delta));
+          SendMessage(editor, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+          SendMessage(editor, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y + delta));
+          SendMessage(editor, WM_LBUTTONUP, 0, MAKELPARAM(x, y + delta));
         }
         pumpFor(30);
         if (save().config()[name] == before[name]) std::cerr << "Unchanged UI parameter: " << name << " effect=" << id << "\n";
@@ -3190,10 +3193,10 @@ int main(int argc, char** argv)
     auto vibe = browserState; vibe["SlotEffects"][0] = static_cast<int>(SlotEffect::UniVibe);
     vibe["Pre 1 Vibe Vibrato Mode"] = 1.; vibe["Pre 1 Mod Mix"] = 50.;
     const int mix = effect_presentation::Position(SlotEffect::UniVibe, uModMix);
-    load(vibe); selectTile(170, 120); dragAt(grid_layout::KnobX(mix), grid_layout::KnobGestureY(mix));
+    load(vibe); selectTile(170, 120); dragAt(standardDials.X(mix), standardDials.Y(mix));
     assert(save().config()["Pre 1 Mod Mix"] == 50.); // Fully wet mode hides Mix.
     vibe["Pre 1 Vibe Vibrato Mode"] = 0.; load(vibe); selectTile(170, 120);
-    dragAt(grid_layout::KnobX(mix), grid_layout::KnobGestureY(mix));
+    dragAt(standardDials.X(mix), standardDials.Y(mix));
     assert(save().config()["Pre 1 Mod Mix"] != 50.);
   }
   const auto packedPath = fixtures / "packed-a2.nam";
@@ -3208,10 +3211,10 @@ int main(int argc, char** argv)
       pedal["SlotEffects"][0] = static_cast<int>(SlotEffect::PedalDrive);
       pedal["Pre 1 Pedal Style"] = style;
       load(pedal); selectTile(170, 120);
-      dragAt(grid_layout::KnobX(3), grid_layout::KnobGestureY(3));
+      dragAt(standardDials.X(3), standardDials.Y(3));
       assert(save().config()["Pre 1 Pedal Character"].get<double>() > 0.);
       assert(save().config()["Pre 1 Pedal Body"] == pedal["Pre 1 Pedal Body"]);
-      resetDial(grid_layout::KnobX(3), grid_layout::KnobGestureY(3));
+      resetDial(standardDials.X(3), standardDials.Y(3));
       assert(save().config()["Pre 1 Pedal Character"] == 0.);
       toggleHeader();
       assert(save().config()["Pre 1 Enabled"] == 0.);
@@ -3266,18 +3269,18 @@ int main(int argc, char** argv)
   assert(save().config()["Pre 1 Full Quality"] == 0.);
   for (int i = 0; i < 30; ++i)
     assert(plugin->process(plugin, &process) != CLAP_PROCESS_ERROR);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
-  dragAt(grid_layout::KnobX(1), grid_layout::KnobGestureY(1));
-  dragAt(grid_layout::KnobX(2), grid_layout::KnobGestureY(2));
-  dragAt(grid_layout::KnobX(3), grid_layout::KnobGestureY(3));
+  dragAt(standardDials.X(0), standardDials.Y(0));
+  dragAt(standardDials.X(1), standardDials.Y(1));
+  dragAt(standardDials.X(2), standardDials.Y(2));
+  dragAt(standardDials.X(3), standardDials.Y(3));
   // Output sits below Input; Low cut and High cut follow.
-  dragAt(grid_layout::KnobX(4), grid_layout::KnobGestureY(4));
+  dragAt(standardDials.X(4), standardDials.Y(4));
   assert(save().config()["Pre 1 NAM Output"] != qualityState["Pre 1 NAM Output"]);
   assert(save().config()["Pre 1 EQ Low Cut"] == qualityState["Pre 1 EQ Low Cut"]);
-  dragAt(grid_layout::KnobX(5), grid_layout::KnobGestureY(5));
+  dragAt(standardDials.X(5), standardDials.Y(5));
   assert(save().config()["Pre 1 EQ Low Cut"] != qualityState["Pre 1 EQ Low Cut"]);
   assert(save().config()["Pre 1 EQ High Cut"] == qualityState["Pre 1 EQ High Cut"]);
-  dragAt(grid_layout::KnobX(6), grid_layout::KnobGestureY(6));
+  dragAt(standardDials.X(6), standardDials.Y(6));
   const auto namControls = save().config();
   assert(namControls["Pre 1 NAM Input"] != qualityState["Pre 1 NAM Input"]);
   assert(namControls["Pre 1 EQ Bass"] != qualityState["Pre 1 EQ Bass"]);
@@ -3315,7 +3318,7 @@ int main(int argc, char** argv)
   load(effectUI);
   pumpFor(100);
   selectTile(170, 120);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0)); // Selected IN1 gate threshold.
+  dragAt(standardDials.X(0), standardDials.Y(0)); // Selected IN1 gate threshold.
   assert(save().config()["Pre 1 Gate Threshold"] != effectUI["Pre 1 Gate Threshold"]);
   assert(save().config()["Pre 1 NAM Input"] == effectUI["Pre 1 NAM Input"]);
   click(optionX(uGateMode), grid_layout::optionsY); // Gate Mode sits in the header with the other mode selectors.
@@ -3328,7 +3331,7 @@ int main(int argc, char** argv)
   if (argc == 4)
     CaptureEditor(editor, std::filesystem::path(argv[3]) / "gate.bmp");
   selectTile(390, 120);
-  dragAt(grid_layout::KnobX(2), grid_layout::KnobGestureY(2)); // Selected IN2 compressor makeup.
+  dragAt(standardDials.X(2), standardDials.Y(2)); // Selected IN2 compressor makeup.
   assert(save().config()["Pre 2 Comp Makeup"] != effectUI["Pre 2 Comp Makeup"]);
   assert(save().config()["Pre 2 NAM Output"] == effectUI["Pre 2 NAM Output"]);
   // The card's and the editor header's slot-ID switches must share the same automated parameter.
@@ -3377,7 +3380,7 @@ int main(int argc, char** argv)
   click(510, 70); // Restore preference for subsequent tests/previews.
   if (argc == 4)
     CaptureEditor(editor, std::filesystem::path(argv[3]) / "settings.bmp");
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0)); // NAM Input underneath; the settings reference dial starts below this point.
+  dragAt(standardDials.X(0), standardDials.Y(0)); // NAM Input underneath; the settings reference dial starts below this point.
   assert(save().config() == beforeSettings);
   click(kCloseX, grid_layout::pageHeaderY);
   click(kSettingsX, 36);
@@ -3385,7 +3388,7 @@ int main(int argc, char** argv)
   SendMessage(editor, WM_MOUSEMOVE, 0, MAKELPARAM(kCloseX, grid_layout::pageHeaderY));
   SendMessage(editor, WM_KEYDOWN, VK_ESCAPE, static_cast<LPARAM>(MapVirtualKey(VK_ESCAPE, MAPVK_VK_TO_VSC)) << 16);
   pumpFor(100);
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0));
+  dragAt(standardDials.X(0), standardDials.Y(0));
   assert(save().config()["Pre 1 NAM Input"] != beforeSettings["Pre 1 NAM Input"]);
   if (argc == 4)
   {
@@ -3485,12 +3488,12 @@ int main(int argc, char** argv)
   // Exercise the real performance overlay and scene transactions without replacing models.
   load(cleared);
   click(grid_layout::sideCenterX, 356); // Routing, below the A / B knob
-  dragAt(grid_layout::KnobX(1), grid_layout::KnobGestureY(1));
+  dragAt(standardDials.X(1), standardDials.Y(1));
   const double laneBalance = save().config()["Lane A Balance"];
   assert(laneBalance != 0.);
   click(grid_layout::sideCenterX, 328); // Open Routing stays open while mode changes.
   assert(save().config()["Lane Mode"] == grid_performance::Sequential);
-  dragAt(grid_layout::KnobX(1), grid_layout::KnobGestureY(1));
+  dragAt(standardDials.X(1), standardDials.Y(1));
   assert(save().config()["Lane A Balance"] == laneBalance); // Inactive in Sequential.
   if (argc == 4) CaptureEditor(editor, std::filesystem::path(argv[3]) / "routing-sequential.bmp");
   if (const char* captures = std::getenv("NAM_GRID_ROUTING_SCREENSHOTS"))
@@ -3502,7 +3505,7 @@ int main(int argc, char** argv)
   if (const char* captures = std::getenv("NAM_GRID_ROUTING_SCREENSHOTS"))
     CaptureEditor(editor, std::filesystem::path(captures) / "routing-parallel.bmp");
   checkLaneButtons();
-  dragAt(grid_layout::KnobX(0), grid_layout::KnobGestureY(0)); // Lane A level
+  dragAt(standardDials.X(0), standardDials.Y(0)); // Lane A level
   const double sceneGain = save().config()["Lane A Level"];
   assert(sceneGain != 0.);
   click(grid_layout::SceneX(0), grid_layout::headerY); // An empty scene recalls nothing.
@@ -3633,7 +3636,7 @@ int main(int argc, char** argv)
   click(kCloseX, grid_layout::pageHeaderY); // Close overlay
   // Right-click a knob to modulate it: the routing panel (still open) has Lane A level, which
   // takes the first free row.
-  win_edit_menu::SelectNamedItem(editor, grid_layout::KnobX(0), grid_layout::KnobGestureY(0), L"Modulate with Macro 1", true);
+  win_edit_menu::SelectNamedItem(editor, standardDials.X(0), standardDials.Y(0), L"Modulate with Macro 1", true);
   pumpFor(30);
   {
     const auto state = save().config();

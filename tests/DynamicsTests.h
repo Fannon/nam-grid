@@ -64,8 +64,54 @@ void TestCompressorMakeupGain()
       }
 }
 
+// Gain reduction in the first half of a 20 ms attack, at note-off, and
+// 350 ms later. A strong pick passes Punch and a held note charges Smooth.
+static void TestCompressorCharacter()
+{
+  // At the fastest settings, even a hard transient must follow the
+  // selected one-pole attack. Measure the first step before peak hold.
+  for (double attack : {.5, 1.})
+  {
+    SlotDynamics cell;
+    cell.Reset(48000.);
+    DynamicsControls c;
+    c.compThreshold = -24.;
+    c.punchAttack = attack;
+    double sample = 1.;
+    cell.Process(&sample, 1, SlotEffect::PunchComp, c);
+    const double target = SlotDynamics::SteadyToneReductionDB(SlotEffect::PunchComp, 0., -24., c.punchRatio);
+    const double expected = target * (1. - std::exp(-1. / (48. * attack)));
+    assert(std::abs(cell.PeakReduction() - expected) < 1.e-10);
+  }
+
+  for (int rate : {44100, 48000, 96000})
+    for (auto effect : {SlotEffect::SmoothComp, SlotEffect::PunchComp})
+    {
+      SlotDynamics cell;
+      cell.Reset(rate);
+      DynamicsControls c;
+      c.compThreshold = -24.;
+      c.punchRatio = c.smoothRatio = 4.;
+      c.compAttack = c.punchAttack = 20.;
+      c.compRelease = 120.;
+      double pick = 0., held = 0.;
+      for (int i = 0; i <= 85 * rate / 100; ++i)
+      {
+        double x = (i < rate / 2 ? .5 : .001) * std::sin(2. * grid_fx::pi * 1000. * i / rate);
+        cell.Process(&x, 1, effect, c);
+        if (i == rate / 100) pick = cell.PeakReduction();
+        if (i == rate / 2) held = cell.PeakReduction();
+      }
+      const double steady = SlotDynamics::SteadyToneReductionDB(effect, 20. * std::log10(.5), -24., 4.);
+      assert(std::abs(held - steady) < .05);
+      if (effect == SlotEffect::PunchComp) assert(pick > 3.5 && pick < 4.2);
+      else assert(cell.PeakReduction() > 1.6 && cell.PeakReduction() < 1.9);
+    }
+}
+
 void TestDynamics()
 {
+  TestCompressorCharacter();
   TestCompressorMakeupGain();
   // Stereo-linked detection: NoiseGate, SmoothComp, PunchComp and AutoSwell must share one
   // max(|L|, |R|) detector so asymmetric L/R levels preserve their exact stereo balance.

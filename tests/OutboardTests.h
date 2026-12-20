@@ -71,11 +71,11 @@ static void TestButterResponse()
 
   // Isolate Cream's even harmonic on a coherent full-wet tone. Compare with
   // the clean voice at the same drive, under identical detector gain.
-  const auto spectralLine = [](int style, int toneKHz, int lineKHz, double level) {
+  const auto spectralLine = [](int style, int toneKHz, int lineKHz, double level, double amount = 100.) {
     SlotOutboard cell;
     cell.Reset(48000., SlotEffect::ButterComp);
     UtilityControls c;
-    c.butter = {100., 0., 100.};
+    c.butter = {amount, 0., 100.};
     c.butterStyle = style;
     double sine[2]{}, cosine[2]{};
     for (int i = 0; i < 48000; ++i)
@@ -94,6 +94,10 @@ static void TestButterResponse()
     return 20. * std::log10(std::hypot(sine[1], cosine[1]) / std::hypot(sine[0], cosine[0]));
   };
   const double cream = spectralLine(1, 1, 2, .5);
+  // At moderate level the two coloured cells should be audible and distinct.
+  const double snap = spectralLine(2, 1, 2, .25, 60.);
+  const double warm = spectralLine(1, 1, 2, .25, 60.);
+  assert(snap > -56. && snap < -52. && warm > -43. && warm < -41.);
   const double foldedThird = spectralLine(1, 10, 18, .8);
   std::cout << "Butter Comp chord GR at note-off, +100 ms, +500 ms: " << balanced[1] << ", "
             << balanced[2] << ", " << balanced[3] << " dB; Cream second harmonic " << cream

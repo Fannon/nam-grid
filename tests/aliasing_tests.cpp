@@ -22,7 +22,7 @@ Interpretation Classify(E effect)
   switch (effect)
   {
     case E::CabinetIR: case E::ToneEQ: case E::CutEQ: case E::ParametricEQ:
-    case E::Utility: case E::GraphicEQ: return Interpretation::Linear;
+    case E::Utility: case E::StereoModule: case E::GraphicEQ: return Interpretation::Linear;
     case E::Distortion: case E::PedalDrive: case E::PedalDistortion: case E::Boost: case E::TubeBoost: case E::Tape:
     case E::ConsoleColour: case E::ConsoleEQ: case E::OutboardChannel:
     case E::Limiter: case E::Wah: return Interpretation::Harmonic;

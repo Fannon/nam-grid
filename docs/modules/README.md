@@ -1,6 +1,6 @@
 # Module guide
 
-Any slot can hold a NAM capture, a cabinet IR or a built-in effect. Each category page lists its modules with their controls, ranges, starting settings and tips; the screenshots show every module at its starting settings.
+Any slot can hold a NAM capture, a cabinet IR or a built-in effect. Each category page lists controls, ranges, starting settings and tips. Screenshots show every module at its starting settings.
 
 | Category | Modules |
 | --- | --- |
@@ -14,7 +14,7 @@ Any slot can hold a NAM capture, a cabinet IR or a built-in effect. Each categor
 | [Delay](delay.md) | [Digital Delay](delay.md#digital-delay), [Analog Echo](delay.md#analog-echo), [Tape Echo](delay.md#tape-echo), [Multi-head Tape](delay.md#multi-head-tape), [Reverse Delay](delay.md#reverse-delay), [Dual Delay](delay.md#dual-delay), [Diffused Delay](delay.md#diffused-delay), [Space Tape Echo](delay.md#space-tape-echo), [Bucket Brigade](delay.md#bucket-brigade), [Pitch Delay](delay.md#pitch-delay), [Feedback FX Delay](delay.md#feedback-fx-delay), [Pattern Delay](delay.md#pattern-delay), [Granular Delay](delay.md#granular-delay) |
 | [Reverb](reverb.md) | [Room](reverb.md#room), [Dense Plate](reverb.md#dense-plate), [Cloud](reverb.md#cloud), [Hall](reverb.md#hall), [Spring Reverb](reverb.md#spring-reverb), [Shimmer Reverb](reverb.md#shimmer-reverb), [Pedal Plate](reverb.md#pedal-plate), [Guitar Hall](reverb.md#guitar-hall), [Space Reverb](reverb.md#space-reverb), [Cosmic Echo](reverb.md#cosmic-echo) |
 | [Creative](creative.md) | [Freeze / Hold](creative.md#freeze--hold), [Stutter](creative.md#stutter), [Granulator](creative.md#granulator), [LoFi Tape Machine](creative.md#lofi-tape-machine) |
-| [Utility / Volume](utility-volume.md) | [Utility](utility-volume.md#utility), [Auto Swell](utility-volume.md#auto-swell), [Volume Pedal](utility-volume.md#volume-pedal) |
+| [Utility / Volume](utility-volume.md) | [Utility](utility-volume.md#utility), [Stereo Module](utility-volume.md#stereo-module), [Auto Swell](utility-volume.md#auto-swell), [Volume Pedal](utility-volume.md#volume-pedal) |
 
 Five modules have their own pages with more background and recipes: [Pedal Drive](pedal-drive.md), [Noise Gate (Smart)](noise-gate-smart.md), [LoFi Tape Machine](lofi-tape.md), [Cosmic Echo](cosmic-echo.md) and [Cabinet IR processing](ir-processing.md).
 
@@ -22,7 +22,7 @@ Five modules have their own pages with more background and recipes: [Pedal Drive
 
 ![Tape Echo selected in the NAM Grid module editor](../screenshots/delay.png)
 
-Select a module in the grid to edit it below. Every module uses the same layout: name, navigation and an enable/bypass circle at the top, header options such as **Style** or **Tempo sync**, up to eight knobs, and a display with input/output meters in its footer. See [Shape a module](../ui.md#shape-a-module) for how to use it.
+Select a module in the grid to edit it below. Every module uses the same layout: name, navigation and an enable/bypass circle at the top, header options such as **Style** or **Tempo sync**, up to ten knobs, and a display with input/output meters in its footer. See [Shape a module](../ui.md#shape-a-module) for how to use it.
 
 Every knob and **Enabled** can be automated by your DAW. Other header options are saved with the rig but cannot be automated.
 

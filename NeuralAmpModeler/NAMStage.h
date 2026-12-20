@@ -10,6 +10,7 @@
 #include "SlotUtility.h"
 #include "SlotTimeEffects.h"
 #include "SlotReverb.h"
+#include "SlotStereoModule.h"
 #include "SlotAirReverb.h"
 #include "SlotOutboard.h"
 #include "SlotAirDynamics.h"
@@ -262,6 +263,7 @@ public:
       SlotEQ, // NAM post-cuts (namCuts)
       std::unique_ptr<noise_print::Processor>,
       std::unique_ptr<ai_gate::Processor>,
+      SlotStereoModule,
       std::unique_ptr<SlotReverb>,
       SlotAirReverb,
       SlotOutboard,
@@ -360,6 +362,8 @@ public:
         EnsureStereo<grid_roadmap::Rotary>().Reset(rate);
       else if (effect == SlotEffect::Octaver)
         EnsureStereo<grid_roadmap::Octaver>().Reset(rate);
+      else if (effect == SlotEffect::StereoModule)
+        EnsureStereo<SlotStereoModule>().Reset(rate);
       else if (effect == SlotEffect::Doubler)
         EnsureStereo<grid_roadmap::Doubler>().Reset(rate);
       else if (effect == SlotEffect::Freeze || effect == SlotEffect::Stutter || effect == SlotEffect::ReverseDelay)
@@ -439,6 +443,7 @@ public:
                                            : effect == SlotEffect::Granulator ? 15.
                                            : effect == SlotEffect::ShimmerReverb ? 4.
                                            : effect == SlotEffect::FrequencyShifter ? 9.
+                                           : effect == SlotEffect::StereoModule ? .25
                                            : effect == SlotEffect::Doubler ? .1
                                            : effect == SlotEffect::Freeze ? 7.
                                            : effect == SlotEffect::Stutter ? 33.
@@ -835,6 +840,7 @@ public:
             }
             else if (p->effect == SlotEffect::Rotary) { if (auto* e = p->GetStereo<grid_roadmap::Rotary>()) e->Process(out, r, frames, utility); }
             else if (p->effect == SlotEffect::Octaver) { if (auto* e = p->GetStereo<grid_roadmap::Octaver>()) e->Process(out, r, frames, utility); }
+            else if (p->effect == SlotEffect::StereoModule) { if (auto* e = p->GetStereo<SlotStereoModule>()) e->Process(out, r, frames, utility); }
             else if (p->effect == SlotEffect::Doubler) { if (auto* e = p->GetStereo<grid_roadmap::Doubler>()) e->Process(out, r, frames, utility); }
             else if (p->effect == SlotEffect::DualDelay) { if (auto* e = p->GetStereo<grid_roadmap::DualDelay>()) e->Process(out, r, frames, utility, draining); }
             else if (auto* shimmer = p->GetStereoHeap<grid_hq::Shimmer>()) shimmer->Process(out, r, frames, utility, draining);

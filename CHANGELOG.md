@@ -4,6 +4,12 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Reduced CPU use in **Stereo Module**, **Punch Compressor**, **Noise Gate**, **Room** and **Hall** without changing their sound.
+- **Smooth Compressor** holds on to sustained chords a little longer. **Punch Compressor** lets more of a hard pick through above 1 ms while keeping its fastest attack settings intact. **Butter Comp** adds more warmth in Cream and Snap. Existing rigs with these sounds will change slightly at the same settings. Silk keeps its clean sound.
+- **Space Tape Echo**, **Hall**, **Parametric EQ** and **Granular Delay** show up to five dials per row. EQ Output and Granular Delay Interval are now on the main page.
+- Added **Stereo Module** under Utility / Volume. Widen a mono cab with short reflections in a chosen frequency band while keeping the mono sum intact.
+- **Room** and **Hall** now let you shorten the bass decay independently. **Space Tape Echo** can place the echoes and spring separately in stereo. Existing rigs keep their previous decay and pan settings.
+- Added the **Passive body** preset to Parametric EQ for a fuller low end with a broad midrange dip.
 - **48 kHz A2 and A2 Lite captures** use substantially less CPU on x86-64 with TONE3000’s SIMD engine. Apple Silicon also sees gains at very small buffers, while A2 Lite can use slightly more CPU at larger buffers. Audio comparisons found only small rounding differences in existing rigs.
 - Added a **Chords** analyzer mode alongside the **Tuner** (on clean pre-grid input) that identifies played notes and chords via **Auto**, **Arpeggio** (accumulates picked notes), and **Strum** (polyphonic pitch-class analysis with harmonic suppression) modes, with Hold, Clear, live 12-note chroma bars, and recent chord history.
 

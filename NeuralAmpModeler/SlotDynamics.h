@@ -85,7 +85,8 @@ enum class SlotEffect
   GranularDelay = 72,
   Granulator = 73,
   VolumePedal = 74,
-  Last = VolumePedal,
+  StereoModule = 75,
+  Last = StereoModule,
 };
 inline const char* SlotEffectName(SlotEffect effect)
 {
@@ -141,6 +142,7 @@ inline const char* SlotEffectName(SlotEffect effect)
     case SlotEffect::Vibrato: return "Vibrato";
     case SlotEffect::Tape: return "Airwindows Tape";
     case SlotEffect::TubeBoost: return "Tube Boost";
+    case SlotEffect::StereoModule: return "Stereo Module";
     case SlotEffect::Utility: return "Utility";
     case SlotEffect::SpringReverb: return "Spring Reverb";
     case SlotEffect::Wah: return "Wah";
@@ -213,7 +215,8 @@ public:
     for (auto& s : mCompHpf) s = {};
     for (auto& s : mGateHpf) s = {};
     mGateLowL = mGateLowR = 0.;
-    mEnvelope = mPower = mPeak = mPeakHold = mReduction = mFast = mSlow = mHold = 0.;
+    mPower = mPeak = mPeakHold = mReduction = mFast = mSlow = mHold = 0.;
+    mPeakDB = -240.;
     mMinimumMonitorGain = 1.;
     mMakeupDB = 0.; mMakeupGain = 1.;
     mGateReductionDB = 0.; mGateGain = 1.; mGateLinear = 1.;
@@ -275,6 +278,8 @@ public:
       mGateAttackStep = 1. / std::max(1., openMs * .001 * mRate);
     }
     const double open = mOpenCoeff;
+    // Keep fast peak catching through 1 ms, then ease in the pick accent.
+    const double pickAccent = (1. - open) * .35 * std::clamp((attack - 1.) / 5., 0., 1.);
     const double hold = mRate * (controls.gateHold > 0. ? controls.gateHold * .001 : tight ? .015 : .04);
     const double detectorCut = std::clamp(controls.detectorCut, 0., 500.);
     if (detectorCut != mLastDetectorCut)
@@ -315,11 +320,7 @@ public:
           mGateLowR = Smooth(mGateLowR, hpR, mGateLpfCoeff);
           magnitude = std::max(magnitude, std::abs(mGateLowR));
         }
-        if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = mGatePeakHold; }
-        else if (mPeakHold > 0.) { mPeakHold = std::max(0., mPeakHold - 1.); }
-        else { mPeak = Smooth(mPeak, magnitude, mGatePeakDecay); }
-        mEnvelope = mPeak;
-        level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+        level = PeakLevel(magnitude, mGatePeakHold, mGatePeakDecay);
       }
       else
       {
@@ -328,11 +329,7 @@ public:
         if (punch)
         {
           const double magnitude = right ? std::max(std::abs(detL), std::abs(detR)) : std::abs(detL);
-          if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = mCompPeakHold; }
-          else if (mPeakHold > 0.) { mPeakHold = std::max(0., mPeakHold - 1.); }
-          else { mPeak = Smooth(mPeak, magnitude, mCompPeakDecay); }
-          mEnvelope = mPeak;
-          level = mEnvelope <= 1.e-12 ? -240. : 20. * std::log10(mEnvelope);
+          level = PeakLevel(magnitude, mCompPeakHold, mCompPeakDecay);
         }
         else
         {
@@ -398,13 +395,23 @@ public:
           const double crest = std::clamp((mFast - mSlow) / std::max(1., mFast), 0., 1.);
           coeff = close + crest * (mFastClose - close);
         }
+        else
+        {
+          // A fresh pick opens a large gap between requested and actual
+          // reduction. Ease into the attack, then catch the body at the
+          // selected speed. Small changes and the steady curve stay intact.
+          const double onset = std::min(1., (target - mFast) / 12.);
+          coeff += pickAccent * onset;
+        }
         mFast = Smooth(mFast, target, coeff);
         mReduction = mFast;
       }
       else
       {
         mFast = Smooth(mFast, target, target > mFast ? open : close);
-        mSlow = Smooth(mSlow, .4 * target, mSlowCoeff);
+        // The optical memory builds under held chords. It stays below the
+        // main envelope until release, leaving short picks free to recover.
+        mSlow = Smooth(mSlow, .56 * target, mSlowCoeff);
         const double width = std::min(.5, std::min(mSlow, mFast));
         const double overlap = std::max(0., width - std::abs(mFast - mSlow));
         mReduction = std::max(mFast, mSlow) + (width > 0. ? .25 * overlap * overlap / width : 0.);
@@ -453,6 +460,18 @@ public:
   double PeakReduction() const { return -20.*std::log10(std::max(1.e-12,mMinimumMonitorGain)); }
 
 private:
+  // Gate and Punch hold the detector peak for several milliseconds.
+  // Keep the exact dB value until that peak changes, even across blocks.
+  double PeakLevel(double magnitude, double hold, double decay)
+  {
+    const double previous = mPeak;
+    if (magnitude >= mPeak) { mPeak = magnitude; mPeakHold = hold; }
+    else if (mPeakHold > 0.) mPeakHold = std::max(0., mPeakHold - 1.);
+    else mPeak = Smooth(mPeak, magnitude, decay);
+    if (mPeak != previous)
+      mPeakDB = mPeak <= 1.e-12 ? -240. : 20. * std::log10(mPeak);
+    return mPeakDB;
+  }
   // Second-order TPT Butterworth high-pass for sidechain filtering.
   struct HpfCoeffs
   {
@@ -488,7 +507,7 @@ private:
   }
   HpfCoeffs mCompHpfCoeffs{}, mGateHpfCoeffs{};
   std::array<HpfState, 2> mCompHpf{}, mGateHpf{};
-  double mRate = 48000., mSmooth = 0., mEnvelope = 0., mPower = 0., mPeak = 0., mPeakHold = 0.;
+  double mRate = 48000., mSmooth = 0., mPeakDB = -240., mPower = 0., mPeak = 0., mPeakHold = 0.;
   double mReduction = 0., mFast = 0., mSlow = 0., mHold = 0.;
   double mThreshold = 0., mAmount = 0., mMix = 1.;
   double mGateLowL = 0., mGateLowR = 0., mRatio = 2.5, mHysteresis = 3.;

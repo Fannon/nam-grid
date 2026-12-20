@@ -290,6 +290,8 @@ the repeats and their feedback while the dry signal continues.
 
 Three tape heads with a spring reverb fed in parallel.
 
+Echo pan and Spring pan move the wet returns independently and preserve the mono sum. The dry sound and feedback stay in place. Hard panning can raise one channel's peak. Try **Split slap and spring**.
+
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
 | **Time** | 5–4000 ms | 420 ms | Tape speed sets the last head interval; the other heads are at one and two thirds of it. Lengthening Time slows the motor more gradually than shortening it speeds it up. The pitch swoops as the tape keeps moving forward. |
@@ -299,6 +301,8 @@ Three tape heads with a spring reverb fed in parallel.
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Modulation** | 0–100% | 25% | Wow and flutter on the repeats. Their speed follows the tape speed. |
 | **Spring** | 0–100% | 20% | Level of the spring reverb fed from your playing in parallel with the tape. At zero the spring rings out, then stops using CPU. |
+| **Echo pan** | -100 to +100% | 0% | Position repeats from left to right. At zero they keep their original stereo image. |
+| **Spring pan** | -100 to +100% | 0% | Position the spring from left to right. At zero it keeps its original stereo image. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:
@@ -439,9 +443,10 @@ Overlapping fragments that spread, reverse or stutter around the echo time.
 | **Feedback** | 0–82% | 35% | Amount returned for another repeat. Higher settings make more repeats and longer tails. |
 | **High cut** | 800–12000 Hz | 7000 Hz | High-cut frequency of the repeats. Lower values darken echoes without dulling the dry guitar. |
 | **Grain** | 12–1000 ms | 80 ms | Length of each grain window in milliseconds. Density layers up to six overlapping grains without shortening them. |
-| **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Scatter** | 0–100% | 35% | Range of random grain start times. In Glitch mode it also increases the chance and length of a latch. |
 | **Density** | 0–100% | 50% | Number of overlapping grains, from 2 at 0% up to 6 at 100%, constant-power normalized. |
+| **Interval** | -12 to +12 st | 0 st | Shift the pitch of each grain. Each feedback pass can add another shift. |
+| **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Mix** | 0–100% | 29% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:
@@ -449,10 +454,7 @@ In the header:
 - **Mode** (Scatter, Reverse, Glitch, Shimmer; starts at Scatter) Scatter varies where grains start. Reverse plays grains backwards. Glitch periodically repeats a small fragment. Shimmer adds an octave above every repeat; fed back, each layer climbs another octave, and the returning repeats are diffused a little more on every pass, so the first echo stays clear and later ones melt into a wash. Feedback sets how far the shimmer climbs and High cut how bright it gets.
 - **Tempo sync** locks Time to your DAW tempo; **Division** then sets it in note values.
 
-The page button at the left of the options row switches between **Main** and
-**Pitch**, where **Interval** (−12 to +12 st, starts at 0) shifts grain
-playback. Each feedback pass can add another shift; in Shimmer mode it adds to
-the octave layer. Try **Scattered chords**, **Reverse shards**, **Broken repeats**
+In Shimmer mode, **Interval** adds to the octave layer. Try **Scattered chords**, **Reverse shards**, **Broken repeats**
 and **Shimmer trails**.
 
 **Display:** Where a played note comes back. A grey 200 ms note is followed by the fragments of it that return, using the module's own grain schedule, scatter, direction and pitch; fainter fragments are later feedback passes, and amber marks Glitch repeats. The title counts the fragments of the first pass and when they arrive; the footer gives how often a new grain starts, its length and the pitch step per pass.

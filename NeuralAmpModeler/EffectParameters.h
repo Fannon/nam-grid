@@ -10,7 +10,7 @@
 #include "AIGate.h"
 
 // Shared within a family, independent for every grid slot. Descriptors also drive
-// the editor, so parameter ranges, defaults and the eight control positions agree.
+// the editor, so parameter ranges, defaults and the control positions agree.
 enum UtilityParam
 {
   // Persistent IDs: append only. Never renumber or reuse retired entries.
@@ -425,6 +425,16 @@ enum UtilityParam
   uTapeFlutter = 408,
   uPedalLevelMatch = 409,
   uRotaryWetOutput = 410,
+  uStereoFrequency = 411,
+  uStereoBandwidth = 412,
+  uStereoWidth = 413,
+  uStereoDepth = 414,
+  uStereoProtect = 415,
+  uStereoMix = 416,
+  uRoomBassDecay = 417,
+  uHallBassDecay = 418,
+  uTapeEchoPan = 419,
+  uTapeSpringPan = 420,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -658,7 +668,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 45; // 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 46; // 46 Stereo Module, bass decay and Space Tape Echo pans; 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1088,7 +1098,17 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Tape Wow", "Wow", 0, 0, 100, .1, "%", 2, false, 1., 44},
    {"Tape Flutter", "Flutter", 0, 0, 100, .1, "%", 3, false, 1., 44},
    {"Pedal Level Match", "Level match", 0, 0, 1, 1, "", 0, false, 1., 45},
-   {"Rotary Wet Output", "Wet output", 0, -24, 12, .1, "dB", 6, false, 1., 45}}};
+   {"Rotary Wet Output", "Wet output", 0, -24, 12, .1, "dB", 6, false, 1., 45},
+   {"Stereo Frequency", "Frequency", 2400, 100, 12000, 1, "Hz", 0, true, 1., 46},
+   {"Stereo Bandwidth", "Bandwidth", 2, .5, 5, .01, "oct", 1, false, 1., 46},
+   {"Stereo Width", "Width", 100, 0, 200, .1, "%", 2, false, 1., 46},
+   {"Stereo Depth", "Depth", 35, 0, 100, .1, "%", 3, false, 1., 46},
+   {"Stereo Bass Protect", "Bass protect", 150, 40, 800, 1, "Hz", 4, true, 1., 46},
+   {"Stereo Mix", "Mix", 50, 0, 100, .1, "%", 5, false, 1., 46},
+   {"Room Bass Decay", "Bass decay", 65, 20, 100, .1, "%", 6, false, 1., 46},
+   {"Hall Bass Decay", "Bass decay", 90, 20, 100, .1, "%", 0, false, 1., 46},
+   {"Tape Echo Pan", "Echo pan", 0, -100, 100, .1, "%", 0, false, 1., 46},
+   {"Tape Spring Pan", "Spring pan", 0, -100, 100, .1, "%", 1, false, 1., 46}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1186,7 +1206,7 @@ inline bool UsesCoupledStereo(SlotEffect e)
     case SlotEffect::NoiseGate: case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::AutoSwell:
     case SlotEffect::SynthFilter:
     case SlotEffect::Rotary: case SlotEffect::Limiter: case SlotEffect::Octaver:
-    case SlotEffect::Doubler: case SlotEffect::ReverseDelay: case SlotEffect::DualDelay:
+    case SlotEffect::StereoModule: case SlotEffect::Doubler: case SlotEffect::ReverseDelay: case SlotEffect::DualDelay:
     case SlotEffect::Freeze: case SlotEffect::Stutter: case SlotEffect::ShimmerReverb:
     case SlotEffect::JunoChorus:
     case SlotEffect::FrequencyShifter:
@@ -1210,7 +1230,8 @@ inline bool UsesUtility(SlotEffect e, int p)
     switch (e)
     {
       case SlotEffect::SpaceTapeEcho:
-        return p == uSpaceHeads || p == uDelayCharacter || p == uDelayMotion || p == uEchoSpring;
+        return p == uSpaceHeads || p == uDelayCharacter || p == uDelayMotion || p == uEchoSpring
+               || p == uTapeEchoPan || p == uTapeSpringPan;
       case SlotEffect::BucketBrigade:
         return p == uBBDVoice || p == uDelayCharacter || p == uDelayMotion || p == uEchoRate;
       case SlotEffect::PitchDelay:
@@ -1230,6 +1251,9 @@ inline bool UsesUtility(SlotEffect e, int p)
   if (p >= uGranulatorMode && p <= uGranulatorFreeze) return e == SlotEffect::Granulator;
   if (p >= uFilterSensitivity && p <= uFilterMix) return e == SlotEffect::SynthFilter;
   if (p == uRingLfoRate || p == uRingSweep || p == uRingOutput) return e == SlotEffect::RingMod;
+  if (p >= uStereoFrequency && p <= uStereoMix) return e == SlotEffect::StereoModule;
+  if (p == uRoomBassDecay) return e == SlotEffect::RoomReverb;
+  if (p == uHallBassDecay) return e == SlotEffect::HallReverb;
   if (p >= uVolumePosition && p <= uVolumeCC) return e == SlotEffect::VolumePedal;
   if (p == uLimiterMode) return e == SlotEffect::Limiter;
   if (p == uCrushDrive || p == uCrushMode) return e == SlotEffect::Bitcrusher;
@@ -1405,6 +1429,9 @@ struct ModuleExtensions
   double duckRelease = 150;
   double reverseFeedback = 0;
   double reverbDuck = 0;
+  double roomBassDecay = 65., hallBassDecay = 90.;
+  std::array<double, 2> tapePan{};
+  std::array<double, 6> stereo{2400., 2., 100., 35., 150., 50.};
   double springPredelay = 0;
   double freezeAttack = 5;
   double freezeRelease = 5;

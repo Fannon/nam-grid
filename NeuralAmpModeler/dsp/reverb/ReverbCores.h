@@ -49,11 +49,12 @@ public:
     }
     mBass = {}; mTreble = {};
   }
-  void Configure(double size, double decay, double tone, double motion)
+  void Configure(double size, double decay, double tone, double motion, double bassRatio = -1.)
   {
     mSize = size; mMotion = motion * .0007 * mRate;
     mLowCoefficient = Coefficient(200., mRate); mHighCoefficient = Coefficient(tone, mRate);
-    const double lowDecay = mHall ? kHallLowDecayRatio : kLowDecayRatio;
+    const double lowDecay = bassRatio < 0. ? (mHall ? kHallLowDecayRatio : kLowDecayRatio)
+                                           : std::clamp(bassRatio, .2, 1.);
     for (int ch = 0; ch < 8; ++ch)
     {
       // Each scattering output feeds a permuted line. Apply loss for the
@@ -133,7 +134,7 @@ private:
         const double samples = mRate * mDiffusionTime[bank][ch] * size;
         const double maximum = mDiffusion[bank][ch].MaxDelay();
         mClipped |= !(samples >= 1.) || samples > maximum;
-        mTo[bank][ch] = std::min(maximum, std::max(1., samples));
+        mTo[bank][ch] = Tap(std::min(maximum, std::max(1., samples)));
       }
   }
   Field Diffuse(Field x, int bank)
@@ -152,7 +153,8 @@ private:
     Hadamard(x); return x;
   }
   std::array<std::array<grid_fx::DelayLine, 8>, 5> mDiffusion;
-  std::array<Field, 5> mFrom{}, mTo{};
+  using Tap = grid_fx::DelayLine::LinearTap;
+  std::array<std::array<Tap, 8>, 5> mFrom{}, mTo{};
   Field mSin{}, mCos{}, mSinStep{}, mCosStep{};
   unsigned mTicks = 0;
   bool mClipped = false;

@@ -4,7 +4,8 @@ An open-source, **zero-added-latency guitar rig in one CLAP / VST3 plugin**.
 Combine [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin)
 captures, cabinet impulse responses and built-in effects, then route the lanes
 in sequence or blend them in parallel for anything from a simple amp sound to
-layered ambient textures. Fast A2 NAM playback, tuned for small audio buffers.
+layered ambient textures. Fast A2 NAM playback, quick startup and a small
+download, tuned for small audio buffers.
 
 > **Beta release:** NAM Grid is a beta (0.x) release. Preset and automation stability are goals, but we reserve the option to improve sound quality or performance in ways that may change the sonic results of existing projects and presets.
 
@@ -43,6 +44,11 @@ changes and tested the results, supported by an extensive automated test suite.
   with no allocations while audio runs.
   [Benchmark results](https://github.com/tone-3000/nam-a2-engine/blob/69e58b70d9c1bbc76befe88be1ecf23bf3603db3/bench/results/README.md)
   list each machine and both A2 models.
+- **Quick to start, small and light:** each platform download is only about
+  **4–7 MB** and contains both CLAP and VST3. Startup begins with an empty rig
+  instead of generating bundled content, restores the cached library index when
+  it is current, and prepares rig controls before the first audio block to avoid
+  startup spikes. While audio runs there are no allocations, keeping overhead low.
 - **[A free grid instead of a fixed chain](https://fannon.github.io/nam-grid/grid):** 16 slots in four rows
   (Pre, lanes A and B, Post). New rigs run A then B; switch to parallel to blend them. Any slot takes any module, so you can run
   several NAM captures, cabinet IRs or the same effect more than once, and blend the

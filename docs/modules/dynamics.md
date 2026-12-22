@@ -7,6 +7,7 @@ Compression, transient shaping and limiting. For noise gating and reduction, see
 | [Pedal Comp](#pedal-comp) | Guitar sustain pedal: Sustain evens out notes, Blend keeps the pick, Pickup suits your guitar. |
 | [Smooth Compressor](#smooth-compressor) | Gentle leveling; Attack preserves pick, Makeup restores level. |
 | [Punch Compressor](#punch-compressor) | Firmer compression; slow Attack and parallel Mix retain punch. |
+| [Opto Compressor](#opto-compressor) | Slow program-dependent optical leveling with a two-stage release. |
 | [Butter Comp](#butter-comp) | Stereo-linked leveling for picks and chords, with optional warmth and parallel Mix. |
 | [Outboard Channel](#outboard-channel) | Channel strip: cuts, compression and saturation in one module. |
 | [Transient Shaper](#transient-shaper) | Attack shapes the pick, Sustain the decay; works at any input level. |
@@ -92,6 +93,29 @@ Peak-hold VCA-style compressor starting with firmer 4:1 compression, a 3 dB knee
 **Tips:**
 
 - Keep Attack around 20 to 30 ms to let the pick through, and use Mix to bring back dynamics.
+
+## Opto Compressor
+
+Slow RMS optical-style leveling with a wide 12 dB knee and a deliberately slow, program-scaled attack. Its gain reduction has two release stages: a fast envelope recovers promptly after short peaks, while a slow memory envelope holds gain down after sustained loud passages and lets go over seconds. Steady tones settle on the same RMS curve the display shows.
+
+| Control | Range | Start | What it does |
+| --- | --- | --- | --- |
+| **Threshold** | -48 to 0 dB | -20 dB | Level above which leveling starts. |
+| **Release** | 40–600 ms | 300 ms | Base for both release stages; the slow memory stage runs several times longer, so held chords keep the level steadier between phrases. |
+| **Makeup** | 0–18 dB | 3 dB | Level compensation after leveling. |
+| **Attack** | 0.5–50 ms | 10 ms | Scaled internally to a slower optical attack (about 6–120 ms effective); higher values let more transient through. |
+| **Ratio** | 1–10:1 | 3:1 | Leveling firmness above the fixed 12 dB knee. |
+| **Detector cut** | 0–500 Hz | 0 Hz | High-pass in the detector only, so bass does not drive the leveling as hard. |
+| **Mix** | 0–100% | 100% | Parallel dry/wet blend. |
+
+**Display:** The steady-tone RMS leveling curve with a dot at the live input, and the history before makeup.
+
+**Presets:** Steady vocal ride, Slow bass leveling and Gentle bus settle.
+
+**Tips:**
+
+- Lower Threshold until gain reduction moves gently on sustained playing, then leave short picks alone — the slow attack is the point.
+- If pumping appears on bass-heavy material, raise Detector cut before shortening Release.
 
 ## Butter Comp
 

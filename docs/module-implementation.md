@@ -273,8 +273,12 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   Cream and Snap apply first-order antiderivative antialiasing to the nonlinear
   part of the gain cell. With linear reduction gain g, Cream scales the residual by
   (1 + 0.6g)(1 − g), Snap by 0.32(1 − g) and Silk leaves it out. See the [outboard implementation](console-outboard.md).
-- **Smooth Compressor, Punch Compressor, and Noise Gate** ([SlotDynamics.h](../NeuralAmpModeler/SlotDynamics.h))
-  use stereo-linked detection with 2nd-order TPT Butterworth sidechain filtering. Smooth
+- **Smooth Compressor, Punch Compressor, Opto Compressor, and Noise Gate** ([SlotDynamics.h](../NeuralAmpModeler/SlotDynamics.h))
+  use stereo-linked detection with 2nd-order TPT Butterworth sidechain filtering. Opto Compressor
+  shares the RMS detector but scales its attack to a slower optical range (about 6–120 ms effective),
+  uses a fixed 12 dB knee, and takes the maximum of a fast release envelope and a slow memory
+  envelope (300–2500 ms); both converge to the same target, so steady tones keep
+  the displayed curve. Smooth
   Compressor tracks a 15 ms true-RMS envelope with a dual-stage optical release.
   Its slow branch tracks 56% of the target reduction in dB. Punch Compressor uses a
   4 ms peak hold and a 25 ms decay detector with transient-adaptive release. Its attack step

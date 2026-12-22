@@ -43,6 +43,8 @@ inline SlotValues SlotDefaultValues(SlotEffect effect)
       v[6] = -24.; v[7] = 150.; v[8] = 6.; set(uCompAttack, 10.); break;
     case SlotEffect::PunchComp:
       v[6] = -18.; v[7] = 100.; v[8] = 2.; set(uPunchAttack, 25.); set(uCompMix, 80.); break;
+    case SlotEffect::OptoComp:
+      v[6] = -20.; v[7] = 300.; v[8] = 3.; set(uCompAttack, 10.); break;
     case SlotEffect::CutEQ:
       v[12] = 80.; v[13] = 10000.; break;
     case SlotEffect::Boost:

@@ -33,7 +33,7 @@ Interpretation Classify(E effect)
     case E::FrequencyShifter: case E::Freeze: case E::Stutter: case E::LoFiTape:
     case E::PitchShift: case E::ShimmerReverb: case E::PitchDelay: case E::FeedbackFXDelay:
     case E::GranularDelay: case E::Granulator: return Interpretation::Creative;
-    case E::NoiseGate: case E::NoisePrint: case E::AIGate: case E::SmoothComp: case E::PunchComp:
+    case E::NoiseGate: case E::NoisePrint: case E::AIGate: case E::SmoothComp: case E::PunchComp: case E::OptoComp:
     case E::DigitalBlack: case E::ButterComp: case E::PedalComp: case E::SynthFilter: case E::AutoSwell: case E::VolumePedal:
     case E::DigitalDelay: case E::AnalogDelay: case E::TapeDelay: case E::MultiHeadDelay:
     case E::ReverseDelay: case E::DualDelay: case E::DiffusedDelay:
@@ -536,7 +536,7 @@ int ParseModuleSpec(const std::string& spec)
   }
   static const std::pair<const char*, E> aliases[] = {
     {"nam", E::NAM}, {"noisegate", E::NoiseGate}, {"smoothcomp", E::SmoothComp},
-    {"punchcomp", E::PunchComp}, {"toneeq", E::ToneEQ}, {"cuteq", E::CutEQ},
+    {"punchcomp", E::PunchComp}, {"optocomp", E::OptoComp}, {"toneeq", E::ToneEQ}, {"cuteq", E::CutEQ},
     {"cabinetir", E::CabinetIR}, {"ir", E::CabinetIR}, {"parametriceq", E::ParametricEQ},
     {"boost", E::Boost}, {"synthfilter", E::SynthFilter}, {"autoswell", E::AutoSwell},
     {"digitaldelay", E::DigitalDelay}, {"analogdelay", E::AnalogDelay}, {"tapedelay", E::TapeDelay},

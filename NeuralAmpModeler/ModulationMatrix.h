@@ -186,6 +186,7 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uGateHysteresis, d.gateHysteresis);
   u(uSmoothRatio, d.smoothRatio);
   u(uPunchRatio, d.punchRatio);
+  u(uOptoRatio, d.optoRatio);
   u(uCompDetectorCut, d.detectorCut);
   u(uStripInput, t.extra.stripInput);
   u(uLimiterInput, t.extra.limiterInput);
@@ -454,7 +455,7 @@ inline std::vector<Destination> Destinations(SlotEffect effect, bool loaded, boo
   else if (nam) return result;
   if (effect == SlotEffect::NoiseGate)
     result = {{kSlotGateThreshold, 0, "Threshold"}, {kSlotGateRelease, 1, "Release"}, {kSlotGateReduction, 2, "Reduction"}};
-  if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp)
+  if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp)
     result = {{kSlotCompThreshold, 0, "Threshold"}, {kSlotCompRelease, 1, "Release"}, {kSlotCompMakeup, 2, "Makeup"}};
   if (effect == SlotEffect::ToneEQ) result = {{kSlotEQBass, 0, "Bass"}, {kSlotEQMid, 1, "Mid"}, {kSlotEQTreble, 2, "Treble"}};
   if (effect == SlotEffect::CutEQ)

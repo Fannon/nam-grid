@@ -30,7 +30,7 @@ inline bool ModuleControl(SlotEffect effect, int control)
 {
   using namespace parameter_layout;
   if (control >= kSlotCompThreshold && control <= kSlotCompMakeup)
-    return effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp;
+    return effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp;
   if (control >= kSlotGateThreshold && control <= kSlotGateReduction) return effect == SlotEffect::NoiseGate;
   if (control >= kSlotEQBass && control <= kSlotEQTreble) return effect == SlotEffect::ToneEQ;
   if (control == kSlotEQHighPass)

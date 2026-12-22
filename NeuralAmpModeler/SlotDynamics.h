@@ -86,7 +86,8 @@ enum class SlotEffect
   Granulator = 73,
   VolumePedal = 74,
   StereoModule = 75,
-  Last = StereoModule,
+  OptoComp = 76,
+  Last = OptoComp,
 };
 inline const char* SlotEffectName(SlotEffect effect)
 {
@@ -143,6 +144,7 @@ inline const char* SlotEffectName(SlotEffect effect)
     case SlotEffect::Tape: return "Airwindows Tape";
     case SlotEffect::TubeBoost: return "Tube Boost";
     case SlotEffect::StereoModule: return "Stereo Module";
+    case SlotEffect::OptoComp: return "Opto Compressor";
     case SlotEffect::Utility: return "Utility";
     case SlotEffect::SpringReverb: return "Spring Reverb";
     case SlotEffect::Wah: return "Wah";
@@ -193,6 +195,7 @@ struct DynamicsControls
   double gateHysteresis = 3;
   double smoothRatio = 2.5;
   double punchRatio = 4;
+  double optoRatio = 3.;
   double detectorCut = 0;
   int gateMode = 0; // Natural = 0, Tight = 1
 };
@@ -223,6 +226,7 @@ public:
     mLastGateTarget = mLastGateAmount = -1.; mGateTargetLinear = 1.;
     mCompReductionDB = 0.; mCompReductionGain = 1.;
     mLastReleaseMs = mLastOpenMs = mLastDetectorCut = -1.;
+    mLastReleaseOpto = false;
     mClose = mFastClose = mSlowCoeff = mOpenCoeff = 0.;
     mGateAttackStep = mGateReleaseStepDB = 0.;
     mOpen = false;
@@ -243,9 +247,10 @@ public:
   static double SteadyToneReductionDB(SlotEffect effect, double peakDB, double threshold, double ratio)
   {
     const bool punch = effect == SlotEffect::PunchComp;
-    // SmoothComp tracks true RMS (-3.01 dB below a sine's peak); PunchComp tracks peak.
+    const bool opto = effect == SlotEffect::OptoComp;
+    // SmoothComp and OptoComp track true RMS (-3.01 dB below a sine's peak); PunchComp tracks peak.
     const double detected = punch ? peakDB : peakDB - 3.010299956639812;
-    return CompressionDB(detected, threshold, ratio, punch ? 3. : 9.);
+    return CompressionDB(detected, threshold, ratio, punch ? 3. : opto ? 12. : 9.);
   }
   void Process(double* samples, int frames, SlotEffect effect, const DynamicsControls& controls,
                double* beforeMakeup = nullptr, double* right = nullptr, double* rightBeforeMakeup = nullptr)
@@ -254,23 +259,30 @@ public:
     const bool gate = effect == SlotEffect::NoiseGate;
     const bool tight = controls.gateMode == 1;
     const bool punch = effect == SlotEffect::PunchComp;
+    const bool opto = effect == SlotEffect::OptoComp;
     const double threshold =
       std::clamp(gate ? controls.gateThreshold : controls.compThreshold, gate ? -90. : -48., gate ? -10. : 0.);
     const double amount = std::clamp(gate ? controls.gateRange : controls.compMakeup, 0., gate ? 80. : 18.);
     const double release =
       std::clamp(gate ? controls.gateRelease : controls.compRelease, gate ? 20. : 40., gate ? 500. : 600.);
-    if (release != mLastReleaseMs)
+    if (release != mLastReleaseMs || opto != mLastReleaseOpto)
     {
       mLastReleaseMs = release;
+      mLastReleaseOpto = opto;
       mClose = Coefficient(release);
       mFastClose = Coefficient(.55 * release);
-      mSlowCoeff = Coefficient(std::clamp(2.5 * release, 180., 650.));
+      // Opto memory recovers far slower than SmoothComp's, giving the long
+      // program-dependent release tail after loud passages.
+      mSlowCoeff = Coefficient(opto ? std::clamp(6. * release, 300., 2500.) : std::clamp(2.5 * release, 180., 650.));
       mGateReleaseStepDB = 60. / std::max(1., release * .001 * mRate);
     }
     const double close = mClose;
     const double attack = std::clamp(punch ? controls.punchAttack : controls.compAttack, .5, 50.);
     const double mix = std::clamp(controls.compMix * .01, 0., 1.);
-    const double openMs = gate ? (controls.gateAttack > 0. ? controls.gateAttack : tight ? .3 : 1.5) : attack;
+    // The optical cell attacks deliberately slowly (program-dependent sensing):
+    // the dial still spans musical values but is scaled well above SmoothComp.
+    const double openMs = gate ? (controls.gateAttack > 0. ? controls.gateAttack : tight ? .3 : 1.5)
+                               : opto ? std::clamp(5. + attack * 2.3, 5., 120.) : attack;
     if (openMs != mLastOpenMs)
     {
       mLastOpenMs = openMs;
@@ -290,8 +302,8 @@ public:
       if (detectorCut > 0.)
         mCompHpfCoeffs.SetHighPass(detectorCut, mRate);
     }
-    const double ratio = std::clamp(punch ? controls.punchRatio : controls.smoothRatio, 1., 20.);
-    const double knee = punch ? 3. : 9.;
+    const double ratio = std::clamp(punch ? controls.punchRatio : opto ? controls.optoRatio : controls.smoothRatio, 1., 20.);
+    const double knee = punch ? 3. : opto ? 12. : 9.;
     if (mFirst)
     {
       mRatio = ratio; mHysteresis = std::clamp(controls.gateHysteresis, 0., 12.);
@@ -406,6 +418,17 @@ public:
         mFast = Smooth(mFast, target, coeff);
         mReduction = mFast;
       }
+      else if (opto)
+      {
+        // Dual-release optical memory: a fast envelope recovers promptly while a
+        // slow one remembers loud program material for seconds. Both converge
+        // to the same target in steady state, so the blend stays calibrated.
+        mFast = Smooth(mFast, target, target > mFast ? open : mFastClose);
+        mSlow = Smooth(mSlow, target, mSlowCoeff);
+        // The faster envelope leads the attack; the slow memory takes over
+        // the release, so loud passages let go in two audible stages.
+        mReduction = std::max(mFast, mSlow);
+      }
       else
       {
         mFast = Smooth(mFast, target, target > mFast ? open : close);
@@ -516,6 +539,7 @@ private:
   double mCompRmsRelease = 0., mCompPeakDecay = 0., mCompPeakHold = 0., mPunchSlowCoeff = 0.;
   double mGatePeakDecay = 0., mGatePeakHold = 0., mGateLpfCoeff = 0.;
   double mLastReleaseMs = -1., mLastOpenMs = -1., mLastDetectorCut = -1.;
+  bool mLastReleaseOpto = false;
   double mClose = 0., mFastClose = 0., mSlowCoeff = 0., mOpenCoeff = 0.;
   double mGateAttackStep = 0., mGateReleaseStepDB = 0.;
   double mGateReductionDB = 0., mGateGain = 1., mGateLinear = 1.;

@@ -44,7 +44,7 @@ inline NodeTone Tone(SlotEffect effect, nam_library::Gear gear)
   if (effect == SlotEffect::NoiseGate || effect == SlotEffect::NoisePrint || effect == SlotEffect::AIGate
       || effect == SlotEffect::DigitalBlack)
     return {gateColor, gateColor, "Gate"};
-  if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::Limiter || IsOutboardCompressor(effect)
+  if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp || effect == SlotEffect::Limiter || IsOutboardCompressor(effect)
       || effect == SlotEffect::PedalComp || effect == SlotEffect::TransientShaper || effect == SlotEffect::Multiband)
     return {compColor, compColor, "Compressor"};
   if (effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ || effect == SlotEffect::ParametricEQ || effect == SlotEffect::ConsoleEQ
@@ -2260,7 +2260,7 @@ public:
       mCleanHistory[mReductionWrite] = meter.cleaned;
       mReductionHistory[mReductionWrite] = meter.reduction;
       mCeilingHistory[mReductionWrite] = monitoredEffect == SlotEffect::Limiter && meter.ceilingCrossed;
-      const bool compressor=monitoredEffect==SlotEffect::SmoothComp || monitoredEffect==SlotEffect::PunchComp;
+      const bool compressor=monitoredEffect==SlotEffect::SmoothComp || monitoredEffect==SlotEffect::PunchComp || monitoredEffect==SlotEffect::OptoComp;
       mOutputHistory[mReductionWrite] = compressor ? meter.beforeMakeup : meter.output;
       mReductionWrite = (mReductionWrite + 1) % mInputHistory.size();
       if (mEditor && PLUG()->GetSelectedSlot() == mSlot && HasVisualization() && PLUG()->GetShowVisualizations())
@@ -2947,7 +2947,7 @@ private:
       if(measured.key!=request.key) mEditor->SetDirty(false); // Redraw until the measurement arrives.
     }
     else if (effect == SlotEffect::NoiseGate || effect == SlotEffect::NoisePrint || effect == SlotEffect::AIGate
-        || effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::Limiter)
+        || effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp || effect == SlotEffect::Limiter)
     {
       const bool gate = effect == SlotEffect::NoiseGate;
       // The AI gate shares the Smart Gate's full-width history and final gate.
@@ -2969,7 +2969,7 @@ private:
       else if (effect == SlotEffect::Limiter) caption.SetFormatted(64, "%s | GR %.1f dB", clipper ? "Clipper" : "Peak Limiter", mReductionNow);
       else caption.SetFormatted(64, "GR %.1f dB", mReductionNow);
       PlotTitle(g,plot,color,caption.Get());
-      const bool compressor=effect==SlotEffect::SmoothComp || effect==SlotEffect::PunchComp;
+      const bool compressor=effect==SlotEffect::SmoothComp || effect==SlotEffect::PunchComp || effect==SlotEffect::OptoComp;
       const bool limiter = effect == SlotEffect::Limiter;
       const float chartTop = limiter ? plot.T + 17.f : plot.T + 14.f;
       const IRECT history(smart || limiter ? plot.L : plot.MW()+8, chartTop, plot.R, plot.B);
@@ -3012,7 +3012,7 @@ private:
         PlotCurve(g,transfer,[&](double x) { return floor*(1.-x); },floor,topDB,muted.WithOpacity(.5f),1.f);
         const auto response=[&](double input) {
           if(gate) return input-(input>=threshold ? 0. : tight ? range : std::min(range,threshold-input));
-          const double ratio=GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : uSmoothRatio))->Value();
+          const double ratio=GetDelegate()->GetParam(SlotUtilityParam(mSlot,effect==SlotEffect::PunchComp ? uPunchRatio : effect==SlotEffect::OptoComp ? uOptoRatio : uSmoothRatio))->Value();
           const double reduction=SlotDynamics::SteadyToneReductionDB(effect,input,threshold,ratio);
           return input+20.*std::log10(1.-mix+mix*std::pow(10.,(makeup-reduction)*.05));
         };
@@ -3025,7 +3025,7 @@ private:
           g.FillCircle(text,px,py,3.f);
         }
         WDL_String info;
-        if(effect == SlotEffect::SmoothComp) info.Set("Dot: live peak on steady-tone RMS curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
+        if(effect == SlotEffect::SmoothComp || effect == SlotEffect::OptoComp) info.Set("Dot: live peak on steady-tone RMS curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
         else if(compressor) info.Set("Dot: live input on the compression curve. Gray: input; colour: output before makeup. Amber bar: gain reduction; red tip: beyond 16 dB.");
         else info.Set("Dot: live input. Hysteresis sets the closing threshold below the opening threshold. Gray: input; colour: output. Amber bar and shade: attenuation.");
         PlotDetail(g,plot,info.Get());
@@ -4245,7 +4245,7 @@ private:
     }
     const bool nam = effect == SlotEffect::NAM;
     const bool gate = effect == SlotEffect::NoiseGate;
-    const bool compressor = effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp;
+    const bool compressor = effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp;
     const bool ir = effect == SlotEffect::CabinetIR;
     if (!ir) mEditIRB = false;
     mPresetLabelDirty = true;

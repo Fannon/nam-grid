@@ -42,6 +42,7 @@ MODULE_MAP = {
     'noise-gate': (['dynamics', 'gate-low-e-stability'], 'noise-gate'),
     'smooth-comp': (['dynamics'], 'smooth-comp'),
     'punch-comp': (['dynamics'], 'punch-comp'),
+    'opto-comp': (['dynamics'], 'opto-comp'),
     'digital-black': (['air-dynamics', 'gate-low-e-stability'], 'digital-black'),
     'dark-gate': (['air-dynamics', 'gate-low-e-stability'], 'digital-black'),
     'butter-comp': (['outboard', 'hot-input-monotonicity'], 'butter-comp'),

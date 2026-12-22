@@ -155,7 +155,7 @@ public:
 
     void Reset(double rate, SlotEffect effect)
     {
-      if (effect == SlotEffect::NoiseGate || effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp)
+      if (effect == SlotEffect::NoiseGate || effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp)
         Ensure<SlotDynamics>().Reset(rate);
       else if (effect == SlotEffect::ToneEQ || effect == SlotEffect::CutEQ || effect == SlotEffect::NAM)
         Ensure<SlotEQ>().Reset(rate);
@@ -223,7 +223,7 @@ public:
       input.assign(block, 0.);
       wet.assign(block, 0.);
       dry.assign(block, 0.);
-      if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp)
+      if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp)
         dynamicsMonitor.assign(block, 0.);
       else
         dynamicsMonitor.clear();
@@ -425,7 +425,7 @@ public:
       input.assign(block, 0.);
       wet.assign(block, 0.);
       dry.assign(block, 0.);
-      if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp) dynamicsMonitor.assign(block, 0.);
+      if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp) dynamicsMonitor.assign(block, 0.);
       else dynamicsMonitor.clear();
       delay.assign(std::max(1, latency), 0.);
       delayIndex = 0;
@@ -461,6 +461,8 @@ public:
                                            : effect == SlotEffect::PedalComp ? 6.
                                            // Detectors settle on silence (slowest release: 800 ms), so
                                            // re-enabling never resumes a stale gain reduction or envelope.
+                                           // Opto's slow memory tail settles over ~2.5 s time constants.
+                                           : effect == SlotEffect::OptoComp ? 20.
                                            : effect == SlotEffect::NoiseGate || effect == SlotEffect::SmoothComp
                                                || effect == SlotEffect::PunchComp || effect == SlotEffect::Limiter
                                                || effect == SlotEffect::AutoSwell || effect == SlotEffect::SynthFilter ? 3.
@@ -818,7 +820,7 @@ public:
             std::copy_n(in, frames, out);
             double* r = rightSamples ? p->right->wet.data() : nullptr;
             if (r) std::copy_n(p->right->input.data(), frames, r);
-            if (p->effect == SlotEffect::NoiseGate || p->effect == SlotEffect::SmoothComp || p->effect == SlotEffect::PunchComp)
+            if (p->effect == SlotEffect::NoiseGate || p->effect == SlotEffect::SmoothComp || p->effect == SlotEffect::PunchComp || p->effect == SlotEffect::OptoComp)
             {
               if (auto* dyn = p->Get<SlotDynamics>())
               {

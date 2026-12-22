@@ -13,10 +13,11 @@ download, tuned for small audio buffers.
 **[Read the manual](https://fannon.github.io/nam-grid/)** · [Getting started](https://fannon.github.io/nam-grid/getting-started) ·
 [Screenshots](https://fannon.github.io/nam-grid/#screenshots)
 
-![NAM Grid with a clean amp-and-cab capture, Tube Boost, supporting effects, and the amp capture editor](docs/screenshots/grid.png)
+![NAM Grid with the Ambient pedalboard example rig, a NAM capture selected, and its measured response](docs/screenshots/nam.png)
 
-*An example rig with a clean amp-and-cab capture selected. Bring your own NAM captures
-and cabinet IRs. [TONE3000](https://www.tone3000.com) hosts free NAM captures and IRs.*
+*An example rig with a NAM capture selected, showing its controls, input/output
+curve and measured frequency response. Bring your own NAM captures and cabinet
+IRs. [TONE3000](https://www.tone3000.com) hosts free NAM captures and IRs.*
 
 ## About this project
 

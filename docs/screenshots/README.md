@@ -1,20 +1,27 @@
 # README screenshots
 
-The main image, `grid.png`, shows the **Clean Default** test rig: Noise Gate,
-Punch Compressor and a bypassed Tube Boost in Pre; the `riffsmith-clean` test
-amp-and-cab capture with bypassed Auto Tremolo and LoFi Tape Machine in lane A; and
-Dual Delay, Cosmic Echo and Outboard Channel in Post. A1 is selected, showing the
-capture's controls and measured input/output display. The gallery tool loads the rig
-from `tests/fixtures/gallery`, so this image is regenerated with the rest.
+The README main image, `nam.png`, shows the illustrative **Ambient pedalboard**
+rig with Pre 3's NAM capture selected, including its controls and measured
+input/output display.
 
-The remaining gallery images are captured from the real CLAP editor while generated
-guitar-like audio plays: on Windows from its OpenGL surface with
-[`CaptureEditor`](../../tests/WinEditorCapture.h), on macOS from its Metal layer with
-[`MacEditorCapture`](../../tests/MacEditorCapture.mm). Neither reads the desktop. They show the illustrative
-"Ambient pedalboard" rig: Noise Gate, Tube Boost, a NAM capture and a cabinet IR
-in Pre; Juno Chorus, Tape Echo and Room in lane A; a second NAM capture, a cabinet
-IR and Cosmic Echo in lane B; Parametric EQ, Tape and Peak Limiter in
-Post. This rig is not a bundled preset.
+The gallery images (`nam.png`, `ir.png`, `delay.png`, `eq.png`, `eq-shelf.png`,
+`browser-modules.png`, `browser-presets.png`, `settings.png`, `control.png`,
+`tuner.png` and the `grid.png` Clean Default test rig view) are captured from the
+real CLAP editor while generated guitar-like audio plays: on Windows from its
+OpenGL surface with [`CaptureEditor`](../../tests/WinEditorCapture.h), on macOS
+from its Metal layer with [`MacEditorCapture`](../../tests/MacEditorCapture.mm).
+Neither reads the desktop. The Ambient pedalboard rig has Noise Gate, Tube Boost,
+a NAM capture and a cabinet IR in Pre; Juno Chorus, Tape Echo and Room in lane A;
+a second NAM capture, a cabinet IR and Cosmic Echo in lane B; Parametric EQ,
+Airwindows Tape and Peak Limiter in Post. It is not a bundled preset.
+
+The `grid.png` view shows the **Clean Default** test rig: Noise Gate, Punch
+Compressor and a bypassed Tube Boost in Pre; the `riffsmith-clean` test
+amp-and-cab capture with bypassed Auto Tremolo and LoFi Tape Machine in lane A;
+and Dual Delay, Cosmic Echo and Outboard Channel in Post. A1 is selected,
+showing the capture's controls and measured input/output display. The gallery
+tool loads the rig from `tests/fixtures/gallery`, so this image is regenerated
+with the rest.
 
 The generated gallery uses a demo library containing:
 
@@ -28,7 +35,7 @@ The generated gallery uses a demo library containing:
 | File | View |
 | --- | --- |
 | `grid.png` | The Clean Default test rig with its A1 capture selected |
-| `nam.png` | Pre 3 NAM capture with its measured input/output curve |
+| `nam.png` | README main image: Pre 3 NAM capture with its measured input/output curve |
 | `ir.png` | Pre 4 cabinet IR frequency response |
 | `delay.png` | A2 Tape Echo |
 | `eq.png` | Post 1 Parametric EQ over the live output spectrum |

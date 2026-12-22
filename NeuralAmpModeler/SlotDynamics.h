@@ -226,6 +226,7 @@ public:
     mLastGateTarget = mLastGateAmount = -1.; mGateTargetLinear = 1.;
     mCompReductionDB = 0.; mCompReductionGain = 1.;
     mLastReleaseMs = mLastOpenMs = mLastDetectorCut = -1.;
+    mLastReleaseOpto = false;
     mClose = mFastClose = mSlowCoeff = mOpenCoeff = 0.;
     mGateAttackStep = mGateReleaseStepDB = 0.;
     mOpen = false;
@@ -264,9 +265,10 @@ public:
     const double amount = std::clamp(gate ? controls.gateRange : controls.compMakeup, 0., gate ? 80. : 18.);
     const double release =
       std::clamp(gate ? controls.gateRelease : controls.compRelease, gate ? 20. : 40., gate ? 500. : 600.);
-    if (release != mLastReleaseMs)
+    if (release != mLastReleaseMs || opto != mLastReleaseOpto)
     {
       mLastReleaseMs = release;
+      mLastReleaseOpto = opto;
       mClose = Coefficient(release);
       mFastClose = Coefficient(.55 * release);
       // Opto memory recovers far slower than SmoothComp's, giving the long
@@ -280,7 +282,7 @@ public:
     // The optical cell attacks deliberately slowly (program-dependent sensing):
     // the dial still spans musical values but is scaled well above SmoothComp.
     const double openMs = gate ? (controls.gateAttack > 0. ? controls.gateAttack : tight ? .3 : 1.5)
-                               : opto ? std::clamp(attack * 2.5, 8., 120.) : attack;
+                               : opto ? std::clamp(5. + attack * 2.3, 5., 120.) : attack;
     if (openMs != mLastOpenMs)
     {
       mLastOpenMs = openMs;
@@ -537,6 +539,7 @@ private:
   double mCompRmsRelease = 0., mCompPeakDecay = 0., mCompPeakHold = 0., mPunchSlowCoeff = 0.;
   double mGatePeakDecay = 0., mGatePeakHold = 0., mGateLpfCoeff = 0.;
   double mLastReleaseMs = -1., mLastOpenMs = -1., mLastDetectorCut = -1.;
+  bool mLastReleaseOpto = false;
   double mClose = 0., mFastClose = 0., mSlowCoeff = 0., mOpenCoeff = 0.;
   double mGateAttackStep = 0., mGateReleaseStepDB = 0.;
   double mGateReductionDB = 0., mGateGain = 1., mGateLinear = 1.;

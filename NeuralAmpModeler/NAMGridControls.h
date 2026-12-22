@@ -4245,7 +4245,7 @@ private:
     }
     const bool nam = effect == SlotEffect::NAM;
     const bool gate = effect == SlotEffect::NoiseGate;
-    const bool compressor = effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp;
+    const bool compressor = effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp;
     const bool ir = effect == SlotEffect::CabinetIR;
     if (!ir) mEditIRB = false;
     mPresetLabelDirty = true;

@@ -103,7 +103,7 @@ Slow RMS optical-style leveling with a wide 12 dB knee and a deliberately slow, 
 | **Threshold** | -48 to 0 dB | -20 dB | Level above which leveling starts. |
 | **Release** | 40–600 ms | 300 ms | Base for both release stages; the slow memory stage runs several times longer, so held chords keep the level steadier between phrases. |
 | **Makeup** | 0–18 dB | 3 dB | Level compensation after leveling. |
-| **Attack** | 0.5–50 ms | 10 ms | Scaled internally to a slower optical attack (about 8–120 ms effective); higher values let more transient through. |
+| **Attack** | 0.5–50 ms | 10 ms | Scaled internally to a slower optical attack (about 6–120 ms effective); higher values let more transient through. |
 | **Ratio** | 1–10:1 | 3:1 | Leveling firmness above the fixed 12 dB knee. |
 | **Detector cut** | 0–500 Hz | 0 Hz | High-pass in the detector only, so bass does not drive the leveling as hard. |
 | **Mix** | 0–100% | 100% | Parallel dry/wet blend. |

@@ -393,7 +393,7 @@ void TestModulePresets()
   }
   // The Pedal Comp, Smooth and Punch compressors and Digital Delay have presets; a moved knob
   // stops matching.
-  for (auto effect : {SlotEffect::PedalComp, SlotEffect::SmoothComp, SlotEffect::PunchComp, SlotEffect::DigitalDelay})
+  for (auto effect : {SlotEffect::PedalComp, SlotEffect::SmoothComp, SlotEffect::PunchComp, SlotEffect::OptoComp, SlotEffect::DigitalDelay})
   {
     assert(!For(effect).empty());
     auto applied = Apply(effect, For(effect)[0], SlotDefaultValues(effect));

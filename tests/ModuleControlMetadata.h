@@ -58,7 +58,7 @@ inline json ModuleControlMetadata(const clap_plugin* plugin, const clap_plugin_p
     if (effect == SlotEffect::CabinetIR) shared(kSlotIRLevel, "Output");
     if (effect == SlotEffect::NoiseGate)
     { shared(kSlotGateThreshold, "Threshold"); shared(kSlotGateRelease, "Release"); shared(kSlotGateReduction, "Reduction"); }
-    if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp)
+    if (effect == SlotEffect::SmoothComp || effect == SlotEffect::PunchComp || effect == SlotEffect::OptoComp)
     { shared(kSlotCompThreshold, "Threshold"); shared(kSlotCompRelease, "Release"); shared(kSlotCompMakeup, "Makeup"); }
     for (int p = 0; p < kUtilityControls; ++p)
     {

@@ -2053,7 +2053,7 @@ int main(int argc, char** argv)
           assert(save().config()==before); // Viewing/processing must not edit the rig.
         };
         audition("default");
-        if(effect==SlotEffect::SmoothComp || effect==SlotEffect::PunchComp || effect==SlotEffect::Limiter
+        if(effect==SlotEffect::SmoothComp || effect==SlotEffect::PunchComp || effect==SlotEffect::OptoComp || effect==SlotEffect::Limiter
             || effect==SlotEffect::OutboardChannel || effect==SlotEffect::ButterComp)
         {
           auto heavy=preview;

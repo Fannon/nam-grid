@@ -275,7 +275,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   (1 + 0.6g)(1 − g), Snap by 0.32(1 − g) and Silk leaves it out. See the [outboard implementation](console-outboard.md).
 - **Smooth Compressor, Punch Compressor, Opto Compressor, and Noise Gate** ([SlotDynamics.h](../NeuralAmpModeler/SlotDynamics.h))
   use stereo-linked detection with 2nd-order TPT Butterworth sidechain filtering. Opto Compressor
-  shares the RMS detector but scales its attack to a slower optical range (8–120 ms effective),
+  shares the RMS detector but scales its attack to a slower optical range (about 6–120 ms effective),
   uses a fixed 12 dB knee, and takes the maximum of a fast release envelope and a slow memory
   envelope (300–2500 ms); both converge to the same target, so steady tones keep
   the displayed curve. Smooth

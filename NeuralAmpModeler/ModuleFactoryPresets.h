@@ -96,6 +96,32 @@ inline const Preset punchComp[]{
   {"Short room crush", {{kSlotCompThreshold, -36.}, {kSlotCompRelease, 65.}, {kSlotCompMakeup, 10.}, {U(uPunchAttack), 6.},
     {U(uPunchRatio), 8.}, {U(uCompMix), 27.}}},
 };
+inline const Preset optoComp[]{
+  {"Steady vocal ride",
+   {{kSlotCompThreshold, -24.}, {kSlotCompRelease, 300.}, {kSlotCompMakeup, 3.}, {U(uCompAttack), 10.},
+    {U(uOptoRatio), 3.}}},
+  {"Slow bass leveling",
+   {{kSlotCompThreshold, -22.}, {kSlotCompRelease, 420.}, {kSlotCompMakeup, 4.}, {U(uCompAttack), 14.},
+    {U(uOptoRatio), 3.5}, {U(uCompDetectorCut), 90.}}},
+  {"Gentle bus settle",
+   {{kSlotCompThreshold, -20.}, {kSlotCompRelease, 250.}, {kSlotCompMakeup, 1.5}, {U(uCompAttack), 18.},
+    {U(uOptoRatio), 2.5}, {U(uCompDetectorCut), 80.}}},
+  {"Parallel pad smooth",
+   {{kSlotCompThreshold, -26.}, {kSlotCompRelease, 350.}, {kSlotCompMakeup, 3.5}, {U(uCompAttack), 12.},
+    {U(uOptoRatio), 4.}, {U(uCompMix), 55.}}},
+  {"Long chord even-out",
+   {{kSlotCompThreshold, -28.}, {kSlotCompRelease, 500.}, {kSlotCompMakeup, 5.}, {U(uCompAttack), 22.},
+    {U(uOptoRatio), 3.}}},
+  {"Firm optical control",
+   {{kSlotCompThreshold, -18.}, {kSlotCompRelease, 200.}, {kSlotCompMakeup, 2.}, {U(uCompAttack), 8.},
+    {U(uOptoRatio), 6.}, {U(uCompMix), 85.}}},
+  {"Slow synth sustain",
+   {{kSlotCompThreshold, -24.}, {kSlotCompRelease, 450.}, {kSlotCompMakeup, 4.}, {U(uCompAttack), 20.},
+    {U(uOptoRatio), 2.5}}},
+  {"Keyboard swell control",
+   {{kSlotCompThreshold, -26.}, {kSlotCompRelease, 380.}, {kSlotCompMakeup, 3.}, {U(uCompAttack), 16.},
+    {U(uOptoRatio), 3.5}, {U(uCompMix), 70.}}},
+};
 inline const Preset butterComp[]{
   {"Silk leveling", {{U(uButterCompress), 35.}, {U(uButterStyle), 0.}, {U(uButterSpeed), 45.},
     {U(uButterOutput), -.5}, {U(uButterMix), 100.}}},
@@ -1291,6 +1317,7 @@ inline std::span<const Preset> For(SlotEffect effect)
     case SlotEffect::PedalComp: return pedalComp;
     case SlotEffect::SmoothComp: return smoothComp;
     case SlotEffect::PunchComp: return punchComp;
+    case SlotEffect::OptoComp: return optoComp;
     case SlotEffect::ButterComp: return butterComp;
     case SlotEffect::OutboardChannel: return outboardChannel;
     case SlotEffect::Limiter: return limiter;

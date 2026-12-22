@@ -139,7 +139,7 @@ inline bool KeepsFooter(SlotEffect e)
   {
     case SlotEffect::Multiband:
     case SlotEffect::NoiseGate: case SlotEffect::NoisePrint: case SlotEffect::AIGate:
-    case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::ButterComp: case SlotEffect::PedalComp:
+    case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::OptoComp: case SlotEffect::ButterComp: case SlotEffect::PedalComp:
     case SlotEffect::Limiter: case SlotEffect::DigitalBlack: case SlotEffect::TransientShaper:
     case SlotEffect::OutboardChannel: case SlotEffect::Utility: case SlotEffect::VolumePedal:
       return true;
@@ -251,6 +251,7 @@ inline int TablePosition(SlotEffect e, int p)
   static constexpr int NoiseGateOrder[]{-1, -2, -3, uGateAttack, uGateHold, uGateHysteresis};
   static constexpr int SmoothCompOrder[]{-1, -2, -3, uCompAttack, uSmoothRatio, uCompDetectorCut, uCompMix};
   static constexpr int PunchCompOrder[]{-1, -2, -3, uPunchAttack, uPunchRatio, uCompDetectorCut, uCompMix};
+  static constexpr int OptoCompOrder[]{-1, -2, -3, uCompAttack, uOptoRatio, uCompDetectorCut, uCompMix};
   static constexpr int ButterCompOrder[]{uButterCompress, uButterSpeed, uButterOutput, uButterMix};
   static constexpr int OutboardChannelOrder[]{uStripInput, uStripLowCut, uStripHighCut, uStripCompress, uStripSpeed, uStripSaturate, uStripOutput, uStripMix};
   static constexpr int CrusherOrder[]{uCrushDrive, uCrushBits, uCrushRate, uCrushTone, uCrushOutput, uCrushMix};
@@ -312,6 +313,7 @@ inline int TablePosition(SlotEffect e, int p)
     case SlotEffect::NoiseGate: order = NoiseGateOrder; break;
     case SlotEffect::SmoothComp: order = SmoothCompOrder; break;
     case SlotEffect::PunchComp: order = PunchCompOrder; break;
+    case SlotEffect::OptoComp: order = OptoCompOrder; break;
     case SlotEffect::ButterComp: order = ButterCompOrder; break;
     case SlotEffect::OutboardChannel: order = OutboardChannelOrder; break;
     case SlotEffect::Bitcrusher: order = CrusherOrder; break;
@@ -380,7 +382,7 @@ inline int TablePosition(SlotEffect e, int p)
 inline std::array<bool, kMaxDials> FixedPlaces(SlotEffect e)
 {
   std::array<bool, kMaxDials> fixed{};
-  if (e == SlotEffect::NoiseGate || e == SlotEffect::SmoothComp || e == SlotEffect::PunchComp
+  if (e == SlotEffect::NoiseGate || e == SlotEffect::SmoothComp || e == SlotEffect::PunchComp || e == SlotEffect::OptoComp
       || e == SlotEffect::ToneEQ || e == SlotEffect::CutEQ)
     fixed[0] = fixed[1] = fixed[2] = true;
   if (e == SlotEffect::ParametricEQ) fixed[4] = fixed[6] = true;
@@ -590,6 +592,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uButterStyle: return "Silk gives clean stereo leveling. Cream adds asymmetric warmth as compression deepens. Snap catches picks faster with a lighter touch of warmth.";
     case uButterSpeed: return "Turn up for faster attack and recovery. The midpoint balances pick control and sustain.";
     case uButterCompress: return "Lower the threshold and increase the ratio to even out picks and chords. At zero the compression cell is dry.";
+    case uOptoRatio: return "How firmly the optical cell levels above threshold. Lower ratios stay transparent; the wide knee keeps transitions gentle.";
     case uConsoleTreble: case uConsoleMid: case uConsoleBass: return "Band boost or cut in dB on quiet signals. Louder notes add harmonics to boosted bands.";
     case uConsoleTrebleFreq: case uConsoleBassFreq: return "Corner of the broad, first-order band. Mid covers what lies between Bass freq and Treble freq.";
     case uConsoleBassRange: return "Original preserves 300-16000 Hz from earlier states. Classic provides 30-1600 Hz console bass shelf tuning.";
@@ -871,6 +874,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::AIGate: return "Automatic band-by-band hum and hiss reduction. Sensitivity and Reduction balance cleanup with quiet notes; no Learn step.";
     case SlotEffect::SmoothComp: return "Gentle leveling; Attack preserves pick, Makeup restores level.";
     case SlotEffect::PunchComp: return "Firmer compression; slow Attack and parallel Mix retain punch.";
+    case SlotEffect::OptoComp: return "Slow program-dependent optical leveling with a two-stage release: vocals and sustained material sit steady without grabbing transients.";
     case SlotEffect::Limiter: return "Fast peak control; Ceiling and Release set grip and recovery.";
     case SlotEffect::ToneEQ: return "Bass, Mid and Treble shape the tone; the curve shows the combined response.";
     case SlotEffect::CutEQ: return "Low cut and High cut trim rumble and fizz; Presence adds bite.";

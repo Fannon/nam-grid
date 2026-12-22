@@ -7,7 +7,7 @@
 void TestCompressorMakeupGain()
 {
   for (double rate : {44100., 48000., 96000., 192000.})
-    for (auto effect : {SlotEffect::SmoothComp, SlotEffect::PunchComp})
+    for (auto effect : {SlotEffect::SmoothComp, SlotEffect::PunchComp, SlotEffect::OptoComp})
       for (double mix : {0., 35., 100.})
       {
         SlotDynamics processor, wet;
@@ -64,6 +64,48 @@ void TestCompressorMakeupGain()
       }
 }
 
+// Optical leveling: slower onset than SmoothComp, a long program-memory
+// release tail after loud material, and steady-state agreement with the
+// wide-knee RMS law shown by the transfer display.
+static void TestOptoCharacter()
+{
+  constexpr int rate = 48000;
+  DynamicsControls c;
+  c.compThreshold = -24.;
+  c.smoothRatio = c.optoRatio = 4.;
+  c.compAttack = 20.;
+  c.compRelease = 120.;
+  c.compMakeup = 0.;
+  c.compMix = 100.;
+
+  auto run = [&](SlotEffect effect, int loudMs, int quietMs, double& at10ms, double& tailAt500ms) {
+    SlotDynamics cell;
+    cell.Reset(rate);
+    at10ms = tailAt500ms = 0.;
+    const int loud = loudMs * rate / 1000, quiet = quietMs * rate / 1000;
+    for (int i = 0; i < loud + quiet; ++i)
+    {
+      const double amp = i < loud ? .5 : .001;
+      double x = amp * std::sin(2. * grid_fx::pi * 1000. * i / rate);
+      cell.Process(&x, 1, effect, c);
+      if (i == rate / 100) at10ms = cell.PeakReduction();
+      if (i == loud + rate / 2) tailAt500ms = cell.PeakReduction();
+    }
+    return cell;
+  };
+
+  double opto10 = 0., optoTail = 0., smooth10 = 0., smoothTail = 0.;
+  run(SlotEffect::SmoothComp, 300, 1000, smooth10, smoothTail);
+  auto converged = run(SlotEffect::OptoComp, 3000, 0, opto10, optoTail);
+  assert(opto10 < smooth10); // scaled slow attack plus slow memory drag
+
+  run(SlotEffect::OptoComp, 300, 1000, opto10, optoTail);
+  assert(optoTail > smoothTail); // dual-release slow tail remembers the loud passage
+
+  const double steady = SlotDynamics::SteadyToneReductionDB(SlotEffect::OptoComp, 20. * std::log10(.5), -24., 4.);
+  assert(std::abs(converged.PeakReduction() - steady) < .1);
+}
+
 // Gain reduction in the first half of a 20 ms attack, at note-off, and
 // 350 ms later. A strong pick passes Punch and a held note charges Smooth.
 static void TestCompressorCharacter()
@@ -111,11 +153,12 @@ static void TestCompressorCharacter()
 
 void TestDynamics()
 {
+  TestOptoCharacter();
   TestCompressorCharacter();
   TestCompressorMakeupGain();
   // Stereo-linked detection: NoiseGate, SmoothComp, PunchComp and AutoSwell must share one
   // max(|L|, |R|) detector so asymmetric L/R levels preserve their exact stereo balance.
-  for (auto effect : {SlotEffect::NoiseGate, SlotEffect::SmoothComp, SlotEffect::PunchComp, SlotEffect::AutoSwell})
+  for (auto effect : {SlotEffect::NoiseGate, SlotEffect::SmoothComp, SlotEffect::PunchComp, SlotEffect::OptoComp, SlotEffect::AutoSwell})
   {
     constexpr double rate = 48000.;
     constexpr int block = 128;

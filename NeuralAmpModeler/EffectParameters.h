@@ -435,6 +435,7 @@ enum UtilityParam
   uHallBassDecay = 418,
   uTapeEchoPan = 419,
   uTapeSpringPan = 420,
+  uOptoRatio = 421,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -668,7 +669,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 46; // 46 Stereo Module, bass decay and Space Tape Echo pans; 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 47; // 47 Opto Compressor; 46 Stereo Module, bass decay and Space Tape Echo pans; 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1108,7 +1109,8 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Room Bass Decay", "Bass decay", 65, 20, 100, .1, "%", 6, false, 1., 46},
    {"Hall Bass Decay", "Bass decay", 90, 20, 100, .1, "%", 0, false, 1., 46},
    {"Tape Echo Pan", "Echo pan", 0, -100, 100, .1, "%", 0, false, 1., 46},
-   {"Tape Spring Pan", "Spring pan", 0, -100, 100, .1, "%", 1, false, 1., 46}}};
+   {"Tape Spring Pan", "Spring pan", 0, -100, 100, .1, "%", 1, false, 1., 46},
+   {"Opto Ratio", "Ratio", 3, 1, 10, .1, ":1", 0, false, 1., 47}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1203,7 +1205,7 @@ inline bool UsesCoupledStereo(SlotEffect e)
   if (IsExpandedDelay(e)) return true;
   switch (e)
   {
-    case SlotEffect::NoiseGate: case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::AutoSwell:
+    case SlotEffect::NoiseGate: case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::OptoComp: case SlotEffect::AutoSwell:
     case SlotEffect::SynthFilter:
     case SlotEffect::Rotary: case SlotEffect::Limiter: case SlotEffect::Octaver:
     case SlotEffect::StereoModule: case SlotEffect::Doubler: case SlotEffect::ReverseDelay: case SlotEffect::DualDelay:
@@ -1298,7 +1300,8 @@ inline bool UsesUtility(SlotEffect e, int p)
       case uGateHysteresis: return e == SlotEffect::NoiseGate;
       case uSmoothRatio: return e == SlotEffect::SmoothComp;
       case uPunchRatio: return e == SlotEffect::PunchComp;
-      case uCompDetectorCut: return e == SlotEffect::SmoothComp || e == SlotEffect::PunchComp;
+      case uOptoRatio: return e == SlotEffect::OptoComp;
+      case uCompDetectorCut: return e == SlotEffect::SmoothComp || e == SlotEffect::PunchComp || e == SlotEffect::OptoComp;
       case uStripInput: return e == SlotEffect::OutboardChannel;
       case uLimiterInput: return e == SlotEffect::Limiter;
       case uChorusDelay: return e == SlotEffect::Chorus;
@@ -1392,6 +1395,8 @@ inline bool UsesUtility(SlotEffect e, int p)
     return p == uCompAttack || p == uCompMix;
   if (e == SlotEffect::PunchComp)
     return p == uPunchAttack || p == uCompMix;
+  if (e == SlotEffect::OptoComp)
+    return p == uCompAttack || p == uCompMix;
   if (e == SlotEffect::SynthFilter)
     return (p >= uFilterCutoff && p <= uFilterEnvelope) || p == uFilterMode;
   if (e == SlotEffect::AutoSwell)

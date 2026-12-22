@@ -1473,7 +1473,7 @@ private:
     switch (effect)
     {
       case SlotEffect::NoiseGate: result = "Threshold, Release, Reduction"; break;
-      case SlotEffect::SmoothComp: case SlotEffect::PunchComp: result = "Threshold, Release, Makeup"; break;
+      case SlotEffect::SmoothComp: case SlotEffect::PunchComp: case SlotEffect::OptoComp: result = "Threshold, Release, Makeup"; break;
       case SlotEffect::ToneEQ: result = "Bass, Mid, Treble"; break;
       case SlotEffect::CutEQ: result = "Low cut, High cut, Presence"; break;
       default: break;

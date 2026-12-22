@@ -5,8 +5,8 @@ pageClass: landing-page
 
 hero:
   name: NAM Grid
-  text: A guitar rig plugin for Neural Amp Modeler captures, cabinet impulse responses and <a href="./modules/">built-in effects</a>.
-  tagline: Free and open source. CLAP and VST3 for Windows, macOS and Linux.
+  text: A zero-added-latency guitar rig plugin for Neural Amp Modeler captures, cabinet impulse responses and <a href="./modules/">built-in effects</a>.
+  tagline: Fast A2 NAM SIMD performance. Free and open source. CLAP and VST3 for Windows, macOS and Linux.
   actions:
     - theme: brand
       text: Download NAM Grid
@@ -16,6 +16,14 @@ hero:
       link: /getting-started
 
 features:
+  - title: Zero added latency
+    details: Every built-in effect and cabinet IR adds no latency, with no lookahead or extra buffering delay. Only a NAM capture that needs sample-rate conversion reports the resampler's own latency.
+    link: /modules/ir-processing
+    linkText: Cabinet IR processing
+  - title: Fast NAM performance
+    details: A2 captures use TONE3000's A2 SIMD engine. At 64-frame buffers they run up to about 10× faster than standard NAM's built-in A2 path on x86-64, about 2× faster on Apple Silicon, and 2.4–3.6× faster on Raspberry Pi 5. Tuned for small 32–64 sample buffers, with no allocations while audio runs.
+    link: https://github.com/tone-3000/nam-a2-engine/blob/69e58b70d9c1bbc76befe88be1ecf23bf3603db3/bench/results/README.md
+    linkText: Benchmark results
   - title: Two lanes, in series or parallel
     details: "Sixteen slots in four rows: Pre, lanes A and B, and Post. Run A and B one after the other, or side by side with a blend knob between them. Any slot can hold a capture, a cabinet IR or an effect."
     link: /grid

@@ -8,7 +8,7 @@ const rewrites: Record<string, string> = { 'modules/README.md': 'modules/index.m
 export default defineConfig({
   title: 'NAM Grid',
   description:
-    'Open-source guitar rig in one CLAP/VST3 plugin: NAM captures, cab IRs and effects on a 16-slot grid',
+    'Open-source, zero-added-latency guitar rig in one CLAP/VST3 plugin: fast A2 NAM SIMD, cab IRs and effects on a 16-slot grid',
   base: '/nam-grid/',
   // Match the plugin on first visit; readers can switch to light.
   appearance: { initialValue: 'dark' },

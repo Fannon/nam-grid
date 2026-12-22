@@ -1,9 +1,10 @@
 # NAM Grid
 
-An open-source guitar rig in one **CLAP / VST3 plugin**. Combine
-[Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin) captures,
-cabinet impulse responses and built-in effects, then route the lanes in sequence or blend them in parallel
-for anything from a simple amp sound to layered ambient textures.
+An open-source, **zero-added-latency guitar rig in one CLAP / VST3 plugin**.
+Combine [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerPlugin)
+captures, cabinet impulse responses and built-in effects, then route the lanes
+in sequence or blend them in parallel for anything from a simple amp sound to
+layered ambient textures. Fast A2 NAM playback, tuned for small audio buffers.
 
 > **Beta release:** NAM Grid is a beta (0.x) release. Preset and automation stability are goals, but we reserve the option to improve sound quality or performance in ways that may change the sonic results of existing projects and presets.
 
@@ -31,6 +32,17 @@ changes and tested the results, supported by an extensive automated test suite.
 
 ## Why NAM Grid
 
+- **Zero added latency:** every built-in effect and cabinet IR adds no latency.
+  There is no lookahead or extra buffering delay, including the drives, reverbs,
+  EQs and dynamics. Only a NAM capture that needs sample-rate conversion
+  reports the resampler's own latency.
+- **Fast NAM performance:** A2 captures use TONE3000's A2 SIMD engine.
+  At 64-frame buffers it is up to **about 10× faster than standard NAM's
+  built-in A2 path on x86-64**, **about 2× faster on Apple Silicon**, and
+  **2.4–3.6× faster on Raspberry Pi 5**. Tuned for small 32–64 sample buffers,
+  with no allocations while audio runs.
+  [Benchmark results](https://github.com/tone-3000/nam-a2-engine/blob/69e58b70d9c1bbc76befe88be1ecf23bf3603db3/bench/results/README.md)
+  list each machine and both A2 models.
 - **[A free grid instead of a fixed chain](https://fannon.github.io/nam-grid/grid):** 16 slots in four rows
   (Pre, lanes A and B, Post). New rigs run A then B; switch to parallel to blend them. Any slot takes any module, so you can run
   several NAM captures, cabinet IRs or the same effect more than once, and blend the
@@ -42,10 +54,6 @@ changes and tested the results, supported by an extensive automated test suite.
 - **[Visualizations that explain each effect](https://fannon.github.io/nam-grid/ui#displays-and-meters):** curves,
   live spectra and measured responses show what every control does, and level meters
   in each display footer compare the module's input and output.
-- **Built for low latency:** zero added latency for most effects and all cabinet IRs.
-  Pedal Drive antialiases with minimum-phase filters, so it adds no latency. Cabinet IRs switch
-  between direct and FFT convolution automatically, and the DSP is tuned for small
-  buffers with no allocation on the audio thread.
 - **[Browse while you listen](https://fannon.github.io/nam-grid/browser):** audition modules, captures and IRs in
   a slot before keeping them, and save complete rigs as `.ngrid` presets.
   Use [factory module presets](docs/presets.md#module-presets) to find starting points for individual effects.

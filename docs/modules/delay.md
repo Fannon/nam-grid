@@ -15,7 +15,7 @@ Settings' **Keep dry level** toggle applies to every delay and reverb in the rig
 | [Reverse Delay](#reverse-delay) | Plays each window backwards; Time sets its length. |
 | [Dual Delay](#dual-delay) | Two delays; Time ratio sets the second rhythm. |
 | [Diffused Delay](#diffused-delay) | Repeats smear into stereo clouds as Diffusion rises. |
-| [Space Tape Echo](#space-tape-echo) | Three tape heads with a spring reverb fed in parallel. |
+| [Space Tape Echo](#space-tape-echo) | Three tape heads with a selectable Spring, Plate, Hall or Space reverb fed in parallel. |
 | [Bucket Brigade](#bucket-brigade) | Companded analog repeats with bandwidth that narrows at slower clock speeds. |
 | [Pitch Delay](#pitch-delay) | Blend ordinary echoes with repeats that climb or fall in musical intervals. |
 | [Feedback FX Delay](#feedback-fx-delay) | A filter, phaser, tremolo or ring modulator changes each repeat before it feeds back. |
@@ -37,7 +37,7 @@ then adjust Mix in the rig. These recipes assume an insert after the amp.
 | Reverse Delay | Short reverse texture | A short capture window and modest mix under your dry attack; Reverse half notes gives longer reversed phrases. |
 | Dual Delay | Tight stereo double | Two short taps with no feedback, for light width; Quarter and dotted eighth gives an interlocking rhythm instead. |
 | Diffused Delay | Gentle pad echoes | Moderate feedback and diffusion soften sustained notes; Echo into cloud is the longer, more diffuse alternative. Oil can echo gives short, dark, wobbling repeats in the manner of oil-can echo units. |
-| Space Tape Echo | Short and long heads | Light spring behind triplet and quarter-note taps; try Worn twin-head trail for darker, less stable repeats. |
+| Space Tape Echo | Short and long heads | Light spring behind triplet and quarter-note taps; try Worn twin-head trail for darker, less stable repeats, or switch Reverb to Plate, Hall or Space. |
 | Bucket Brigade | Short chorus double | Modulated doubling with almost no feedback; Compact slap leaves more room between the dry note and its repeat. |
 | Pitch Delay | Descending fourths | Dotted-eighth echoes step down in fourths with each shifted pass. |
 | Feedback FX Delay | Tremolo slap | A short repeat with amp-like volume modulation. |
@@ -288,9 +288,9 @@ the repeats and their feedback while the dry signal continues.
 
 ![Space Tape Echo editor](../screenshots/modules/space-tape-echo.png)
 
-Three tape heads with a spring reverb fed in parallel.
+Three tape heads with a selectable reverb fed in parallel. **Spring** is the default and keeps the original warm tank; **Plate**, **Hall** and **Space** reuse the existing reverb engines voiced to sit behind the tape repeats.
 
-Echo pan and Spring pan move the wet returns independently and preserve the mono sum. The dry sound and feedback stay in place. Hard panning can raise one channel's peak. Try **Split slap and spring**.
+Echo pan and Reverb pan move the wet returns independently and preserve the mono sum. The dry sound and feedback stay in place. Hard panning can raise one channel's peak. Try **Split slap and spring**.
 
 | Control | Range | Start | What it does |
 | --- | --- | --- | --- |
@@ -300,21 +300,23 @@ Echo pan and Spring pan move the wet returns independently and preserve the mono
 | **Saturation** | 0–100% | 22% | Drive into the tape. Louder playing compresses smoothly towards a lower ceiling; Modulation controls the wow and flutter separately. |
 | **Output** | -18 to +6 dB | 0 dB | Final level. Match bypass volume when comparing tones. |
 | **Modulation** | 0–100% | 25% | Wow and flutter on the repeats. Their speed follows the tape speed. |
-| **Spring** | 0–100% | 20% | Level of the spring reverb fed from your playing in parallel with the tape. At zero the spring rings out, then stops using CPU. |
+| **Reverb** | 0–100% | 20% | Level of the selected reverb fed from your playing in parallel with the tape. At zero the reverb rings out, then stops using CPU. |
 | **Echo pan** | -100 to +100% | 0% | Position repeats from left to right. At zero they keep their original stereo image. |
-| **Spring pan** | -100 to +100% | 0% | Position the spring from left to right. At zero it keeps its original stereo image. |
+| **Reverb pan** | -100 to +100% | 0% | Position the reverb from left to right. At zero it keeps its original stereo image. |
 | **Mix** | 0–100% | 25% | Dry/wet balance, or wet level with Settings' **Keep dry level** on. |
 
 In the header:
 
-- **Mode** (Head 1, Head 2, Head 3, Heads 1 + 2, Heads 1 + 3, Heads 2 + 3, All heads, Spring only; starts at Heads 1 + 3) Which heads sound. The enabled heads all feed back. **Spring only** plays the spring reverb without echoes, like the RE-201's reverb-only setting.
+- **Reverb** (Spring, Plate, Hall, Space; starts at Spring) Selects the parallel reverb. Changing it crossfades over 20 ms; the old tail clears, and older rigs load with Spring unchanged.
+- **Mode** (Head 1, Head 2, Head 3, Heads 1 + 2, Heads 1 + 3, Heads 2 + 3, All heads, Reverb only; starts at Heads 1 + 3) Which heads sound. The enabled heads all feed back. **Reverb only** plays the selected reverb without echoes, like the RE-201's reverb-only setting.
 - **Tempo sync** locks Time to your DAW tempo; **Division** then sets it in note values. With a quarter-note division, the heads play eighth-note triplets.
 
 Try **Three-head dub** for rhythmic feedback, **Slap and spring** for a
-short echo with more spring, or **Runaway dub** for repeats that keep
+short echo with more spring, **Bright plate slap** and **Hall spaced echoes** for
+different ambience, or **Runaway dub** for repeats that keep
 building until you lower Feedback.
 
-**Display:** Numbered badges mark the three heads at one, two and three thirds of Time: head 1 teal, head 2 cyan, head 3 blue, and hollow when the Mode leaves them silent. Each repeat is drawn in the colour of the head that plays it, so with Head 1 alone its repeats at two and three thirds of Time stay teal. Each badge sits over its head's first arrival, the time marks give the scale, and a purple guide sketches the spring decay. The title estimates the full-speed tape head's maximum pitch motion.
+**Display:** Numbered badges mark the three heads at one, two and three thirds of Time: head 1 teal, head 2 cyan, head 3 blue, and hollow when the Mode leaves them silent. Each repeat is drawn in the colour of the head that plays it, so with Head 1 alone its repeats at two and three thirds of Time stay teal. Each badge sits over its head's first arrival, the time marks give the scale, and a purple guide sketches the selected reverb's decay. The title estimates the full-speed tape head's maximum pitch motion.
 
 ## Bucket Brigade
 

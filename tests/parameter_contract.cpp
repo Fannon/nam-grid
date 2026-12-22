@@ -180,6 +180,10 @@ static_assert(!IsAlgorithmMode(uTapeWow) && !IsAlgorithmMode(uTapeFlutter));
 static_assert(static_cast<int>(SlotEffect::StereoModule) == 75);
 static_assert(SlotUtilityParam(0, uStereoFrequency) == 6961 && SlotUtilityParam(15, uTapeSpringPan) == 7120);
 static_assert(kEffectParameters[uStereoFrequency].introducedIn == 46 && kEffectParameters[uTapeSpringPan].introducedIn == 46);
+// Space Tape Echo reverb type (schema 48) appends one slot control after Opto Compressor.
+static_assert(SlotUtilityParam(0, uOptoRatio) == 7121 && SlotUtilityParam(15, uOptoRatio) == 7136);
+static_assert(SlotUtilityParam(0, uEchoReverb) == 7137 && SlotUtilityParam(15, uEchoReverb) == 7152);
+static_assert(kEffectParameters[uEchoReverb].introducedIn == 48 && IsAlgorithmMode(uEchoReverb));
 
 static_assert(SlotUtilityParam(0, uPedalLevelMatch) == 6929 && SlotUtilityParam(15, uRotaryWetOutput) == 6960);
 static_assert(kEffectParameters[uPedalLevelMatch].introducedIn == 45 && kEffectParameters[uRotaryWetOutput].introducedIn == 45);

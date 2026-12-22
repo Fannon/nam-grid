@@ -289,6 +289,17 @@ void TestClicks()
                 check("Juno mode " + std::to_string(from) + " to " + std::to_string(to), nullptr,
                       [&] { rig.Set(parameter_layout::SlotControlIndex(uJunoMode), to); });
               }
+        if (effect == SlotEffect::SpaceTapeEcho)
+          for (int from = 0; from < 4; ++from)
+            for (int to = 0; to < 4; ++to)
+              if (from != to)
+              {
+                rig.Set(parameter_layout::SlotControlIndex(uEchoSpring), 80.);
+                rig.Set(parameter_layout::SlotControlIndex(uEchoReverb), from);
+                settled = rig.Render(.6);
+                check("reverb type " + std::to_string(from) + " to " + std::to_string(to), nullptr,
+                      [&] { rig.Set(parameter_layout::SlotControlIndex(uEchoReverb), to); });
+              }
         if (IsTrailEffect(effect))
         {
           // After the control sweep, so the events above keep their history. A ringing tail

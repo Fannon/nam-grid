@@ -1163,6 +1163,11 @@ inline const Preset spaceTapeEcho[]{
     {U(uDelayTone), 6000}, {U(uDelayCharacter), 22}, {U(uDelayMotion), 10}, {U(uDelayMix), 22}}},
   {"Split slap and spring", {{U(uSpaceHeads), 0.}, {U(uDelayTime), 315.}, {U(uDelayFeedback), 18.},
     {U(uEchoSpring), 48.}, {U(uTapeEchoPan), -66.}, {U(uTapeSpringPan), 72.}, {U(uDelayMix), 22.}}},
+  {"Bright plate slap", {{U(uEchoReverb), 1.}, {U(uSpaceHeads), 0.}, {U(uDelayTime), 300.}, {U(uDelayFeedback), 15.},
+    {U(uDelayTone), 7000.}, {U(uDelayMotion), 6.}, {U(uDelayCharacter), 10.}, {U(uEchoSpring), 30.}, {U(uDelayMix), 20.}}},
+  {"Hall spaced echoes", {{U(uEchoReverb), 2.}, {U(uSpaceHeads), 4.}, {U(uDelayTime), 450.}, {U(uDelayFeedback), 30.},
+    {U(uDelayTone), 6000.}, {U(uDelayMotion), 10.}, {U(uDelayCharacter), 18.}, {U(uEchoSpring), 30.}, {U(uDelayMix), 23.}}},
+  {"Space reverb only", {{U(uEchoReverb), 3.}, {U(uSpaceHeads), 7.}, {U(uEchoSpring), 50.}, {U(uDelayMix), 27.}}},
 };
 inline const Preset bucketBrigade[]{
   {"Compact slap", {{U(uBBDVoice), 0}, {U(uDelayTime), 123}, {U(uDelayMotion), 0}, {U(uDelayFeedback), 18}, {U(uDelayMix), 18}}},

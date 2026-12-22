@@ -81,7 +81,7 @@ inline std::array<Trace, 3> TapeRepeatsByHead(int mode, double feedback, double 
   std::array<int, 3> delay{};
   for (int head = 0; head < 3; ++head) delay[head] = DelayBin(time * HeadFraction(head), horizon);
   const int count = std::popcount(spaceHeads[mode]);
-  if (count == 0) return wet; // Spring only.
+  if (count == 0) return wet; // Reverb only.
   const double headGain = 1. / std::sqrt(static_cast<double>(count));
   send[0] = 1.;
   for (int bin = 1; bin < bins; ++bin)

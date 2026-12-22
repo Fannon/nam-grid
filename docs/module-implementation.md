@@ -82,7 +82,7 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
 ## DSP character and sources
 
 - **Stereo Module** ([SlotStereoModule.h](../NeuralAmpModeler/SlotStereoModule.h)) uses original DSP inspired by the band-selective widening in [Riverflux Spatial EQ](https://riverfluxaudio.com/spatialeq). The mid and side signals each pass through a high-pass and a unity-peak band-pass using the shared trapezoidal state-variable filter. Depth blends two sets of four fixed mid taps. Width scales those reflections and the selected side band. Mix adds the resulting change with opposite signs to left and right, preserving the mono sum and adding no reported latency. Tap memory is allocated during preparation. The longest reflection is 32.3 ms and the bypass drain allows 250 ms for filter settling.
-- **Room and Hall** use Bass decay to set the low-band decay ratio below 200 Hz, bounded at unity to keep the feedback shelves contractive. Space Tape Echo pans its echo and spring returns after feedback by transferring signal between channels, preserving their sum. The [Relic](https://riverfluxaudio.com/relic) reverb and echo controls informed these features. The Passive body recipe approximates the broad low boost and mid dip of a passive program EQ using the existing shelf and bell.
+- **Room and Hall** use Bass decay to set the low-band decay ratio below 200 Hz, bounded at unity to keep the feedback shelves contractive. Space Tape Echo pans its echo and reverb returns after feedback by transferring signal between channels, preserving their sum. Its Spring, Plate, Hall and Space choices reuse the existing Spring tank, Dense Plate, Hall FDN and Space engines with fixed parallel voicings; switching crossfades and clears the incoming engine. The [Relic](https://riverfluxaudio.com/relic) reverb and echo controls informed these features. The Passive body recipe approximates the broad low boost and mid dip of a passive program EQ using the existing shelf and bell.
 
 - **Delays** ([SlotTimeEffects.h](../NeuralAmpModeler/SlotTimeEffects.h)) are original MIT
   implementations: fractional delay with bounded filtered feedback (0–82%), 5–4000 ms with a
@@ -108,9 +108,9 @@ uses the small-signal response. Filter mode changes fade over 5 ms.
   smooth, repeatable low-frequency drift (see [Downing and Terjesen, section 3](https://hajim.rochester.edu/ece/sites/zduan/teaching/ece472/projects/2016/Downing_Terjesen_paper.pdf)).
   Tape speed sets tone, wow rate and a loop low cut (110 Hz at
   420 ms) that also thins the first repeat. Feedback is unchanged up to 60% and then rises to a
-  loop gain of 1.25 at 82%, so the soft limiter bounds self-oscillation. At Spring 0% the tank
-  stops listening, rings out in silence for 4 s and then parks, so it costs no CPU and
-  resumes from a silent tank. Its three tap
+  loop gain of 1.25 at 82%, so the soft limiter bounds self-oscillation. At Reverb 0% the selected
+  tank stops listening, rings out in silence (4–9 s depending on the reverb), then parks, so it
+  costs no CPU and resumes from a silent tank. Its three tap
   positions and parallel routing follow the [RE-201 manual](https://cdn.roland.com/assets/media/pdf/RE-201_OM.pdf).
   Bucket Brigade has clock-dependent bandwidth, quadrature stereo modulation,
   smooth self-oscillation above 65% Feedback (rising to 1.22 at 82% bounded by the

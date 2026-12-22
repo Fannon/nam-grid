@@ -79,6 +79,9 @@ inline const char* ChoiceDescription(int p, int mode)
     "Original 25 ms matched-grain pitch shift",
     "Shorter grain window that defers splices across pick transients",
     "Longer polyphonic overlap with wide-search crossfades for chords"};
+  static constexpr const char* echoReverb[]{
+    "Original warm spring tank", "Bright, dense plate tail",
+    "Wide, longer hall", "Vast ambient space wash"};
   std::span<const char* const> descriptions;
   switch (p)
   {
@@ -103,6 +106,7 @@ inline const char* ChoiceDescription(int p, int mode)
     case uShiftMode: descriptions = shiftMode; break;
     case uVibratoRetrigger: descriptions = vibratoRetrigger; break;
     case uPitchMode: descriptions = pitchMode; break;
+    case uEchoReverb: descriptions = echoReverb; break;
     default: break;
   }
   return mode >= 0 && mode < static_cast<int>(descriptions.size()) ? descriptions[mode] : "";
@@ -198,6 +202,8 @@ inline HeaderArea HeaderBounds(SlotEffect e, int p)
   if (p == uEchoRateSync || p == uGranulatorFreeze) return {tempoLeft - 112.f, tempoLeft - 8.f};
   if (p == uDelayTimeChange) return {tempoLeft - 160.f, tempoLeft - 10.f};
   if (p == uVibeVoicing) return {tempoLeft - 130.f, tempoLeft - 10.f};
+  // Space Tape Echo keeps its reverb selector left of Tempo sync and its tape-head Mode on the right.
+  if (e == SlotEffect::SpaceTapeEcho && p == uEchoReverb) return {tempoLeft - 160.f, tempoLeft - 10.f};
   // Digital Delay's Voice shares the right side with a narrower Ping-pong.
   if (e == SlotEffect::DigitalDelay && p == uDelayPingPong) return {static_cast<float>(modeLeft), modeLeft + 76.f};
   if (p == uDigitalDelayVoice) return {modeLeft + 80.f, parameterRight};
@@ -504,7 +510,7 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uReverseFeedback: return "Returns reversed playback into the next capture, creating repeating reversed phrases.";
     case uRoomBassDecay: case uHallBassDecay: return "Tail time below 200 Hz as a percentage of Decay. Turn down to clear bass between chords.";
     case uTapeEchoPan: return "Place tape repeats left or right without changing the feedback loop. Zero keeps the original stereo image.";
-    case uTapeSpringPan: return "Place the spring return independently of the echoes. Zero keeps the original stereo image.";
+    case uTapeSpringPan: return "Place the selected reverb return independently of the echoes. Zero keeps the original stereo image.";
     case uStereoFrequency: return "Center frequency of the band that feeds the stereo reflections.";
     case uStereoBandwidth: return "Width of the selected frequency band in octaves. Raise it to include more of the guitar.";
     case uStereoWidth: return "Adjust the selected band's stereo spread. At 100% the original sides stay intact and reflections add width.";
@@ -642,14 +648,15 @@ inline const char* Help(SlotEffect e, int p, int mode = -1)
     case uSwellRise: return "Fade-in time after the input crosses threshold; longer settings soften the pick attack.";
     case uSwellThreshold: return "Input level that triggers a swell. Set below quiet notes but above background noise.";
     case uSwellRelease: return "How quickly the swell closes after the input falls below threshold.";
-    case uSpaceHeads: return "Which of the three evenly spaced tape heads play; all enabled heads feed back. Spring only plays the spring reverb without echoes.";
+    case uSpaceHeads: return "Which of the three evenly spaced tape heads play; all enabled heads feed back. Reverb only plays the selected reverb without echoes.";
+    case uEchoReverb: return "Parallel reverb behind the tape. Spring keeps the original warm tank; Plate, Hall and Space use the existing reverb engines voiced to sit behind the echoes.";
     case uBBDVoice: return "Compact is dark; Chorus and Vibrato animate repeats; Clear opens the bandwidth; Driven adds grit.";
     case uPitchDelayMode: return "Forward shifts the repeats. Reverse plays shifted slices backwards. Stereo Octaves shifts the sides in opposite directions.";
     case uFeedbackFX: return "Sweep, Phaser, Tremolo and Ring change the repeats each time they circulate.";
     case uPatternFeedback: return "Repeat returns tap 4. Swell and Drum return the audible tap mix. Matrix scatters between four independent loops.";
     case uDigitalDelayVoice: return "Converter in the feedback loop. Rack samples at 12 bits and 24 kHz; Lo-fi at 8 bits and 12 kHz. Each repeat degrades further.";
     case uGrainDelayMode: return "Scatter varies where grains start. Reverse plays grains backwards. Glitch periodically repeats a small fragment. Shimmer adds an octave to every repeat, so the echoes climb and blur into a wash.";
-    case uEchoSpring: return "Level of the spring reverb fed from your playing in parallel with the tape. Zero removes the spring from the mix.";
+    case uEchoSpring: return "Level of the selected reverb fed from your playing in parallel with the tape. Zero removes the reverb from the mix.";
     case uEchoRate: return e == SlotEffect::FeedbackFXDelay ? "Speed of the feedback effect. With Rate sync on, this is cycles per beat."
                                                           : "Base speed of pitch modulation. Vibrato multiplies it by four.";
     case uEchoDepth: return "How strongly the selected effect changes the echoes.";
@@ -902,7 +909,7 @@ inline const char* Sound(SlotEffect e)
     case SlotEffect::GalacticSpace: return "Expansive ambient space reverb with deep stereo bloom and a wide, modulated cavern tail. Replace sets decay length and how fast new notes clear the wash.";
     case SlotEffect::CosmicEcho: return "Valhalla Supermassive-inspired; Warp spreads echoes into a wash, Density then thickens it.";
     case SlotEffect::MultiHeadDelay: return "Eight tape-head patterns; Time sets the last head.";
-    case SlotEffect::SpaceTapeEcho: return "Three-head tape echo with a spring reverb fed in parallel.";
+    case SlotEffect::SpaceTapeEcho: return "Three-head tape echo with a Spring, Plate, Hall or Space reverb fed in parallel.";
     case SlotEffect::BucketBrigade: return "Clock-dependent bandwidth, companding and five BBD voices, from dark slapback to modulated echoes.";
     case SlotEffect::PitchDelay: return "Blend normal and pitched echoes. Feedback builds new intervals on successive repeats.";
     case SlotEffect::FeedbackFXDelay: return "Send each repeat back through a filter, phaser, tremolo or ring modulator.";

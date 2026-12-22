@@ -3,7 +3,7 @@
 #include <bit>
 #include "DelayGrainLaunch.h"
 #include "SpaceTapeTransport.h"
-#include "SlotGuitarEffects.h"
+#include "TapeEchoReverb.h"
 #include "SlotPitchShift.h"
 
 // Original NAM Grid MIT delay designs. The tape recorder uses the attributed
@@ -248,13 +248,11 @@ public:
     }
     if (effect == SlotEffect::SpaceTapeEcho)
     {
-      mSpring.Reset(rate);
-      mSpringInput[0].assign(block, 0.);
-      mSpringInput[1].assign(block, 0.);
+      mTapeReverb = std::make_unique<TapeEchoReverb>();
+      mTapeReverb->Reset(rate, block);
     }
-    // A fresh tank is silent, so a Spring that starts at 0% never runs.
-    mSpringDrain = static_cast<int64_t>(4. * rate);
-    mSpringIdle = mSpringDrain;
+    else
+      mTapeReverb.reset();
     if (effect == SlotEffect::PitchDelay)
     {
       mPitch.Reset(rate);
@@ -308,28 +306,12 @@ public:
     const bool fx = mEffect == SlotEffect::FeedbackFXDelay;
     const bool pattern = mEffect == SlotEffect::PatternDelay;
     const int channels = right ? 2 : 1;
-    // Reuse the classic spring as a wet-only parallel path. Its input comes
+    // Reuse the selected reverb as a wet-only parallel path. Its input comes
     // from the original playing, independently of echo head selection. At 0%
-    // the spring stops listening, rings out in silence (over -150 dB at its
-    // 1.55 s decay), then parks. Raised again, it resumes from a silent tank.
-    const bool listening = tape && c.DelayOption(uEchoSpring) > 0.;
-    if (listening) mSpringIdle = 0;
-    const bool spring = tape && mSpringIdle < mSpringDrain;
-    if (spring)
-    {
-      if (listening)
-      {
-        std::copy_n(left, frames, mSpringInput[0].data());
-        if (right) std::copy_n(right, frames, mSpringInput[1].data());
-      }
-      else
-      {
-        std::fill_n(mSpringInput[0].data(), frames, 0.);
-        if (right) std::fill_n(mSpringInput[1].data(), frames, 0.);
-        mSpringIdle += frames;
-      }
-      mSpring.Process(mSpringInput[0].data(), right ? mSpringInput[1].data() : nullptr, frames, mSpringControls);
-    }
+    // it stops listening, rings out silently, then parks to save CPU.
+    if (tape)
+      mTapeReverb->Process(left, right, frames, static_cast<int>(c.extra.echoReverb),
+                           c.DelayOption(uEchoSpring));
     for (int i = 0; i < frames; ++i)
     {
       const auto& v = mControls.Tick();
@@ -587,21 +569,23 @@ public:
           r += transfer;
         };
         place(wet[0], wet[1], pan[0]);
-        if (spring) place(mSpringInput[0][i], mSpringInput[1][i], pan[1]);
+        auto& reverbLeft = mTapeReverb->Wet(0);
+        auto& reverbRight = mTapeReverb->Wet(1);
+        place(reverbLeft[i], reverbRight[i], pan[1]);
       }
       const double mix = v[4] * .01;
       const double output = mOutput(extra[1] * .05, [](double x) { return std::pow(10., x); });
       for (int ch = 0; ch < channels; ++ch)
       {
         double sample = wet[ch] * mModeGain;
-        if (spring) sample += option(uEchoSpring) * .01 * mSpringInput[ch][i];
+        if (tape) sample += option(uEchoSpring) * .01 * mTapeReverb->Wet(ch)[i];
         (ch ? right[i] : left[i]) = mMix.Apply((dry[ch] + mix * (sample - dry[ch])) * output, dry[ch], mix, output);
       }
     }
   }
 
-  // Test hook: whether the parallel spring still processes audio.
-  bool SpringRunning() const { return mSpringIdle < mSpringDrain; }
+  // Test hook: whether the parallel reverb still processes audio.
+  bool ReverbRunning() const { return mTapeReverb && mTapeReverb->Running(); }
 
 private:
   struct Channel
@@ -616,13 +600,6 @@ private:
     double tone = 0., low = 0., dc = 0., inBand = 0., recordBand = 0., compress = 0., expand = 0.;
     double sweepIc1 = 0., sweepIc2 = 0., phaserFeedback = 0.;
   };
-  const UtilityControls mSpringControls = [] {
-    UtilityControls controls;
-    controls.spring = {1.55, 0., 48., 100., 0.};
-    controls.reverb[2] = 4700.;
-    return controls;
-  }();
-
   double Envelope(double x, double& state) const
   {
     const double peak = std::abs(x);
@@ -729,8 +706,7 @@ private:
   inline static constexpr double kShimmerDiffusion[2][4]{{.0047, .0073, .0113, .0171}, {.0053, .0079, .0107, .0163}};
   SlotEffect mEffect = SlotEffect::SpaceTapeEcho;
   std::array<Channel, 2> mChannel;
-  SlotSpring mSpring;
-  std::array<std::vector<double>, 2> mSpringInput;
+  std::unique_ptr<TapeEchoReverb> mTapeReverb;
   pitch_shift::Grains mPitch, mRightPitch;
   expanded_delay::Slices mSlices;
   grid_fx::SmoothControls<5> mControls;
@@ -747,5 +723,4 @@ private:
   double mPhase = 0.;
   double mPitchGain = 0., mRatio = 1., mDrumMotion = 0., mLayerGain = 1.;
   int mMode = -1, mCounter = 0, mPitchHold = 0, mLayerHold = 0;
-  int64_t mSpringIdle = 0, mSpringDrain = 0;
 };

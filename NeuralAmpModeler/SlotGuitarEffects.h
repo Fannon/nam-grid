@@ -549,6 +549,13 @@ public:
         right[i] = mMixLaw.Apply(((1. - mix) * dry[1] + mix * (mid - side)) * output, dry[1], mix, output);
     }
   }
+  void Clear()
+  {
+    ClearClassic();
+    mChirp.Clear();
+    for (auto& line : mPredelay) line.Clear();
+    mInputLow = {}; mDrivePrev = {}; mDriveLogCosh = {}; mTankWeight = 0.; mFirstTank = true;
+  }
   bool ReadsFit() const { return mChirp.ReadsFit(); }
 
 private:

@@ -209,6 +209,7 @@ void VisitSlotControls(C& c, Visit&& visit)
   u(uRoomBassDecay, t.extra.roomBassDecay);
   u(uHallBassDecay, t.extra.hallBassDecay);
   family(uTapeEchoPan, t.extra.tapePan);
+  u(uEchoReverb, t.extra.echoReverb);
   family(uStereoFrequency, t.extra.stereo);
   u(uSpringPredelay, t.extra.springPredelay);
   u(uFreezeAttack, t.extra.freezeAttack);

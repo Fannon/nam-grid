@@ -64,6 +64,12 @@ public:
       mHighRatio[ch] = std::pow(mGain[ch], 1. / kHighDecayRatio - 1.);
     }
   }
+  void Clear()
+  {
+    for (auto& bank : mDiffusion) for (auto& line : bank) line.Clear();
+    for (auto& line : mLoop) line.Clear();
+    mBass = {}; mTreble = {}; mFade = 1.;
+  }
   Stereo Tick(Stereo in, double live = 1.)
   {
     // A Size change moves all 40 diffuser taps together. Coalesce changes
@@ -257,6 +263,13 @@ public:
   }
   bool Clipped() const
   { for (const auto& a : mInput) if (a.Clipped()) return true; for (const auto& a : mTank) if (a.Clipped()) return true; return false; }
+  void Clear()
+  {
+    for (auto& stage : mInput) stage.Clear();
+    for (auto& stage : mTank) stage.Clear();
+    for (auto& line : mLong) line.Clear();
+    mLow = {}; mFeedback = {}; mPhase = 0.;
+  }
 private:
   double DelaySamples(double seconds, double size) const
   {
@@ -363,6 +376,13 @@ public:
     for (const auto& a : mEarly) if (a.Clipped()) return true;
     for (const auto& a : mLate) if (a.Clipped()) return true;
     return mLong[0].Clipped() || mLong[1].Clipped();
+  }
+  void Clear()
+  {
+    for (auto& stage : mEarly) stage.Clear();
+    for (auto& stage : mLate) stage.Clear();
+    for (auto& line : mLong) line.Clear();
+    mFeedback = {}; mLow = {}; mPhase = 0.;
   }
 private:
   static constexpr double kOutput = 1.9, kHighDecayRatio = .35;

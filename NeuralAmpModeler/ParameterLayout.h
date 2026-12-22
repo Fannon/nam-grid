@@ -90,8 +90,9 @@ struct Segment
 // {0, 2}: Pedal Drive Level match and Rotary Wet output (schema 45).
 // {0, 10}: Stereo Module, Room/Hall bass decay and Space Tape Echo pans (schema 46).
 // {0, 1}: Opto Compressor ratio (schema 47).
+// {0, 1}: Space Tape Echo reverb type (schema 48).
 // Reserved schema 21 adds no controls.
-inline constexpr Segment segments[]{{83, 217}, {0, 9}, {0, 4}, {24, 0}, {0, 6}, {0, 37}, {1, 0}, {1, 0}, {0, 1}, {0, 6}, {0, 1}, {0, 1}, {0, 8}, {0, 6}, {0, 1}, {0, 11}, {0, 9}, {0, 5}, {1, 0}, {3, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 4}, {0, 9}, {0, 32}, {0, 10}, {0, 1}, {0, 15}, {0, 3}, {0, 2}, {0, 3}, {0, 3}, {0, 3}, {0, 4}, {0, 2}, {0, 7}, {0, 2}, {0, 2}, {0, 10}, {0, 1}};
+inline constexpr Segment segments[]{{83, 217}, {0, 9}, {0, 4}, {24, 0}, {0, 6}, {0, 37}, {1, 0}, {1, 0}, {0, 1}, {0, 6}, {0, 1}, {0, 1}, {0, 8}, {0, 6}, {0, 1}, {0, 11}, {0, 9}, {0, 5}, {1, 0}, {3, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 4}, {0, 9}, {0, 32}, {0, 10}, {0, 1}, {0, 15}, {0, 3}, {0, 2}, {0, 3}, {0, 3}, {0, 3}, {0, 4}, {0, 2}, {0, 7}, {0, 2}, {0, 2}, {0, 10}, {0, 1}, {0, 1}};
 inline constexpr Segment released[]{{83, 216}}; // The 0.1.0 baseline layout
 
 constexpr int GlobalID(std::span<const Segment> table, int index)

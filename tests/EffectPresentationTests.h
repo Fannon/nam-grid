@@ -49,6 +49,11 @@ void TestEffectPresentation()
   }
   assert(effect_presentation::Position(SlotEffect::SpaceTapeEcho, uTapeEchoPan) == 6);
   assert(effect_presentation::Position(SlotEffect::SpaceTapeEcho, uTapeSpringPan) == 7);
+  assert(effect_presentation::HeaderControl(uEchoReverb));
+  assert(SlotDefaultValues(SlotEffect::SpaceTapeEcho)[17 + uEchoReverb] == 0.);
+  assert(std::strcmp(effect_presentation::Label(SlotEffect::SpaceTapeEcho, uEchoSpring), "Reverb") == 0);
+  assert(std::strcmp(effect_presentation::Label(SlotEffect::SpaceTapeEcho, uTapeSpringPan), "Reverb pan") == 0);
+  assert(std::strcmp(effect_presentation::ChoiceDescription(uEchoReverb, 0), "") != 0);
   assert(effect_presentation::Position(SlotEffect::ParametricEQ, uEQOutput) == 8);
   assert(effect_presentation::ReplacedControl(SlotEffect::ConsoleEQ, uConsoleBassLowFreq) == uConsoleBassFreq);
   assert(effect_presentation::ModeVisible(SlotEffect::ConsoleEQ, uConsoleBassFreq, 0)

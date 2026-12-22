@@ -10,10 +10,14 @@ using E = SlotEffect;
 using Audio = std::array<std::vector<double>, 2>;
 
 inline void Option(UtilityControls& controls, int parameter, double value)
-{ controls.expandedDelay[parameter - uSpaceHeads] = value; }
+{
+  if (parameter == uEchoReverb) controls.extra.echoReverb = static_cast<int>(value);
+  else controls.expandedDelay[parameter - uSpaceHeads] = value;
+}
 
+template<class Automate = void (*)(UtilityControls&, int)>
 inline Audio Render(E effect, UtilityControls controls, double rate, int block, const Audio& source,
-                    void (*automate)(UtilityControls&, int) = nullptr)
+                    Automate automate = nullptr)
 {
   SlotExpandedDelay delay;
   delay.Reset(rate, block, effect);
@@ -22,7 +26,12 @@ inline Audio Render(E effect, UtilityControls controls, double rate, int block, 
   tracking = true;
   for (int first = 0, frames = static_cast<int>(source[0].size()); first < frames; first += block)
   {
-    if (automate) automate(controls, first);
+    if constexpr (requires { static_cast<bool>(automate); })
+    {
+      if (automate) automate(controls, first);
+    }
+    else
+      automate(controls, first);
     delay.Process(result[0].data() + first, result[1].data() + first, std::min(block, frames - first), controls, false);
   }
   tracking = false;
@@ -340,12 +349,12 @@ void TestExpandedDelays()
       }
       return peak;
     };
-    assert(run(.5, true) == 0. && !delay.SpringRunning()); // A Spring inserted at 0% never runs.
+    assert(run(.5, true) == 0. && !delay.ReverbRunning()); // A reverb inserted at 0% never runs.
     Option(c, uEchoSpring, 100.);
-    assert(run(.5, true) > .005 && delay.SpringRunning());
+    assert(run(.5, true) > .005 && delay.ReverbRunning());
     Option(c, uEchoSpring, 0.);
     run(4.5, false);
-    assert(!delay.SpringRunning());
+    assert(!delay.ReverbRunning());
     Option(c, uEchoSpring, 100.);
     assert(run(.3, false) < 1.e-9);
   }
@@ -561,6 +570,169 @@ void TestExpandedDelays()
       };
       assert(echo(60.) < .7 && echo(1000.) > .85);
     }
+    // Every parallel reverb voice returns a bounded early response in mono and stereo:
+    // Spring, Plate, Hall and Space all respond before the first tape head and differ
+    // between channels. They render identically across callback partitions and park at 0%.
+    for (const double testRate : {44100., 48000., 96000.})
+    {
+      const int reverbCount = static_cast<int>(testRate * 1.25);
+      for (int type = 0; type < 4; ++type)
+      {
+        UtilityControls reverb;
+        reverb.delay = {300., 0., 10000., 0., 100.};
+        reverb.delayMotion = 0.;
+        Option(reverb, uSpaceHeads, 7.);
+        Option(reverb, uEchoSpring, 100.);
+        Option(reverb, uEchoReverb, type);
+        Audio mono{std::vector<double>(reverbCount), std::vector<double>(reverbCount)};
+        mono[0][0] = mono[1][0] = .25;
+        const auto response = Render(E::SpaceTapeEcho, reverb, testRate, 41, mono);
+        const auto other = Render(E::SpaceTapeEcho, reverb, testRate, 127, mono);
+        assert(response == other);
+        assert(Peak(response[0], testRate, .01, .35) > .001);
+        double spread = 0.;
+        for (int i = static_cast<int>(testRate * .02); i < static_cast<int>(testRate * .6); ++i)
+        {
+          assert(std::isfinite(response[0][i]) && std::abs(response[0][i]) < 1.2);
+          spread = std::max(spread, std::abs(response[0][i] - response[1][i]));
+        }
+        assert(spread > .001);
+        // The selected engine clears when parked at 0% and restarts from silence.
+        SlotExpandedDelay delay;
+        delay.Reset(testRate, 64, E::SpaceTapeEcho);
+        Audio buffer{std::vector<double>(64), std::vector<double>(64)};
+        const auto run = [&](double seconds, bool impulse) {
+          double peak = 0.;
+          for (int n = 0; n < static_cast<int>(seconds * testRate / 64); ++n)
+          {
+            for (auto& channel : buffer) std::fill(channel.begin(), channel.end(), 0.);
+            if (impulse && n == 0) buffer[0][0] = buffer[1][0] = .25;
+            delay.Process(buffer[0].data(), buffer[1].data(), 64, reverb, false);
+            for (const auto& channel : buffer) for (const double sample : channel) peak = std::max(peak, std::abs(sample));
+          }
+          return peak;
+        };
+        assert(run(.3, true) > .001 && delay.ReverbRunning());
+        Option(reverb, uEchoSpring, 0.);
+        run(space_echo_reverb::DrainSeconds(type) + .5, false);
+        assert(!delay.ReverbRunning());
+        Option(reverb, uEchoSpring, 100.);
+        assert(run(.3, false) < 1.e-9);
+      }
+      // Live reverb-type changes crossfade without stepping the wet signal.
+      {
+        UtilityControls reverb;
+        reverb.delay = {300., 0., 10000., 0., 100.};
+        reverb.delayMotion = 0.;
+        Option(reverb, uSpaceHeads, 7.);
+        Option(reverb, uEchoSpring, 100.);
+        const int frames = static_cast<int>(testRate * .8), switchAt = static_cast<int>(.35 * testRate);
+        Audio tone{std::vector<double>(frames), std::vector<double>(frames)};
+        for (int i = 0; i < frames; ++i)
+          tone[0][i] = tone[1][i] = .2 * std::sin(2. * grid_fx::pi * 330. * i / testRate);
+        for (int from = 0; from < 4; ++from)
+          for (int to = 0; to < 4; ++to)
+            if (from != to)
+            {
+              Option(reverb, uEchoReverb, from);
+              const auto switched = Render(E::SpaceTapeEcho, reverb, testRate, 64, tone,
+                [to, switchAt](UtilityControls& c, int frame) { if (frame >= switchAt) c.extra.echoReverb = to; });
+              double jump = 0.;
+              for (int i = 1; i < frames; ++i)
+              {
+                assert(std::isfinite(switched[0][i]) && std::abs(switched[0][i]) < 1.2);
+                jump = std::max(jump, std::abs(switched[0][i] - switched[0][i - 1]));
+              }
+              assert(jump < .08);
+            }
+        // Changing type in the same block as Reverb drops to 0% must still fade smoothly.
+        Option(reverb, uEchoReverb, 0);
+        Option(reverb, uEchoSpring, 100.);
+        const auto switchedOff = Render(E::SpaceTapeEcho, reverb, testRate, 64, tone,
+          [switchAt](UtilityControls& c, int frame) {
+            if (frame >= switchAt)
+            {
+              c.extra.echoReverb = 1;
+              c.expandedDelay[uEchoSpring - uSpaceHeads] = 0.;
+            }
+          });
+        for (int i = 1; i < frames; ++i)
+        {
+          assert(std::isfinite(switchedOff[0][i]) && std::abs(switchedOff[0][i]) < 1.2);
+          assert(std::abs(switchedOff[0][i] - switchedOff[0][i - 1]) < .08);
+        }
+      }
+      // A second type request during a fade starts at the same sample regardless of block splits.
+      {
+        const int fadeEnd = 100 + static_cast<int>(std::ceil(space_echo_reverb::kTransitionSeconds * testRate));
+        const int frames = 600 + 4096 + 1024;
+        Audio source{std::vector<double>(frames), std::vector<double>(frames)};
+        for (int i = 0; i < frames; ++i)
+          source[0][i] = source[1][i] = .2 * std::sin(2. * grid_fx::pi * 330. * i / testRate);
+        const auto render = [&](std::initializer_list<int> after) {
+          SlotExpandedDelay delay;
+          delay.Reset(testRate, 4096, E::SpaceTapeEcho);
+          UtilityControls c;
+          c.delay = {300., 0., 10000., 0., 100.};
+          c.delayMotion = 0.;
+          Option(c, uSpaceHeads, 7.);
+          Option(c, uEchoSpring, 100.);
+          Option(c, uEchoReverb, 0);
+          Audio audio = source;
+          int pos = 0;
+          const auto feed = [&](int n) {
+            delay.Process(audio[0].data() + pos, audio[1].data() + pos, n, c, false);
+            pos += n;
+          };
+          while (pos < 100) feed(std::min(64, 100 - pos));
+          c.extra.echoReverb = 1;
+          while (pos < 600) feed(std::min(64, 600 - pos));
+          c.extra.echoReverb = 2;
+          int remaining = frames - pos;
+          for (int n : after)
+          {
+            n = std::min(n, remaining);
+            if (n <= 0) break;
+            feed(n);
+            remaining -= n;
+          }
+          while (remaining > 0)
+          {
+            const int n = std::min(1024, remaining);
+            feed(n);
+            remaining -= n;
+          }
+          return audio;
+        };
+        const auto a = render({fadeEnd - 600, 4096, 1024});
+        const auto b = render({4096, 1024});
+        double diff = 0.;
+        for (int ch = 0; ch < 2; ++ch)
+          for (int i = 0; i < frames; ++i) diff = std::max(diff, std::abs(a[ch][i] - b[ch][i]));
+        assert(diff < 1.e-12);
+      }
+      // Clearing Space clears its in-loop bass/treble filter histories as well as delay lines.
+      {
+        grid_reverb::SpaceReverb space;
+        space.Reset(testRate);
+        space.Configure(space_echo_reverb::kSpaceReplace, space_echo_reverb::kSpaceBrightness,
+                        space_echo_reverb::kSpaceDetune, space_echo_reverb::kSpaceSize,
+                        space_echo_reverb::kSpaceResolution);
+        for (int i = 0; i < static_cast<int>(testRate); ++i)
+        {
+          const double x = .8 * std::sin(2. * grid_fx::pi * 175. * i / testRate);
+          space.Tick({x, x}, 1.);
+        }
+        space.Clear();
+        double peak = 0.;
+        for (int i = 0; i < static_cast<int>(testRate); ++i)
+        {
+          const auto wet = space.Tick({}, 1.);
+          peak = std::max({peak, std::abs(wet[0]), std::abs(wet[1])});
+        }
+        assert(peak < 1.e-12);
+      }
+    }
     // Tape saturation never folds back: a louder note never records a quieter echo.
     Option(c, uSpaceHeads, 0.);
     Option(c, uEchoSpring, 0.);
@@ -603,5 +775,5 @@ void TestExpandedDelays()
       assert(std::abs(centroid(shiftedOnly[0]) - centroid(directOnly[0])) < .012);
     }
   }
-  std::cout << "Expanded delays: tap timing, parallel spring, spring parking, Spring only, monotonic tape saturation, Pitch Delay alignment, octave regeneration, bounded tails and partition identity passed\n";
+  std::cout << "Expanded delays: tap timing, parallel reverbs, reverb parking and switching, Reverb only, monotonic tape saturation, Pitch Delay alignment, octave regeneration, bounded tails and partition identity passed\n";
 }

@@ -19,6 +19,8 @@ public:
     mLine.Reset(static_cast<int>(std::ceil(rate * maximumSeconds)) + 8);
     mStep = 1. / std::max(1., .04 * rate); mFade = 1.; mFirst = true; mClipped = false;
   }
+  // Silence the prepared ring without reallocating or forgetting its tap layout.
+  void Clear() { mLine.Clear(); mFrom = mTo = 1.; mFade = 1.; mFirst = true; mClipped = false; }
   double Read(double samples)
   {
     const double maximum = mLine.MaxDelay();
@@ -77,6 +79,7 @@ class Allpass
 {
 public:
   void Reset(double rate, double maximumSeconds) { mDelay.Reset(rate, maximumSeconds); }
+  void Clear() { mDelay.Clear(); }
   double Tick(double input, double delaySamples, double gain)
   {
     const double out = mDelay.Read(delaySamples) - gain * input;
@@ -114,6 +117,7 @@ public:
     mCos = std::cos(angle); mSin = std::sin(angle);
     for (int ch = 0; ch < 2; ++ch) mDelay[ch].Reset(rate, mSeconds[ch] * 2. + .005);
   }
+  void Clear() { for (auto& line : mDelay) line.Clear(); }
   Stereo Tick(Stereo input, double size, double gain)
   {
     const double a = mDelay[0].Read(std::max(1., mRate * mSeconds[0] * size));

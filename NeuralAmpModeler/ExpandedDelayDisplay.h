@@ -1,6 +1,7 @@
 #pragma once
 #include "ExpandedDelayPreview.h"
 #include "SpaceTapeTransport.h"
+#include "TapeEchoReverb.h"
 
 namespace grid_ui
 {
@@ -89,12 +90,38 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
     }
     case SlotEffect::SpaceTapeEcho:
     {
-      const double horizon = effect_preview::TimeHorizon(std::max(2.5 * ms * .001, value(uEchoSpring) > 0. ? .22 : .01));
+      const int reverbType = std::clamp(static_cast<int>(value(uEchoReverb)), 0, space_echo_reverb::kTypes - 1);
+      const char* reverbName = EffectChoices(uEchoReverb)[reverbType];
+      const double reverbDecay = space_echo_reverb::DecaySeconds(reverbType);
+      const int playing = std::popcount(spaceHeads[mode]);
+      const double tapeHorizon = std::max(2.5 * ms * .001, value(uEchoSpring) > 0. ? .22 : .01);
+      double horizon = effect_preview::TimeHorizon(tapeHorizon);
+      if (value(uEchoSpring) > 0.)
+      {
+        // Show the reverb tail only when the chart still resolves all three head badges
+        // and keeps active head arrivals within a quarter of their spacing.
+        const double reverbHorizon = effect_preview::TimeHorizon(std::max(tapeHorizon, reverbDecay + .2));
+        std::array<int, 3> bins{};
+        for (int head = 0; head < 3; ++head)
+          bins[head] = delay_preview::DelayBin(ms * .001 * HeadFraction(head), reverbHorizon);
+        bool distinct = true;
+        for (int i = 0; i < 3; ++i)
+          for (int j = 0; j < i; ++j)
+            distinct &= std::abs(bins[i] - bins[j]) >= 3;
+        const double headSpacing = ms * .001 / 3.;
+        for (int head = 0; head < 3 && distinct; ++head)
+          if (spaceHeads[mode] & (1u << head))
+          {
+            const double actual = ms * .001 * HeadFraction(head);
+            const double quantized = bins[head] * reverbHorizon / (delay_preview::bins - 1);
+            distinct &= std::abs(quantized - actual) <= .25 * headSpacing;
+          }
+        if (distinct) horizon = reverbHorizon;
+      }
       const double loopGain = SpaceTapeFeedback(value(uDelayFeedback));
       const auto echoes = TapeRepeatsByHead(mode, loopGain, ms * .001, horizon);
-      // Neighbouring shades of the delay colour, clear of the purple spring guide.
+      // Neighbouring shades of the delay colour, clear of the purple reverb guide.
       const std::array<IColor, 3> headColors{IColor(255, 96, 224, 186), delayColor, IColor(255, 124, 166, 255)};
-      const int playing = std::popcount(spaceHeads[mode]);
       const double spring = .01 * value(uEchoSpring);
       const double wetScale = std::clamp(.01 * value(uDelayMix) * std::pow(10., value(uDelayOutput) / 20.), 0., 1.25);
       const double speedScale = std::clamp(300. / std::max(40., ms), .45, 1.8);
@@ -106,7 +133,7 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
       if (spring > 0.)
         PlotCurve(g, chart, [&](double x) {
           const double t = x * horizon;
-          return std::min(1., wetScale * spring * std::clamp(t / .06, 0., 1.) * std::exp(-6.907755 * std::max(0., t - .05) / 1.55));
+          return std::min(1., wetScale * spring * std::clamp(t / .06, 0., 1.) * std::exp(-6.907755 * std::max(0., t - .05) / reverbDecay));
         }, 0., 1., reverbColor.WithOpacity(.7f));
       // Each head draws its own repeats in its colour; coinciding arrivals sit side by side.
       // Thin bright inner stems show surviving energy at 3 kHz after speed-scaled High cut.
@@ -151,15 +178,15 @@ void DrawExpandedDelaySetup(IGraphics& g, SlotEffect effect, const IRECT& plot, 
       }
       const double pitchBound = expanded_delay::TapeTransport::MotionCents(ms, .01 * value(uDelayMotion));
       if (spaceHeads[mode] == 0)
-        title.SetFormatted(90, "%s  |  Spring %.0f%%, no tape heads", name, 100. * spring);
+        title.SetFormatted(90, "%s  |  %s %.0f%%, no tape heads", name, reverbName, 100. * spring);
       else if (loopGain >= 1.)
         title.SetFormatted(90, "%s  |  Runaway: repeats build until the tape saturates", name);
       else
         title.SetFormatted(90, "%s  |  Tape motion up to %.0f ct", name, pitchBound);
       // The badges place the heads and the marks give the scale; spell the span out only without marks.
-      if (!heads.GetLength()) footer.Set("Spring decay sketch");
+      if (!heads.GetLength()) footer.SetFormatted(80, "%s decay sketch", reverbName);
       if (!marks) footer.AppendFormatted(32, "%s0–%.0f ms", footer.GetLength() ? "  |  " : "", horizon * 1000.);
-      PlotDetail(g,plot,"Badges mark the three tape heads at one, two and three thirds of Time: head 1 teal, head 2 cyan, head 3 blue, hollow when silent. Each stem has the colour of the head that plays it, so a head's own repeats can land where another head sits. Purple sketches the spring decay. Tape speed changes the motion rate; earlier heads move less.");
+      PlotDetail(g,plot,"Badges mark the three tape heads at one, two and three thirds of Time: head 1 teal, head 2 cyan, head 3 blue, hollow when silent. Each stem has the colour of the head that plays it, so a head's own repeats can land where another head sits. Purple sketches the selected reverb decay. Tape speed changes the motion rate; earlier heads move less.");
       break;
     }
     case SlotEffect::BucketBrigade:

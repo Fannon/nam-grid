@@ -78,6 +78,18 @@ public:
     return !mPredelay[0].Clipped() && !mPredelay[1].Clipped()
       && !(mEffect == SlotEffect::PlateReverb ? mPlate.Clipped() : mEffect == SlotEffect::CloudReverb ? mCloud.Clipped() : mFDN.Clipped());
   }
+  // Silence prepared histories without reallocating, used when a shared reverb changes type.
+  void Clear()
+  {
+    if (mEffect == SlotEffect::PlateReverb) mPlate.Clear();
+    else if (mEffect == SlotEffect::CloudReverb) mCloud.Clear();
+    else mFDN.Clear();
+    for (auto& line : mPredelay) line.Clear();
+    mInputLow = {};
+    mDucker.Reset(mRate);
+    mDrain.Reset(mRate);
+    mCounter = 0;
+  }
 private:
   grid_fx::MixLaw mMixLaw;
   grid_fx::DrainRamp mDrain;

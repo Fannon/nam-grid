@@ -436,6 +436,7 @@ enum UtilityParam
   uTapeEchoPan = 419,
   uTapeSpringPan = 420,
   uOptoRatio = 421,
+  uEchoReverb = 422,
   kUtilityControls,
 };
 inline constexpr const char* kParamLowModes[]{"Cut", "Shelf"};
@@ -446,7 +447,8 @@ inline constexpr const char* kIRLengths[]{"Cabinet", "Long IR"};
 inline constexpr const char* kDelayTimeChanges[]{"Glide", "Crossfade"};
 inline constexpr const char* kNoiseTrackingModes[]{"Fixed", "Follow"};
 inline constexpr const char* kGraphicVoicings[]{"Guitar", "Bass", "Full range"};
-inline constexpr const char* kSpaceHeads[]{"Head 1", "Head 2", "Head 3", "Heads 1 + 2", "Heads 1 + 3", "Heads 2 + 3", "All heads", "Spring only"};
+inline constexpr const char* kSpaceHeads[]{"Head 1", "Head 2", "Head 3", "Heads 1 + 2", "Heads 1 + 3", "Heads 2 + 3", "All heads", "Reverb only"};
+inline constexpr const char* kEchoReverbs[]{"Spring", "Plate", "Hall", "Space"};
 inline constexpr const char* kLimiterModes[]{"Limiter", "Clipper"};
 inline constexpr const char* kCrushModes[]{"Linear", "Companded", "Vintage DAC"};
 inline constexpr const char* kButterStyles[]{"Silk", "Cream", "Snap"};
@@ -487,6 +489,7 @@ inline constexpr std::span<const char* const> EffectChoices(int control)
     case uPedalStyle: return effect_modes::pedalNames;
     case uPDistStyle: return effect_modes::pedalDistortionNames;
     case uSpaceHeads: return kSpaceHeads;
+    case uEchoReverb: return kEchoReverbs;
     case uLimiterMode: return kLimiterModes;
     case uCrushMode: return kCrushModes;
     case uButterStyle: return kButterStyles;
@@ -573,6 +576,7 @@ inline constexpr AlgorithmIdentity springTank[]{{0, "classic"}, {1, "dispersive"
 inline constexpr AlgorithmIdentity noiseTracking[]{{0, "fixed"}, {1, "follow"}};
 inline constexpr AlgorithmIdentity graphicVoicing[]{{0, "guitar"}, {1, "bass"}, {2, "full-range"}};
 inline constexpr AlgorithmIdentity spaceHeads[]{{0, "head-1"}, {1, "head-2"}, {2, "head-3"}, {3, "heads-1-2"}, {4, "heads-1-3"}, {5, "heads-2-3"}, {6, "all-heads"}, {7, "spring-only"}};
+inline constexpr AlgorithmIdentity echoReverb[]{{0, "spring"}, {1, "plate"}, {2, "hall"}, {3, "space"}};
 inline constexpr AlgorithmIdentity limiterMode[]{{0, "limiter"}, {1, "clipper"}};
 inline constexpr AlgorithmIdentity crushMode[]{{0, "linear"}, {1, "companded"}, {2, "vintage-dac"}};
 inline constexpr AlgorithmIdentity butterStyle[]{{0, "silk"}, {1, "cream"}, {2, "snap"}};
@@ -614,6 +618,7 @@ inline constexpr std::span<const AlgorithmIdentity> AlgorithmIdentities(int cont
     case uPedalStyle: return pedal;
     case uPDistStyle: return pedalDistortion;
     case uSpaceHeads: return spaceHeads;
+    case uEchoReverb: return echoReverb;
     case uLimiterMode: return limiterMode;
     case uCrushMode: return crushMode;
     case uButterStyle: return butterStyle;
@@ -669,7 +674,7 @@ inline constexpr bool IsAlgorithmMode(int control)
 // when adding saved fields, and set `introducedIn` on each new control so older
 // states gain that control's default. Never lower or reuse a schema number.
 inline constexpr int kInitialEffectStateSchema = 1;
-inline constexpr int kEffectStateSchema = 47; // 47 Opto Compressor; 46 Stereo Module, bass decay and Space Tape Echo pans; 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
+inline constexpr int kEffectStateSchema = 48; // 48 Space Tape Echo reverb type; 47 Opto Compressor; 46 Stereo Module, bass decay and Space Tape Echo pans; 45 Pedal Drive Level match and Rotary Wet output; 44 Tape Wow and Flutter; 43 Modulation & Pitch voicings (Flanger Jet, Uni-Vibe Shin-ei 68, Tremolo waveforms, Harmonic Tremolo Brownface, Frequency Shifter Fine/Bipolar, Vibrato Onset, Pitch Shift Tight/Smooth); 42 Tape/Console Colour Headroom calibration; 41 Volume Pedal Invert, Wah MIDI CC/Voicing, Auto Swell Retrigger; 40 Tone EQ Voicing, Cut EQ Slope and Boost Voicing; 39 Dynamic EQ Shape, Console Bass Range and Bass Corner; 38 Limiter Mode and Bitcrusher Drive/Mode; 37 Butter Comp Style and Speed; 36 Cabinet IR dual-IR blending (IR B, Balance, Phase Invert, Time Align); 35 Filter envelope controls, Ring LFO and Output, Volume Pedal, Shimmer Density; 34 Shimmer Bloom; 33 Granulator; 32 additional delays, Digital Delay voice and modulation.
 
 struct EffectParameter
 {
@@ -1016,7 +1021,7 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Delay Feedback FX", "Mode", 0, 0, 3, 1, "", 0, false, 1., 32},
    {"Pattern Delay Mode", "Mode", 0, 0, 3, 1, "", 0, false, 1., 32},
    {"Granular Delay Mode", "Mode", 0, 0, 3, 1, "", 0, false, 1., 32},
-   {"Delay Spring", "Spring", 20, 0, 100, 0.1, "%", 5, false, 1., 32},
+   {"Delay Spring", "Reverb", 20, 0, 100, 0.1, "%", 5, false, 1., 32},
    {"Delay Rate", "Rate", 0.8, 0.05, 20, 0.01, "Hz", 3, true, 1., 32},
    {"Delay Depth", "Depth", 30, 0, 100, 0.1, "%", 5, false, 1., 32},
    {"Delay Resonance", "Resonance", 25, 0, 100, 0.1, "%", 6, false, 1., 32},
@@ -1109,8 +1114,9 @@ inline constexpr std::array<EffectParameter, kUtilityControls> kEffectParameters
    {"Room Bass Decay", "Bass decay", 65, 20, 100, .1, "%", 6, false, 1., 46},
    {"Hall Bass Decay", "Bass decay", 90, 20, 100, .1, "%", 0, false, 1., 46},
    {"Tape Echo Pan", "Echo pan", 0, -100, 100, .1, "%", 0, false, 1., 46},
-   {"Tape Spring Pan", "Spring pan", 0, -100, 100, .1, "%", 1, false, 1., 46},
-   {"Opto Ratio", "Ratio", 3, 1, 10, .1, ":1", 0, false, 1., 47}}};
+   {"Tape Spring Pan", "Reverb pan", 0, -100, 100, .1, "%", 1, false, 1., 46},
+   {"Opto Ratio", "Ratio", 3, 1, 10, .1, ":1", 0, false, 1., 47},
+   {"Space Echo Reverb", "Reverb type", 0, 0, 3, 1, "", 0, false, 1., 48}}};
 static_assert([] {
   for (int i = 0; i < kUtilityControls; ++i)
   {
@@ -1143,7 +1149,7 @@ inline constexpr int ExpandedDelayModeControl(SlotEffect effect)
 {
   return uSpaceHeads + static_cast<int>(effect) - static_cast<int>(SlotEffect::SpaceTapeEcho);
 }
-// Head masks per Mode; Spring only plays no heads.
+// Head masks per Mode; Reverb only plays no heads.
 inline constexpr std::array<unsigned, 8> spaceHeads{1, 2, 4, 3, 5, 6, 7, 0};
 inline constexpr double HeadFraction(int head) { return (head + 1.) / 3.; }
 // Space Tape Echo's loop gain for Feedback in percent: unchanged up to 60%, then rising
@@ -1233,7 +1239,7 @@ inline bool UsesUtility(SlotEffect e, int p)
     {
       case SlotEffect::SpaceTapeEcho:
         return p == uSpaceHeads || p == uDelayCharacter || p == uDelayMotion || p == uEchoSpring
-               || p == uTapeEchoPan || p == uTapeSpringPan;
+               || p == uTapeEchoPan || p == uTapeSpringPan || p == uEchoReverb;
       case SlotEffect::BucketBrigade:
         return p == uBBDVoice || p == uDelayCharacter || p == uDelayMotion || p == uEchoRate;
       case SlotEffect::PitchDelay:
@@ -1436,6 +1442,7 @@ struct ModuleExtensions
   double reverbDuck = 0;
   double roomBassDecay = 65., hallBassDecay = 90.;
   std::array<double, 2> tapePan{};
+  int echoReverb = 0; // Space Tape Echo reverb type: 0 Spring, 1 Plate, 2 Hall, 3 Space.
   std::array<double, 6> stereo{2400., 2., 100., 35., 150., 50.};
   double springPredelay = 0;
   double freezeAttack = 5;

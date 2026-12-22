@@ -188,7 +188,7 @@ inline void TestMaxTempoWindow()
     c.utility.stutter[3] = 100.; // 100% wet
     c.utility.extra.reverseFeedback = 0.;
     if (effect == SlotEffect::SpaceTapeEcho)
-      c.utility.expandedDelay[uEchoSpring - uSpaceHeads] = 0.; // Disable spring reverb tail during delay timing check.
+      c.utility.expandedDelay[uEchoSpring - uSpaceHeads] = 0.; // Disable reverb tail during delay timing check.
     if (effect == SlotEffect::GranularDelay)
       c.utility.expandedDelay[uGrainDensity - uSpaceHeads] = 100.;
 

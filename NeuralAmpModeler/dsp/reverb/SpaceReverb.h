@@ -180,6 +180,25 @@ public:
     for (const auto& d : mLoopDiff) if (d.Clipped()) return true;
     return false;
   }
+  // Silence prepared histories when switching back into this reverb without reallocating.
+  void Clear()
+  {
+    for (auto& s : mBloom) s.Clear();
+    for (auto& l : mLines) l.Clear();
+    for (auto& d : mLoopDiff) d.Clear();
+    mCut = mInputTone = mInput = mOutput = mPrevious = {};
+    mLow = mHigh = {};
+    for (auto& channel : mAntiAlias) for (auto& filter : channel) filter.Reset();
+    for (int k = 0; k < kLfoCount; ++k)
+    {
+      const double phase = k * .6283185307179586;
+      mLfoRe[k] = std::cos(phase);
+      mLfoIm[k] = std::sin(phase);
+    }
+    mPhase = 0.;
+    mRenorm = 0;
+    mStarted = false;
+  }
 
 private:
   class BloomStage
@@ -192,6 +211,7 @@ private:
       mDelay[0].Reset(rate, secondsL * maxScale + .010);
       mDelay[1].Reset(rate, secondsR * maxScale + .010);
     }
+    void Clear() { mDelay[0].Clear(); mDelay[1].Clear(); }
     Stereo Tick(Stereo input, double delayL, double delayR, double gain, double live)
     {
       const double a = live * mDelay[0].Read(delayL);

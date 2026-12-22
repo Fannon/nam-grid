@@ -1758,7 +1758,7 @@ int main(int argc, char** argv)
       {SlotEffect::NoiseGate, uGateMode},
       {SlotEffect::PedalComp, uPedalCompPickup},
       {SlotEffect::PedalComp, uPedalCompAttack}, {SlotEffect::Chorus, uChorusVoices},
-      {SlotEffect::SpringReverb, uSpringTank}, {SlotEffect::GraphicEQ, uGraphicVoicing}};
+      {SlotEffect::SpringReverb, uSpringTank}, {SlotEffect::SpaceTapeEcho, uEchoReverb}, {SlotEffect::GraphicEQ, uGraphicVoicing}};
     for (const auto& [effect, control] : modes)
     {
       auto original = cleared;

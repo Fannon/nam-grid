@@ -17,7 +17,7 @@ Build your rig in the grid, then use the panel below it to shape the selected mo
 
 Modulation and Tuner have icons beside their names, and the gear icon opens **Settings**. The page-with-plus and disk icons beside the preset arrows are **New** and **Save**; hover over them for help. A divider and subtly lighter background mark the parameter area below the grid, including when auditioning modules in the browser.
 
-Visualizations use the same black as the grid, with matching space above, below and to the right of the module display.
+Visualizations sit in deeper charcoal wells, with matching space above, below and to the right of the module display. The selected module's header has a raised neutral band with a colored edge that matches its grid card.
 
 ## Build and arrange a rig
 

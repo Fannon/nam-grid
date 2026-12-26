@@ -17,14 +17,17 @@ using namespace igraphics;
 
 namespace grid_ui
 {
-const IColor background = COLOR_BLACK;
-const IColor surface(255, 23, 26, 30), border(255, 78, 85, 95), muted(255, 183, 190, 200);
+const IColor well(255, 11, 13, 17), canvas(255, 16, 19, 25);
+const IColor editorBackground(255, 22, 26, 33), surface(255, 27, 31, 39), surfaceAlt(255, 36, 41, 52);
+const IColor borderSubtle(15, 255, 255, 255), border(255, 58, 66, 78);
+const IColor hoverOverlay(20, 255, 255, 255), overlayBlack = COLOR_BLACK;
+const IColor text(255, 235, 238, 244), muted(255, 169, 178, 192), textOnAccent = well;
 // The accent marks selection and interaction outside modules. It is a neutral near-white so it
 // never reads as a module's colour; hues belong to the module palette below.
-const IColor accent(255, 240, 243, 247), text(255, 232, 235, 239);
+const IColor accent(255, 240, 243, 247), engagedFill = accent.WithOpacity(.16f);
+const IColor meterFill(255, 183, 190, 200), meterClip = COLOR_RED;
 // In tune: the tuner's green for within +/-3 cents.
 const IColor tuneColor(255, 113, 199, 178);
-const IColor editorBackground(255, 14, 16, 19);
 // Stable semantic palette. Future effects already have reserved colors.
 const IColor ampColor(255, 238, 164, 90), cabColor(255, 109, 174, 255), pedalColor(255, 135, 216, 107);
 const IColor compColor(255, 216, 196, 156), gateColor(255, 205, 210, 216), eqColor(255, 229, 140, 182);
@@ -92,14 +95,6 @@ inline NodeTone Tone(SlotEffect effect, nam_library::Gear gear)
     default: return {neutralColor, neutralColor, "NAM"};
   }
 }
-inline void Gradient(IGraphics& g, const IRECT& r, IColor first, IColor second, float opacity, float radius = 3.f)
-{
-  const auto pattern = IPattern::CreateLinearGradient(
-    r.L, r.T, r.R, r.T, {{first.WithOpacity(opacity), 0.f}, {second.WithOpacity(opacity), 1.f}});
-  g.PathRoundRect(r, radius);
-  g.PathFill(pattern);
-}
-
 // Lift a hue toward white without draining its colour, unlike a plain interpolation
 // to white that turns every selected tile into the same grey.
 inline IColor Brighten(IColor color, float amount)
@@ -163,10 +158,10 @@ inline IVStyle Style()
     .WithShadowOffset(0)
     .WithFrameThickness(1.f)
     .WithColor(kBG, COLOR_TRANSPARENT)
-    .WithColor(kFG, surface)
+    .WithColor(kFG, surfaceAlt)
     .WithColor(kPR, border)
-    .WithColor(kFR, border)
-    .WithColor(kHL, border)
+    .WithColor(kFR, borderSubtle)
+    .WithColor(kHL, hoverOverlay)
     .WithColor(kX1, text);
 }
 // One hue per modulation source, shared by the matrix, knob rings and grid cards.
@@ -326,8 +321,10 @@ public:
     const int control = parameter_layout::UtilityControl(GetParamIdx());
     const bool centered = control == uPedalCharacter || control == uPedalCompFocus || control == uPDistTight
                           || control == uGranulatorFilter;
-    g.DrawArc(muted, cx, cy, radius, centered ? std::min(0.f, angle) : -135.f,
-              centered ? std::max(0.f, angle) : angle, &mBlend, 2.f);
+    const auto valueColor = mSlot < 0 ? accent : Tone(PLUG()->GetSlotEffect(mSlot), PLUG()->GetSlotGear(mSlot)).first;
+    const float start = centered ? std::min(0.f, angle) : -135.f;
+    const float end = centered ? std::max(0.f, angle) : angle;
+    if (end > start) g.DrawArc(valueColor, cx, cy, radius, start, end, &mBlend, 2.f);
     // Modulation ring: the reach of every row on this knob, plus a dot at the live value.
     const auto ring = Ring();
     if (!ring.rows) return;
@@ -430,11 +427,11 @@ inline void IconLabel(IGraphics& g, Icon icon, const char* label, const IRECT& b
 inline void DrawEditorBackground(IGraphics& g, const IRECT& bounds)
 {
   g.FillRect(editorBackground, bounds);
-  g.DrawLine(border.WithOpacity(.7f), bounds.L, bounds.T, bounds.R, bounds.T);
+  g.DrawLine(borderSubtle, bounds.L, bounds.T, bounds.R, bounds.T);
 }
 inline void VisualizationBackground(IGraphics& g, const IRECT& bounds)
 {
-  g.FillRoundRect(background, bounds, 3.f);
+  g.FillRoundRect(well, bounds, 3.f);
 }
 class EditorBackground : public IControl
 {
@@ -442,13 +439,35 @@ public:
   explicit EditorBackground(const IRECT& bounds) : IControl(bounds) { SetIgnoreMouse(true); }
   void Draw(IGraphics& g) override { DrawEditorBackground(g, mRECT); }
 };
+
+enum class ButtonTier { Ghost, Standard, Engaged };
+inline void DrawButtonChrome(IGraphics& g, const IRECT& bounds, ButtonTier tier, bool hovered, const IBlend* blend = nullptr)
+{
+  constexpr float radius = 3.f;
+  if (tier == ButtonTier::Ghost)
+  {
+    if (hovered) g.FillRoundRect(hoverOverlay, bounds, radius, blend);
+    return;
+  }
+  if (tier == ButtonTier::Engaged)
+  {
+    g.FillRoundRect(engagedFill, bounds, radius, blend);
+    g.DrawRoundRect(accent.WithOpacity(hovered ? 1.f : .75f), bounds, radius, blend);
+    return;
+  }
+  g.FillRoundRect(surfaceAlt, bounds, radius, blend);
+  if (hovered) g.FillRoundRect(hoverOverlay, bounds, radius, blend);
+  g.DrawRoundRect(borderSubtle, bounds, radius, blend);
+  g.DrawLine(borderSubtle, bounds.L + radius, bounds.T + 1.f, bounds.R - radius, bounds.T + 1.f, blend);
+}
+
 class Button : public IVButtonControl
 {
 public:
   Button(const IRECT& r, IActionFunction action, const char* label, Icon icon = Icon::None, bool iconOnly = false,
-         IColor ink = text)
+         IColor ink = text, ButtonTier restTier = ButtonTier::Standard)
   : IVButtonControl(r, action, label, Style().WithLabelText(Text(14.f, ink, EAlign::Center)))
-  , mIcon(icon), mIconOnly(iconOnly), mInk(ink)
+  , mIcon(icon), mIconOnly(iconOnly), mInk(ink), mRestTier(iconOnly ? ButtonTier::Ghost : restTier)
   {
   }
   // iPlug2 releases a pressed button only at the end of a click animation; these actions run
@@ -461,18 +480,21 @@ public:
   }
   void Draw(IGraphics& g) override { DrawBox(g, mRECT.GetHPadded(-6.f)); }
 protected:
-  // The box tabs, scene buttons and selectors share: 3 px corners on the full bounds, so
-  // every header box has the same height, outline and text baseline.
+  void DrawChrome(IGraphics& g, ButtonTier restTier)
+  {
+    const bool enabled = !IsDisabled();
+    DrawButtonChrome(g, mRECT, enabled && GetValue() > .5 ? ButtonTier::Engaged : restTier, enabled && mMouseIsOver);
+  }
   void DrawBox(IGraphics& g, const IRECT& labelBounds)
   {
-    g.FillRoundRect(GetValue() > .5 ? IColor(255, 49, 53, 59) : surface, mRECT, 3.f);
-    g.DrawRoundRect(mMouseIsOver && !IsDisabled() ? muted : border, mRECT, 3.f);
+    DrawChrome(g, mRestTier);
     IconLabel(g, mIcon, GetLabelStr(), labelBounds, Text(14.f, IsDisabled() ? muted : mInk, EAlign::Center), mIconOnly);
   }
 private:
   Icon mIcon;
   bool mIconOnly;
   IColor mInk;
+  ButtonTier mRestTier;
 };
 class HintLabel : public ITextControl
 {
@@ -525,6 +547,7 @@ public:
   }
   void Draw(IGraphics& g) override
   {
+    DrawChrome(g, ButtonTier::Ghost);
     const auto area = IRECT(mRECT.L, mRECT.T, mRECT.R - 16, mRECT.B);
     // Name first, then the mode as a smaller muted suffix, and only when the whole
     // pairing fits: a long name can never push the mode outside the header.
@@ -561,7 +584,7 @@ public:
   using Button::Button;
   void Draw(IGraphics& g) override
   {
-    Button::Draw(g);
+    DrawChrome(g, ButtonTier::Ghost);
     DrawIcon(g, Icon::Browse, mRECT.MW(), mRECT.MH(), muted);
   }
 };
@@ -588,9 +611,7 @@ public:
   }
   void Draw(IGraphics& g) override
   {
-    g.FillRoundRect(mSelected ? accent.WithOpacity(.16f) : surface, mRECT, 3.f);
-    const auto outline = mSelected ? accent : mMouseIsOver ? muted : border;
-    g.DrawRoundRect(outline, mRECT, 3.f);
+    DrawButtonChrome(g, mRECT, mSelected ? ButtonTier::Engaged : ButtonTier::Standard, mMouseIsOver);
     g.DrawText(Text(13.f, mSelected ? accent : text, EAlign::Center), GetLabelStr(),
                IRECT(mRECT.L + 3.f, mRECT.T, mRECT.R - 10.f, mRECT.B));
     if (mStatus == Status::Loaded)
@@ -774,15 +795,13 @@ public:
     }
     const auto button = tall ? KnobAlignedBox(mRECT) : mRECT;
     const bool on = GetValue() >= .5;
+    const auto restTier = mIcon == Icon::None ? ButtonTier::Standard : ButtonTier::Ghost;
+    DrawButtonChrome(g, button, on ? ButtonTier::Engaged : restTier, mMouseIsOver && !IsDisabled(), &mBlend);
     if (mSelector)
     {
-      g.FillRoundRect(on ? accent.WithOpacity(.18f) : surface, button, 3.f, &mBlend);
-      g.DrawRoundRect(on ? accent : mMouseIsOver ? muted : border, button, 3.f, &mBlend);
       IconLabel(g, mIcon, mLabel.c_str(), button.GetHPadded(-6.f), Text(14.f, on ? accent : text, EAlign::Center));
       return;
     }
-    g.FillRoundRect(on ? IColor(255, 49, 53, 59) : surface, button, 3.f, &mBlend);
-    g.DrawRoundRect(on ? muted : border, button, 3.f, &mBlend);
     const int control = parameter_layout::UtilityControl(GetParamIdx());
     const std::string caption = !tall && control == uEQMode ? on ? "Band: Notch" : "Band: Bell"
       : control == uPedalCompAttack ? on ? "Slow" : "Fast"
@@ -875,7 +894,7 @@ public:
     const bool dropdown = effect_presentation::ChoiceDropdown(mControl);
     WDL_String label; GetParam()->GetDisplay(GetValue(), true, label);
     const std::string caption = tall || mLabel.empty() ? std::string(label.Get()) : mLabel + ": " + label.Get();
-    g.FillRoundRect(surface, box, 3.f); g.DrawRoundRect(mMouseIsOver ? muted : border, box, 3.f);
+    DrawButtonChrome(g, box, ButtonTier::Standard, mMouseIsOver && !IsDisabled());
     FittedText(g, Text(13.f, text, EAlign::Center), caption, IRECT(box.L + 5, box.T, box.R - (dropdown ? 20 : 5), box.B));
     if (dropdown)
     {
@@ -929,12 +948,12 @@ inline float MeterY(const IRECT& r, double level)
 }
 inline void DrawMeterBar(IGraphics& g, const IRECT& r, double level, IColor fill, bool clipped)
 {
-  g.FillRect(surface, r); // Opaque track covers wiring drawn behind it.
-  g.DrawRect(border, r);
+  g.FillRect(well, r); // Opaque track covers wiring drawn behind it.
+  g.DrawRect(borderSubtle, r);
   const float zero = MeterY(r, 1.), y = MeterY(r, level);
   g.FillRect(fill, IRECT(r.L, std::max(y, zero), r.R, r.B));
-  if (clipped) g.FillRect(COLOR_RED, IRECT(r.L, r.T, r.R, zero));
-  else if (y < zero) g.FillRect(COLOR_RED, IRECT(r.L, y, r.R, zero));
+  if (clipped) g.FillRect(meterClip, IRECT(r.L, r.T, r.R, zero));
+  else if (y < zero) g.FillRect(meterClip, IRECT(r.L, y, r.R, zero));
   g.DrawLine(text.WithOpacity(.8f), r.L - 1.f, zero, r.R + 1.f, zero);
 }
 class FlowMeter : public IControl
@@ -974,14 +993,14 @@ public:
     for (int channel = 0; channel < 2; ++channel)
     {
       const float left = mBar.L + channel * (width + 1.f);
-      DrawMeterBar(g, IRECT(left, mBar.T, left + width, mBar.B), mLevels[channel].peak, muted, clipped);
+      DrawMeterBar(g, IRECT(left, mBar.T, left + width, mBar.B), mLevels[channel].peak, meterFill, clipped);
     }
-    g.FillRect(background, mReadout);
+    g.FillRect(canvas, mReadout);
     const double peak = std::max(mLevels[0].peak, mLevels[1].peak);
     WDL_String held;
     if (peak < 3.16227766e-5) held.Set("-inf");
     else held.SetFormatted(40, "%.1f", 20. * std::log10(peak));
-    g.DrawText(Text(14.f, clipped ? COLOR_RED : text, EAlign::Center), held.Get(), mReadout);
+    g.DrawText(Text(14.f, clipped ? meterClip : text, EAlign::Center), held.Get(), mReadout);
   }
 private:
   static double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -1069,14 +1088,14 @@ inline void DrawModuleLevels(IGraphics& g, const IRECT& r, const LevelComparison
     const bool clipped = state.Clipped(index);
     g.FillRect(surface, track);
     if (levels.valid) g.FillRect(ink.WithOpacity(.75f), IRECT(track.L, track.T, std::min(zero, at(side.rmsDB)), track.B));
-    if (clipped || peak > 1.) g.FillRect(COLOR_RED, IRECT(zero, track.T, clipped ? track.R : at(dB(peak)), track.B));
+    if (clipped || peak > 1.) g.FillRect(meterClip, IRECT(zero, track.T, clipped ? track.R : at(dB(peak)), track.B));
     g.DrawLine(text.WithOpacity(.8f), zero, track.T - 1.f, zero, track.B + 1.f);
     if (peak > 0.) g.DrawLine(text, at(dB(peak)), track.T - 2.f, at(dB(peak)), track.B + 2.f, nullptr, 1.5f);
     WDL_String value;
     if (levels.valid && peak > 0.) value.SetFormatted(32, "%.1f/%.1f", side.rmsDB, dB(peak));
     else if (peak > 0.) value.SetFormatted(32, "-/%.1f", dB(peak));
     else value.Set("-");
-    g.DrawText(Text(12.f, clipped ? COLOR_RED : text, EAlign::Far), value.Get(),
+    g.DrawText(Text(12.f, clipped ? meterClip : text, EAlign::Far), value.Get(),
                IRECT(track.R + 3.f, r.T, track.R + 3.f + valueWidth, r.B));
     x = track.R + 3.f + valueWidth + groupGap;
   };
@@ -1096,7 +1115,7 @@ public:
   explicit Logo(const IRECT& r) : IControl(r) { mIgnoreMouse = true; }
   void Draw(IGraphics& g) override
   {
-    const IColor empty = border.WithOpacity(.55f);
+    const IColor empty(140, 78, 85, 95);
     const std::array<IColor, 16> cells{ampColor, cabColor, empty, boostColor,
                                        modulationColor, delayColor, reverbColor, empty,
                                        empty, pedalColor, empty, creativeColor,
@@ -1510,13 +1529,13 @@ inline void DrawSignalMonitorView(IGraphics& g, const IRECT& plot, IColor color,
       const double peak=live?mMonitor.peak[ch]:0.,rms=live?mMonitor.RMS(ch):0.,hold=mMonitor.hold[ch];
       const float zero=MeterY(bar,1.);
       g.FillRect(surface,bar); g.DrawRect(border,bar);
-      if (hold>=1.) g.FillRect(COLOR_RED,IRECT(bar.L,bar.T,bar.R,zero));
+      if (hold>=1.) g.FillRect(meterClip,IRECT(bar.L,bar.T,bar.R,zero));
       if (rms>0.) g.FillRect(ink.WithOpacity(.55f),IRECT(bar.L,std::max(zero,MeterY(bar,rms)),bar.R,bar.B));
       if (hold>0.) g.DrawLine(muted,bar.L,MeterY(bar,hold),bar.R,MeterY(bar,hold),nullptr,1.f);
-      if (peak>0.) g.DrawLine(peak>=1.?COLOR_RED:ink,bar.L,MeterY(bar,peak),bar.R,MeterY(bar,peak),nullptr,2.f);
+      if (peak>0.) g.DrawLine(peak>=1.?meterClip:ink,bar.L,MeterY(bar,peak),bar.R,MeterY(bar,peak),nullptr,2.f);
       g.DrawLine(muted.WithOpacity(.8f),bar.L-1.f,zero,bar.R+1.f,zero);
       if (hold>1.e-6) text.SetFormatted(16,"%.1f",Meter::DB(hold)); else text.Set("-");
-      g.DrawText(Text(10.f,hold>=1.?COLOR_RED:muted,EAlign::Center),text.Get(),IRECT(bar.MW()-13.f,524.f,bar.MW()+13.f,538.f));
+      g.DrawText(Text(10.f,hold>=1.?meterClip:muted,EAlign::Center),text.Get(),IRECT(bar.MW()-13.f,524.f,bar.MW()+13.f,538.f));
       g.DrawText(Text(11.f,ink,EAlign::Center),ch?"R":"L",IRECT(bar.L-4.f,702.f,bar.R+4.f,716.f));
     }
 
@@ -1560,7 +1579,7 @@ inline void DrawSignalMonitorView(IGraphics& g, const IRECT& plot, IColor color,
       {
         if ((column.peak>=1.f) != clipped)
         {
-          g.PathStroke(IPattern(clipped?COLOR_RED:color),1.2f);
+          g.PathStroke(IPattern(clipped?meterClip:color),1.2f);
           g.PathMoveTo(x+columnWidth,previousY);
         }
         g.PathLineTo(x,y);
@@ -1568,12 +1587,12 @@ inline void DrawSignalMonitorView(IGraphics& g, const IRECT& plot, IColor color,
       clipped=column.peak>=1.f;
       previousY=y;
     }
-    g.PathStroke(IPattern(clipped?COLOR_RED:color),1.2f);
+    g.PathStroke(IPattern(clipped?meterClip:color),1.2f);
     for (size_t age=0;age<shown;++age)
     {
       const auto column=columnAt(age);
       const float x1=history.R-columnWidth*age,x0=x1-columnWidth;
-      if (column.peak>=1.f) g.FillRect(COLOR_RED,IRECT(x0-.5f,history.T-6.f,x1+.5f,history.T-1.f));
+      if (column.peak>=1.f) g.FillRect(meterClip,IRECT(x0-.5f,history.T-6.f,x1+.5f,history.T-1.f));
       if (column.resumed) g.DrawLine(muted.WithOpacity(.5f),x0,history.T,x0,history.B);
     }
     g.DrawText(Text(10.f,muted),"-20 s",IRECT(history.L,702.f,history.L+40.f,716.f));
@@ -1594,7 +1613,7 @@ inline void DrawSignalMonitorView(IGraphics& g, const IRECT& plot, IColor color,
     g.DrawText(Text(11.f,muted),text.Get(),IRECT(correlation.R+6.f,readout.T,correlation.R+50.f,readout.B));
     const double held=std::max(mMonitor.hold[0],mMonitor.hold[1]);
     if (held>1.e-6) text.SetFormatted(32,"Headroom %.1f dB",-Meter::DB(held)); else text.Set("Headroom -");
-    g.DrawText(Text(11.f,held>=1.?COLOR_RED:muted,EAlign::Far),text.Get(),readout);
+    g.DrawText(Text(11.f,held>=1.?meterClip:muted,EAlign::Far),text.Get(),readout);
 
     PlotRegionDetail(g,IRECT(left,520.f,left+80.f,716.f),
       "Left and right: sample peak (line), 300 ms RMS (fill) and held peak (tick and value) from -60 to +6 dBFS. "
@@ -1716,7 +1735,7 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_ui;
-    g.FillRect(IColor(180, 0, 0, 0), mRECT);
+    g.FillRect(overlayBlack.WithOpacity(180.f / 255.f), mRECT);
     g.FillRoundRect(editorBackground, IRECT(kLeft, 492, kRight, 654), 8.f);
     g.DrawRoundRect(border, IRECT(kLeft, 492, kRight, 654), 8.f);
     g.DrawText(Text(20.f), "Save module preset", IRECT(kLeft + 24, 508, kRight - 24, 538));
@@ -1756,41 +1775,30 @@ public:
     const bool empty = path.empty() && effect == SlotEffect::NAM;
     const bool enabled = !empty && GetDelegate()->GetParam(SlotActiveParam(mSlot))->Bool();
     const auto tone = Tone(effect, PLUG()->GetSlotGear(mSlot));
-    const bool occupied = !empty;
-    g.FillRoundRect(enabled ? surface : IColor(255, 13, 15, 18), mCardBounds, grid_layout::cardCornerRadius);
-    if (occupied)
-      Gradient(g, mCardBounds.GetPadded(-1.f), tone.first, tone.second,
-               enabled ? selected ? .18f : .1f : selected ? .025f : .012f, grid_layout::cardCornerRadius);
-    auto first = occupied ? (enabled ? tone.first : IColor::LinearInterpolateBetween(border, tone.first, .12f)) : border;
-    auto second = occupied ? (enabled ? tone.second : IColor::LinearInterpolateBetween(border, tone.second, .12f)) : border;
-    if (selected)
+    const auto edge = enabled ? Brighten(tone.first, .25f) : muted;
+    g.FillRoundRect(!empty || selected ? surface : canvas, mCardBounds, grid_layout::cardCornerRadius);
+    g.DrawRoundRect(selected ? edge : borderSubtle, mCardBounds, grid_layout::cardCornerRadius, nullptr, selected ? 2.f : 1.f);
+    if (!empty)
     {
-      first = Brighten(first, occupied ? enabled ? .25f : .1f : .5f);
-      second = Brighten(second, occupied ? enabled ? .25f : .1f : .5f);
+      const IRECT bar(mCardBounds.L + 2.f, mCardBounds.T + 5.f, mCardBounds.L + 5.f, mCardBounds.B - 5.f);
+      g.FillRoundRect(tone.first.WithOpacity(enabled ? 1.f : .35f), bar, 1.5f);
     }
-    const auto outline = IPattern::CreateLinearGradient(mCardBounds.L, 0, mCardBounds.R, 0, {{first, 0.f}, {second, 1.f}});
-    g.PathRoundRect(mCardBounds, grid_layout::cardCornerRadius); g.PathStroke(outline, selected ? 2.f : occupied ? 1.5f : 1.f);
     auto slotName = GridSlotName(mSlot);
     slotName.erase(std::remove(slotName.begin(), slotName.end(), ' '), slotName.end());
     // The tile ID carries the module's own hue, matching the module panel header below.
-    const auto idColor = !occupied ? muted
-                         : !enabled ? IColor::LinearInterpolateBetween(border, tone.first, .15f)
-                         : selected ? Brighten(tone.first, .3f) : tone.first;
     // Header row: the ID, which is also the bypass switch, with its category badges. The
     // rest of the row selects and drags; the name button below opens the browser.
-    float badgesLeft;
     if (empty)
     {
       IRECT idText; g.MeasureText(Text(16.f), slotName.c_str(), idText);
-      g.DrawText(Text(16.f, idColor), slotName.c_str(),
+      g.DrawText(Text(16.f, muted), slotName.c_str(),
                  IRECT(mCardBounds.L + 12, mCardBounds.T + 6, mCardBounds.L + 14 + idText.W(), mCardBounds.T + 26));
-      badgesLeft = mCardBounds.L + 22 + idText.W();
     }
     else
     {
       const IRECT idSwitch(mCardBounds.L + 7, mCardBounds.T + 5, mCardBounds.L + 7 + SlotIdSwitchWidth(g, slotName.c_str(), 15.f), mCardBounds.T + 27);
       DrawSlotIdSwitch(g, idSwitch, slotName.c_str(), 15.f, tone.first, enabled, mIdHover, selected);
-      badgesLeft = idSwitch.R + 7;
+      const float badgesLeft = idSwitch.R + 7.f;
       const auto pathB = effect == SlotEffect::CabinetIR ? PLUG()->GetSlotIR2Path(mSlot) : std::string{};
       const bool missing = effect == SlotEffect::CabinetIR
         ? ((!path.empty() && !PLUG()->IsSlotIR1Loaded(mSlot)) || (!pathB.empty() && !PLUG()->IsSlotIR2Loaded(mSlot)))
@@ -1813,8 +1821,8 @@ public:
                                                        : nam_library::PathText(std::filesystem::u8path(pathB).stem()))
                                       : nam_library::PathText(std::filesystem::u8path(path).stem());
     const auto button = NameButton();
-    g.FillRoundRect(mNameHover ? IColor(255, 44, 48, 55) : background.WithOpacity(.35f), button, 3.f);
-    g.DrawRoundRect(mNameHover ? muted : border.WithOpacity(.8f), button, 3.f);
+    g.FillRoundRect(mNameHover ? surfaceAlt : well, button, 3.f);
+    g.DrawRoundRect(borderSubtle, button, 3.f);
     const auto nameArea = IRECT(button.L + 8, button.T + 4, button.R - 26, button.B - 4);
     const auto mode = empty ? std::string{}
       : (effect == SlotEffect::CabinetIR && !path.empty() && !pathB.empty())
@@ -1844,7 +1852,7 @@ public:
     // Keep the monitor target visible even for an empty or bypassed slot.
     const bool metering = enabled && PLUG()->IsSlotLoaded(mSlot);
     DrawMeterBar(g, IRECT(mCardBounds.R + 4, mCardBounds.T + 5, mCardBounds.R + 8, mCardBounds.B - 5),
-                 metering ? mMeter.output : 0., metering ? tone.first : border, metering && Now() < mOutputClip);
+                 metering ? mMeter.output : 0., tone.first, metering && Now() < mOutputClip);
     DrawDrop(g);
   }
   void LayoutHeader(IGraphics& g, bool draw)
@@ -1856,12 +1864,19 @@ public:
     const auto path = PLUG()->GetSlotPath(mSlot);
     const bool empty = path.empty() && effect == SlotEffect::NAM;
     const auto tone = Tone(effect, PLUG()->GetSlotGear(mSlot));
+    if (draw)
+    {
+      const IRECT band(grid_layout::visualizationInset, grid_layout::moduleHeaderTop,
+                       grid_layout::visualizationLeft - grid_layout::visualizationInset, grid_layout::moduleHeaderBottom);
+      g.FillRoundRect(surfaceAlt, band, 3.f);
+      if (!empty) g.FillRoundRect(tone.first, band.GetFromLeft(3.f), 1.5f);
+    }
     // An occupied slot's ID is its enable switch; the badges follow it at its own width,
     // so long IDs such as Post4 never crowd them.
     float nameLeft;
     if (empty)
     {
-      const auto idFont = Text(20.f, tone.first);
+      const auto idFont = Text(20.f, muted);
       IRECT idText; g.MeasureText(idFont, slotName.c_str(), idText);
       const float idRight = grid_layout::parameterLeft + idText.W();
       if (draw) g.DrawText(idFont, slotName.c_str(), IRECT(grid_layout::parameterLeft, grid_layout::moduleHeaderTop, idRight + 2.f, grid_layout::moduleHeaderBottom));
@@ -4596,9 +4611,9 @@ private:
     using namespace grid_ui;
     if (sDrop.ui != GetUI()) return;
     if (sDrop.source == static_cast<int>(mSlot))
-      g.FillRoundRect(background.WithOpacity(.55f), mCardBounds, 4.f);
+      g.FillRoundRect(overlayBlack.WithOpacity(.55f), mCardBounds, 4.f);
     if (sDrop.target != static_cast<int>(mSlot)) return;
-    g.FillRoundRect(background.WithOpacity(.75f), mCardBounds, 4.f);
+    g.FillRoundRect(overlayBlack.WithOpacity(.75f), mCardBounds, 4.f);
     g.DrawRoundRect(accent, mCardBounds.GetPadded(-1.f), 4.f, nullptr, 2.f);
     const char* action = sDrop.mode == SlotEditMode::Swap ? "Swap"
                        : sDrop.mode == SlotEditMode::Move ? (sDrop.occupied ? "Replace" : "Move here")
@@ -4727,7 +4742,7 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_ui;
-    g.FillRect(background, mRECT);
+    g.FillRect(canvas, mRECT);
     g.DrawText(Text(13.f, muted), "LIBRARY FOLDERS", IRECT(kLeft, 106, 400, 134));
     const auto rows = Rows();
     mScroll = std::min(mScroll, std::max(0, static_cast<int>(rows.size()) - kRows));
@@ -4977,10 +4992,8 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_ui;
-    const IColor fill = mSelected ? IColor(255, 56, 62, 70) : (GetValue() > .5 ? IColor(255, 49, 53, 59) : surface);
-    const IColor edge = mSelected ? accent.WithOpacity(.75f) : (mMouseIsOver && !IsDisabled() ? muted : border);
-    g.FillRoundRect(fill, mRECT, 3.f);
-    g.DrawRoundRect(edge, mRECT, 3.f);
+    DrawButtonChrome(g, mRECT, mSelected || GetValue() > .5 ? ButtonTier::Engaged : ButtonTier::Standard,
+                     mMouseIsOver && !IsDisabled());
     g.DrawText(Text(13.f, mSelected ? accent : text, EAlign::Center), GetLabelStr(), mRECT.GetHPadded(-4.f));
   }
 private:

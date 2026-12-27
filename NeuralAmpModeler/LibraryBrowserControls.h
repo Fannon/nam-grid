@@ -392,7 +392,7 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_ui;
-    g.FillRect(background, mRECT);
+    g.FillRect(canvas, mRECT);
     for (int i = 0; i < 4; ++i)
       if (mKind == kTabs[i] && !mTabs[i]->IsHidden())
       { const auto r = mTabs[i]->GetRECT(); g.FillRect(accent, IRECT(r.L, r.B + 2, r.R, r.B + 4)); }

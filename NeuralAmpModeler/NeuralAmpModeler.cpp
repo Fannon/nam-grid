@@ -238,7 +238,7 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
 #endif
     const auto b = ui->GetBounds();
     const auto compact = grid_ui::Style();
-    ui->AttachPanelBackground(COLOR_BLACK);
+    ui->AttachPanelBackground(grid_ui::canvas);
     // The logo matches the header boxes' height, with equal left, top and bottom margins.
     ui->AttachControl(new grid_ui::Logo(IRECT(grid_layout::headerTop, grid_layout::headerTop, grid_layout::headerBottom, grid_layout::headerBottom)));
     ui->AttachControl(new ITextControl(IRECT(50, 8, 160, 48), PLUG_NAME, grid_ui::Text(28.f)));
@@ -247,8 +247,10 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
     for (int scene = 0; scene < 3; ++scene)
       ui->AttachControl(new grid_ui::SceneButton(header(sceneLeft + scenePitch * scene, sceneLeft + scenePitch * scene + sceneWidth), scene));
     ui->AttachControl(new NAMRigPresetControl(header(presetLeft, presetRight)), kCtrlTagPresetName);
-    ui->AttachControl(new grid_ui::Button(header(previousLeft, previousLeft + arrowWidth), [this](IControl*) { StepRigPreset(-1); }, "<"), kCtrlTagPresetPrevious);
-    ui->AttachControl(new grid_ui::Button(header(nextLeft, nextLeft + arrowWidth), [this](IControl*) { StepRigPreset(1); }, ">"), kCtrlTagPresetNext);
+    ui->AttachControl(new grid_ui::Button(header(previousLeft, previousLeft + arrowWidth), [this](IControl*) { StepRigPreset(-1); },
+      "<", grid_ui::Icon::None, false, grid_ui::text, grid_ui::ButtonTier::Ghost), kCtrlTagPresetPrevious);
+    ui->AttachControl(new grid_ui::Button(header(nextLeft, nextLeft + arrowWidth), [this](IControl*) { StepRigPreset(1); },
+      ">", grid_ui::Icon::None, false, grid_ui::text, grid_ui::ButtonTier::Ghost), kCtrlTagPresetNext);
     ui->AttachControl(new grid_ui::Button(header(newLeft, newLeft + fileButtonWidth), [this](IControl*) {
       if (!ConfirmNewRig()) return;
       const auto error = NewRig();
@@ -260,7 +262,8 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
       caller->GetUI()->GetControlWithTag(kCtrlTagTuner)->Hide(true);
       caller->GetUI()->GetControlWithTag(kCtrlTagSettingsBox)->Hide(true);
       caller->GetUI()->GetControlWithTag(kCtrlTagPerformance)->Hide(false);
-    }, "Modulation", grid_ui::Icon::Modulation))->SetTooltip("Modulation sources, macros and the modulation matrix.");
+    }, "Modulation", grid_ui::Icon::Modulation, false, grid_ui::text, grid_ui::ButtonTier::Ghost))
+      ->SetTooltip("Modulation sources, macros and the modulation matrix.");
     ui->AttachControl(new grid_ui::Button(
       header(settingsLeft, settingsRight),
       [this](IControl* caller) {

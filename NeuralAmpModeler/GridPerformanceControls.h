@@ -729,7 +729,7 @@ private:
         g.DrawText(Text(9.f, muted), ch ? "R" : "L", IRECT(x, y+ch*8-3, x+10, y+ch*8+8));
         g.FillRect(surface, bar);
         const float db = 20.f*std::log10(std::max(1.e-6f, mPeaks[lane][ch]));
-        g.FillRect(db >= 0.f ? COLOR_RED : color, IRECT(bar.L, bar.T, bar.L+bar.W()*std::clamp((db+60.f)/60.f, 0.f, 1.f), bar.B));
+        g.FillRect(db >= 0.f ? meterClip : color, IRECT(bar.L, bar.T, bar.L+bar.W()*std::clamp((db+60.f)/60.f, 0.f, 1.f), bar.B));
       }
     }
   }
@@ -778,9 +778,9 @@ private:
       {
         const bool active = soloButton ? solo : mute;
         const auto button = LaneButton(lane, soloButton);
-        g.FillRoundRect(active ? color : editorBackground, button, 2.f);
-        g.DrawRoundRect(active ? color : border, button, 2.f);
-        g.DrawText(Text(11.f, active ? background : muted, EAlign::Center), soloButton ? "S" : "M", button);
+        g.FillRoundRect(active ? color : surfaceAlt, button, 2.f);
+        g.DrawRoundRect(active ? color : borderSubtle, button, 2.f);
+        g.DrawText(Text(11.f, active ? textOnAccent : muted, EAlign::Center), soloButton ? "S" : "M", button);
       }
     }
     if (!split)
@@ -831,10 +831,10 @@ public:
   void Draw(IGraphics& g) override
   {
     const bool stored = PLUG()->HasPerformanceScene(mScene), active = PLUG()->GetActiveScene() == mScene;
-    g.FillRoundRect(active ? accent : stored ? accent.WithOpacity(.15f) : surface, mRECT, 3.f);
-    g.DrawRoundRect(stored ? accent.WithOpacity(mMouseIsOver ? 1.f : .7f) : mMouseIsOver ? muted : border, mRECT, 3.f);
+    if (active) g.FillRoundRect(accent, mRECT, 3.f);
+    else DrawButtonChrome(g, mRECT, stored ? ButtonTier::Engaged : ButtonTier::Standard, mMouseIsOver);
     const char* label[]{"1", "2", "3"};
-    g.DrawText(Text(14.f, active ? background : stored ? accent : muted, EAlign::Center), label[mScene], mRECT);
+    g.DrawText(Text(14.f, active ? textOnAccent : stored ? accent : muted, EAlign::Center), label[mScene], mRECT);
   }
   void OnMouseDown(float, float, const IMouseMod& mod) override
   {
@@ -1060,7 +1060,7 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_ui; using namespace grid_performance;
-    g.FillRect(background, mRECT);
+    g.FillRect(canvas, mRECT);
     IconLabel(g, Icon::Modulation, "Modulation", IRECT(pageLeft, 4, 300, 44), Text(23.f));
     const auto columnLabel = [&](const char* label, float l, float r, EAlign align = EAlign::Near) {
       g.DrawText(Text(13.f, muted, align), label, IRECT(l, pageTop, r, pageTop + 26));

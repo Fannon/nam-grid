@@ -37,12 +37,11 @@ public:
   void Draw(IGraphics& g) override
   {
     const bool serial = GetParam()->Int() == grid_performance::Sequential;
-    g.FillRoundRect(surface, mRECT, 3.f);
-    g.DrawRoundRect(mMouseIsOver ? accent : border, mRECT, 3.f);
+    DrawControlBox(g, mRECT, ControlTone::Standard, mMouseIsOver, false, 4.f);
     const float x = mRECT.W() > 100.f ? mRECT.L + 24.f : mRECT.MW(), y = mRECT.MH();
     DrawFlowIcon(g, x, y, serial);
     if (mRECT.W() > 100.f)
-      g.DrawText(Text(12.f, text, EAlign::Center), serial ? "Sequential" : "Parallel", IRECT(mRECT.L+46,mRECT.T,mRECT.R-3,mRECT.B));
+      g.DrawText(Text(12.f, mMouseIsOver ? accent : text, EAlign::Center), serial ? "Sequential" : "Parallel", IRECT(mRECT.L+46,mRECT.T,mRECT.R-3,mRECT.B));
   }
 };
 
@@ -59,21 +58,31 @@ public:
   }
   void Draw(IGraphics& g) override
   {
-    for (int i = 0; i < static_cast<int>(mLabels.size()); ++i)
+    g.FillRoundRect(IColor(255, 10, 12, 16), mRECT, 5.f);
+    g.DrawRoundRect(borderSoft, mRECT, 5.f);
+    const int count = static_cast<int>(mLabels.size());
+    for (int i = 0; i < count; ++i)
     {
-      const auto cell = mRECT.SubRectHorizontal(static_cast<int>(mLabels.size()), i).GetHPadded(-2.f);
+      const auto cell = mRECT.SubRectHorizontal(count, i);
       const bool on = i == mSelected;
-      g.FillRoundRect(on ? IColor(255, 49, 53, 59) : surface, cell, 3.f);
-      g.DrawRoundRect(on ? muted : border, cell, 3.f);
+      if (on)
+      {
+        const auto pill = cell.GetPadded(-2.f);
+        g.FillRoundRect(surfaceAlt, pill, 3.5f);
+        g.DrawLine(topHighlight, pill.L + 3.f, pill.T + .5f, pill.R - 3.f, pill.T + .5f, nullptr, 1.f);
+        g.DrawRoundRect(border, pill, 3.5f);
+      }
+      else if (i + 1 < count && i + 1 != mSelected)
+        g.DrawLine(borderSoft, cell.R, mRECT.T + 5.f, cell.R, mRECT.B - 5.f);
       auto label = cell;
       if (i < static_cast<int>(mDots.size()))
       {
         IRECT measured; g.MeasureText(Text(14.f), mLabels[i].c_str(), measured);
         const float x = cell.MW() - measured.W() * .5f - 9.f;
-        g.FillCircle(mDots[i].WithOpacity(on ? 1.f : .6f), x, cell.MH(), 3.f);
+        g.FillCircle(mDots[i].WithOpacity(on ? 1.f : .65f), x, cell.MH(), 3.f);
         label = label.GetHShifted(5.f);
       }
-      g.DrawText(Text(14.f, on ? text : muted, EAlign::Center), mLabels[i].c_str(), label);
+      g.DrawText(Text(14.f, on ? accent : muted, EAlign::Center), mLabels[i].c_str(), label);
     }
   }
   void OnMouseDown(float x, float, const IMouseMod& mod) override
@@ -110,9 +119,8 @@ public:
     const auto box = Box();
     WDL_String value; GetParam()->GetDisplay(value);
     const bool on = mToggle && GetParam()->Bool();
-    g.FillRoundRect(on ? accent.WithOpacity(.15f) : surface, box, 3.f);
-    g.DrawRoundRect(on ? accent : mMouseIsOver ? muted : border, box, 3.f);
-    FittedText(g, Text(13.f, text, EAlign::Center), mToggle ? on ? "ON" : "OFF" : value.Get(), box.GetHPadded(-14.f));
+    DrawControlBox(g, box, on ? ControlTone::Engaged : ControlTone::Standard, mMouseIsOver, false, 4.f);
+    FittedText(g, Text(13.f, on ? accent : text, EAlign::Center), mToggle ? on ? "ON" : "OFF" : value.Get(), box.GetHPadded(-14.f));
     if (!mToggle)
     {
       g.DrawLine(muted, box.R - 14, box.MH() - 2, box.R - 10, box.MH() + 2);
@@ -156,9 +164,9 @@ public:
   {
     const char* value = !GetParam(0)->Bool() ? "Split: Off"
                        : GetParam(1)->Int() == 0 ? "Split: Gentle (6 dB/oct)" : "Split: Steep (24 dB/oct)";
-    g.FillRoundRect(surface, mRECT, 3.f);
-    g.DrawRoundRect(mMouseIsOver ? muted : border, mRECT, 3.f);
-    FittedText(g, Text(13.f, text, EAlign::Center), value, mRECT.GetHPadded(-8.f));
+    const bool on = GetParam(0)->Bool();
+    DrawControlBox(g, mRECT, on ? ControlTone::Engaged : ControlTone::Standard, mMouseIsOver, false, 4.f);
+    FittedText(g, Text(13.f, on ? accent : text, EAlign::Center), value, mRECT.GetHPadded(-8.f));
   }
   void OnMouseDown(float, float, const IMouseMod& mod) override
   {
@@ -191,8 +199,7 @@ public:
   void Draw(IGraphics& g) override
   {
     const int source = GetParam()->Int();
-    g.FillRoundRect(surface, mRECT, 3.f);
-    g.DrawRoundRect(mMouseIsOver ? muted : border, mRECT, 3.f);
+    DrawControlBox(g, mRECT, source == grid_performance::SourceNone ? ControlTone::Quiet : ControlTone::Standard, mMouseIsOver, false, 4.f);
     if (source == grid_performance::SourceNone)
     {
       g.DrawText(Text(13.f, muted, EAlign::Center), mCompact ? "—" : "Source", mRECT);
@@ -268,10 +275,9 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_performance;
-    g.FillRoundRect(surface, mRECT, 3.f);
-    g.DrawRoundRect(mMouseIsOver ? muted : border, mRECT, 3.f);
     const int slot = Value(RowSlot), control = Value(RowDestination);
     const bool unused = Value(RowSource) == SourceNone;
+    DrawControlBox(g, mRECT, unused ? ControlTone::Quiet : ControlTone::Standard, mMouseIsOver, false, 4.f);
     const auto inner = mRECT.GetHPadded(-8.f);
     if (unused && slot == 0 && control == 0)
     {
@@ -364,8 +370,7 @@ public:
     const int source = static_cast<int>(v[RowParam(mRow, RowSource)]);
     const double depth = GetParam()->Value() * .01;
     const auto color = SourceColor(source);
-    g.FillRoundRect(surface, mRECT, 3.f);
-    g.DrawRoundRect(mMouseIsOver ? muted : border, mRECT, 3.f);
+    DrawControlBox(g, mRECT, source == SourceNone ? ControlTone::Quiet : ControlTone::Standard, mMouseIsOver, false, 4.f);
     // Value above a slim bipolar bar; the bar fills from its centre.
     const IRECT track(mRECT.L + 8.f, mRECT.B - 9.f, mRECT.R - 8.f, mRECT.B - 6.f);
     const float centre = track.MW(), x = centre + static_cast<float>(depth) * track.W() * .5f;
@@ -436,8 +441,8 @@ private:
 
 inline void PanelBackground(IGraphics& g, const IRECT& r)
 {
-  g.FillRoundRect(surface, r, 4.f);
-  g.DrawRoundRect(border, r, 4.f);
+  g.FillRoundRect(background, r, 5.f);
+  g.DrawRoundRect(borderSoft, r, 5.f);
 }
 // Live sources redraw only while audio runs and the source is shown.
 class LiveSourceControl : public IControl
@@ -831,10 +836,21 @@ public:
   void Draw(IGraphics& g) override
   {
     const bool stored = PLUG()->HasPerformanceScene(mScene), active = PLUG()->GetActiveScene() == mScene;
-    g.FillRoundRect(active ? accent : stored ? accent.WithOpacity(.15f) : surface, mRECT, 3.f);
-    g.DrawRoundRect(stored ? accent.WithOpacity(mMouseIsOver ? 1.f : .7f) : mMouseIsOver ? muted : border, mRECT, 3.f);
+    const IRECT pill = mRECT.GetPadded(-.5f);
+    if (active)
+      g.FillRoundRect(accent, pill, 3.5f);
+    else if (stored)
+    {
+      g.FillRoundRect(mMouseIsOver ? surfaceHover : surfaceAlt, pill, 3.5f);
+      g.DrawLine(topHighlight, pill.L + 3.f, pill.T + .5f, pill.R - 3.f, pill.T + .5f, nullptr, 1.f);
+      g.DrawRoundRect(accent.WithOpacity(mMouseIsOver ? .9f : .55f), pill, 3.5f);
+    }
+    else if (mMouseIsOver)
+    {
+      g.FillRoundRect(surfaceAlt, pill, 3.5f);
+    }
     const char* label[]{"1", "2", "3"};
-    g.DrawText(Text(14.f, active ? background : stored ? accent : muted, EAlign::Center), label[mScene], mRECT);
+    g.DrawText(Text(14.f, active ? background : stored ? accent : mMouseIsOver ? text : muted, EAlign::Center), label[mScene], pill);
   }
   void OnMouseDown(float, float, const IMouseMod& mod) override
   {
@@ -881,11 +897,10 @@ public:
   void Draw(IGraphics& g) override
   {
     const bool open = PLUG()->IsRoutingOpen();
-    g.FillRoundRect(open ? IColor(255, 49, 53, 59) : surface, mRECT, 3.f);
-    g.DrawRoundRect(open || mMouseIsOver ? muted : border, mRECT, 3.f);
+    DrawControlBox(g, mRECT, open ? ControlTone::Engaged : ControlTone::Standard, mMouseIsOver, false, 4.f);
     const bool serial = PLUG()->GetParam(PerformanceParam(grid_performance::LaneMode))->Int() == grid_performance::Sequential;
     DrawFlowIcon(g, mRECT.MW(), mRECT.T + 14.f, serial);
-    g.DrawText(Text(10.f, open ? text : muted, EAlign::Center), serial ? "Sequential" : "Parallel", mRECT.GetFromBottom(20.f));
+    g.DrawText(Text(10.f, open || mMouseIsOver ? accent : muted, EAlign::Center), serial ? "Sequential" : "Parallel", mRECT.GetFromBottom(20.f));
   }
   void OnMouseDown(float, float, const IMouseMod& mod) override
   {
@@ -924,7 +939,7 @@ public:
   {
     const auto panel = IRECT(-12, mRECT.T, mRECT.R, mRECT.B);
     g.FillRoundRect(grid_ui::editorBackground, panel, grid_layout::cardCornerRadius);
-    g.DrawRoundRect(grid_ui::border, panel, grid_layout::cardCornerRadius);
+    g.DrawRoundRect(grid_ui::borderSoft, panel, grid_layout::cardCornerRadius);
   }
 };
 

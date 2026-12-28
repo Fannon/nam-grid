@@ -62,7 +62,7 @@ public:
       auto* plug = static_cast<NeuralAmpModeler*>(GetDelegate());
       if (mOverwrite) plug->QuickSaveRigPreset();
       else plug->PromptRigPreset(true);
-    }, "Save", grid_ui::Icon::Save, true)
+    }, "Save", grid_ui::Icon::Save, true, grid_ui::text, grid_ui::ControlTone::Quiet)
   {}
   void OnMouseDown(float x, float y, const IMouseMod& mod) override
   {

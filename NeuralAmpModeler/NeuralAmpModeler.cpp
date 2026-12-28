@@ -239,6 +239,7 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
     const auto b = ui->GetBounds();
     const auto compact = grid_ui::Style();
     ui->AttachPanelBackground(COLOR_BLACK);
+    ui->AttachControl(new grid_ui::HeaderChrome(IRECT(0, 0, grid_layout::width, 56)));
     // The logo matches the header boxes' height, with equal left, top and bottom margins.
     ui->AttachControl(new grid_ui::Logo(IRECT(grid_layout::headerTop, grid_layout::headerTop, grid_layout::headerBottom, grid_layout::headerBottom)));
     ui->AttachControl(new ITextControl(IRECT(50, 8, 160, 48), PLUG_NAME, grid_ui::Text(28.f)));
@@ -247,13 +248,15 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
     for (int scene = 0; scene < 3; ++scene)
       ui->AttachControl(new grid_ui::SceneButton(header(sceneLeft + scenePitch * scene, sceneLeft + scenePitch * scene + sceneWidth), scene));
     ui->AttachControl(new NAMRigPresetControl(header(presetLeft, presetRight)), kCtrlTagPresetName);
-    ui->AttachControl(new grid_ui::Button(header(previousLeft, previousLeft + arrowWidth), [this](IControl*) { StepRigPreset(-1); }, "<"), kCtrlTagPresetPrevious);
-    ui->AttachControl(new grid_ui::Button(header(nextLeft, nextLeft + arrowWidth), [this](IControl*) { StepRigPreset(1); }, ">"), kCtrlTagPresetNext);
+    ui->AttachControl(new grid_ui::Button(header(previousLeft, previousLeft + arrowWidth), [this](IControl*) { StepRigPreset(-1); },
+      "<", grid_ui::Icon::None, false, grid_ui::text, grid_ui::ControlTone::Quiet), kCtrlTagPresetPrevious);
+    ui->AttachControl(new grid_ui::Button(header(nextLeft, nextLeft + arrowWidth), [this](IControl*) { StepRigPreset(1); },
+      ">", grid_ui::Icon::None, false, grid_ui::text, grid_ui::ControlTone::Quiet), kCtrlTagPresetNext);
     ui->AttachControl(new grid_ui::Button(header(newLeft, newLeft + fileButtonWidth), [this](IControl*) {
       if (!ConfirmNewRig()) return;
       const auto error = NewRig();
       if (!error.empty() && GetUI()) _ShowMessageBox(GetUI(), error.c_str(), "New rig", EMsgBoxType::kMB_OK);
-    }, "New", grid_ui::Icon::New, true), kCtrlTagPresetNew)->SetTooltip("New rig: start an empty rig. Library folders and tuner settings stay.");
+    }, "New", grid_ui::Icon::New, true, grid_ui::text, grid_ui::ControlTone::Quiet), kCtrlTagPresetNew)->SetTooltip("New rig: start an empty rig. Library folders and tuner settings stay.");
     ui->AttachControl(new NAMRigSaveControl(header(saveLeft, saveLeft + fileButtonWidth)), kCtrlTagPresetSave);
     ui->AttachControl(new grid_ui::Button(header(modulationLeft, modulationRight), [this](IControl* caller) {
       CloseSignalMonitor();
@@ -269,7 +272,7 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
         caller->GetUI()->GetControlWithTag(kCtrlTagTuner)->Hide(true);
         caller->GetUI()->GetControlWithTag(kCtrlTagSettingsBox)->Hide(false);
       },
-      "Settings", grid_ui::Icon::Settings, true))->SetTooltip("Settings: library folders, scanning, visualizations and preset switching.");
+      "Settings", grid_ui::Icon::Settings, true, grid_ui::text, grid_ui::ControlTone::Quiet))->SetTooltip("Settings: library folders, scanning, visualizations and preset switching.");
     ui->AttachControl(new grid_ui::Toggle(header(tunerLeft, tunerRight), kTunerActive, "Tuner", true, grid_ui::Icon::Tuner), kCtrlTagTunerButton)
       ->SetTooltip("Show the tuner in place of the module editor; click again or select a slot to leave it. "
                    "Automatable; mutes the output while on unless Mute output is off.");

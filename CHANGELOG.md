@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Refined the editor visual style while keeping the pure black background and high contrast: sculpted knobs with module-colored value arcs and bipolar 12-o'clock notches, machined stepped buttons with quiet/standard/engaged hierarchy, a segmented scene strip and header grouping, calmer empty grid cards, framed black visualization wells with a module-colored top accent bar, and framed panes in Settings, Modulation and the library browser.
 - Added **Opto Compressor** under Dynamics. Slow program-dependent optical leveling with a wide knee and a two-stage release that remembers sustained passages; Threshold, Attack, Ratio, Release, Makeup, Detector cut and Mix shape it.
 - Reduced CPU use in **Stereo Module**, **Punch Compressor**, **Noise Gate**, **Room** and **Hall** without changing their sound.
 - **Smooth Compressor** holds on to sustained chords a little longer. **Punch Compressor** lets more of a hard pick through above 1 ms while keeping its fastest attack settings intact. **Butter Comp** adds more warmth in Cream and Snap. Existing rigs with these sounds will change slightly at the same settings. Silk keeps its clean sound.

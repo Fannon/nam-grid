@@ -14,7 +14,7 @@ inline constexpr int returnLeft = cardLeft - 19, returnRight = gridRight + 16;
 // meters mirror each other beside their knobs, apart from Pre 1's input and Post 4's output strips.
 inline constexpr int inCenterX = (4 + sidebarRight) / 2, inputMeterLeft = inCenterX + 31;
 inline constexpr int sideCenterX = (returnRight + width) / 2, outputMeterLeft = sideCenterX - 38;
-inline constexpr float cardCornerRadius = 4.f;
+inline constexpr float cardCornerRadius = 5.f;
 // Header: one 28 px row. Scenes and the rig preset on the left, the preset file actions in the
 // middle, and the views (Modulation, Tuner, the Settings icon) pinned to the right edge.
 inline constexpr int headerTop = 14, headerBottom = 42, headerY = (headerTop + headerBottom) / 2;

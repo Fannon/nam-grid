@@ -37,9 +37,9 @@ public:
   bool IsActive() const { return mActive; }
   void Draw(IGraphics& g) override
   {
-    g.FillRoundRect(mActive ? grid_ui::accent.WithOpacity(.15f) : grid_ui::surface, mRECT, 3.f);
-    g.DrawRoundRect(mActive ? grid_ui::accent : grid_ui::border, mRECT, 3.f);
-    g.DrawText(grid_ui::Text(14.f, mActive ? grid_ui::accent : grid_ui::text, EAlign::Center), GetLabelStr(), mRECT);
+    grid_ui::DrawControlBox(g, mRECT, mActive ? grid_ui::ControlTone::Engaged : grid_ui::ControlTone::Standard,
+                            mMouseIsOver, GetValue() > .5, 4.f);
+    g.DrawText(grid_ui::Text(14.f, mActive || mMouseIsOver ? grid_ui::accent : grid_ui::text, EAlign::Center), GetLabelStr(), mRECT);
   }
 private:
   bool mActive = false;
@@ -52,10 +52,10 @@ public:
   using NAMBrowserTab::NAMBrowserTab;
   void Draw(IGraphics& g) override
   {
-    g.FillRoundRect(IsActive() ? grid_ui::accent.WithOpacity(.15f) : grid_ui::surface, mRECT, 3.f);
-    g.DrawRoundRect(IsActive() ? grid_ui::accent : mMouseIsOver ? grid_ui::muted : grid_ui::border, mRECT, 3.f);
+    grid_ui::DrawControlBox(g, mRECT, IsActive() ? grid_ui::ControlTone::Engaged : grid_ui::ControlTone::Standard,
+                            mMouseIsOver, GetValue() > .5, 4.f);
     DrawBrowserStar(g, mRECT.L + 15.f, mRECT.MH(), 6.5f, IsActive() ? 1 : 0);
-    g.DrawText(grid_ui::Text(14.f, IsActive() ? grid_ui::accent : grid_ui::text, EAlign::Near), GetLabelStr(),
+    g.DrawText(grid_ui::Text(14.f, IsActive() || mMouseIsOver ? grid_ui::accent : grid_ui::text, EAlign::Near), GetLabelStr(),
                IRECT(mRECT.L + 27.f, mRECT.T, mRECT.R - 4.f, mRECT.B));
   }
 };
@@ -114,7 +114,7 @@ public:
   }
   void Draw(IGraphics& g) override
   {
-    g.FillRoundRect(grid_ui::surface, mRECT, 4.f);
+    g.FillRoundRect(IColor(255, 10, 12, 16), mRECT, 4.f);
     auto* entry = GetUI()->GetTextEntryControl();
     const bool editing = entry && entry->EditInProgress() && GetUI()->GetControlInTextEntry() == this;
     g.DrawRoundRect(editing || mFocused ? grid_ui::accent : grid_ui::border, mRECT, 4.f);
@@ -396,9 +396,14 @@ public:
     for (int i = 0; i < 4; ++i)
       if (mKind == kTabs[i] && !mTabs[i]->IsHidden())
       { const auto r = mTabs[i]->GetRECT(); g.FillRect(accent, IRECT(r.L, r.B + 2, r.R, r.B + 4)); }
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kFolderL, kPanelTop, kFolderR, ListBottom()), 4);
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kListL, kPanelTop, kListR, ListBottom()), 4);
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, kDetailsR, ListBottom()), 4);
+    const auto drawPane = [&](float l, float r) {
+      const IRECT pane(l, kPanelTop, r, ListBottom());
+      g.FillRoundRect(editorBackground, pane, 5.f);
+      g.DrawRoundRect(borderSoft, pane, 5.f);
+    };
+    drawPane(kFolderL, kFolderR);
+    drawPane(kListL, kListR);
+    drawPane(kDetailsL, kDetailsR);
     const char* folders = mKind == nam_library::FileKind::Module ? "FX CATEGORIES"
                         : mKind == nam_library::FileKind::RigPreset ? "PRESET FOLDERS"
                         : mKind == nam_library::FileKind::IR ? "IR FOLDERS" : "NAM FOLDERS";
@@ -411,7 +416,12 @@ public:
       const auto& folder = mFolders[View().folderScroll + row];
       const float y = kListTop + row * kRowHeight;
       const bool selected = nam_library::SamePath(folder.path, View().folder);
-      if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kFolderL + 2.f, y, kFolderScrollL, y + kRowHeight));
+      if (selected)
+      {
+        const IRECT rowRect(kFolderL + 4.f, y + 1.f, kFolderScrollL - 2.f, y + kRowHeight - 1.f);
+        g.FillRoundRect(surfaceAlt, rowRect, 3.f);
+        g.FillRoundRect(accent, rowRect.GetFromLeft(2.f), 1.f);
+      }
       if (!folder.path.empty() && mExpandableFolders.count(folder.path))
       {
         // Open folders point down, folded folders point at their hidden children.
@@ -431,7 +441,12 @@ public:
       const auto& file = mLibrary->captures[mResults[View().scroll + row]];
       const float y = kListTop + row * kRowHeight;
       const bool selected = View().scroll + row == mSelectedRow;
-      if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kListL + 2, y, kListR - 10, y + kRowHeight));
+      if (selected)
+      {
+        const IRECT rowRect(kListL + 4.f, y + 1.f, kListR - 12.f, y + kRowHeight - 1.f);
+        g.FillRoundRect(surfaceAlt, rowRect, 3.f);
+        g.FillRoundRect(accent, rowRect.GetFromLeft(2.f), 1.f);
+      }
       const bool module = file.kind == nam_library::FileKind::Module;
       // Stars mark results for this user only, never for a rig or host. Every row keeps the
       // star column so names align, even a file the scan has not hashed yet.

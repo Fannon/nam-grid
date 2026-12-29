@@ -62,6 +62,64 @@ public:
   }
 };
 
+// Unified two-segment List | Map button group with one shared outer border and center divider.
+class NAMBrowserViewGroup : public IControl
+{
+public:
+  NAMBrowserViewGroup(const IRECT& r, std::function<void(bool)> onSelect)
+  : IControl(r), mOnSelect(std::move(onSelect))
+  {}
+  void SetMapActive(bool mapActive)
+  {
+    if (mMapActive != mapActive) { mMapActive = mapActive; SetDirty(false); }
+  }
+  void Draw(IGraphics& g) override
+  {
+    using namespace grid_ui;
+    const float mid = std::round(mRECT.MW());
+    const IRECT left(mRECT.L, mRECT.T, mid, mRECT.B);
+    const IRECT right(mid, mRECT.T, mRECT.R, mRECT.B);
+    g.FillRoundRect(surface, mRECT, 3.f);
+    if (mMouseIsOver && mHoverSide >= 0 && (mHoverSide == 1) != mMapActive)
+    {
+      g.PathClipRegion(mHoverSide == 0 ? left : right);
+      g.FillRoundRect(IColor(255, 36, 40, 47), mRECT, 3.f);
+      g.PathClipRegion();
+    }
+    const IRECT activeRect = mMapActive ? right : left;
+    g.PathClipRegion(activeRect);
+    g.FillRoundRect(accent.WithOpacity(.18f), mRECT, 3.f);
+    g.PathClipRegion();
+    g.DrawRoundRect(mMouseIsOver ? muted : border, mRECT, 3.f);
+    g.DrawLine(border, mid, mRECT.T + 1.f, mid, mRECT.B - 1.f);
+    g.PathClipRegion(activeRect);
+    g.DrawRoundRect(accent.WithOpacity(.9f), mRECT, 3.f);
+    g.PathClipRegion();
+    g.DrawLine(accent.WithOpacity(.9f), mid, mRECT.T + .5f, mid, mRECT.B - .5f);
+    g.DrawText(Text(13.5f, !mMapActive ? accent : muted, EAlign::Center), "List", left);
+    g.DrawText(Text(13.5f, mMapActive ? accent : muted, EAlign::Center), "Map", right);
+  }
+  void OnMouseDown(float x, float, const IMouseMod& mod) override
+  {
+    if (!mod.L) return;
+    if (mOnSelect) mOnSelect(x >= mRECT.MW());
+  }
+  void OnMouseOver(float x, float, const IMouseMod&) override
+  {
+    const int side = x >= mRECT.MW() ? 1 : 0;
+    if (mHoverSide != side) { mHoverSide = side; SetDirty(false); }
+  }
+  void OnMouseOut() override
+  {
+    mHoverSide = -1;
+    IControl::OnMouseOut();
+  }
+private:
+  bool mMapActive = false;
+  int mHoverSide = -1;
+  std::function<void(bool)> mOnSelect;
+};
+
 // Use iPlug's existing editor for Unicode entry, selection, clipboard and undo.
 // Read its public text view while editing so filtering does not wait for Enter.
 class NAMBrowserSearchControl : public IEditableTextControl
@@ -266,17 +324,11 @@ public:
     }, "Starred");
     mStarred->SetTooltip("Show only starred results. Search and folders still apply; the browser opens showing everything.");
     AddChildControl(mStarred);
-    mViewList = new NAMBrowserTab(IRECT(kListR - 332, kPanelTop + 2, kListR - 290, kListTop - 2), [this](IControl*) {
-      SetMapMode(false);
-    }, "List");
-    mViewList->SetTooltip("Browse results in a folder and file list.");
-    mViewList->SetActive(true);
-    AddChildControl(mViewList);
-    mViewMap = new NAMBrowserTab(IRECT(kListR - 289, kPanelTop + 2, kListR - 247, kListTop - 2), [this](IControl*) {
-      SetMapMode(true);
-    }, "Map");
-    mViewMap->SetTooltip("Explore captures or IRs on a 2D Tone Map and find similar tones.");
-    AddChildControl(mViewMap);
+    mViewGroup = new NAMBrowserViewGroup(IRECT(kListR - 332, kPanelTop + 2, kListR - 246, kListTop - 2), [this](bool map) {
+      SetMapMode(map);
+    });
+    mViewGroup->SetTooltip("Switch between the folder/file list and the 2D Tone Map.");
+    AddChildControl(mViewGroup);
     mToneMapWorker.Configure(user_paths::ToneMapCacheFile(), nam_library::AnalyzeNamFast, nam_library::AnalyzeIrFast);
     mDelete = new Button(IRECT(), [this](IControl*) { DeleteSelectedPreset(); }, "Delete...");
     mDelete->SetTooltip("Delete the selected preset file from disk after confirmation. The current rig stays loaded.");
@@ -807,10 +859,8 @@ private:
     mRescan->Hide(!HasSources() || mapMode);
     mSort->Hide(mapMode);
     mMapRescan->Hide(!mapMode);
-    mViewList->Hide(!supportsMap);
-    mViewMap->Hide(!supportsMap);
-    mViewList->SetActive(!mapMode);
-    mViewMap->SetActive(mapMode);
+    mViewGroup->Hide(!supportsMap);
+    mViewGroup->SetMapActive(mapMode);
     const float top = FooterTop() + 6.f, bottom = ListBottom() - 6.f;
     mFoldersButton->SetTargetAndDrawRECTs(IRECT(kFolderL + 8.f, top, kFolderR - 90.f, bottom));
     mRescan->SetTargetAndDrawRECTs(IRECT(kFolderR - 82.f, top, kFolderR - 8.f, bottom));
@@ -2562,7 +2612,7 @@ private:
   grid_ui::HintLabel* mTitle = nullptr;
   grid_ui::HintLabel* mDetailsHeading = nullptr;
   NAMBrowserStarFilter* mStarred = nullptr;
-  NAMBrowserTab *mViewList = nullptr, *mViewMap = nullptr;
+  NAMBrowserViewGroup* mViewGroup = nullptr;
   std::filesystem::path mFavoritesFolder; // Rig preset star keys are relative to it.
   grid_ui::Button *mFoldersButton = nullptr, *mRescan = nullptr, *mMapRescan = nullptr, *mDelete = nullptr, *mSort = nullptr, *mSave = nullptr,
                   *mCancel = nullptr, *mTopCancel = nullptr, *mApply = nullptr, *mFile = nullptr;

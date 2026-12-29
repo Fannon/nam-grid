@@ -89,6 +89,66 @@ inline void TestToneMap(const std::filesystem::path& root)
   std::ofstream(badCache) << "{not valid json";
   assert(ReadToneMapCache(badCache).nam.empty());
 
+  // Wrong JSON field types must never throw out of ReadToneMapCache.
+  const auto badTypes = tmDir / "bad-types.json";
+  std::ofstream(badTypes) << R"({"Version":"two","NAM":{"0123456789012345678901234567890123456789":{"ht":"yes","hg":123}}})";
+  assert(ReadToneMapCache(badTypes).nam.empty());
+
+  // Concurrent-instance merge: writing IR entries preserves existing NAM entries on disk.
+  ToneMapCache irOnly;
+  const std::string hIrExtra(40, '9');
+  irOnly.ir[hIrExtra] = *irDarkCab;
+  assert(WriteToneMapCache(cacheFile, irOnly));
+  const auto mergedCache = ReadToneMapCache(cacheFile);
+  assert(mergedCache.nam.size() == 2 && mergedCache.ir.size() == 3);
+
+  // Anticorrelated Jacobi PCA regression: PC1 must capture the dominant anticorrelated variance.
+  {
+    std::vector<ToneMapPoint> anti(4);
+    const std::array<std::pair<double, double>, 4> pairs{{{-1., +1.}, {-0.5, +0.5}, {+0.5, -0.5}, {+1., -1.}}};
+    for (size_t i = 0; i < 4; ++i)
+    {
+      anti[i].kind = FileKind::NAM;
+      anti[i].nam.hasTone = true;
+      anti[i].nam.hasGain = true;
+      anti[i].nam.tiltDb = pairs[i].first * 10.;
+      anti[i].nam.gain01 = 0.5 + pairs[i].second * 0.4;
+      anti[i].nam.bands.fill(0.);
+    }
+    detail::ComputePca2D(anti);
+    double varX = 0., varY = 0.;
+    for (const auto& p : anti) { varX += p.pcaX * p.pcaX; varY += p.pcaY * p.pcaY; }
+    assert(varX > 1.0 && varY < 1e-6); // All variance along PC1, zero along PC2!
+  }
+
+  // Tied values in ProjectToneMap must share identical coordinates (average rank).
+  {
+    ToneMapSnapshot tied;
+    tied.kind = FileKind::NAM;
+    for (int i = 0; i < 3; ++i)
+    {
+      ToneMapPoint pt;
+      pt.kind = FileKind::NAM;
+      pt.priority = static_cast<uint32_t>(i + 1);
+      pt.nam = *fCleanBright;
+      if (i == 2) { pt.nam.tiltDb += 6.; pt.nam.gain01 = 0.9; }
+      tied.points.push_back(pt);
+    }
+    std::vector<std::array<float, 2>> tc;
+    ProjectToneMap(tied, 0, tc);
+    assert(std::abs(tc[0][0] - tc[1][0]) < 1e-6f && std::abs(tc[0][1] - tc[1][1]) < 1e-6f);
+  }
+
+  // Incomparable candidates (no shared features) must never appear in FindSimilarTonePoints.
+  {
+    ToneMapSnapshot incomp;
+    incomp.kind = FileKind::NAM;
+    ToneMapPoint toneOnly; toneOnly.kind = FileKind::NAM; toneOnly.nam.hasTone = true; toneOnly.hash = std::string(40, 'x');
+    ToneMapPoint gainOnly; gainOnly.kind = FileKind::NAM; gainOnly.nam.hasGain = true; gainOnly.hash = std::string(40, 'y');
+    incomp.points = {toneOnly, gainOnly};
+    assert(FindSimilarTonePoints(incomp, 0, {}, 10).empty());
+  }
+
   // 4. BuildToneMap: cache hits + analyzer fallback + SHA-1 deduplication + PCA.
   Snapshot lib;
   auto addCap = [&](const std::string& name, FileKind kind, Gear gear, const std::string& hash) {

@@ -29,7 +29,7 @@ namespace nam_library
 
 inline constexpr size_t kToneMapNoPoint = static_cast<size_t>(-1);
 inline constexpr size_t kToneMapBands = 8;
-inline constexpr int kToneMapCacheVersion = 1;
+inline constexpr int kToneMapCacheVersion = 2;
 inline constexpr size_t kMaxToneMapCacheEntries = 65536;
 
 struct NamToneFeatures
@@ -49,6 +49,7 @@ struct NamToneFeatures
   std::array<double, kToneMapBands> bands{};      // Mean-centered log-spaced bands (60 Hz..8 kHz)
   bool hasTone = false;
   bool hasGain = false;
+  bool hasMeasuredThd = false;
   bool hasCompression = false;
   bool hasPick = false;
 };
@@ -216,12 +217,14 @@ inline std::optional<NamToneFeatures> ExtractNamToneFeatures(const CaptureProfil
       f.gainThd30 = *thd30;
       f.gain01 = std::clamp(std::log1p(f.gainThd30) / std::log1p(120.), 0., 1.);
       f.hasGain = true;
+      f.hasMeasuredThd = true;
     }
     else if (thd12)
     {
       f.gainThd30 = *thd12 * 0.5;
       f.gain01 = std::clamp(std::log1p(f.gainThd30) / std::log1p(120.), 0., 1.);
       f.hasGain = true;
+      f.hasMeasuredThd = false;
     }
     if (thd42 && thd12)
     {
@@ -229,18 +232,41 @@ inline std::optional<NamToneFeatures> ExtractNamToneFeatures(const CaptureProfil
       f.pick01 = std::clamp(f.pickDynamics / 3.5, 0., 1.);
       f.hasPick = true;
     }
-    std::optional<std::pair<double, double>> quietest, loudest;
-    for (const auto& pt : profile.characterSweep)
+    // Prefer the common (-42 dBFS, -12 dBFS) endpoints shared by both fast and offline profiling
+    // so mixed-library compression values stay directly comparable.
+    auto nearestGain = [&](double targetDbfs) -> std::optional<double> {
+      std::optional<double> best;
+      double bestDist = 4.5;
+      for (const auto& pt : profile.characterSweep)
+      {
+        if (!pt.fundamentalGainDb || !std::isfinite(*pt.fundamentalGainDb)) continue;
+        const double d = std::abs(pt.inputDbfs - targetDbfs);
+        if (d <= bestDist) { bestDist = d; best = *pt.fundamentalGainDb; }
+      }
+      return best;
+    };
+    const auto g42 = nearestGain(-42.), g12 = nearestGain(-12.);
+    if (g42 && g12)
     {
-      if (!pt.fundamentalGainDb || !std::isfinite(*pt.fundamentalGainDb)) continue;
-      if (!quietest || pt.inputDbfs < quietest->first) quietest = {pt.inputDbfs, *pt.fundamentalGainDb};
-      if (!loudest || pt.inputDbfs > loudest->first) loudest = {pt.inputDbfs, *pt.fundamentalGainDb};
-    }
-    if (quietest && loudest && loudest->first - quietest->first >= 12.)
-    {
-      f.compressionDb = std::clamp(quietest->second - loudest->second, -6., 60.);
-      f.compression01 = std::clamp(f.compressionDb / 45., 0., 1.);
+      f.compressionDb = std::clamp(*g42 - *g12, -6., 60.);
+      f.compression01 = std::clamp(f.compressionDb / 35., 0., 1.);
       f.hasCompression = true;
+    }
+    else
+    {
+      std::optional<std::pair<double, double>> quietest, loudest;
+      for (const auto& pt : profile.characterSweep)
+      {
+        if (!pt.fundamentalGainDb || !std::isfinite(*pt.fundamentalGainDb)) continue;
+        if (!quietest || pt.inputDbfs < quietest->first) quietest = {pt.inputDbfs, *pt.fundamentalGainDb};
+        if (!loudest || pt.inputDbfs > loudest->first) loudest = {pt.inputDbfs, *pt.fundamentalGainDb};
+      }
+      if (quietest && loudest && loudest->first - quietest->first >= 12.)
+      {
+        f.compressionDb = std::clamp(quietest->second - loudest->second, -6., 60.);
+        f.compression01 = std::clamp(f.compressionDb / 45., 0., 1.);
+        f.hasCompression = true;
+      }
     }
   }
 
@@ -331,90 +357,116 @@ inline std::optional<IrToneFeatures> ExtractIrToneFeatures(const IRProfile& prof
 inline ToneMapCache ReadToneMapCache(const std::filesystem::path& file)
 {
   ToneMapCache cache;
-  std::error_code ec;
-  if (!std::filesystem::is_regular_file(file, ec)) return cache;
-  const auto bytes = std::filesystem::file_size(file, ec);
-  if (ec || bytes == 0 || bytes > 32u * 1024u * 1024u) return cache;
-  std::ifstream in(file, std::ios::binary);
-  if (!in) return cache;
-  nlohmann::json doc;
-  try { in >> doc; } catch (...) { return cache; }
-  if (!doc.is_object() || doc.value("Version", 0) != kToneMapCacheVersion) return cache;
-
-  auto finite = [](const nlohmann::json& j, const char* k, double def = 0.) {
-    auto it = j.find(k);
-    if (it == j.end() || !it->is_number()) return def;
-    const double v = it->get<double>();
-    return std::isfinite(v) ? v : def;
-  };
-  auto readBands = [](const nlohmann::json& j, std::array<double, kToneMapBands>& out) {
-    auto it = j.find("b");
-    if (it == j.end() || !it->is_array() || it->size() != kToneMapBands) return false;
-    for (size_t i = 0; i < kToneMapBands; ++i)
-    {
-      if (!(*it)[i].is_number()) return false;
-      const double v = (*it)[i].get<double>();
-      if (!std::isfinite(v)) return false;
-      out[i] = std::clamp(v, -30., 30.);
-    }
-    return true;
-  };
-
-  if (auto nam = doc.find("NAM"); nam != doc.end() && nam->is_object())
+  try
   {
-    for (auto it = nam->begin(); it != nam->end() && cache.nam.size() < kMaxToneMapCacheEntries; ++it)
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(file, ec)) return cache;
+    const auto bytes = std::filesystem::file_size(file, ec);
+    if (ec || bytes == 0 || bytes > 32u * 1024u * 1024u) return cache;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return cache;
+    std::string raw(static_cast<size_t>(bytes), '\0');
+    if (!in.read(raw.data(), static_cast<std::streamsize>(bytes))) return cache;
+    const auto doc = nlohmann::json::parse(raw, [](int depth, nlohmann::json::parse_event_t, nlohmann::json&) {
+      return depth <= 32;
+    });
+    if (!doc.is_object()) return cache;
+    const auto ver = doc.find("Version");
+    if (ver == doc.end() || !ver->is_number_integer() || ver->get<int>() != kToneMapCacheVersion) return cache;
+
+    auto finite = [](const nlohmann::json& j, const char* k, double def = 0.) {
+      auto it = j.find(k);
+      if (it == j.end() || !it->is_number()) return def;
+      const double v = it->get<double>();
+      return std::isfinite(v) ? v : def;
+    };
+    auto flag = [](const nlohmann::json& j, const char* k, bool def = false) {
+      auto it = j.find(k);
+      return (it != j.end() && it->is_boolean()) ? it->get<bool>() : def;
+    };
+    auto readBands = [](const nlohmann::json& j, std::array<double, kToneMapBands>& out) {
+      auto it = j.find("b");
+      if (it == j.end() || !it->is_array() || it->size() != kToneMapBands) return false;
+      for (size_t i = 0; i < kToneMapBands; ++i)
+      {
+        if (!(*it)[i].is_number()) return false;
+        const double v = (*it)[i].get<double>();
+        if (!std::isfinite(v)) return false;
+        out[i] = std::clamp(v, -30., 30.);
+      }
+      return true;
+    };
+
+    if (auto nam = doc.find("NAM"); nam != doc.end() && nam->is_object())
     {
-      if (it.key().size() != 40 || !it.value().is_object()) continue;
-      const auto& o = it.value();
-      NamToneFeatures f;
-      f.gainThd30 = std::max(0., finite(o, "g30"));
-      f.gain01 = std::clamp(finite(o, "g01"), 0., 1.);
-      f.compressionDb = std::clamp(finite(o, "cd"), -6., 60.);
-      f.compression01 = std::clamp(finite(o, "c01"), 0., 1.);
-      f.pickDynamics = std::clamp(finite(o, "pd"), -1., 5.);
-      f.pick01 = std::clamp(finite(o, "p01"), 0., 1.);
-      f.bassDb = std::clamp(finite(o, "ba"), -24., 24.);
-      f.midDb = std::clamp(finite(o, "mi"), -24., 24.);
-      f.trebleDb = std::clamp(finite(o, "tr"), -24., 24.);
-      f.tiltDb = std::clamp(finite(o, "ti"), -24., 24.);
-      f.midScoopDb = std::clamp(finite(o, "ms"), -24., 24.);
-      if (auto tl = o.find("tl"); tl != o.end() && tl->is_array() && tl->size() == 3)
-        for (size_t i = 0; i < 3; ++i)
-          if ((*tl)[i].is_number() && std::isfinite((*tl)[i].get<double>())) f.thdLevels[i] = (*tl)[i].get<double>();
-      f.hasTone = readBands(o, f.bands) && o.value("ht", false);
-      f.hasGain = o.value("hg", false);
-      f.hasCompression = o.value("hc", false);
-      f.hasPick = o.value("hp", false);
-      if (f.hasTone || f.hasGain || f.hasCompression) cache.nam.emplace(it.key(), f);
+      for (auto it = nam->begin(); it != nam->end() && cache.nam.size() < kMaxToneMapCacheEntries; ++it)
+      {
+        if (it.key().size() != 40 || !it.value().is_object()) continue;
+        const auto& o = it.value();
+        NamToneFeatures f;
+        f.gainThd30 = std::max(0., finite(o, "g30"));
+        f.gain01 = std::clamp(finite(o, "g01"), 0., 1.);
+        f.compressionDb = std::clamp(finite(o, "cd"), -6., 60.);
+        f.compression01 = std::clamp(finite(o, "c01"), 0., 1.);
+        f.pickDynamics = std::clamp(finite(o, "pd"), -1., 5.);
+        f.pick01 = std::clamp(finite(o, "p01"), 0., 1.);
+        f.bassDb = std::clamp(finite(o, "ba"), -24., 24.);
+        f.midDb = std::clamp(finite(o, "mi"), -24., 24.);
+        f.trebleDb = std::clamp(finite(o, "tr"), -24., 24.);
+        f.tiltDb = std::clamp(finite(o, "ti"), -24., 24.);
+        f.midScoopDb = std::clamp(finite(o, "ms"), -24., 24.);
+        if (auto tl = o.find("tl"); tl != o.end() && tl->is_array() && tl->size() == 3)
+          for (size_t i = 0; i < 3; ++i)
+            if ((*tl)[i].is_number() && std::isfinite((*tl)[i].get<double>())) f.thdLevels[i] = (*tl)[i].get<double>();
+        f.hasTone = readBands(o, f.bands) && flag(o, "ht", false);
+        f.hasGain = flag(o, "hg", false);
+        f.hasMeasuredThd = flag(o, "hm", f.hasGain);
+        f.hasCompression = flag(o, "hc", false);
+        f.hasPick = flag(o, "hp", false);
+        if (f.hasTone || f.hasGain || f.hasCompression) cache.nam.emplace(it.key(), f);
+      }
+    }
+    if (auto ir = doc.find("IR"); ir != doc.end() && ir->is_object())
+    {
+      for (auto it = ir->begin(); it != ir->end() && cache.ir.size() < kMaxToneMapCacheEntries; ++it)
+      {
+        if (it.key().size() != 40 || !it.value().is_object()) continue;
+        const auto& o = it.value();
+        IrToneFeatures f;
+        f.bassWeightDb = std::clamp(finite(o, "bw"), -36., 36.);
+        f.midScoopDb = std::clamp(finite(o, "ms"), -36., 36.);
+        f.tiltDb = std::clamp(finite(o, "ti"), -36., 36.);
+        f.decayMs = std::clamp(finite(o, "dm"), 0.5, 30000.);
+        f.logDecay = std::log10(std::max(1., f.decayMs));
+        f.peakMs = std::max(0., finite(o, "pm"));
+        f.hasTone = readBands(o, f.bands) && flag(o, "ht", false);
+        f.hasDecay = flag(o, "hd", false);
+        if (f.hasTone || f.hasDecay) cache.ir.emplace(it.key(), f);
+      }
     }
   }
-  if (auto ir = doc.find("IR"); ir != doc.end() && ir->is_object())
+  catch (...)
   {
-    for (auto it = ir->begin(); it != ir->end() && cache.ir.size() < kMaxToneMapCacheEntries; ++it)
-    {
-      if (it.key().size() != 40 || !it.value().is_object()) continue;
-      const auto& o = it.value();
-      IrToneFeatures f;
-      f.bassWeightDb = std::clamp(finite(o, "bw"), -36., 36.);
-      f.midScoopDb = std::clamp(finite(o, "ms"), -36., 36.);
-      f.tiltDb = std::clamp(finite(o, "ti"), -36., 36.);
-      f.decayMs = std::clamp(finite(o, "dm"), 0.5, 30000.);
-      f.logDecay = std::log10(std::max(1., f.decayMs));
-      f.peakMs = std::max(0., finite(o, "pm"));
-      f.hasTone = readBands(o, f.bands) && o.value("ht", false);
-      f.hasDecay = o.value("hd", false);
-      if (f.hasTone || f.hasDecay) cache.ir.emplace(it.key(), f);
-    }
+    return {};
   }
   return cache;
 }
 
 inline bool WriteToneMapCache(const std::filesystem::path& file, const ToneMapCache& cache)
 {
+  // Merge with any entries written by another plugin instance before replacing atomically.
+  static std::mutex sCacheWriteMutex;
+  std::lock_guard<std::mutex> lock(sCacheWriteMutex);
+  ToneMapCache merged = ReadToneMapCache(file);
+  for (const auto& [h, f] : cache.nam)
+    if (merged.nam.size() < kMaxToneMapCacheEntries || merged.nam.count(h)) merged.nam[h] = f;
+  for (const auto& [h, f] : cache.ir)
+    if (merged.ir.size() < kMaxToneMapCacheEntries || merged.ir.count(h)) merged.ir[h] = f;
+
   auto round2 = [](double v) { return std::round(v * 100.) * 0.01; };
   nlohmann::json namObj = nlohmann::json::object();
   size_t count = 0;
-  for (const auto& [hash, f] : cache.nam)
+  for (const auto& [hash, f] : merged.nam)
   {
     if (hash.size() != 40 || count++ >= kMaxToneMapCacheEntries) continue;
     nlohmann::json bands = nlohmann::json::array();
@@ -427,12 +479,13 @@ inline bool WriteToneMapCache(const std::filesystem::path& file, const ToneMapCa
       {"ti", round2(f.tiltDb)}, {"ms", round2(f.midScoopDb)},
       {"tl", {round2(f.thdLevels[0]), round2(f.thdLevels[1]), round2(f.thdLevels[2])}},
       {"b", std::move(bands)},
-      {"ht", f.hasTone}, {"hg", f.hasGain}, {"hc", f.hasCompression}, {"hp", f.hasPick}
+      {"ht", f.hasTone}, {"hg", f.hasGain}, {"hm", f.hasMeasuredThd},
+      {"hc", f.hasCompression}, {"hp", f.hasPick}
     };
   }
   nlohmann::json irObj = nlohmann::json::object();
   count = 0;
-  for (const auto& [hash, f] : cache.ir)
+  for (const auto& [hash, f] : merged.ir)
   {
     if (hash.size() != 40 || count++ >= kMaxToneMapCacheEntries) continue;
     nlohmann::json bands = nlohmann::json::array();
@@ -482,6 +535,7 @@ struct ToneMapSnapshot
 {
   FileKind kind = FileKind::NAM;
   uint64_t generation = 0;
+  std::shared_ptr<const Snapshot> sourceLibrary;
   size_t totalCount = 0;
   std::vector<ToneMapPoint> points;
 };
@@ -579,13 +633,19 @@ inline void ComputePca2D(std::vector<ToneMapPoint>& points)
       for (size_t c = r + 1; c < kPcaDim; ++c)
         if (std::abs(cov[r][c]) > best) { best = std::abs(cov[r][c]); p = r; q = c; }
     if (best < 1e-11) break;
+    const double apq = cov[p][q];
     const double diff = cov[q][q] - cov[p][p];
-    const double t = (std::abs(cov[p][q]) < 1e-30 * std::abs(diff))
-      ? cov[p][q] / diff
-      : (diff >= 0. ? 1. : -1.) / (std::abs(diff / (2. * cov[p][q])) + std::sqrt(1. + (diff / (2. * cov[p][q])) * (diff / (2. * cov[p][q]))));
+    double t = 0.;
+    if (std::abs(apq) < 1e-30 * std::abs(diff))
+      t = apq / diff;
+    else
+    {
+      const double tau = diff / (2. * apq);
+      t = (tau >= 0. ? 1. : -1.) / (std::abs(tau) + std::sqrt(1. + tau * tau));
+    }
     const double c = 1. / std::sqrt(1. + t * t);
     const double s = t * c;
-    const double app = cov[p][p], aqq = cov[q][q], apq = cov[p][q];
+    const double app = cov[p][p], aqq = cov[q][q];
     cov[p][p] = app - t * apq;
     cov[q][q] = aqq + t * apq;
     cov[p][q] = cov[q][p] = 0.;
@@ -725,51 +785,58 @@ inline std::shared_ptr<const ToneMapSnapshot> BuildToneMap(
     std::atomic<size_t> finishedJobs{0};
     std::mutex resultMutex;
     auto runWorker = [&] {
-      for (;;)
+      try
       {
-        if (cancel && cancel->load(std::memory_order_relaxed)) return;
-        const size_t j = nextJob.fetch_add(1, std::memory_order_relaxed);
-        if (j >= pending.size()) return;
-        const auto& job = pending[j];
-        if (kind == FileKind::NAM)
+        for (;;)
         {
-          const auto feat = namAnalyzer(job.path);
-          std::lock_guard<std::mutex> lock(resultMutex);
-          if (feat)
+          if (cancel && cancel->load(std::memory_order_relaxed)) return;
+          const size_t j = nextJob.fetch_add(1, std::memory_order_relaxed);
+          if (j >= pending.size()) return;
+          const auto& job = pending[j];
+          if (kind == FileKind::NAM)
           {
-            if (!job.hash.empty())
+            const auto feat = namAnalyzer(job.path);
+            std::lock_guard<std::mutex> lock(resultMutex);
+            if (feat)
             {
-              namByHash[job.hash] = feat;
-              if (cache) { cache->nam[job.hash] = *feat; if (cacheModified) *cacheModified = true; }
+              if (!job.hash.empty())
+              {
+                namByHash[job.hash] = feat;
+                if (cache) { cache->nam[job.hash] = *feat; if (cacheModified) *cacheModified = true; }
+              }
+              else namByIdx[job.idx] = *feat;
             }
-            else namByIdx[job.idx] = *feat;
           }
-        }
-        else
-        {
-          const auto feat = irAnalyzer(job.path);
-          std::lock_guard<std::mutex> lock(resultMutex);
-          if (feat)
+          else
           {
-            if (!job.hash.empty())
+            const auto feat = irAnalyzer(job.path);
+            std::lock_guard<std::mutex> lock(resultMutex);
+            if (feat)
             {
-              irByHash[job.hash] = feat;
-              if (cache) { cache->ir[job.hash] = *feat; if (cacheModified) *cacheModified = true; }
+              if (!job.hash.empty())
+              {
+                irByHash[job.hash] = feat;
+                if (cache) { cache->ir[job.hash] = *feat; if (cacheModified) *cacheModified = true; }
+              }
+              else irByIdx[job.idx] = *feat;
             }
-            else irByIdx[job.idx] = *feat;
           }
+          const size_t fin = finishedJobs.fetch_add(1, std::memory_order_relaxed) + 1;
+          if (progressDone) progressDone->store(std::min(indices.size(), alreadyResolved + fin), std::memory_order_relaxed);
         }
-        const size_t fin = finishedJobs.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (progressDone) progressDone->store(std::min(indices.size(), alreadyResolved + fin), std::memory_order_relaxed);
       }
+      catch (...) {}
     };
     if (workers <= 1) runWorker();
     else
     {
-      std::vector<std::thread> pool;
-      pool.reserve(workers);
-      for (size_t w = 0; w < workers; ++w) pool.emplace_back(runWorker);
-      for (auto& t : pool) t.join();
+      struct ThreadPoolGuard
+      {
+        std::vector<std::thread> threads;
+        ~ThreadPoolGuard() { for (auto& t : threads) if (t.joinable()) t.join(); }
+      } pool;
+      pool.threads.reserve(workers);
+      for (size_t w = 0; w < workers; ++w) pool.threads.emplace_back(runWorker);
     }
     if (cancel && cancel->load(std::memory_order_relaxed)) return nullptr;
   }
@@ -867,14 +934,21 @@ inline void ProjectToneMap(const ToneMapSnapshot& snap, int view, std::vector<st
       return snap.points[a].priority < snap.points[b].priority;
     });
     const double denom = static_cast<double>(std::max<size_t>(1, n - 1));
-    for (size_t r = 0; r < n; ++r)
+    // Assign average rank to tied values so identical measurements never drift apart.
+    for (size_t r = 0; r < n;)
     {
-      const size_t idx = order[r];
-      const double rank01 = static_cast<double>(r) / denom;
-      const double raw01 = span > 1e-9 ? std::clamp((raw[idx] - lo) / span, 0., 1.) : 0.5;
-      const double blended = span > 1e-9 ? (0.70 * rank01 + 0.30 * raw01) : 0.5;
-      const double coord = 0.025 + (invert ? (1. - blended) : blended) * 0.95;
-      out[idx][axis] = static_cast<float>(std::clamp(coord, 0.025, 0.975));
+      size_t end = r + 1;
+      while (end < n && std::abs(raw[order[end]] - raw[order[r]]) <= 1e-12) ++end;
+      const double avgRank01 = 0.5 * static_cast<double>(r + end - 1) / denom;
+      for (size_t k = r; k < end; ++k)
+      {
+        const size_t idx = order[k];
+        const double raw01 = span > 1e-9 ? std::clamp((raw[idx] - lo) / span, 0., 1.) : 0.5;
+        const double blended = span > 1e-9 ? (0.70 * avgRank01 + 0.30 * raw01) : 0.5;
+        const double coord = 0.025 + (invert ? (1. - blended) : blended) * 0.95;
+        out[idx][axis] = static_cast<float>(std::clamp(coord, 0.025, 0.975));
+      }
+      r = end;
     }
   };
 
@@ -969,7 +1043,9 @@ inline std::vector<size_t> FindSimilarTonePoints(
     if (!eligibleMask.empty() && (i >= eligibleMask.size() || !eligibleMask[i])) continue;
     const auto& p = snap.points[i];
     if (!p.hash.empty() && seenHashes.count(p.hash)) continue;
-    cands.push_back({ToneFeatureDistanceSq(anchor, p), p.priority, i});
+    const double d2 = ToneFeatureDistanceSq(anchor, p);
+    if (!std::isfinite(d2) || d2 >= 1e8) continue; // Exclude incomparable candidates.
+    cands.push_back({d2, p.priority, i});
   }
   if (cands.empty()) return out;
 
@@ -1083,25 +1159,30 @@ public:
     mIrAnalyzer = std::move(irAnalyzer);
   }
 
-  void Request(std::shared_ptr<const Snapshot> library, FileKind kind, bool analyzeMissing)
+  uint64_t Request(std::shared_ptr<const Snapshot> library, FileKind kind, bool analyzeMissing)
   {
+    uint64_t id = 0;
     {
       std::lock_guard<std::mutex> lock(mMutex);
       mPendingLibrary = std::move(library);
       mPendingKind = kind;
       mPendingAnalyze = analyzeMissing;
-      ++mPendingId;
+      id = ++mPendingId;
       mCancelCurrent.store(true, std::memory_order_relaxed);
       mRunning.store(true, std::memory_order_relaxed);
       if (!mThread.joinable())
         mThread = std::thread([this] { Run(); });
     }
     mCv.notify_one();
+    return id;
   }
 
   void CancelActive()
   {
+    std::lock_guard<std::mutex> lock(mMutex);
+    mCancelledUpTo = mPendingId;
     mCancelCurrent.store(true, std::memory_order_relaxed);
+    mRunning.store(false, std::memory_order_relaxed);
   }
 
   void Stop()
@@ -1109,6 +1190,7 @@ public:
     {
       std::lock_guard<std::mutex> lock(mMutex);
       mStop = true;
+      mCancelledUpTo = mPendingId;
       mCancelCurrent.store(true, std::memory_order_relaxed);
     }
     mCv.notify_one();
@@ -1149,44 +1231,58 @@ private:
         namFn = mNamAnalyzer;
         irFn = mIrAnalyzer;
         handled = id;
+        if (id <= mCancelledUpTo)
+        {
+          if (id == mPendingId) mRunning.store(false, std::memory_order_relaxed);
+          continue;
+        }
         mCancelCurrent.store(false, std::memory_order_relaxed);
       }
 
-      if (!mCacheLoaded && !cacheFile.empty())
+      try
       {
-        mCache = ReadToneMapCache(cacheFile);
-        mCacheLoaded = true;
-      }
-
-      bool dirty = false;
-      std::shared_ptr<const ToneMapSnapshot> built;
-      if (lib)
-      {
-        // Fast pass first (sidecars + cache hits) so already-analyzed captures appear right away.
-        if (analyze)
+        if (!mCacheLoaded && !cacheFile.empty())
         {
-          auto fast = BuildToneMap(*lib, kind, id, &mCache, {}, {}, nullptr, &mCancelCurrent);
-          if (fast && !mCancelCurrent.load(std::memory_order_relaxed))
-          {
-            std::lock_guard<std::mutex> lock(mMutex);
-            if (id == mPendingId) mResult = std::move(fast);
-          }
+          mCache = ReadToneMapCache(cacheFile);
+          mCacheLoaded = true;
         }
-        built = BuildToneMap(*lib, kind, id, &mCache,
-                             analyze ? namFn : NamAnalyzerFn{},
-                             analyze ? irFn : IrAnalyzerFn{},
-                             &dirty, &mCancelCurrent, &mProgressDone, &mProgressTotal);
-      }
-      if (dirty && !cacheFile.empty())
-        WriteToneMapCache(cacheFile, mCache);
 
-      {
+        bool dirty = false;
+        std::shared_ptr<const ToneMapSnapshot> built;
+        if (lib)
+        {
+          // Fast pass first (sidecars + cache hits) so already-analyzed captures appear right away.
+          if (analyze)
+          {
+            auto fast = BuildToneMap(*lib, kind, id, &mCache, {}, {}, nullptr, &mCancelCurrent);
+            if (fast && !mCancelCurrent.load(std::memory_order_relaxed))
+            {
+              auto mutableFast = std::const_pointer_cast<ToneMapSnapshot>(fast);
+              mutableFast->sourceLibrary = lib;
+              std::lock_guard<std::mutex> lock(mMutex);
+              if (id == mPendingId && id > mCancelledUpTo) mResult = std::move(fast);
+            }
+          }
+          built = BuildToneMap(*lib, kind, id, &mCache,
+                               analyze ? namFn : NamAnalyzerFn{},
+                               analyze ? irFn : IrAnalyzerFn{},
+                               &dirty, &mCancelCurrent, &mProgressDone, &mProgressTotal);
+          if (built) std::const_pointer_cast<ToneMapSnapshot>(built)->sourceLibrary = lib;
+        }
+        if (dirty && !cacheFile.empty())
+          WriteToneMapCache(cacheFile, mCache);
+
         std::lock_guard<std::mutex> lock(mMutex);
         if (id == mPendingId)
         {
-          if (built) mResult = std::move(built);
+          if (built && id > mCancelledUpTo) mResult = std::move(built);
           mRunning.store(false, std::memory_order_relaxed);
         }
+      }
+      catch (...)
+      {
+        std::lock_guard<std::mutex> lock(mMutex);
+        if (id == mPendingId) mRunning.store(false, std::memory_order_relaxed);
       }
     }
   }
@@ -1203,6 +1299,7 @@ private:
   FileKind mPendingKind = FileKind::NAM;
   bool mPendingAnalyze = false;
   uint64_t mPendingId = 0;
+  uint64_t mCancelledUpTo = 0;
   bool mStop = false;
   std::atomic<bool> mCancelCurrent{false};
   std::atomic<bool> mRunning{false};

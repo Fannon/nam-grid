@@ -251,7 +251,11 @@ public:
     mSort->SetTooltip("Relevance ranks exact and leading filename matches first; Name sorts alphabetically.");
     AddChildControl(mSort);
     mMapRescan = new Button(IRECT(kListR - 132, kPanelTop + 2, kListR - 10, kListTop - 2), [this](IControl*) {
-      if (mToneMapWorker.Running()) mToneMapWorker.CancelActive();
+      if (mToneMapWorker.Running())
+      {
+        mToneMapWorker.CancelActive();
+        mToneMapRequestedLib = nullptr;
+      }
       else RequestToneMap(true);
       SetDirty(false);
     }, "Analyze");
@@ -385,6 +389,7 @@ public:
       mMapHoveredIdx = nam_library::kToneMapNoPoint;
       mMapPendingAudition = false;
       mToneMapWorker.CancelActive();
+      mToneMapRequestedLib = nullptr;
       PLUG()->EndSlotPreview(false);
       mPreview = false;
       mSecondaryIR = false;
@@ -436,7 +441,8 @@ public:
         mDetailsHeading->SetTooltip(tip.c_str());
       }
       Disabled(mDelete, !selected || selected->kind != nam_library::FileKind::RigPreset);
-      Disabled(mApply, !selected);
+      const bool mapEligible = !MapMode() || !HasValidToneMap() || (mMapSelectedIdx < mMapEffectiveMask.size() && mMapEffectiveMask[mMapSelectedIdx]);
+      Disabled(mApply, !selected || !mapEligible);
     }
     return IContainerBase::IsDirty();
   }
@@ -452,9 +458,9 @@ public:
     mMapDragMode = MapDragMode::None;
     mMapHoveredIdx = nam_library::kToneMapNoPoint;
     mMapPendingAudition = false;
-    mMapLayer = nullptr;
+    mMapLayerDirty = true;
     if (mMapModeEnabled) EnsureToneMapLoaded();
-    else mToneMapWorker.CancelActive();
+    else { mToneMapWorker.CancelActive(); mToneMapRequestedLib = nullptr; }
     if (!IsHidden()) { Layout(); Rebuild(); GetUI()->SetAllControlsDirty(); }
   }
 
@@ -700,9 +706,25 @@ public:
     if (key.VK == kVK_ESCAPE) Hide(true);
     else if (key.C && key.VK == 'F') mSearch->BeginEdit();
     else if (key.VK == kVK_RETURN) LoadSelected();
-    else if (MapMode() && !mMapSimilarOrder.empty() && (key.VK == kVK_UP || key.VK == kVK_DOWN))
+    else if (MapMode() && HasValidToneMap() && (key.VK == kVK_UP || key.VK == kVK_DOWN || key.VK == kVK_PRIOR || key.VK == kVK_NEXT || key.VK == kVK_HOME || key.VK == kVK_END))
     {
-      StepMapSimilar(key.VK == kVK_UP ? -1 : 1);
+      const auto& order = !mMapSimilarOrder.empty() ? mMapSimilarOrder : mMapEligibleOrder;
+      if (!order.empty())
+      {
+        int pos = -1;
+        for (int i = 0; i < static_cast<int>(order.size()); ++i)
+          if (order[static_cast<size_t>(i)] == mMapSelectedIdx) { pos = i; break; }
+        const int n = static_cast<int>(order.size());
+        int next = pos;
+        if (key.VK == kVK_HOME) next = 0;
+        else if (key.VK == kVK_END) next = n - 1;
+        else
+        {
+          const int step = (key.VK == kVK_UP || key.VK == kVK_PRIOR ? -1 : 1) * (key.VK == kVK_PRIOR || key.VK == kVK_NEXT ? 8 : 1);
+          next = pos < 0 ? (step > 0 ? 0 : n - 1) : std::clamp(pos + step, 0, n - 1);
+        }
+        SelectMapPoint(order[static_cast<size_t>(next)], true);
+      }
     }
     else if (key.VK == kVK_UP || key.VK == kVK_DOWN || key.VK == kVK_PRIOR || key.VK == kVK_NEXT || key.VK == kVK_HOME || key.VK == kVK_END)
     {
@@ -800,7 +822,7 @@ private:
                                           : IRECT(kDetailsL + 8.f, top, detailsMid - 4.f, bottom));
     mApply->SetTargetAndDrawRECTs(preset ? IRECT(kDetailsR - 88.f, top, kDetailsR - 8.f, bottom)
                                          : IRECT(detailsMid + 4.f, top, kDetailsR - 8.f, bottom));
-    mMapLayer = nullptr;
+    mMapLayerDirty = true;
     SyncResultHints();
   }
   void SyncResultHints()
@@ -876,9 +898,10 @@ private:
     mSearch->SetQuery(View().query);
     ResetMapView();
     ClearMapSimilar();
+    InvalidateToneMap();
     mMapGearFilter = 0;
     mMapHoveredIdx = nam_library::kToneMapNoPoint;
-    mMapLayer = nullptr;
+    if (!SupportsMap()) { mToneMapWorker.CancelActive(); mToneMapRequestedLib = nullptr; }
     if (!IsHidden()) { Layout(); GetUI()->SetAllControlsDirty(); }
     Rebuild();
     if (!IsHidden() && MapMode()) EnsureToneMapLoaded();
@@ -906,7 +929,11 @@ private:
     }
     const auto previousLibrary = mLibrary.get();
     mLibrary = mKind == nam_library::FileKind::Module ? mModules : mCombined;
-    if (mLibrary.get() != previousLibrary) ++mDetailsCacheGeneration;
+    if (mLibrary.get() != previousLibrary)
+    {
+      ++mDetailsCacheGeneration;
+      if (mToneMap && mToneMap->sourceLibrary.get() != mLibrary.get()) InvalidateToneMap();
+    }
     mRoots = roots;
     if (refreshFolders)
     {
@@ -1592,7 +1619,12 @@ private:
         {
           const char* tone = pt->nam.tiltDb >= 2.0 ? "Bright" : pt->nam.tiltDb <= -2.0 ? "Dark" : "Balanced";
           const char* gain = pt->nam.gainThd30 >= 25. ? "High gain" : pt->nam.gainThd30 >= 6. ? "Crunch" : "Clean";
-          std::snprintf(summary, sizeof(summary), "%s (%+.1f dB)  |  %s (%.1f%% THD)", tone, pt->nam.tiltDb, gain, pt->nam.gainThd30);
+          if (pt->nam.hasMeasuredThd)
+            std::snprintf(summary, sizeof(summary), "%s (%+.1f dB)  |  %s (%.1f%% THD)", tone, pt->nam.tiltDb, gain, pt->nam.gainThd30);
+          else if (pt->nam.hasGain)
+            std::snprintf(summary, sizeof(summary), "%s (%+.1f dB)  |  %s (est.)", tone, pt->nam.tiltDb, gain);
+          else
+            std::snprintf(summary, sizeof(summary), "%s (%+.1f dB)", tone, pt->nam.tiltDb);
         }
         appendRow({"Tone map", "", {summary}, false});
       }
@@ -1746,10 +1778,31 @@ private:
     mMapPanX = std::clamp(mMapPanX, 0.f, maxPan);
     mMapPanY = std::clamp(mMapPanY, 0.f, maxPan);
   }
+  bool HasValidToneMap() const
+  {
+    return mToneMap && mToneMap->kind == mKind && mToneMap->sourceLibrary.get() == mLibrary.get()
+        && mMapCoords.size() == mToneMap->points.size();
+  }
+  void InvalidateToneMap()
+  {
+    mToneMap.reset();
+    mMapCoords.clear();
+    mMapActiveMask.clear();
+    mMapEffectiveMask.clear();
+    mMapEligibleOrder.clear();
+    mMapActiveCount = 0;
+    mMapSelectedIdx = nam_library::kToneMapNoPoint;
+    mMapHoveredIdx = nam_library::kToneMapNoPoint;
+    mMapLoadedIdx = nam_library::kToneMapNoPoint;
+    mMapSimilarAnchor = nam_library::kToneMapNoPoint;
+    mMapSimilarOrder.clear();
+    mMapSimilarRank.clear();
+    mMapLayerDirty = true;
+  }
   void ResetMapView()
   {
     mMapZoom = 1.f; mMapPanX = 0.f; mMapPanY = 0.f;
-    mMapLayer = nullptr;
+    mMapLayerDirty = true;
   }
   void ZoomToneMapAt(float sx, float sy, float factor)
   {
@@ -1763,22 +1816,23 @@ private:
     mMapPanX = mx - (sx - (c.L + kMapPad)) / (w * mMapZoom);
     mMapPanY = my - (sy - (c.T + kMapPad)) / (h * mMapZoom);
     ClampMapPan();
-    mMapLayer = nullptr;
+    mMapLayerDirty = true;
     SetDirty(false);
   }
   void ClearMapSimilar()
   {
     mMapSimilarAnchor = nam_library::kToneMapNoPoint;
+    mMapSimilarAnchorPath.clear();
     mMapSimilarOrder.clear();
     mMapSimilarRank.clear();
-    mMapLayer = nullptr;
+    mMapLayerDirty = true;
   }
   void RequestToneMap(bool analyzeMissing)
   {
     if (!SupportsMap() || !mLibrary) return;
     mToneMapRequestedLib = mLibrary.get();
     mToneMapRequestedKind = mKind;
-    mToneMapWorker.Request(mLibrary, mKind, analyzeMissing);
+    mToneMapRequestId = mToneMapWorker.Request(mLibrary, mKind, analyzeMissing);
     if (mMapRescan) mMapRescan->SetLabelStr("Stop");
   }
   void EnsureToneMapLoaded()
@@ -1799,9 +1853,11 @@ private:
     }
     if (auto built = mToneMapWorker.TakeResult())
     {
-      if (built->kind == mKind)
+      if (built->kind == mKind && built->generation == mToneMapRequestId
+          && built->sourceLibrary.get() == mLibrary.get())
       {
         mToneMap = std::move(built);
+        mMapHoveredIdx = nam_library::kToneMapNoPoint;
         RebuildToneMapProjection();
         ++mDetailsCacheGeneration;
         SetDirty(false);
@@ -1826,11 +1882,24 @@ private:
   void RebuildToneMapProjection()
   {
     mMapCoords.clear();
-    mMapLayer = nullptr;
-    if (!mToneMap || mToneMap->kind != mKind) { mMapActiveMask.clear(); mMapActiveCount = 0; ClearMapSimilar(); return; }
+    mMapLayerDirty = true;
+    if (!mToneMap || mToneMap->kind != mKind || mToneMap->sourceLibrary.get() != mLibrary.get())
+    {
+      InvalidateToneMap();
+      return;
+    }
     nam_library::ProjectToneMap(*mToneMap, MapViewIndex(), mMapCoords);
     mMapSpatialGrid.Build(mMapCoords, mToneMap->points);
-    if (mMapSimilarAnchor >= mToneMap->points.size()) ClearMapSimilar();
+    // Re-resolve Find Similar anchor by path so background insertions never silently switch it.
+    mMapSimilarAnchor = nam_library::kToneMapNoPoint;
+    if (!mMapSimilarAnchorPath.empty())
+    {
+      const auto anchorPath = std::filesystem::u8path(mMapSimilarAnchorPath);
+      for (size_t i = 0; i < mToneMap->points.size(); ++i)
+        if (nam_library::SamePath(std::filesystem::u8path(mToneMap->points[i].pathKey), anchorPath))
+        { mMapSimilarAnchor = i; break; }
+      if (mMapSimilarAnchor == nam_library::kToneMapNoPoint) ClearMapSimilar();
+    }
     RebuildToneMapFilter();
   }
   bool MatchesMapGearPill(const nam_library::ToneMapPoint& pt) const
@@ -1858,29 +1927,38 @@ private:
   }
   void RebuildToneMapFilter()
   {
-    mMapLayer = nullptr;
+    mMapLayerDirty = true;
     mMapActiveMask.clear();
+    mMapEffectiveMask.clear();
+    mMapEligibleOrder.clear();
     mMapActiveCount = 0;
-    if (!mToneMap || mToneMap->kind != mKind) return;
+    mMapLoadedIdx = nam_library::kToneMapNoPoint;
+    if (!HasValidToneMap()) return;
     std::vector<uint8_t> inResults(mLibrary ? mLibrary->captures.size() : 0, 0);
     for (size_t idx : mResults)
       if (idx < inResults.size()) inResults[idx] = 1;
     mMapActiveMask.assign(mToneMap->points.size(), 0);
+    const auto loadedPath = mLoadedSlotPath.empty() ? std::filesystem::path{} : std::filesystem::u8path(mLoadedSlotPath);
     for (size_t i = 0; i < mToneMap->points.size(); ++i)
     {
       const auto& pt = mToneMap->points[i];
       const bool ok = pt.captureIndex < inResults.size() && inResults[pt.captureIndex] && MatchesMapGearPill(pt);
       mMapActiveMask[i] = ok ? 1 : 0;
-      mMapActiveCount += ok ? 1 : 0;
+      if (ok) { ++mMapActiveCount; mMapEligibleOrder.push_back(i); }
+      if (mMapLoadedIdx == nam_library::kToneMapNoPoint && !loadedPath.empty()
+          && nam_library::SamePath(std::filesystem::u8path(pt.pathKey), loadedPath))
+        mMapLoadedIdx = i;
     }
     SyncMapSelectionFromView();
     if (mMapSimilarAnchor != nam_library::kToneMapNoPoint)
       RecomputeMapSimilar(mMapSimilarAnchor);
+    else
+      mMapEffectiveMask = mMapActiveMask;
   }
   void SyncMapSelectionFromView()
   {
     mMapSelectedIdx = nam_library::kToneMapNoPoint;
-    if (!mToneMap || mToneMap->kind != mKind || View().selected.empty()) return;
+    if (!HasValidToneMap() || View().selected.empty()) return;
     const auto target = std::filesystem::u8path(View().selected);
     for (size_t i = 0; i < mToneMap->points.size(); ++i)
       if (nam_library::SamePath(std::filesystem::u8path(mToneMap->points[i].pathKey), target))
@@ -1888,25 +1966,29 @@ private:
   }
   const nam_library::ToneMapPoint* FindToneMapPointForPath(const std::filesystem::path& path) const
   {
-    if (!mToneMap || mToneMap->kind != mKind) return nullptr;
+    if (!HasValidToneMap()) return nullptr;
     for (const auto& pt : mToneMap->points)
       if (nam_library::SamePath(std::filesystem::u8path(pt.pathKey), path)) return &pt;
     return nullptr;
   }
   void RecomputeMapSimilar(size_t anchor)
   {
-    if (!mToneMap || anchor >= mToneMap->points.size()) { ClearMapSimilar(); return; }
+    if (!HasValidToneMap() || anchor >= mToneMap->points.size()) { ClearMapSimilar(); return; }
     mMapSimilarAnchor = anchor;
+    mMapSimilarAnchorPath = mToneMap->points[anchor].pathKey;
     mMapSimilarOrder = nam_library::FindSimilarTonePoints(*mToneMap, anchor, mMapActiveMask, 24);
     mMapSimilarRank.assign(mToneMap->points.size(), -1);
     mMapSimilarRank[anchor] = 0;
     for (size_t r = 0; r < mMapSimilarOrder.size(); ++r)
       mMapSimilarRank[mMapSimilarOrder[r]] = static_cast<int>(r + 1);
-    mMapLayer = nullptr;
+    mMapEffectiveMask.assign(mToneMap->points.size(), 0);
+    for (size_t i = 0; i < mToneMap->points.size(); ++i)
+      if (mMapSimilarRank[i] >= 0) mMapEffectiveMask[i] = 1;
+    mMapLayerDirty = true;
   }
   void StepMapSimilar(int delta)
   {
-    if (mMapSimilarOrder.empty() || !mToneMap) return;
+    if (mMapSimilarOrder.empty() || !HasValidToneMap()) return;
     int pos = -1;
     for (int i = 0; i < static_cast<int>(mMapSimilarOrder.size()); ++i)
       if (mMapSimilarOrder[static_cast<size_t>(i)] == mMapSelectedIdx) { pos = i; break; }
@@ -1916,30 +1998,25 @@ private:
   }
   size_t HitTestMapPoint(float sx, float sy, float radiusPx) const
   {
-    if (!mToneMap || mToneMap->kind != mKind || mMapCoords.empty()) return nam_library::kToneMapNoPoint;
+    if (!HasValidToneMap() || mMapCoords.empty()) return nam_library::kToneMapNoPoint;
     const auto c = MapCanvasRect();
-    std::vector<uint8_t> mask = mMapActiveMask;
-    if (mMapSimilarAnchor != nam_library::kToneMapNoPoint && mMapSimilarRank.size() == mToneMap->points.size())
-    {
-      mask.assign(mToneMap->points.size(), 0);
-      for (size_t i = 0; i < mToneMap->points.size(); ++i)
-        if (mMapSimilarRank[i] >= 0) mask[i] = 1;
-    }
     return mMapSpatialGrid.FindNearest(
       mMapCoords, sx, sy, radiusPx, c.L, c.T, c.R, c.B,
       [this](float nx) { return MapToScreenX(nx); },
       [this](float ny) { return MapToScreenY(ny); },
-      mask);
+      mMapEffectiveMask);
   }
   void SelectMapPoint(size_t ptIdx, bool immediateAudition)
   {
-    if (!mToneMap || ptIdx >= mToneMap->points.size()) return;
+    if (!HasValidToneMap() || ptIdx >= mToneMap->points.size()) return;
     mMapSelectedIdx = ptIdx;
     const auto& pt = mToneMap->points[ptIdx];
     View().selected = pt.pathKey;
     mSelectedRow = -1;
+    const auto target = std::filesystem::u8path(pt.pathKey);
     for (int i = 0; i < static_cast<int>(mResults.size()); ++i)
-      if (mResults[static_cast<size_t>(i)] == pt.captureIndex) { mSelectedRow = i; break; }
+      if (nam_library::SamePath(mLibrary->captures[mResults[static_cast<size_t>(i)]].path, target))
+      { mSelectedRow = i; break; }
     mStatus.clear();
     if (immediateAudition)
     {
@@ -2009,7 +2086,7 @@ private:
       mMapPanX = mMapDragPanX - (x - mMapDragStartX) / (w * mMapZoom);
       mMapPanY = mMapDragPanY - (y - mMapDragStartY) / (h * mMapZoom);
       ClampMapPan();
-      mMapLayer = nullptr;
+      mMapLayerDirty = true;
       SetDirty(false);
       return;
     }
@@ -2156,7 +2233,7 @@ private:
     }
 
     // Empty / initial scanning states.
-    const bool hasPoints = mToneMap && mToneMap->kind == mKind && !mToneMap->points.empty();
+    const bool hasPoints = HasValidToneMap() && !mToneMap->points.empty();
     if (!hasPoints)
     {
       const float cx = canvas.MW(), cy = canvas.MH();
@@ -2189,9 +2266,10 @@ private:
       return;
     }
 
-    // Cached static point layer (only rebuilt on zoom/pan/filter/data/view changes).
-    if (!g.CheckLayer(mMapLayer))
+    // Cached static point layer (rebuilt only inside Draw when active GL context is bound).
+    if (mMapLayerDirty || !g.CheckLayer(mMapLayer))
     {
+      mMapLayerDirty = false;
       g.StartLayer(this, canvas);
       g.PathClipRegion(canvas.GetPadded(-2.f));
       const float rMatch = std::clamp(3.6f + std::log2(std::max(1.f, mMapZoom)) * 0.65f, 3.6f, 5.8f);
@@ -2261,19 +2339,11 @@ private:
       g.DrawCircle(tuneColor.WithOpacity(.35f), ax, ay, 12.f, nullptr, 1.f);
     }
 
-    // Loaded-slot halo.
-    if (!mLoadedSlotPath.empty())
+    // Loaded-slot halo (O(1) cached index).
+    if (mMapLoadedIdx < mMapCoords.size())
     {
-      const auto loaded = std::filesystem::u8path(mLoadedSlotPath);
-      for (size_t i = 0; i < mToneMap->points.size(); ++i)
-      {
-        if (nam_library::SamePath(std::filesystem::u8path(mToneMap->points[i].pathKey), loaded))
-        {
-          const float lx = MapToScreenX(mMapCoords[i][0]), ly = MapToScreenY(mMapCoords[i][1]);
-          g.DrawCircle(accent.WithOpacity(.55f), lx, ly, 7.2f, nullptr, 1.3f);
-          break;
-        }
-      }
+      const float lx = MapToScreenX(mMapCoords[mMapLoadedIdx][0]), ly = MapToScreenY(mMapCoords[mMapLoadedIdx][1]);
+      g.DrawCircle(accent.WithOpacity(.55f), lx, ly, 7.2f, nullptr, 1.3f);
     }
 
     // Hovered & selected highlights.
@@ -2362,8 +2432,10 @@ private:
         char metric[48]{};
         if (pt.kind == nam_library::FileKind::IR)
           std::snprintf(metric, sizeof(metric), "  %.0f ms", pt.ir.decayMs);
-        else
+        else if (pt.nam.hasMeasuredThd)
           std::snprintf(metric, sizeof(metric), "  %.0f%% THD", pt.nam.gainThd30);
+        else if (pt.nam.hasGain)
+          std::snprintf(metric, sizeof(metric), "  est. gain");
         label += metric;
         IRECT m;
         g.MeasureText(Text(11.5f, text), label.c_str(), m);
@@ -2426,10 +2498,13 @@ private:
   float mMapDragStartX = 0.f, mMapDragStartY = 0.f, mMapDragPanX = 0.f, mMapDragPanY = 0.f;
   size_t mMapSelectedIdx = nam_library::kToneMapNoPoint;
   size_t mMapHoveredIdx = nam_library::kToneMapNoPoint;
+  size_t mMapLoadedIdx = nam_library::kToneMapNoPoint;
   size_t mMapSimilarAnchor = nam_library::kToneMapNoPoint;
+  std::string mMapSimilarAnchorPath;
   std::vector<size_t> mMapSimilarOrder;
   std::vector<int> mMapSimilarRank;
-  std::vector<uint8_t> mMapActiveMask;
+  std::vector<uint8_t> mMapActiveMask, mMapEffectiveMask;
+  std::vector<size_t> mMapEligibleOrder;
   size_t mMapActiveCount = 0;
   std::vector<std::array<float, 2>> mMapCoords;
   nam_library::ToneMapSpatialGrid mMapSpatialGrid;
@@ -2437,6 +2512,7 @@ private:
   std::shared_ptr<const nam_library::ToneMapSnapshot> mToneMap;
   const nam_library::Snapshot* mToneMapRequestedLib = nullptr;
   nam_library::FileKind mToneMapRequestedKind = nam_library::FileKind::SlotPreset;
+  uint64_t mToneMapRequestId = 0;
   bool mLastToneMapRunning = false;
   size_t mLastToneMapDone = 0, mLastToneMapTotal = 0;
   bool mMapPendingAudition = false;
@@ -2444,6 +2520,7 @@ private:
   std::vector<MapButton> mMapButtons;
   int mMapHoverButton = -1;
   ILayerPtr mMapLayer;
+  bool mMapLayerDirty = true;
   std::array<State, 5> mViews;
   std::shared_ptr<const nam_library::Snapshot> mLibrary;
   std::shared_ptr<const nam_library::Snapshot> mModules, mCombined, mScanLibrary, mContextLibrary;

@@ -123,6 +123,8 @@ inline std::optional<NamToneFeatures> AnalyzeNamFast(const std::filesystem::path
 
     for (const double dbfs : {-42., -30., -12.})
     {
+      // Reset stateful models between probes so prior burst history never skews the next level.
+      model->ResetAndPrewarm(rate, kBlock);
       const double amp = std::pow(10., dbfs / 20.);
       const double inRms = amp / std::sqrt(2.);
       std::array<double, kMaxHarmonic> cosAcc{}, sinAcc{};
@@ -212,9 +214,17 @@ inline std::optional<IrToneFeatures> AnalyzeIrFast(const std::filesystem::path& 
     if (remaining <= 0.05 * totalEnergy) energy95Frame = i - 1;
   }
 
-  // Cap FFT size at 65536 (~1.36 s @ 48 kHz) so long reverbs still analyze in ~1 ms
-  // while keeping < 1 Hz frequency resolution for bass/mid/treble balance.
+  // Align the capped 65536-sample FFT window to the IR's onset (0.1% cumulative energy)
+  // so delayed-onset IRs still yield accurate tonal spectra.
+  size_t onsetFrame = 0;
+  double cumEnergy = 0.;
+  for (size_t i = 0; i < count; ++i)
+  {
+    cumEnergy += energyAt(i);
+    if (cumEnergy >= 0.001 * totalEnergy) { onsetFrame = i; break; }
+  }
   const size_t fftCount = std::min<size_t>(count, 65536);
+  const size_t fftStart = std::min(onsetFrame, count > fftCount ? (count - fftCount) : size_t{0});
   const size_t fftSize = std::bit_ceil(std::max<size_t>(fftCount, 4096));
   audiofft::AudioFFT fft;
   fft.init(fftSize);
@@ -249,9 +259,10 @@ inline std::optional<IrToneFeatures> AnalyzeIrFast(const std::filesystem::path& 
   for (int ch = 0; ch < nCh; ++ch)
   {
     const auto& src = ch == 0 ? left : right;
-    const size_t n = std::min(fftCount, src.size());
+    const size_t avail = src.size() > fftStart ? (src.size() - fftStart) : size_t{0};
+    const size_t n = std::min(fftCount, avail);
     std::fill(buf.begin(), buf.end(), 0.f);
-    for (size_t i = 0; i < n; ++i) buf[i] = static_cast<float>(src[i] / peak);
+    for (size_t i = 0; i < n; ++i) buf[i] = static_cast<float>(src[fftStart + i] / peak);
     fft.fft(buf.data(), re.data(), im.data());
     auto& sp = spectra[static_cast<size_t>(ch)];
     sp.reserve(bands.size());

@@ -5,6 +5,9 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 ## [Unreleased]
 
 - Added a **2D Tone Map** and **Find Similar** view (via a unified **List | Map** button group) to the library browser for **NAM captures** (**Dark–Bright** vs **Clean–High Gain**, plus Midrange, Compression, and PCA views) and **IR files** (**Dark–Bright** vs **Short–Long**, plus Midrange, Low End, and PCA views), a **Sort dropdown** with **Gain** (NAM) and **Length** (IR) ordering, and fast in-plugin background analysis with a persistent disk cache that also powers sidebar and NAM slot measurement graphs.
+- Added **direct plot dragging** on EQ (Parametric, Guitar, Cut, Console, Dynamic, Graphic — plus mouse-wheel Q on bell/dynamic nodes), Compressor/Limiter, Gate, and Drive graphs, with double-click reset to musical defaults and live parameter readouts while dragging.
+- Upgraded the **Transient Shaper** preview to run the real `SlotTransientShaper` envelope detector over a plucked note with green boost and amber cut before/after shading.
+- Added **`-12 / -6 / 0 dB` scale cues** and **click-to-clear clip indicators** on the main IN/OUT meters (plus `-12 / -6 dB` reference ticks on module level bars).
 - Added **Opto Compressor** under Dynamics. Slow program-dependent optical leveling with a wide knee and a two-stage release that remembers sustained passages; Threshold, Attack, Ratio, Release, Makeup, Detector cut and Mix shape it.
 - Reduced CPU use in **Stereo Module**, **Punch Compressor**, **Noise Gate**, **Room** and **Hall** without changing their sound.
 - **Smooth Compressor** holds on to sustained chords a little longer. **Punch Compressor** lets more of a hard pick through above 1 ms while keeping its fastest attack settings intact. **Butter Comp** adds more warmth in Cream and Snap. Existing rigs with these sounds will change slightly at the same settings. Silk keeps its clean sound.

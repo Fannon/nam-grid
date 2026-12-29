@@ -102,19 +102,33 @@ public:
         if (!quoted && std::isspace(static_cast<unsigned char>(c))) break;
         term.text += c;
       }
-      const auto colon = term.text.find(':');
-      if (colon != std::string::npos)
+      if (!term.text.empty() && term.text.front() == '#')
       {
-        const auto field = term.text.substr(0, colon);
-        if (field == "name" || field == "maker" || field == "model" || field == "path" || field == "gear"
-            || field == "vendor" || field == "creator" || field == "eq" || field == "gain" || field == "category" || field == "collection"
-            || field == "channel" || field == "chain" || field == "settings" || field == "format" || field == "platform" || field == "mic/cab" || field == "speaker")
-        { term.field = field; term.text.erase(0, colon + 1); }
+        term.field = "tag";
+        term.text = NormalizeTag(term.text.substr(1));
+      }
+      else
+      {
+        const auto colon = term.text.find(':');
+        if (colon != std::string::npos)
+        {
+          const auto field = term.text.substr(0, colon);
+          if (field == "name" || field == "maker" || field == "model" || field == "path" || field == "gear" || field == "tag"
+              || field == "vendor" || field == "creator" || field == "eq" || field == "gain" || field == "category" || field == "collection"
+              || field == "channel" || field == "chain" || field == "settings" || field == "format" || field == "platform" || field == "mic/cab" || field == "speaker")
+          {
+            term.field = field;
+            term.text.erase(0, colon + 1);
+            if (field == "tag") term.text = NormalizeTag(term.text);
+          }
+        }
       }
       if (!term.text.empty()) mTerms.push_back(std::move(term));
     }
   }
-  int Score(const Capture& file, std::string* stemOut = nullptr) const
+  int Score(const Capture& file, std::string* stemOut = nullptr,
+            const CustomTags* customTags = nullptr,
+            const std::filesystem::path& favoritesFolder = {}) const
   {
     if (mTerms.empty()) return 0;
     const auto hintValues = [&](const std::string& key) {
@@ -122,8 +136,26 @@ public:
       for (const auto& hint : file.hints) if (hint.key == key) result += " " + hint.value + " " + hint.aliases;
       return SearchText(result);
     };
-    std::string filename, maker, model, path, gear, all;
-    bool hasFilename = false, hasMaker = false, hasModel = false, hasPath = false, hasGear = false, hasAll = false;
+    std::string filename, maker, model, path, gear, tagText, all;
+    bool hasFilename = false, hasMaker = false, hasModel = false, hasPath = false, hasGear = false, hasTags = false, hasAll = false;
+    const std::vector<std::string>* itemTags = nullptr;
+    const auto getItemTags = [&]() -> const std::vector<std::string>* {
+      if (!hasTags)
+      {
+        hasTags = true;
+        if (customTags && !customTags->empty())
+        {
+          const auto key = StarKey(file, favoritesFolder);
+          if (!key.empty())
+            if (auto it = customTags->find(key); it != customTags->end())
+            {
+              itemTags = &it->second;
+              for (const auto& t : *itemTags) tagText += " #" + t + " " + t;
+            }
+        }
+      }
+      return itemTags;
+    };
     const auto getFilename = [&]() -> const std::string& {
       if (!hasFilename) { filename = SearchText(PathText(file.path.stem())); hasFilename = true; }
       return filename;
@@ -147,8 +179,9 @@ public:
     const auto getAll = [&]() -> const std::string& {
       if (!hasAll)
       {
+        getItemTags();
         all = getFilename() + " " + SearchText(file.name) + " " + getMaker() + " " + getModel() + " " + getPath() + " "
-              + getGear() + " " + SearchText(HintSearchText(file));
+              + getGear() + " " + SearchText(HintSearchText(file)) + tagText;
         hasAll = true;
       }
       return all;
@@ -162,6 +195,11 @@ public:
       else if (term.field == "model") found = getModel().find(term.text) != std::string::npos;
       else if (term.field == "path") found = getPath().find(term.text) != std::string::npos;
       else if (term.field == "gear") found = getGear().find(term.text) != std::string::npos;
+      else if (term.field == "tag")
+      {
+        if (const auto* tags = getItemTags())
+          found = std::find(tags->begin(), tags->end(), term.text) != tags->end();
+      }
       else if (term.field.empty()) found = getAll().find(term.text) != std::string::npos;
       else found = hintValues(term.field).find(term.text) != std::string::npos;
       if (found == term.exclude) return -1;
@@ -233,7 +271,9 @@ inline bool Within(const std::filesystem::path& file, const std::filesystem::pat
 }
 
 inline std::vector<size_t> Browse(const Snapshot& library, FileKind kind, const std::string& query,
-                                  const std::filesystem::path& folder = {}, int gear = -1, bool relevance = true)
+                                  const std::filesystem::path& folder = {}, int gear = -1, bool relevance = true,
+                                  const CustomTags* customTags = nullptr,
+                                  const std::filesystem::path& favoritesFolder = {})
 {
   const Search search(query);
   struct Match { size_t index; int score; std::string name, path; };
@@ -245,7 +285,7 @@ inline std::vector<size_t> Browse(const Snapshot& library, FileKind kind, const 
     if (file.kind != kind || !Within(file.path, folder)
         || (kind == FileKind::NAM && gear >= 0 && static_cast<int>(file.gear) != gear)) continue;
     std::string stem;
-    const int score = search.Score(file, &stem);
+    const int score = search.Score(file, &stem, customTags, favoritesFolder);
     if (score >= 0)
     {
       if (stem.empty()) stem = SearchText(PathText(file.path.stem()));
@@ -273,11 +313,14 @@ inline std::vector<size_t> KeepStarred(const Snapshot& library, std::vector<size
   return results;
 }
 
-struct BrowserFolder { std::filesystem::path path; std::string label; int depth = 0, rootIndex = -1; };
+struct BrowserFolder { std::filesystem::path path; std::string label; int depth = 0, rootIndex = -1; size_t count = 0; };
 inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKind kind,
                                                 const std::vector<std::string>& roots)
 {
-  std::vector<BrowserFolder> result{{{}, "All folders"}};
+  size_t totalKind = 0;
+  for (const auto& file : library.captures)
+    if (file.kind == kind) ++totalKind;
+  std::vector<BrowserFolder> result{{{}, "All folders", 0, -1, totalKind}};
   std::vector<std::filesystem::path> rootPaths;
   std::vector<std::string> rootNames;
   rootPaths.reserve(roots.size());
@@ -294,15 +337,28 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
     // Hide roots that only hold other kinds (e.g. an IR-only folder in NAM captures).
     // Empty, missing or unscanned roots stay listed so they can still be removed.
     bool other = false, matching = false;
-    std::set<std::filesystem::path> children;
+    size_t rootCount = 0;
+    // Key child counts case-insensitively on Windows so differently cased ancestors never split counts.
+    struct ChildInfo { std::filesystem::path path; size_t count = 0; };
+    std::map<std::string, ChildInfo> childCounts;
     for (const auto& file : library.captures)
     {
       if (!Within(file.path, root)) continue;
       if (file.kind == kind)
       {
         matching = true;
-        for (auto parent = file.path.parent_path(); parent != root && Within(parent, root); parent = parent.parent_path())
-          if (!children.insert(parent).second) break;
+        ++rootCount;
+        for (auto parent = file.path.parent_path();
+             !parent.empty() && !SamePath(parent, root) && Within(parent, root);)
+        {
+          const auto normKey = SearchText(PathText(parent.lexically_normal()));
+          auto& info = childCounts[normKey];
+          if (info.path.empty()) info.path = parent;
+          ++info.count;
+          const auto nextParent = parent.parent_path();
+          if (nextParent.empty() || nextParent == parent) break;
+          parent = nextParent;
+        }
       }
       else
         other = true;
@@ -315,20 +371,21 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
     for (size_t j = 0; j < roots.size(); ++j)
       if (i != j && rootNames[j] == foldedLabel)
       { label += " (" + std::to_string(i + 1) + ")"; break; }
-    result.push_back({root, label, 0, static_cast<int>(i)});
+    result.push_back({root, label, 0, static_cast<int>(i), rootCount});
     // Precompute relative path segments once so std::sort never re-runs
     // lexically_relative() or SearchText() inside the comparator.
     struct OrderedFolder
     {
       std::filesystem::path path;
+      size_t count = 0;
       std::vector<std::pair<std::string, std::string>> parts;
     };
     std::vector<OrderedFolder> ordered;
-    ordered.reserve(children.size());
-    for (const auto& child : children)
+    ordered.reserve(childCounts.size());
+    for (const auto& [key, info] : childCounts)
     {
-      OrderedFolder entry{child, {}};
-      for (const auto& part : child.lexically_relative(root))
+      OrderedFolder entry{info.path, info.count, {}};
+      for (const auto& part : info.path.lexically_relative(root))
       {
         auto raw = PathText(part);
         auto folded = SearchText(raw);
@@ -351,7 +408,7 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
       return a.parts.size() < b.parts.size();
     });
     for (const auto& child : ordered)
-      result.push_back({child.path, PathText(child.path.filename()), static_cast<int>(child.parts.size()), -1});
+      result.push_back({child.path, PathText(child.path.filename()), static_cast<int>(child.parts.size()), -1, child.count});
   }
   return result;
 }

@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Upgraded the library browser with **inline EQ-curve sparklines** and **side-by-side gain numbers** (`-42 / -30 / -12 dBFS` THD%) on profiled NAM rows (plus response sparklines and decay times on IR rows), **one-click filter chips** beside the search bar, **custom `#tags`** saved additively in `favorites.json` (editable in Details and searchable via `#tag`, `-#tag`, or `tag:...`), **per-folder item counts**, and a **quick-star button** in the module editor header.
 - Added a **2D Tone Map** and **Find Similar** view (via a unified **List | Map** button group) to the library browser for **NAM captures** (**Dark–Bright** vs **Clean–High Gain**, plus Midrange, Compression, and PCA views) and **IR files** (**Dark–Bright** vs **Short–Long**, plus Midrange, Low End, and PCA views), a **Sort dropdown** with **Gain** (NAM) and **Length** (IR) ordering, and fast in-plugin background analysis with a persistent disk cache that also powers sidebar and NAM slot measurement graphs.
 - Added **direct plot dragging** on EQ (Parametric, Guitar, Cut, Console, Dynamic, Graphic — plus mouse-wheel Q on bell/dynamic nodes), Compressor/Limiter, Gate, and Drive graphs, with double-click reset to musical defaults and live parameter readouts while dragging.
 - Upgraded the **Transient Shaper** preview to run the real `SlotTransientShaper` envelope detector over a plucked note with green boost and amber cut before/after shading.

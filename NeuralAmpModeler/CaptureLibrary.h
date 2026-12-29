@@ -47,7 +47,7 @@ struct Settings
   bool namChosen = false, irChosen = false, presetChosen = false;
   bool showMainMacros = true;
   int uiScalePercent = 100; // One of {100, 110, 125, 150, 175, 200}.
-  int browserTextSize = 0;  // 0 = Normal, 1 = Large, 2 = Larger.
+  int browserTextSize = 0;  // -1 = Small, 0 = Normal, 1 = Large, 2 = Larger.
 };
 inline constexpr std::array<int, 6> kUiScalePercents{100, 110, 125, 150, 175, 200};
 inline int SnapUiScalePercent(int percent)

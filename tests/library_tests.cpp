@@ -568,6 +568,13 @@ int main(int argc, char** argv)
       const auto loadedPref = ReadSettings(prefFile);
       assert(loadedPref.uiScalePercent == 125 && loadedPref.browserTextSize == 2);
 
+      pref.browserTextSize = -1;
+      assert(WriteSettings(prefFile, pref));
+      assert(ReadSettings(prefFile).browserTextSize == -1);
+      pref.browserTextSize = -9;
+      assert(WriteSettings(prefFile, pref));
+      assert(ReadSettings(prefFile).browserTextSize == -1);
+
       const auto legacyPrefFile = favRoot / "legacy-settings.json";
       std::ofstream(legacyPrefFile) << R"({"RescanOnStartup":false,"ShowVisualizations":true})";
       const auto loadedLegacy = ReadSettings(legacyPrefFile);

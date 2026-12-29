@@ -4937,14 +4937,14 @@ public:
     AddChildControl(mUiScale)->SetTooltip("Scale the plugin editor window (100% to 200%, clamped to fit your display). Saved as a user preference.");
     mBrowserTextSize = new DropdownButton(IRECT(kLeft + 222, 626, kLeft + 466, 658),
       [this](IPopupMenu& menu) {
-        static constexpr const char* kNames[3]{"Normal", "Large", "Larger"};
-        const int cur = std::clamp(PLUG()->GetBrowserTextSize(), 0, 2);
-        for (int i = 0; i < 3; ++i)
-          menu.AddItem(new IPopupMenu::Item(kNames[i], i == cur ? IPopupMenu::Item::kChecked : 0, i));
+        static constexpr const char* kNames[4]{"Small", "Normal", "Large", "Larger"};
+        const int cur = std::clamp(PLUG()->GetBrowserTextSize(), -1, 2);
+        for (int i = -1; i <= 2; ++i)
+          menu.AddItem(new IPopupMenu::Item(kNames[i + 1], i == cur ? IPopupMenu::Item::kChecked : 0, i));
       },
       [this](int size) { PLUG()->SetBrowserTextSize(size); },
       "Browser text: Normal");
-    AddChildControl(mBrowserTextSize)->SetTooltip("Adjust row height and font size in the library browser list (Normal, Large, or Larger).");
+    AddChildControl(mBrowserTextSize)->SetTooltip("Adjust row height and font size in the library browser list (Small, Normal, Large, or Larger).");
     const auto link = [&](float left, float right, const char* label, const char* url, const char* help) {
       AddChildControl(new Button(IRECT(left, kFooterTop, right, kFooterTop + kFooterHeight),
         [url](IControl* control) { control->GetUI()->OpenURL(url); }, label))->SetTooltip(help);
@@ -4986,8 +4986,8 @@ public:
     }
     if (mBrowserTextSize)
     {
-      static constexpr const char* kSizes[3]{"Browser text: Normal", "Browser text: Large", "Browser text: Larger"};
-      const char* lbl = kSizes[std::clamp(PLUG()->GetBrowserTextSize(), 0, 2)];
+      static constexpr const char* kSizes[4]{"Browser text: Small", "Browser text: Normal", "Browser text: Large", "Browser text: Larger"};
+      const char* lbl = kSizes[std::clamp(PLUG()->GetBrowserTextSize(), -1, 2) + 1];
       if (std::strcmp(mBrowserTextSize->GetLabelStr(), lbl) != 0) mBrowserTextSize->SetLabelStr(lbl);
     }
     for (int i = 0; i < 3; ++i)

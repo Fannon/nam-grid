@@ -192,7 +192,7 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
   mShowMainMacros = librarySettings.showMainMacros;
   mPresetCrossfade = librarySettings.presetCrossfade;
   mUiScalePercent = nam_library::SnapUiScalePercent(librarySettings.uiScalePercent);
-  mBrowserTextSize = std::clamp(librarySettings.browserTextSize, 0, 2);
+  mBrowserTextSize = std::clamp(librarySettings.browserTextSize, -1, 2);
   mIrFolders = librarySettings.irFolders;
   mPresetFolders = librarySettings.presetFolders;
   mEmptyRig = _CurrentRig(); // A fresh instance is the empty grid New returns to.
@@ -1715,7 +1715,7 @@ int NeuralAmpModeler::GetBrowserTextSize() const
 void NeuralAmpModeler::SetBrowserTextSize(int size)
 {
   const auto guard = _LockControls();
-  mBrowserTextSize = std::clamp(size, 0, 2);
+  mBrowserTextSize = std::clamp(size, -1, 2);
   auto settings = nam_library::ReadSettings(CaptureSettingsFile());
   settings.browserTextSize = mBrowserTextSize;
   mLibraryDefaultSaveFailed = !nam_library::WriteSettings(CaptureSettingsFile(), settings);

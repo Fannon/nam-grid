@@ -214,7 +214,7 @@ public:
         modules->captures.push_back(std::move(item));
       }
     mModules = modules;
-    for (int row = 0; row < (grid_layout::height - grid_layout::pageGap - static_cast<int>(kListTop)) / static_cast<int>(kRowHeight); ++row)
+    for (int row = 0; row < (grid_layout::height - grid_layout::pageGap - static_cast<int>(kListTop)) / static_cast<int>(kMinRowHeight); ++row)
     {
       auto* hint = new NAMBrowserResultHoverControl(
         [this](float x, float y, const IMouseMod& mod) { OnMouseDown(x, y, mod); },
@@ -595,19 +595,20 @@ private:
   static constexpr float kDetailsScrollX = kDetailsR - 9.f;
   // The star sits in the row's left margin, clear of the name text.
   static constexpr float kStarLeft = kListL + 6.f, kStarCenter = kListL + 20.f, kStarRight = kListL + 34.f;
+  static constexpr float kMinRowHeight = 21.f;
   float RowHeight() const
   {
-    static constexpr float kHeights[3]{25.f, 29.f, 33.f};
+    static constexpr float kHeights[4]{21.f, 25.f, 29.f, 33.f};
     auto* self = const_cast<NAMLibraryBrowserControl*>(this);
-    const int sz = self->GetDelegate() ? std::clamp(static_cast<PLUG_CLASS_NAME*>(self->GetDelegate())->GetBrowserTextSize(), 0, 2) : 0;
-    return kHeights[sz];
+    const int sz = self->GetDelegate() ? std::clamp(static_cast<PLUG_CLASS_NAME*>(self->GetDelegate())->GetBrowserTextSize(), -1, 2) : 0;
+    return kHeights[sz + 1];
   }
   float ListFontSize() const
   {
-    static constexpr float kSizes[3]{14.f, 16.f, 18.f};
+    static constexpr float kSizes[4]{12.f, 14.f, 16.f, 18.f};
     auto* self = const_cast<NAMLibraryBrowserControl*>(this);
-    const int sz = self->GetDelegate() ? std::clamp(static_cast<PLUG_CLASS_NAME*>(self->GetDelegate())->GetBrowserTextSize(), 0, 2) : 0;
-    return kSizes[sz];
+    const int sz = self->GetDelegate() ? std::clamp(static_cast<PLUG_CLASS_NAME*>(self->GetDelegate())->GetBrowserTextSize(), -1, 2) : 0;
+    return kSizes[sz + 1];
   }
   int Rows() const { return static_cast<int>((ListBottom() - kListTop) / RowHeight()); }
   int FolderRows() const { return static_cast<int>((FolderBottom() - kListTop) / RowHeight()); }

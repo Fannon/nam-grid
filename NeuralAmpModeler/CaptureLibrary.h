@@ -197,6 +197,8 @@ inline constexpr int kStarLevels = 3;
 inline constexpr std::size_t kMaxFavorites = 8192;
 inline constexpr std::size_t kMaxFavoriteKeyBytes = 2048;
 inline constexpr std::size_t kMaxFavoriteNameBytes = 512;
+inline constexpr std::size_t kMaxTagsPerItem = 16;
+inline constexpr std::size_t kMaxTagBytes = 32;
 // Allow six JSON bytes per input byte for escaping, plus the record envelope.
 // Older versions could emit one extra entry before the read limit took effect.
 inline constexpr std::uintmax_t kMaxFavoritesBytes =
@@ -207,6 +209,15 @@ struct Star
   std::string name; // The file or module name when starred: a hint for people reading the file.
 };
 using Stars = std::map<std::string, Star>;
+using CustomTags = std::map<std::string, std::vector<std::string>>;
+struct FavoritesData
+{
+  Stars stars;
+  CustomTags tags;
+};
+// Normalize a user-entered tag: strip leading '#', lowercase ASCII, keep [a-z0-9_-],
+// collapse spaces to '-', and clamp to kMaxTagBytes. Empty if invalid.
+std::string NormalizeTag(std::string_view raw);
 // Keys hold no machine paths where avoidable, so a synced favorites.json works on every computer:
 // "Module:<id>" (append-only IDs survive renames); "NAM:<sha1>" and "IR:<sha1>" by content, so a
 // moved, renamed or duplicated file shares one star; "RigPreset:<path>", relative to the
@@ -219,8 +230,10 @@ int NextStar(int level);
 std::filesystem::path FavoritesFolder(const std::vector<std::string>& presetFolders);
 std::filesystem::path FavoritesFile(const std::vector<std::string>& presetFolders,
                                     const std::filesystem::path& configFolder);
-// A missing file reads as no stars and a damaged entry costs only itself. A file that exists
+// A missing file reads as empty and a damaged entry costs only itself. A file that exists
 // but cannot be read or parsed returns nothing, so callers never write over it.
+std::optional<FavoritesData> ReadFavoritesData(const std::filesystem::path& file);
+bool WriteFavoritesData(const std::filesystem::path& file, const FavoritesData& data);
 std::optional<Stars> ReadFavorites(const std::filesystem::path& file);
 bool WriteFavorites(const std::filesystem::path& file, const Stars& stars);
 const Capture* FindHash(const Snapshot& library, const std::string& hash, bool isIR);

@@ -12,6 +12,7 @@
 #include "EffectPresentationTests.h"
 #include "LibraryIgnoreTests.h"
 #include "LibraryWorkerTests.h"
+#include "ToneMapTests.h"
 
 using namespace nam_library;
 using Menu = iplug::igraphics::IPopupMenu;
@@ -42,6 +43,7 @@ int main(int argc, char** argv)
   const auto root = std::filesystem::canonical(fixtures.home);
   TestRigPresetFiles(root);
   TestLibraryWorkerRecovery(root);
+  TestToneMap(root);
   TestEffectPresentation();
   assert(!IsValidSlotEffect(SlotEffect::Reserved63));
   assert(ModuleGroupFor(SlotEffect::Reserved63) == nullptr);

@@ -2124,22 +2124,142 @@ std::filesystem::path NeuralAmpModeler::GetFavoritesFolder() const
   return nam_library::FavoritesFolder(mPresetFolders);
 }
 
-bool NeuralAmpModeler::CycleLibraryStar(const std::string& key, const std::string& name)
+nam_library::CustomTags NeuralAmpModeler::GetLibraryTags() const
 {
   const auto guard = _LockControls();
-  if (key.empty()) return true;
-  const int level = nam_library::NextStar(GetLibraryStar(key));
-  // Read first, so stars changed by another instance (or a synced copy) survive the write.
-  const auto file = nam_library::FavoritesFile(mPresetFolders, user_paths::ConfigFolder());
-  // A damaged file is left for the user to repair: the star then lasts only for this session.
-  auto stars = nam_library::ReadFavorites(file);
-  if (stars)
+  return mLibraryTags;
+}
+
+std::vector<std::string> NeuralAmpModeler::GetItemTags(const std::string& key) const
+{
+  const auto guard = _LockControls();
+  if (auto it = mLibraryTags.find(key); it != mLibraryTags.end()) return it->second;
+  return {};
+}
+
+static std::mutex sFavoritesIoMutex;
+
+bool NeuralAmpModeler::AddLibraryTag(const std::string& key, const std::string& rawTag)
+{
+  const auto tag = nam_library::NormalizeTag(rawTag);
+  if (key.empty() || tag.empty()) return true;
+  std::filesystem::path file;
   {
-    if (level == 0) stars->erase(key);
-    else (*stars)[key] = {level, name};
+    const auto guard = _LockControls();
+    file = nam_library::FavoritesFile(mPresetFolders, user_paths::ConfigFolder());
   }
-  const bool saved = stars && nam_library::WriteFavorites(file, *stars);
-  if (saved) mLibraryStars = std::move(*stars);
+  auto applyTo = [&](nam_library::CustomTags& tags) {
+    auto& list = tags[key];
+    if (std::find(list.begin(), list.end(), tag) == list.end() && list.size() < nam_library::kMaxTagsPerItem)
+      list.push_back(tag);
+  };
+  std::optional<nam_library::FavoritesData> data;
+  bool saved = false;
+  {
+    std::lock_guard<std::mutex> ioLock(sFavoritesIoMutex);
+    data = nam_library::ReadFavoritesData(file);
+    if (data)
+    {
+      applyTo(data->tags);
+      saved = nam_library::WriteFavoritesData(file, *data);
+    }
+  }
+  const auto guard = _LockControls();
+  if (saved) { mLibraryStars = std::move(data->stars); mLibraryTags = std::move(data->tags); }
+  else applyTo(mLibraryTags);
+  return saved;
+}
+
+bool NeuralAmpModeler::RemoveLibraryTag(const std::string& key, const std::string& tag)
+{
+  if (key.empty() || tag.empty()) return true;
+  std::filesystem::path file;
+  {
+    const auto guard = _LockControls();
+    file = nam_library::FavoritesFile(mPresetFolders, user_paths::ConfigFolder());
+  }
+  auto applyTo = [&](nam_library::CustomTags& tags) {
+    if (auto it = tags.find(key); it != tags.end())
+    {
+      it->second.erase(std::remove(it->second.begin(), it->second.end(), tag), it->second.end());
+      if (it->second.empty()) tags.erase(it);
+    }
+  };
+  std::optional<nam_library::FavoritesData> data;
+  bool saved = false;
+  {
+    std::lock_guard<std::mutex> ioLock(sFavoritesIoMutex);
+    data = nam_library::ReadFavoritesData(file);
+    if (data)
+    {
+      applyTo(data->tags);
+      saved = nam_library::WriteFavoritesData(file, *data);
+    }
+  }
+  const auto guard = _LockControls();
+  if (saved) { mLibraryStars = std::move(data->stars); mLibraryTags = std::move(data->tags); }
+  else applyTo(mLibraryTags);
+  return saved;
+}
+
+std::string NeuralAmpModeler::GetSlotStarKey(size_t slot, bool secondaryIR) const
+{
+  const auto guard = _LockControls();
+  if (slot >= FixedNAMGrid::kSlots) return {};
+  const auto effect = mSlotEffects[slot];
+  if (effect == SlotEffect::NAM)
+    return mSlotHashes[slot].empty() ? std::string{} : "NAM:" + mSlotHashes[slot];
+  if (effect == SlotEffect::CabinetIR)
+  {
+    const auto& hash = secondaryIR ? mSlotIR2Hashes[slot] : mSlotHashes[slot];
+    return hash.empty() ? std::string{} : "IR:" + hash;
+  }
+  return "Module:" + std::to_string(static_cast<int>(effect));
+}
+
+std::string NeuralAmpModeler::GetSlotStarName(size_t slot, bool secondaryIR) const
+{
+  const auto guard = _LockControls();
+  if (slot >= FixedNAMGrid::kSlots) return {};
+  const auto effect = mSlotEffects[slot];
+  if (effect == SlotEffect::NAM)
+    return nam_library::PathText(std::filesystem::u8path(mSlotPaths[slot].Get()).filename());
+  if (effect == SlotEffect::CabinetIR)
+  {
+    const auto& p = secondaryIR ? mSlotIR2Paths[slot] : mSlotPaths[slot];
+    return nam_library::PathText(std::filesystem::u8path(p.Get()).filename());
+  }
+  return SlotEffectDisplayName(effect);
+}
+
+bool NeuralAmpModeler::CycleLibraryStar(const std::string& key, const std::string& name)
+{
+  if (key.empty()) return true;
+  std::filesystem::path file;
+  int fallbackLevel = 0;
+  {
+    const auto guard = _LockControls();
+    file = nam_library::FavoritesFile(mPresetFolders, user_paths::ConfigFolder());
+    fallbackLevel = nam_library::NextStar(GetLibraryStar(key));
+  }
+  std::optional<nam_library::FavoritesData> data;
+  bool saved = false;
+  int level = fallbackLevel;
+  {
+    std::lock_guard<std::mutex> ioLock(sFavoritesIoMutex);
+    // Read first, so stars and tags changed by another instance survive and NextStar uses the latest level.
+    data = nam_library::ReadFavoritesData(file);
+    if (data)
+    {
+      const auto it = data->stars.find(key);
+      level = nam_library::NextStar(it == data->stars.end() ? 0 : it->second.level);
+      if (level == 0) data->stars.erase(key);
+      else data->stars[key] = {level, name};
+      saved = nam_library::WriteFavoritesData(file, *data);
+    }
+  }
+  const auto guard = _LockControls();
+  if (saved) { mLibraryStars = std::move(data->stars); mLibraryTags = std::move(data->tags); }
   else if (level == 0) mLibraryStars.erase(key);
   else mLibraryStars[key] = {level, name};
   return saved;
@@ -2152,9 +2272,13 @@ void NeuralAmpModeler::ReloadLibraryStars()
     const auto guard = _LockControls();
     file = nam_library::FavoritesFile(mPresetFolders, user_paths::ConfigFolder());
   }
-  auto stars = nam_library::ReadFavorites(file);
+  std::optional<nam_library::FavoritesData> data;
+  {
+    std::lock_guard<std::mutex> ioLock(sFavoritesIoMutex);
+    data = nam_library::ReadFavoritesData(file);
+  }
   const auto guard = _LockControls();
-  if (stars) mLibraryStars = std::move(*stars); // A damaged file keeps this session's stars.
+  if (data) { mLibraryStars = std::move(data->stars); mLibraryTags = std::move(data->tags); }
 }
 
 nam_library::Filter NeuralAmpModeler::GetCaptureFilter() const
@@ -2857,6 +2981,7 @@ int NeuralAmpModeler::UnserializeState(const IByteChunk& chunk, int startPos)
 
 void NeuralAmpModeler::OnUIOpen()
 {
+  ReloadLibraryStars();
   const auto guard = _LockControls();
   if (!mUILifetime) mUILifetime = std::make_shared<int>(0);
   _SendAllParamValuesToUI();

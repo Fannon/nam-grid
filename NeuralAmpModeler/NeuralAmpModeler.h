@@ -229,6 +229,12 @@ public:
   // and returns false when favorites.json cannot be written (the star still holds in memory).
   int GetLibraryStar(const std::string& key) const;
   nam_library::Stars GetLibraryStars() const;
+  nam_library::CustomTags GetLibraryTags() const;
+  std::vector<std::string> GetItemTags(const std::string& key) const;
+  bool AddLibraryTag(const std::string& key, const std::string& rawTag);
+  bool RemoveLibraryTag(const std::string& key, const std::string& tag);
+  std::string GetSlotStarKey(size_t slot, bool secondaryIR = false) const;
+  std::string GetSlotStarName(size_t slot, bool secondaryIR = false) const;
   std::filesystem::path GetFavoritesFolder() const;
   bool CycleLibraryStar(const std::string& key, const std::string& name);
   void ReloadLibraryStars();
@@ -473,6 +479,7 @@ private:
   std::map<std::tuple<SlotEffect, std::string, std::string>, SlotConfig> mPreviewChoices;
   nam_library::Filter mCaptureFilter;
   nam_library::Stars mLibraryStars;
+  nam_library::CustomTags mLibraryTags;
   bool mLibraryScanning = false;
   bool mLibraryIndexed = false;
   bool mRescanOnStartup = true;

@@ -338,7 +338,7 @@ public:
         modules->captures.push_back(std::move(item));
       }
     mModules = modules;
-    for (int row = 0; row < (grid_layout::height - grid_layout::pageGap - static_cast<int>(kListTop)) / static_cast<int>(kRowHeight); ++row)
+    for (int row = 0; row < (grid_layout::height - grid_layout::pageGap - static_cast<int>(kListTop)) / static_cast<int>(kMinRowHeight); ++row)
     {
       auto* hint = new NAMBrowserResultHoverControl(
         [this](float x, float y, const IMouseMod& mod) { OnMouseDown(x, y, mod); },
@@ -644,17 +644,20 @@ public:
       const float countRight = SupportsMap() ? kListR - 350.f : kListR - 256.f;
       g.DrawText(Text(13.f, muted), PLUG()->IsLibraryScanning() ? "SCANNING..." : count.c_str(), IRECT(kListL + 12.f, kPanelTop, countRight, kListTop));
       if (HasSources()) g.DrawLine(border.WithOpacity(.6f), kFolderTextL, FolderBottom() + 2, kFolderR - 12.f, FolderBottom() + 2);
+      const float rowH = RowHeight();
+      const float fontSize = ListFontSize();
+      const float starRadius = std::min(8.f, rowH * .34f);
       for (int row = 0; row < FolderRows() && View().folderScroll + row < mFolders.size(); ++row)
       {
         const auto& folder = mFolders[View().folderScroll + row];
-        const float y = kListTop + row * kRowHeight;
+        const float y = kListTop + row * rowH;
         const bool selected = nam_library::SamePath(folder.path, View().folder);
-        if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kFolderL + 2.f, y, kFolderScrollL, y + kRowHeight));
+        if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kFolderL + 2.f, y, kFolderScrollL, y + rowH));
         if (!folder.path.empty() && mExpandableFolders.count(folder.path))
         {
           // Open folders point down, folded folders point at their hidden children.
           const bool open = !mCollapsedFolders.count(folder.path);
-          const float cx = kFolderTextL + std::min(folder.depth, 7) * 12.f - 9.f, cy = y + kRowHeight * .5f;
+          const float cx = kFolderTextL + std::min(folder.depth, 7) * 12.f - 9.f, cy = y + rowH * .5f;
           g.PathMoveTo(cx + (open ? -3.5f : -2.5f), cy + (open ? -2.5f : -3.5f));
           g.PathLineTo(cx + (open ? 3.5f : 2.5f), cy + (open ? -2.5f : 0.f));
           g.PathLineTo(cx + (open ? 0.f : -2.5f), cy + (open ? 2.5f : 3.5f));
@@ -663,32 +666,32 @@ public:
         }
         const std::string countText = std::to_string(folder.count);
         IRECT countMeasured;
-        g.MeasureText(Text(11.5f, muted), countText.c_str(), countMeasured);
+        g.MeasureText(Text(11.f, muted), countText.c_str(), countMeasured);
         const float countW = std::ceil(countMeasured.W()) + 4.f;
-        g.DrawText(Text(11.5f, selected ? accent.WithOpacity(.85f) : muted.WithOpacity(.72f), EAlign::Far),
-                   countText.c_str(), IRECT(kFolderTextR - countW, y, kFolderTextR, y + kRowHeight));
-        FittedText(g, Text(14.f, selected ? accent : text), folder.label.c_str(),
-                   IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR - countW - 4.f, y + kRowHeight));
+        g.DrawText(Text(11.f, selected ? accent.WithOpacity(.85f) : muted.WithOpacity(.72f), EAlign::Far),
+                   countText.c_str(), IRECT(kFolderTextR - countW, y, kFolderTextR, y + rowH));
+        FittedText(g, Text(fontSize, selected ? accent : text), folder.label.c_str(),
+                   IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR - countW - 4.f, y + rowH));
       }
       for (int row = 0; row < Rows() && View().scroll + row < mResults.size(); ++row)
       {
         const auto& file = mLibrary->captures[mResults[View().scroll + row]];
-        const float y = kListTop + row * kRowHeight;
+        const float y = kListTop + row * rowH;
         const bool selected = View().scroll + row == mSelectedRow;
-        if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kListL + 2, y, kListR - 10, y + kRowHeight));
+        if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kListL + 2, y, kListR - 10, y + rowH));
         const bool module = file.kind == nam_library::FileKind::Module;
         // Stars mark results for this user only, never for a rig or host. Every row keeps the
         // star column so names align, even a file the scan has not hashed yet.
         const auto key = nam_library::StarKey(file, mFavoritesFolder);
-        if (!key.empty()) grid_ui::DrawBrowserStar(g, kStarCenter, y + kRowHeight * .5f, 8.f, PLUG()->GetLibraryStar(key));
+        if (!key.empty()) grid_ui::DrawBrowserStar(g, kStarCenter, y + rowH * .5f, starRadius, PLUG()->GetLibraryStar(key));
         float nameRight = module ? (kListR - 130.f) : kNameR;
         if (file.kind == nam_library::FileKind::NAM || file.kind == nam_library::FileKind::IR)
         {
           if (const auto* prev = LookupRowPreview(file))
-            nameRight = DrawRowPreview(g, file.kind, *prev, y);
+            nameRight = DrawRowPreview(g, file.kind, *prev, y, rowH);
         }
-        FittedText(g, Text(14.f, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, nameRight, y + kRowHeight));
-        if (module) FittedText(g, Text(12.f, muted, EAlign::Far), nam_library::PathText(file.relative.parent_path()).c_str(), IRECT(kListR - 122, y, kNameR, y + kRowHeight));
+        FittedText(g, Text(fontSize, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, nameRight, y + rowH));
+        if (module) FittedText(g, Text(std::max(11.f, fontSize - 2.f), muted, EAlign::Far), nam_library::PathText(file.relative.parent_path()).c_str(), IRECT(kListR - 122, y, kNameR, y + rowH));
       }
       Scrollbar(g, kFolderScrollL, FolderBottom(), View().folderScroll, mFolders.size(), FolderRows());
       Scrollbar(g, kListScrollL, ListBottom(), View().scroll, mResults.size(), Rows());
@@ -770,15 +773,17 @@ public:
     if (x >= kListScrollL && x <= kListR) { mDrag = 2; DragScroll(y); return; }
     if (folderColumn)
     {
-      const int index = View().folderScroll + static_cast<int>((y - kListTop) / kRowHeight);
-      if (index < mFolders.size()) {
+      const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+      const int index = View().folderScroll + localRow;
+      if (localRow >= 0 && localRow < FolderRows() && index < static_cast<int>(mFolders.size())) {
         View().folder = mFolders[index].path; View().scroll = 0; Rebuild();
       }
     }
     else if (x >= kListL && x < kListScrollL)
     {
-      const int index = View().scroll + static_cast<int>((y - kListTop) / kRowHeight);
-      if (index < mResults.size())
+      const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+      const int index = View().scroll + localRow;
+      if (localRow >= 0 && localRow < Rows() && index < static_cast<int>(mResults.size()))
       {
         const auto& file = mLibrary->captures[mResults[index]];
         // The star is its own target: marking a row keeps the selection and the audition.
@@ -807,8 +812,9 @@ public:
     if (y >= kListTop && y < FolderBottom() && x >= kFolderL && x <= kFolderScrollL)
     {
       // Double-click folds a folder row, hiding or restoring its descendants.
-      const int index = View().folderScroll + static_cast<int>((y - kListTop) / kRowHeight);
-      if (index >= 0 && index < static_cast<int>(mFolders.size()) && mExpandableFolders.count(mFolders[index].path))
+      const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+      const int index = View().folderScroll + localRow;
+      if (localRow >= 0 && localRow < FolderRows() && index >= 0 && index < static_cast<int>(mFolders.size()) && mExpandableFolders.count(mFolders[index].path))
       {
         const auto path = mFolders[index].path;
         if (!mCollapsedFolders.erase(path))
@@ -825,8 +831,9 @@ public:
     // cycles once more here; it must never also load the row.
     if (y >= kListTop && y < ListBottom() && x >= kStarLeft && x < kStarRight) { OnMouseDown(x, y, mod); return; }
     OnMouseDown(x, y, mod);
-    const int row = View().scroll + static_cast<int>((y - kListTop) / kRowHeight);
-    if (x >= kListL && x < kListScrollL && y >= kListTop && y < ListBottom() && row < mResults.size()) LoadSelected();
+    const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+    const int row = View().scroll + localRow;
+    if (x >= kListL && x < kListScrollL && y >= kListTop && y < ListBottom() && localRow >= 0 && localRow < Rows() && row < static_cast<int>(mResults.size())) LoadSelected();
   }
   void OnMouseDrag(float x, float y, float dX, float dY, const IMouseMod& mod) override
   {
@@ -963,8 +970,23 @@ private:
   static constexpr float kDetailsScrollX = kDetailsR - 9.f;
   // The star sits in the row's left margin, clear of the name text.
   static constexpr float kStarLeft = kListL + 6.f, kStarCenter = kListL + 20.f, kStarRight = kListL + 34.f;
-  int Rows() const { return static_cast<int>((ListBottom() - kListTop) / kRowHeight); }
-  int FolderRows() const { return static_cast<int>((FolderBottom() - kListTop) / kRowHeight); }
+  static constexpr float kMinRowHeight = 21.f;
+  float RowHeight() const
+  {
+    static constexpr float kHeights[4]{21.f, 25.f, 29.f, 33.f};
+    auto* self = const_cast<NAMLibraryBrowserControl*>(this);
+    const int sz = self->GetDelegate() ? std::clamp(static_cast<PLUG_CLASS_NAME*>(self->GetDelegate())->GetBrowserTextSize(), -1, 2) : 0;
+    return kHeights[sz + 1];
+  }
+  float ListFontSize() const
+  {
+    static constexpr float kSizes[4]{12.f, 14.f, 16.f, 18.f};
+    auto* self = const_cast<NAMLibraryBrowserControl*>(this);
+    const int sz = self->GetDelegate() ? std::clamp(static_cast<PLUG_CLASS_NAME*>(self->GetDelegate())->GetBrowserTextSize(), -1, 2) : 0;
+    return kSizes[sz + 1];
+  }
+  int Rows() const { return static_cast<int>((ListBottom() - kListTop) / RowHeight()); }
+  int FolderRows() const { return static_cast<int>((FolderBottom() - kListTop) / RowHeight()); }
   float ListBottom() const { return mRECT.B - grid_layout::pageGap; }
   float FooterTop() const { return ListBottom() - 40.f; }
   bool HasSources() const { return mKind != nam_library::FileKind::Module; }
@@ -1032,8 +1054,9 @@ private:
       if (mResultHints[row]->IsHidden() == shown) mResultHints[row]->Hide(!shown);
       if (shown)
       {
-        const float y = kListTop + row * kRowHeight;
-        const IRECT bounds(kNameL, y, kNameR, y + kRowHeight);
+        const float rowH = RowHeight();
+        const float y = kListTop + row * rowH;
+        const IRECT bounds(kNameL, y, kNameR, y + rowH);
         if (mResultHints[row]->GetRECT() != bounds) mResultHints[row]->SetTargetAndDrawRECTs(bounds);
         const auto& cap = mLibrary->captures[mResults[scroll + row]];
         std::string tip = nam_library::PathText(cap.path.filename());
@@ -2339,9 +2362,10 @@ private:
   }
   // Draws inline EQ sparkline + independent horizontal side-by-side gain numbers (NAM) or decay (IR)
   // in fixed columns so partially profiled rows keep aligned sparklines.
-  float DrawRowPreview(IGraphics& g, nam_library::FileKind kind, const RowPreview& prev, float y) const
+  float DrawRowPreview(IGraphics& g, nam_library::FileKind kind, const RowPreview& prev, float y, float rowH) const
   {
     using namespace grid_ui;
+    const float padY = std::min(4.f, rowH * .15f);
     if (kind == nam_library::FileKind::IR)
     {
       const float decayL = kNameR - 46.f;
@@ -2349,9 +2373,9 @@ private:
       {
         const auto textStr = FormatDecay(prev.decayMs);
         g.DrawText(Text(11.f, reverbColor.WithOpacity(.9f), EAlign::Far), textStr.c_str(),
-                   IRECT(decayL, y, kNameR, y + kRowHeight));
+                   IRECT(decayL, y, kNameR, y + rowH));
       }
-      const IRECT box(decayL - 6.f - 58.f, y + 4.f, decayL - 6.f, y + kRowHeight - 4.f);
+      const IRECT box(decayL - 6.f - 58.f, y + padY, decayL - 6.f, y + rowH - padY);
       if (prev.hasCurve) DrawSparkline(g, box, prev.curveNorm, cabColor);
       return box.L - 8.f;
     }
@@ -2363,9 +2387,9 @@ private:
       const float cellL = baseL + i * (kCellW + kCellGap);
       const auto label = FormatThd(prev.thdLevels[static_cast<size_t>(i)]);
       g.DrawText(Text(11.f, GainColorForThd(prev.thdLevels[static_cast<size_t>(i)]), EAlign::Far),
-                 label.c_str(), IRECT(cellL, y, cellL + kCellW, y + kRowHeight));
+                 label.c_str(), IRECT(cellL, y, cellL + kCellW, y + rowH));
     }
-    const IRECT box(baseL - 8.f - 56.f, y + 4.f, baseL - 8.f, y + kRowHeight - 4.f);
+    const IRECT box(baseL - 8.f - 56.f, y + padY, baseL - 8.f, y + rowH - padY);
     if (prev.hasCurve) DrawSparkline(g, box, prev.curveNorm, tuneColor);
     return box.L - 8.f;
   }

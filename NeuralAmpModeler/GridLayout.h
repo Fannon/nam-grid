@@ -22,10 +22,11 @@ inline constexpr int sceneLeft = 165, sceneWidth = 28, scenePitch = 32;
 inline constexpr int settingsRight = width - headerTop, settingsLeft = settingsRight - 28;
 inline constexpr int tunerRight = settingsLeft - 6, tunerLeft = tunerRight - 76;
 inline constexpr int modulationRight = tunerLeft - 6, modulationLeft = modulationRight - 110;
-// The rig preset name takes the remaining width; its file actions keep a group gap before the views.
-inline constexpr int presetLeft = 269, presetRight = modulationLeft - 164;
+// The rig preset name takes the remaining width; its file actions and undo/redo keep a group gap before the views.
+inline constexpr int presetLeft = 269, presetRight = modulationLeft - 230;
 inline constexpr int previousLeft = presetRight + 6, nextLeft = previousLeft + 32, arrowWidth = 28;
-inline constexpr int newLeft = nextLeft + 40, saveLeft = newLeft + 34, fileButtonWidth = 28;
+inline constexpr int newLeft = nextLeft + 36, saveLeft = newLeft + 32, fileButtonWidth = 28;
+inline constexpr int undoLeft = saveLeft + 36, redoLeft = undoLeft + 32;
 // Full pages (Settings, Modulation, the library browser) share these margins, a 28 px header
 // row and a Close/Cancel button at the top right.
 inline constexpr int pageLeft = 12, pageRight = width - 12, pageCloseX = pageRight - 40;

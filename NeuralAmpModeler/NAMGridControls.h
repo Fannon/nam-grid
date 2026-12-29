@@ -941,16 +941,20 @@ class FlowMeter : public IControl
 {
 public:
   FlowMeter(const IRECT& bar, const IRECT& readout, int point)
-  : IControl(IRECT(std::min(bar.L - 18.f, readout.L), bar.T - 4.f, std::max(bar.R + 18.f, readout.R), readout.B))
+  : IControl(IRECT(std::min(bar.L - 16.f, readout.L), bar.T - 6.f, std::max(bar.R + 16.f, readout.R), readout.B))
   , mBar(bar), mReadout(readout), mPoint(point)
   {
-    SetTooltip("Click to inspect the signal here (or click while clipped to clear the clip indicator). Stereo peak meter (left, right) from -60 to +6 dBFS with -12, -6 and 0 dBFS scale marks. "
-               "The value is the higher channel's peak in dBFS, held 1.5 seconds, then falling at 12 dB/second.");
+    SetTooltip("Click the meter to inspect the signal here. Click the red clip cap at the top to clear a clip indicator. "
+               "Stereo peak meter from -60 to +6 dBFS with -12, -6 and 0 dBFS marks.");
   }
-  bool IsHit(float x, float y) const override { return mBar.GetPadded(4.f).Contains(x, y) || mReadout.Contains(x, y); }
-  void OnMouseDown(float, float, const IMouseMod&) override
+  IRECT ClipCapHitRect() const { return IRECT(mBar.L - 4.f, mBar.T - 8.f, mBar.R + 4.f, mBar.T + 4.f); }
+  bool IsHit(float x, float y) const override
+  { return mBar.GetPadded(4.f).Contains(x, y) || mReadout.Contains(x, y) || ClipCapHitRect().Contains(x, y); }
+  void OnMouseDown(float x, float y, const IMouseMod&) override
   {
-    if (mClipLatched || Now() < mClipUntil)
+    // Reserve the top clip cap for clearing the clip latch so clicking the meter bar or readout
+    // always opens Signal Monitor even during continuous clipping.
+    if ((mClipLatched || Now() < mClipUntil) && ClipCapHitRect().Contains(x, y))
     {
       mClipLatched = false;
       mClipUntil = 0.;
@@ -991,27 +995,30 @@ public:
       const float left = mBar.L + channel * (width + 1.f);
       DrawMeterBar(g, IRECT(left, mBar.T, left + width, mBar.B), mLevels[channel].peak, muted, clipped);
     }
-    // Sticky clip LED cap above the meter bar; click meter to clear.
-    const IRECT cap(mBar.L, mBar.T - 3.5f, mBar.R, mBar.T - 1.f);
+    // Sticky clip LED cap above the meter bar; click cap to clear.
+    const IRECT cap(mBar.L, mBar.T - 4.f, mBar.R, mBar.T - 1.f);
     g.FillRect(clipped ? COLOR_RED : border.WithOpacity(.35f), cap);
 
-    // Subtle -12 / -6 / 0 dB scale ticks and compact labels tucked on the clear outer side.
-    const bool labelsRight = mPoint < 0; // IN meter sits on the left sidebar; OUT meter on the right.
+    // Subtle -12 / -6 / 0 dB ticks with non-overlapping 0 and -12 labels tucked clear of wiring.
+    const bool labelsRight = mPoint < 0;
     const auto yAtDb = [&](double db) {
       const float frac = static_cast<float>(std::clamp((db - kMeterFloorDB) / (kMeterCeilingDB - kMeterFloorDB), 0., 1.));
       return mBar.B - mBar.H() * frac;
     };
-    const auto tickStyle = Text(8.5f, muted.WithOpacity(.72f), labelsRight ? EAlign::Near : EAlign::Far);
-    for (const auto& [db, label] : {std::pair{0., "0"}, std::pair{-6., "-6"}, std::pair{-12., "-12"}})
+    const auto tickStyle = Text(8.f, muted.WithOpacity(.72f), labelsRight ? EAlign::Near : EAlign::Far);
+    for (const auto& [db, label] : {std::pair{0., "0"}, std::pair{-6., ""}, std::pair{-12., "-12"}})
     {
       const float ty = yAtDb(db);
       const float tx0 = labelsRight ? mBar.R + 1.f : mBar.L - 3.f;
       const float tx1 = labelsRight ? mBar.R + 3.f : mBar.L - 1.f;
-      g.DrawLine(db == 0. ? text.WithOpacity(.75f) : muted.WithOpacity(.45f), tx0, ty, tx1, ty, nullptr, 1.f);
-      const IRECT lblRect = labelsRight
-        ? IRECT(mBar.R + 4.f, ty - 5.f, mBar.R + 18.f, ty + 5.f)
-        : IRECT(mBar.L - 18.f, ty - 5.f, mBar.L - 4.f, ty + 5.f);
-      g.DrawText(tickStyle, label, lblRect);
+      g.DrawLine(db == 0. ? text.WithOpacity(.75f) : muted.WithOpacity(.5f), tx0, ty, tx1, ty, nullptr, 1.f);
+      if (label[0])
+      {
+        const IRECT lblRect = labelsRight
+          ? IRECT(mBar.R + 3.5f, ty - 4.5f, mBar.R + 16.f, ty + 4.5f)
+          : IRECT(mBar.L - 16.f, ty - 4.5f, mBar.L - 3.5f, ty + 4.5f);
+        g.DrawText(tickStyle, label, lblRect);
+      }
     }
 
     g.FillRect(background, mReadout);
@@ -1491,9 +1498,10 @@ private:
 };
 
 // Direct plot dragging handles for EQ, Compressor, Gate and Drive graphs.
-// Uses PatternTapHandles' lazy per-parameter host gesture pattern, returns false from
-// IsHit() away from handles so PlotHelp tooltips/readouts stay intact, and resets to
-// SlotDefaultValues(effect) on double-click.
+// Uses PatternTapHandles' lazy per-parameter host gesture pattern, captures the dragged
+// handle & parameter IDs on mouse-down so handles never switch mid-gesture, overrides
+// Hide() so hidden containers never leak gestures, returns false from IsHit() away from
+// visible affordances so PlotHelp stays intact, and resets to SlotDefaultValues(effect) on double-click.
 class PlotDragHandles : public IControl
 {
 public:
@@ -1503,16 +1511,28 @@ public:
   }
   ~PlotDragHandles() override { EndGesture(); }
 
+  void Hide(bool hide) override
+  {
+    if (hide) EndGesture();
+    IControl::Hide(hide);
+  }
+
   void Show(bool visible)
   {
-    if (!visible && !IsHidden()) EndGesture();
-    if (IsHidden() == visible) Hide(!visible);
+    if (!visible) EndGesture();
+    if (IsHidden() == visible) IControl::Hide(!visible);
+  }
+
+  bool IsDirty() override
+  {
+    if (mDragActive && GetUI() && !GetUI()->ControlIsCaptured(this)) EndGesture();
+    return IControl::IsDirty();
   }
 
   bool IsHit(float x, float y) const override
   {
     if (!Plug().GetShowVisualizations() || Plug().GetSelectedSlot() != static_cast<size_t>(mSlot)) return false;
-    if (mDragIdx >= 0) return true;
+    if (mDragActive) return true;
     const auto handles = CollectHandles();
     return HitHandle(handles, x, y) >= 0;
   }
@@ -1520,20 +1540,22 @@ public:
   void Draw(IGraphics& g) override
   {
     using namespace grid_ui;
-    if (mDragIdx >= 0 && !g.ControlIsCaptured(this)) EndGesture();
+    if (mDragActive && !g.ControlIsCaptured(this)) EndGesture();
     if (!Plug().GetShowVisualizations() || Plug().GetSelectedSlot() != static_cast<size_t>(mSlot)) return;
-    const auto handles = CollectHandles();
+    const auto handles = CollectHandles(mDragActive ? mDragFrozenRange : 0.f);
     if (handles.empty()) return;
     const auto color = Tone(Plug().GetSlotEffect(mSlot), Plug().GetSlotGear(mSlot)).first;
+    int activeIdx = -1;
     for (int i = 0; i < static_cast<int>(handles.size()); ++i)
     {
       const auto& h = handles[static_cast<size_t>(i)];
-      const bool active = i == mDragIdx;
-      const bool hovered = i == mHoverIdx;
+      const bool active = mDragActive && h.xSlotVal == mActiveHandle.xSlotVal && h.ySlotVal == mActiveHandle.ySlotVal
+                       && h.kind == mActiveHandle.kind;
+      if (active) activeIdx = i;
+      const bool hovered = !mDragActive && i == mHoverIdx;
       if (h.kind == HandleKind::HLine)
       {
-        const float tabX = h.area.R - 14.f;
-        const IRECT tab(tabX - 10.f, h.y - 5.f, tabX + 10.f, h.y + 5.f);
+        const IRECT tab = HLineTabRect(h);
         if (active || hovered)
           g.DrawLine(active ? accent : color.WithOpacity(.85f), h.area.L, h.y, h.area.R, h.y, nullptr, 1.5f);
         g.FillRoundRect(active ? accent : hovered ? surface : surface.WithOpacity(.85f), tab, 3.f);
@@ -1542,8 +1564,7 @@ public:
       }
       else if (h.kind == HandleKind::VLine)
       {
-        const float tabY = h.area.T + 14.f;
-        const IRECT tab(h.x - 5.f, tabY - 9.f, h.x + 5.f, tabY + 9.f);
+        const IRECT tab = VLineTabRect(h);
         if (active || hovered)
           g.DrawLine(active ? accent : color.WithOpacity(.85f), h.x, h.area.T, h.x, h.area.B, nullptr, 1.3f);
         g.FillRoundRect(active ? accent : hovered ? surface : surface.WithOpacity(.85f), tab, 3.f);
@@ -1559,20 +1580,20 @@ public:
       }
     }
     // Live readout badge while dragging a handle.
-    if (mDragIdx >= 0 && mDragIdx < static_cast<int>(handles.size()))
+    if (mDragActive)
     {
-      const auto& h = handles[static_cast<size_t>(mDragIdx)];
-      std::string readout = h.label;
-      if (h.xSlotVal >= 0)
+      const auto& h = activeIdx >= 0 ? handles[static_cast<size_t>(activeIdx)] : mActiveHandle;
+      std::string readout = mActiveHandle.label;
+      if (mActiveHandle.xSlotVal >= 0)
       {
         WDL_String s;
-        Plug().GetParam(ParamForSlotVal(h.xSlotVal))->GetDisplayWithLabel(s);
+        Plug().GetParam(ParamForSlotVal(mActiveHandle.xSlotVal))->GetDisplayWithLabel(s);
         readout += "  "; readout += s.Get();
       }
-      if (h.ySlotVal >= 0)
+      if (mActiveHandle.ySlotVal >= 0)
       {
         WDL_String s;
-        Plug().GetParam(ParamForSlotVal(h.ySlotVal))->GetDisplayWithLabel(s);
+        Plug().GetParam(ParamForSlotVal(mActiveHandle.ySlotVal))->GetDisplayWithLabel(s);
         readout += "  "; readout += s.Get();
       }
       IRECT m;
@@ -1591,7 +1612,7 @@ public:
   void OnMouseOver(float x, float y, const IMouseMod& mod) override
   {
     IControl::OnMouseOver(x, y, mod);
-    if (mDragIdx >= 0) return;
+    if (mDragActive) return;
     const auto handles = CollectHandles();
     const int hit = HitHandle(handles, x, y);
     if (hit != mHoverIdx)
@@ -1615,34 +1636,54 @@ public:
 
   void OnMouseDown(float x, float y, const IMouseMod& mod) override
   {
-    if (mod.R || mDragIdx >= 0) return;
+    if (mod.R || mDragActive) return;
     const auto handles = CollectHandles();
     const int hit = HitHandle(handles, x, y);
     if (hit < 0) return;
-    mDragIdx = hit;
+    // Capture handle and parameter bindings on mouse-down so dragging never switches params mid-gesture.
+    mActiveHandle = handles[static_cast<size_t>(hit)];
+    mDragActive = true;
+    mDragEffect = Plug().GetSlotEffect(mSlot);
     mHoverIdx = hit;
     mTouch = mod.touchID;
     mStartX = x; mStartY = y;
-    const auto& h = handles[static_cast<size_t>(hit)];
-    mDragFrozenRange = h.yRange;
-    mStartValX = h.xSlotVal >= 0 ? Plug().GetParam(ParamForSlotVal(h.xSlotVal))->Value() : 0.;
-    mStartValY = h.ySlotVal >= 0 ? Plug().GetParam(ParamForSlotVal(h.ySlotVal))->Value() : 0.;
+    mGrabOffsetX = mActiveHandle.x - x;
+    mGrabOffsetY = mActiveHandle.y - y;
+    mDragFrozenRange = mActiveHandle.yRange;
+    mStartValX = mActiveHandle.xSlotVal >= 0 ? Plug().GetParam(ParamForSlotVal(mActiveHandle.xSlotVal))->Value() : 0.;
+    mStartValY = mActiveHandle.ySlotVal >= 0 ? Plug().GetParam(ParamForSlotVal(mActiveHandle.ySlotVal))->Value() : 0.;
     SetDirty(false);
   }
 
   void OnMouseDrag(float x, float y, float, float, const IMouseMod& mod) override
   {
-    if (mod.touchID != mTouch || mod.R || mDragIdx < 0) return;
-    const auto handles = CollectHandles(mDragFrozenRange);
-    if (mDragIdx >= static_cast<int>(handles.size())) { EndGesture(); return; }
-    const auto& h = handles[static_cast<size_t>(mDragIdx)];
+    if (mod.touchID != mTouch || mod.R || !mDragActive) return;
+    if (Plug().GetSlotEffect(mSlot) != mDragEffect) { EndGesture(); return; }
+    const auto& h = mActiveHandle;
+    const float tx = x + mGrabOffsetX;
+    const float ty = y + mGrabOffsetY;
     if (h.xSlotVal >= 0)
     {
       double val = mStartValX;
       if (h.xMode == MapMode::LogFreq)
-        val = 20. * std::pow(h.upperHz / 20., static_cast<double>(std::clamp((x - h.area.L) / std::max(1.f, h.area.W()), 0.f, 1.f)));
+      {
+        const double frac = static_cast<double>(std::clamp((tx - h.area.L) / std::max(1.f, h.area.W()), 0.f, 1.f));
+        val = 20. * std::pow(h.upperHz / 20., frac);
+      }
+      else if (h.xMode == MapMode::ConsoleLowCut)
+      {
+        const double frac = static_cast<double>(std::clamp((tx - h.area.L) / std::max(1.f, h.area.W()), 0.f, 1.f));
+        const double hz = 20. * std::pow(h.upperHz / 20., frac);
+        val = 100. * std::log(std::clamp(hz, 22., 704.) / 22.) / std::log(32.);
+      }
+      else if (h.xMode == MapMode::ConsoleHighCut)
+      {
+        const double frac = static_cast<double>(std::clamp((tx - h.area.L) / std::max(1.f, h.area.W()), 0.f, 1.f));
+        const double hz = 20. * std::pow(h.upperHz / 20., frac);
+        val = 100. * std::log(std::clamp(hz, 850., 17850.) / 850.) / std::log(21.);
+      }
       else if (h.xMode == MapMode::LinearDb)
-        val = h.xMin + (h.xMax - h.xMin) * static_cast<double>(std::clamp((x - h.area.L) / std::max(1.f, h.area.W()), 0.f, 1.f));
+        val = h.xMin + (h.xMax - h.xMin) * static_cast<double>((tx - h.area.L) / std::max(1.f, h.area.W()));
       else
         val = mStartValX + (x - mStartX) / std::max(1.f, h.area.W()) * (h.xMax - h.xMin);
       SetSlotVal(h.xSlotVal, val, mGestures[0]);
@@ -1650,10 +1691,17 @@ public:
     if (h.ySlotVal >= 0)
     {
       double val = mStartValY;
+      // Do not clamp frac to [0, 1] before Constrain so drags can reach parameter values beyond the current auto-scaled axis.
+      const double fracY = static_cast<double>((ty - h.area.T) / std::max(1.f, h.area.H()));
       if (h.yMode == MapMode::LinearDb)
-        val = h.yMax - (h.yMax - h.yMin) * static_cast<double>(std::clamp((y - h.area.T) / std::max(1.f, h.area.H()), 0.f, 1.f));
+        val = h.yMax - (h.yMax - h.yMin) * fracY;
       else if (h.yMode == MapMode::NegLinearDb)
-        val = -(h.yMax - (h.yMax - h.yMin) * static_cast<double>(std::clamp((y - h.area.T) / std::max(1.f, h.area.H()), 0.f, 1.f)));
+        val = -(h.yMax - (h.yMax - h.yMin) * fracY);
+      else if (h.yMode == MapMode::Normalized70)
+      {
+        const double norm = std::clamp(((h.area.B - ty) / std::max(1.f, h.area.H()) - 0.15) / 0.70, 0., 1.);
+        val = Plug().GetParam(ParamForSlotVal(h.ySlotVal))->FromNormalized(norm);
+      }
       else
       {
         const double span = h.yMax - h.yMin;
@@ -1680,11 +1728,13 @@ public:
     const auto defaults = SlotDefaultValues(Plug().GetSlotEffect(mSlot));
     if (h.xSlotVal >= 0) SetSlotVal(h.xSlotVal, defaults[static_cast<size_t>(h.xSlotVal)], mGestures[0]);
     if (h.ySlotVal >= 0) SetSlotVal(h.ySlotVal, defaults[static_cast<size_t>(h.ySlotVal)], mGestures[1]);
+    if (h.wheelSlotVal >= 0) SetSlotVal(h.wheelSlotVal, defaults[static_cast<size_t>(h.wheelSlotVal)], mGestures[2]);
     EndGesture();
   }
 
   void OnMouseWheel(float x, float y, const IMouseMod&, float delta) override
   {
+    if (std::abs(delta) < 1e-4f) return;
     const auto handles = CollectHandles();
     const int hit = HitHandle(handles, x, y);
     if (hit < 0) return;
@@ -1693,7 +1743,8 @@ public:
     const int id = ParamForSlotVal(h.wheelSlotVal);
     const auto* param = Plug().GetParam(id);
     const double cur = param->Value();
-    const double next = param->Constrain(cur * (delta > 0 ? 1.12 : 1. / 1.12));
+    const double factor = std::pow(1.12, std::clamp(static_cast<double>(delta), -3., 3.));
+    const double next = param->Constrain(cur * factor);
     if (next == cur) return;
     int gId = -1;
     SetSlotVal(h.wheelSlotVal, next, gId);
@@ -1702,7 +1753,7 @@ public:
 
 private:
   enum class HandleKind { Node, HLine, VLine };
-  enum class MapMode { Relative, LogFreq, LinearDb, NegLinearDb };
+  enum class MapMode { Relative, LogFreq, LinearDb, NegLinearDb, ConsoleLowCut, ConsoleHighCut, Normalized70 };
   struct Handle
   {
     HandleKind kind = HandleKind::Node;
@@ -1720,6 +1771,16 @@ private:
     return IRECT(grid_layout::visualizationLeft + 12, grid_layout::plotTop,
                  grid_layout::visualizationRight - 12, grid_layout::chartBottom);
   }
+  static IRECT HLineTabRect(const Handle& h)
+  {
+    const float tabX = h.area.R - 14.f;
+    return IRECT(tabX - 10.f, h.y - 5.f, tabX + 10.f, h.y + 5.f);
+  }
+  static IRECT VLineTabRect(const Handle& h)
+  {
+    const float tabY = h.area.T + 14.f;
+    return IRECT(h.x - 5.f, tabY - 9.f, h.x + 5.f, tabY + 9.f);
+  }
   PLUG_CLASS_NAME& Plug() const { return *static_cast<PLUG_CLASS_NAME*>(const_cast<PlotDragHandles*>(this)->GetDelegate()); }
   int ParamForSlotVal(int slotVal) const
   {
@@ -1733,6 +1794,7 @@ private:
   void SetSlotVal(int slotVal, double physical, int& gesture)
   {
     const int id = ParamForSlotVal(slotVal);
+    if (gesture >= 0 && gesture != id) return; // Never write a different param under an open gesture.
     const auto* parameter = Plug().GetParam(id);
     const double constrained = parameter->Constrain(physical);
     if (constrained == parameter->Value()) return;
@@ -1755,7 +1817,7 @@ private:
         GetDelegate()->EndInformHostOfParamChangeFromUI(id);
         id = -1;
       }
-    mDragIdx = -1;
+    mDragActive = false;
     mDragFrozenRange = 0.f;
   }
 
@@ -1774,15 +1836,16 @@ private:
       }
       else if (h.kind == HandleKind::HLine)
       {
-        if (x < h.area.L || x > h.area.R) continue;
+        // Hit the visible handle tab (or a narrow strip beside it) so PlotHelp stays clear across the chart.
+        const IRECT hitBox = HLineTabRect(h).GetPadded(6.f);
+        if (!hitBox.Contains(x, y)) continue;
         d = std::abs(y - h.y);
-        if (d > 7.f) continue;
       }
       else
       {
-        if (y < h.area.T || y > h.area.B) continue;
+        const IRECT hitBox = VLineTabRect(h).GetPadded(6.f);
+        if (!hitBox.Contains(x, y)) continue;
         d = std::abs(x - h.x);
-        if (d > 7.f) continue;
       }
       if (d < bestDist) { bestDist = d; best = i; }
     }
@@ -1817,16 +1880,19 @@ private:
         const double peakDb = std::max(std::abs(gain) + std::abs(outDb), lowShelf ? std::abs(gain) + std::abs(shelf) + std::abs(outDb) : 0.);
         range = std::clamp(static_cast<float>(6. * std::ceil(std::max(12., peakDb) / 6.)), 12.f, 36.f);
       }
-      const double freq = Val(U(uFrequency));
+      const double freq = std::min(Val(U(uFrequency)), .4 * rate);
       out.push_back({HandleKind::Node, notch ? "Notch" : "Bell", plot,
                      freqX(plot, freq), dbY(plot, notch ? outDb : (gain + outDb), -range, range),
                      U(uFrequency), notch ? -1 : U(uGain), U(uQ),
-                     MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range, range, upper, range});
+                     MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range - outDb, range - outDb, upper, range});
       if (lowShelf)
+      {
+        const double shelfHz = std::clamp(Val(kSlotEQHighPass), 20., std::min(300., .4 * rate));
         out.push_back({HandleKind::Node, "Low shelf", plot,
-                       freqX(plot, 110.), dbY(plot, shelf + outDb, -range, range),
-                       -1, U(uParamShelfGain), U(uParamLowQ),
-                       MapMode::Relative, MapMode::LinearDb, 0., 1., -range, range, upper, range});
+                       freqX(plot, shelfHz), dbY(plot, shelf + outDb, -range, range),
+                       kSlotEQHighPass, U(uParamShelfGain), U(uParamLowQ),
+                       MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range - outDb, range - outDb, upper, range});
+      }
       else if (Val(kSlotEQHighPass) > 20.)
         out.push_back({HandleKind::VLine, "Low cut", plot, freqX(plot, Val(kSlotEQHighPass)), plot.MH(),
                        kSlotEQHighPass, -1, -1, MapMode::LogFreq, MapMode::Relative, 20., upper, 0., 1., upper, range});
@@ -1837,15 +1903,16 @@ private:
     else if (effect == SlotEffect::ToneEQ)
     {
       const double bass = Val(kSlotEQBass), mid = Val(kSlotEQMid), treble = Val(kSlotEQTreble), outDb = Val(U(uEQOutput));
-      const double midHz = Val(U(uToneMidFrequency));
+      const double midHz = std::min(Val(U(uToneMidFrequency)), .4 * rate);
       float range = frozenRange > 0.f ? frozenRange
         : std::clamp(static_cast<float>(6. * std::ceil(std::max({12., std::abs(bass + outDb), std::abs(mid + outDb), std::abs(treble + outDb)}) / 6.)), 12.f, 36.f);
-      out.push_back({HandleKind::Node, "Bass", plot, freqX(plot, 120.), dbY(plot, bass + outDb, -range, range),
-                     -1, kSlotEQBass, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range, range, upper, range});
+      // Frequencies match EQResponse.h (150 Hz bass, midFrequency mid, 3000 Hz treble).
+      out.push_back({HandleKind::Node, "Bass", plot, freqX(plot, 150.), dbY(plot, bass + outDb, -range, range),
+                     -1, kSlotEQBass, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range - outDb, range - outDb, upper, range});
       out.push_back({HandleKind::Node, "Mid", plot, freqX(plot, midHz), dbY(plot, mid + outDb, -range, range),
-                     U(uToneMidFrequency), kSlotEQMid, -1, MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range, range, upper, range});
-      out.push_back({HandleKind::Node, "Treble", plot, freqX(plot, 3800.), dbY(plot, treble + outDb, -range, range),
-                     -1, kSlotEQTreble, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range, range, upper, range});
+                     U(uToneMidFrequency), kSlotEQMid, -1, MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range - outDb, range - outDb, upper, range});
+      out.push_back({HandleKind::Node, "Treble", plot, freqX(plot, 3000.), dbY(plot, treble + outDb, -range, range),
+                     -1, kSlotEQTreble, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range - outDb, range - outDb, upper, range});
     }
     else if (effect == SlotEffect::CutEQ)
     {
@@ -1856,8 +1923,8 @@ private:
                      kSlotEQHighPass, -1, -1, MapMode::LogFreq, MapMode::Relative, 20., upper, 0., 1., upper, range});
       out.push_back({HandleKind::VLine, "High cut", plot, freqX(plot, std::min(upper, Val(kSlotEQLowPass))), plot.MH(),
                      kSlotEQLowPass, -1, -1, MapMode::LogFreq, MapMode::Relative, 20., upper, 0., 1., upper, range});
-      out.push_back({HandleKind::Node, "Presence", plot, freqX(plot, 4500.), dbY(plot, pres + outDb, -range, range),
-                     -1, kSlotEQPresence, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range, range, upper, range});
+      out.push_back({HandleKind::Node, "Presence", plot, freqX(plot, 3500.), dbY(plot, pres + outDb, -range, range),
+                     -1, kSlotEQPresence, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range - outDb, range - outDb, upper, range});
     }
     else if (effect == SlotEffect::ConsoleEQ)
     {
@@ -1869,15 +1936,18 @@ private:
         : std::clamp(static_cast<float>(6. * std::ceil(std::max({12., std::abs(bass + outDb), std::abs(mid + outDb), std::abs(treble + outDb)}) / 6.)), 12.f, 36.f);
       const int bassFreqParam = Val(U(uConsoleBassRange)) >= .5 ? U(uConsoleBassLowFreq) : U(uConsoleBassFreq);
       out.push_back({HandleKind::Node, "Bass", plot, freqX(plot, bassHz), dbY(plot, bass + outDb, -range, range),
-                     bassFreqParam, U(uConsoleBass), -1, MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range, range, upper, range});
+                     bassFreqParam, U(uConsoleBass), -1, MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range - outDb, range - outDb, upper, range});
       out.push_back({HandleKind::Node, "Mid", plot, freqX(plot, 1000.), dbY(plot, mid + outDb, -range, range),
-                     -1, U(uConsoleMid), -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range, range, upper, range});
+                     -1, U(uConsoleMid), -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -range - outDb, range - outDb, upper, range});
       out.push_back({HandleKind::Node, "Treble", plot, freqX(plot, trebleHz), dbY(plot, treble + outDb, -range, range),
-                     U(uConsoleTrebleFreq), U(uConsoleTreble), -1, MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range, range, upper, range});
-      out.push_back({HandleKind::VLine, "Low cut", plot, freqX(plot, std::max(20., Val(U(uConsoleLowCut)))), plot.MH(),
-                     U(uConsoleLowCut), -1, -1, MapMode::LogFreq, MapMode::Relative, 20., upper, 0., 1., upper, range});
-      out.push_back({HandleKind::VLine, "High cut", plot, freqX(plot, std::min(upper, Val(U(uConsoleHighCut)))), plot.MH(),
-                     U(uConsoleHighCut), -1, -1, MapMode::LogFreq, MapMode::Relative, 20., upper, 0., 1., upper, range});
+                     U(uConsoleTrebleFreq), U(uConsoleTreble), -1, MapMode::LogFreq, MapMode::LinearDb, 20., upper, -range - outDb, range - outDb, upper, range});
+      // Console EQ cut params are 0..100%; map through ChannelStrip's exact cutoff curves (22*32^p, 850*21^p).
+      const double lcHz = 22. * std::pow(32., std::clamp(Val(U(uConsoleLowCut)) * .01, 0., 1.));
+      const double hcHz = 850. * std::pow(21., std::clamp(Val(U(uConsoleHighCut)) * .01, 0., 1.));
+      out.push_back({HandleKind::VLine, "Low cut", plot, freqX(plot, lcHz), plot.MH(),
+                     U(uConsoleLowCut), -1, -1, MapMode::ConsoleLowCut, MapMode::Relative, 0., 100., 0., 1., upper, range});
+      out.push_back({HandleKind::VLine, "High cut", plot, freqX(plot, hcHz), plot.MH(),
+                     U(uConsoleHighCut), -1, -1, MapMode::ConsoleHighCut, MapMode::Relative, 0., 100., 0., 1., upper, range});
     }
     else if (effect == SlotEffect::DynamicEQ)
     {
@@ -1885,8 +1955,9 @@ private:
       const double low = frozenRange > 0.f ? -double(frozenRange) : std::min(-6., 6. * std::floor((outDb - rangeDb) / 6.));
       const double high = std::max(3., 6. * std::ceil((outDb + 3.) / 6.));
       const float saveRange = static_cast<float>(-low);
+      const double center = std::min(Val(U(uDynamicEQFrequency)), .4 * rate);
       out.push_back({HandleKind::Node, "Dynamic band", plot,
-                     freqX(plot, Val(U(uDynamicEQFrequency))), dbY(plot, outDb - rangeDb, low, high),
+                     freqX(plot, center), dbY(plot, outDb - rangeDb, low, high),
                      U(uDynamicEQFrequency), U(uDynamicEQRange), U(uDynamicEQQ),
                      MapMode::LogFreq, MapMode::NegLinearDb, 20., upper, low - outDb, high - outDb, upper, saveRange});
       const float threshY = plot.T + plot.H() * static_cast<float>(std::clamp(-Val(U(uDynamicEQThreshold)) / 72., 0., 1.));
@@ -1921,11 +1992,15 @@ private:
       const IRECT transfer(plot.L, plot.T + 14.f, plot.MW() - 8.f, plot.B);
       const IRECT history(plot.MW() + 8.f, plot.T + 14.f, plot.R, plot.B);
       const double thresh = Val(kSlotCompThreshold), makeup = Val(kSlotCompMakeup);
+      const double mix = Val(U(uCompMix)) * .01;
+      const double ratio = Val(U(effect == SlotEffect::PunchComp ? uPunchRatio : effect == SlotEffect::OptoComp ? uOptoRatio : uSmoothRatio));
+      const double red = SlotDynamics::SteadyToneReductionDB(effect, thresh, thresh, ratio);
+      const double outAtThresh = thresh + 20. * std::log10(std::max(1e-9, 1. - mix + mix * std::pow(10., (makeup - red) * .05)));
       const float tx = transfer.L + transfer.W() * static_cast<float>(std::clamp(1. + thresh / 60., 0., 1.));
-      const float ty = dbY(transfer, thresh + makeup, -60., 18.);
+      const float ty = dbY(transfer, outAtThresh, -60., 18.);
       out.push_back({HandleKind::Node, "Threshold / Makeup", transfer, tx, ty,
                      kSlotCompThreshold, kSlotCompMakeup, -1,
-                     MapMode::LinearDb, MapMode::Relative, -60., 0., -12., 24., upper, 0.f});
+                     MapMode::LinearDb, MapMode::Relative, -60., 0., -60., 18., upper, 0.f});
       const float hy = history.T + history.H() * static_cast<float>(std::clamp(-thresh / 60., 0., 1.));
       out.push_back({HandleKind::HLine, "Threshold", history, history.MW(), hy,
                      -1, kSlotCompThreshold, -1, MapMode::Relative, MapMode::LinearDb, 0., 1., -60., 0., upper, 0.f});
@@ -1941,9 +2016,10 @@ private:
     else if (effect == SlotEffect::PedalComp)
     {
       const IRECT transfer(plot.L, plot.T + 14.f, plot.MW() - 8.f, plot.B);
-      const double sustain = Val(U(uPedalCompSustain)), level = Val(U(uPedalCompLevel));
+      const double sustain = Val(U(uPedalCompSustain)), level = Val(U(uPedalCompLevel)), blend = Val(U(uPedalCompBlend)) * .01;
       const int pickup = static_cast<int>(Val(U(uPedalCompPickup)));
-      const double outAt24 = grid_pedal_comp::OutputDB(-24., sustain, pickup) + level;
+      const double wet = std::pow(10., (grid_pedal_comp::OutputDB(-24., sustain, pickup) - (-24.)) * .05);
+      const double outAt24 = -24. + level + 20. * std::log10(std::max(1.e-9, 1. - blend + blend * wet));
       out.push_back({HandleKind::Node, "Sustain", transfer,
                      transfer.L + transfer.W() * 0.6f, dbY(transfer, outAt24, -60., 18.),
                      -1, U(uPedalCompSustain), -1, MapMode::Relative, MapMode::Relative, 0., 1., 0., 100., upper, 0.f});
@@ -1991,8 +2067,7 @@ private:
              || effect == SlotEffect::ConsoleColour || effect == SlotEffect::Tape
              || effect == SlotEffect::PedalDrive || effect == SlotEffect::PedalDistortion)
     {
-      if (effect == SlotEffect::Tape && (Val(U(uTapeWow)) > .01 || Val(U(uTapeFlutter)) > .01))
-        return out;
+      // Tape pitch uses only the right panel; keep the left-panel Drive handle available.
       const IRECT shape(plot.L, plot.T, plot.MW() - 8.f, plot.B);
       const int driveParam = effect == SlotEffect::Distortion ? U(uDistDrive)
         : effect == SlotEffect::TubeBoost ? U(uTubeDrive)
@@ -2006,17 +2081,20 @@ private:
       const float hx = shape.L + shape.W() * 0.75f;
       const float hy = shape.B - shape.H() * static_cast<float>(0.15 + 0.7 * norm);
       out.push_back({HandleKind::Node, "Drive", shape, hx, hy,
-                     -1, driveParam, -1, MapMode::Relative, MapMode::Relative,
+                     -1, driveParam, -1, MapMode::Relative, MapMode::Normalized70,
                      0., 1., p->GetMin(), p->GetMax(), upper, 0.f});
     }
     return out;
   }
 
   int mSlot;
-  int mDragIdx = -1, mHoverIdx = -1;
+  bool mDragActive = false;
+  SlotEffect mDragEffect = SlotEffect::NAM;
+  Handle mActiveHandle;
+  int mHoverIdx = -1;
   ITouchID mTouch = 0;
-  std::array<int, 2> mGestures{-1, -1};
-  float mStartX = 0.f, mStartY = 0.f, mDragFrozenRange = 0.f;
+  std::array<int, 3> mGestures{-1, -1, -1};
+  float mStartX = 0.f, mStartY = 0.f, mGrabOffsetX = 0.f, mGrabOffsetY = 0.f, mDragFrozenRange = 0.f;
   double mStartValX = 0., mStartValY = 0.;
 };
 
@@ -3402,26 +3480,33 @@ private:
         shaper.Process(wet.data(), nullptr, totalSamples, uc);
         for (int b = 0; b < bins; ++b)
         {
+          const int i0 = (b * totalSamples) / bins;
+          const int i1 = ((b + 1) * totalSamples) / bins;
           double dPeak = 0., wPeak = 0.;
-          for (int k = 0; k < step; ++k)
+          for (int k = i0; k < i1; ++k)
           {
-            const size_t idx = static_cast<size_t>(b * step + k);
+            const size_t idx = static_cast<size_t>(k);
             dPeak = std::max(dPeak, std::abs(dry[idx]));
             wPeak = std::max(wPeak, std::abs(wet[idx]));
           }
-          mTransientDry[static_cast<size_t>(b)] = static_cast<float>(std::clamp(dPeak / 0.55, 0., 1.8));
-          mTransientWet[static_cast<size_t>(b)] = static_cast<float>(std::clamp(wPeak / 0.55, 0., 1.8));
+          mTransientDry[static_cast<size_t>(b)] = static_cast<float>(dPeak / 0.55);
+          mTransientWet[static_cast<size_t>(b)] = static_cast<float>(wPeak / 0.55);
         }
       }
+      float maxEnv = 1.8f;
+      for (size_t i = 0; i < mTransientDry.size(); ++i)
+        maxEnv = std::max({maxEnv, mTransientDry[i] * 1.06f, mTransientWet[i] * 1.06f});
       const auto envY = [&](float v) {
-        return sketch.B - sketch.H() * std::clamp(v / 1.8f, 0.f, 1.f);
+        return sketch.B - sketch.H() * std::clamp(v / maxEnv, 0.f, 1.f);
       };
-      // Shade before/after contour delta: green where shaped boosts, amber where it cuts.
+      // Shade before/after contour delta using the same X grid as the dry/wet strokes.
       const size_t nBins = mTransientDry.size();
-      for (size_t i = 0; i < nBins; ++i)
+      const auto binX = [&](size_t i) {
+        return sketch.L + sketch.W() * static_cast<float>(i) / static_cast<float>(nBins - 1);
+      };
+      for (size_t i = 0; i + 1 < nBins; ++i)
       {
-        const float x0 = sketch.L + sketch.W() * static_cast<float>(i) / static_cast<float>(nBins);
-        const float x1 = sketch.L + sketch.W() * static_cast<float>(i + 1) / static_cast<float>(nBins);
+        const float x0 = binX(i), x1 = binX(i + 1);
         const float yDry = envY(mTransientDry[i]), yWet = envY(mTransientWet[i]);
         if (std::abs(yDry - yWet) > 0.5f)
         {
@@ -3433,8 +3518,7 @@ private:
         g.PathClear();
         for (size_t i = 0; i < bins.size(); ++i)
         {
-          const float x = sketch.L + sketch.W() * static_cast<float>(i) / static_cast<float>(bins.size() - 1);
-          const float y = envY(bins[i]);
+          const float x = binX(i), y = envY(bins[i]);
           if (i == 0) g.PathMoveTo(x, y); else g.PathLineTo(x, y);
         }
         g.PathStroke(ink, width);

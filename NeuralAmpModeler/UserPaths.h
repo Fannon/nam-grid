@@ -96,6 +96,11 @@ inline std::filesystem::path IndexFile()
   const auto folder = CacheFolder();
   return folder.empty() ? folder : folder / "library-index.json";
 }
+inline std::filesystem::path ToneMapCacheFile()
+{
+  const auto folder = CacheFolder();
+  return folder.empty() ? folder : folder / "tone-map-cache.json";
+}
 // Builds before the settings folder kept library.json in the local app-support folder.
 inline std::filesystem::path LegacySettingsFile()
 {

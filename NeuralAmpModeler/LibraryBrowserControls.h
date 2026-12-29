@@ -1,10 +1,12 @@
 #pragma once
 #include "CaptureArtwork.h"
+#include <chrono>
 #include <cstdio>
 #include <iterator>
 #include <set>
 #include <span>
 #include "LibraryBrowser.h"
+#include "ToneMapAnalyzer.h"
 #include "ITextEntryControl.h"
 #include "nanovg.h"
 #include <cmath>
@@ -248,11 +250,30 @@ public:
     }, "Sort: relevance");
     mSort->SetTooltip("Relevance ranks exact and leading filename matches first; Name sorts alphabetically.");
     AddChildControl(mSort);
+    mMapRescan = new Button(IRECT(kListR - 132, kPanelTop + 2, kListR - 10, kListTop - 2), [this](IControl*) {
+      if (mToneMapWorker.Running()) mToneMapWorker.CancelActive();
+      else RequestToneMap(true);
+      SetDirty(false);
+    }, "Analyze");
+    mMapRescan->SetTooltip("Analyze unprofiled captures or IRs in the background for the 2D Tone Map. Results are cached on disk.");
+    AddChildControl(mMapRescan);
     mStarred = new NAMBrowserStarFilter(IRECT(kListR - 238, kPanelTop + 2, kListR - 140, kListTop - 2), [this](IControl*) {
       View().starred = !View().starred; View().scroll = 0; Rebuild();
     }, "Starred");
     mStarred->SetTooltip("Show only starred results. Search and folders still apply; the browser opens showing everything.");
     AddChildControl(mStarred);
+    mViewList = new NAMBrowserTab(IRECT(kListR - 332, kPanelTop + 2, kListR - 290, kListTop - 2), [this](IControl*) {
+      SetMapMode(false);
+    }, "List");
+    mViewList->SetTooltip("Browse results in a folder and file list.");
+    mViewList->SetActive(true);
+    AddChildControl(mViewList);
+    mViewMap = new NAMBrowserTab(IRECT(kListR - 289, kPanelTop + 2, kListR - 247, kListTop - 2), [this](IControl*) {
+      SetMapMode(true);
+    }, "Map");
+    mViewMap->SetTooltip("Explore captures or IRs on a 2D Tone Map and find similar tones.");
+    AddChildControl(mViewMap);
+    mToneMapWorker.Configure(user_paths::ToneMapCacheFile(), nam_library::AnalyzeNamFast, nam_library::AnalyzeIrFast);
     mDelete = new Button(IRECT(), [this](IControl*) { DeleteSelectedPreset(); }, "Delete...");
     mDelete->SetTooltip("Delete the selected preset file from disk after confirmation. The current rig stays loaded.");
     AddChildControl(mDelete);
@@ -267,6 +288,7 @@ public:
     mRescan = new Button(IRECT(), [this](IControl*) {
       PLUG()->RescanCaptureFolder();
       if (!mContextRoot.empty()) RequestContextScan();
+      if (MapMode()) RequestToneMap(true);
     }, "Rescan");
     mRescan->SetTooltip("Index changes made outside NAM Grid in every library folder.");
     AddChildControl(mRescan);
@@ -297,6 +319,10 @@ public:
     if (mPreview) mStatus = PLUG()->BeginSlotPreview(mSlot);
     mContextWorker.Request(std::vector<std::string>{});
     mContextLibrary.reset(); mContextRoot.clear(); mPendingSelection = false; mScanLibrary.reset();
+    mLoadedSlotPath = mSecondaryIR ? PLUG()->GetSlotIR2Path(mSlot) : PLUG()->GetSlotPath(mSlot);
+    ResetMapView();
+    ClearMapSimilar();
+    mMapGearFilter = 0;
     SwitchKind(kind);
     auto& view = View();
     view.selected.clear();
@@ -350,7 +376,19 @@ public:
   }
   void Hide(bool hide) override
   {
-    if (hide) { FinishSearch(); if (mSearch) mSearch->Blur(); PLUG()->EndSlotPreview(false); mPreview = false; mSecondaryIR = false; }
+    if (hide)
+    {
+      FinishSearch();
+      if (mSearch) mSearch->Blur();
+      mDrag = 0;
+      mMapDragMode = MapDragMode::None;
+      mMapHoveredIdx = nam_library::kToneMapNoPoint;
+      mMapPendingAudition = false;
+      mToneMapWorker.CancelActive();
+      PLUG()->EndSlotPreview(false);
+      mPreview = false;
+      mSecondaryIR = false;
+    }
     IContainerBase::Hide(hide);
     // This composite page and the live text editor share a single redraw region.
     if (GetUI()) GetUI()->SetStrictDrawing(!hide);
@@ -367,7 +405,22 @@ public:
       const auto snapshot = PLUG()->GetCaptureLibrary();
       const auto roots = Roots();
       if (snapshot != mScanLibrary || roots != mRoots) Rebuild();
-      if (mPreview) PreviewSelected();
+      if (MapMode()) PollToneMap();
+      if (mPreview)
+      {
+        if (mMapPendingAudition)
+        {
+          const auto now = std::chrono::steady_clock::now();
+          if (std::chrono::duration_cast<std::chrono::milliseconds>(now - mLastMapAuditionTime).count() >= 120)
+          {
+            mMapPendingAudition = false;
+            mLastMapAuditionTime = now;
+            PreviewSelected();
+          }
+        }
+        else if (mMapDragMode != MapDragMode::Scrub)
+          PreviewSelected();
+      }
       const auto* selected = Selected();
       std::string tip = selected
         ? (selected->kind == nam_library::FileKind::Module
@@ -388,6 +441,22 @@ public:
     return IContainerBase::IsDirty();
   }
   void FocusCurrent() { Open(mContext, mKind, mSlot); }
+  bool SupportsMap() const { return mKind == nam_library::FileKind::NAM || mKind == nam_library::FileKind::IR; }
+  bool MapMode() const { return SupportsMap() && mMapModeEnabled; }
+  void SetMapMode(bool enabled)
+  {
+    const bool next = enabled && SupportsMap();
+    if (mMapModeEnabled == next) return;
+    mMapModeEnabled = next;
+    mDrag = 0;
+    mMapDragMode = MapDragMode::None;
+    mMapHoveredIdx = nam_library::kToneMapNoPoint;
+    mMapPendingAudition = false;
+    mMapLayer = nullptr;
+    if (mMapModeEnabled) EnsureToneMapLoaded();
+    else mToneMapWorker.CancelActive();
+    if (!IsHidden()) { Layout(); Rebuild(); GetUI()->SetAllControlsDirty(); }
+  }
 
   void Draw(IGraphics& g) override
   {
@@ -396,70 +465,81 @@ public:
     for (int i = 0; i < 4; ++i)
       if (mKind == kTabs[i] && !mTabs[i]->IsHidden())
       { const auto r = mTabs[i]->GetRECT(); g.FillRect(accent, IRECT(r.L, r.B + 2, r.R, r.B + 4)); }
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kFolderL, kPanelTop, kFolderR, ListBottom()), 4);
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kListL, kPanelTop, kListR, ListBottom()), 4);
-    g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, kDetailsR, ListBottom()), 4);
-    const char* folders = mKind == nam_library::FileKind::Module ? "FX CATEGORIES"
-                        : mKind == nam_library::FileKind::RigPreset ? "PRESET FOLDERS"
-                        : mKind == nam_library::FileKind::IR ? "IR FOLDERS" : "NAM FOLDERS";
-    g.DrawText(Text(13.f, muted), folders, IRECT(kFolderTextL, kPanelTop, kFolderR - 10.f, kListTop));
-    const auto count = std::to_string(mResults.size()) + (mResults.size() == 1 ? " RESULT" : " RESULTS");
-    g.DrawText(Text(13.f, muted), PLUG()->IsLibraryScanning() ? "SCANNING..." : count.c_str(), IRECT(kListL + 12.f, kPanelTop, kListR - 246.f, kListTop));
-    if (HasSources()) g.DrawLine(border.WithOpacity(.6f), kFolderTextL, FolderBottom() + 2, kFolderR - 12.f, FolderBottom() + 2);
-    for (int row = 0; row < FolderRows() && View().folderScroll + row < mFolders.size(); ++row)
+    const bool mapMode = MapMode();
+    if (mapMode)
     {
-      const auto& folder = mFolders[View().folderScroll + row];
-      const float y = kListTop + row * kRowHeight;
-      const bool selected = nam_library::SamePath(folder.path, View().folder);
-      if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kFolderL + 2.f, y, kFolderScrollL, y + kRowHeight));
-      if (!folder.path.empty() && mExpandableFolders.count(folder.path))
+      g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kFolderL, kPanelTop, kListR, ListBottom()), 4);
+      g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, kDetailsR, ListBottom()), 4);
+      DrawToneMap(g);
+    }
+    else
+    {
+      g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kFolderL, kPanelTop, kFolderR, ListBottom()), 4);
+      g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kListL, kPanelTop, kListR, ListBottom()), 4);
+      g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, kDetailsR, ListBottom()), 4);
+      const char* folders = mKind == nam_library::FileKind::Module ? "FX CATEGORIES"
+                          : mKind == nam_library::FileKind::RigPreset ? "PRESET FOLDERS"
+                          : mKind == nam_library::FileKind::IR ? "IR FOLDERS" : "NAM FOLDERS";
+      g.DrawText(Text(13.f, muted), folders, IRECT(kFolderTextL, kPanelTop, kFolderR - 10.f, kListTop));
+      const auto count = std::to_string(mResults.size()) + (mResults.size() == 1 ? " RESULT" : " RESULTS");
+      const float countRight = SupportsMap() ? kListR - 340.f : kListR - 246.f;
+      g.DrawText(Text(13.f, muted), PLUG()->IsLibraryScanning() ? "SCANNING..." : count.c_str(), IRECT(kListL + 12.f, kPanelTop, countRight, kListTop));
+      if (HasSources()) g.DrawLine(border.WithOpacity(.6f), kFolderTextL, FolderBottom() + 2, kFolderR - 12.f, FolderBottom() + 2);
+      for (int row = 0; row < FolderRows() && View().folderScroll + row < mFolders.size(); ++row)
       {
-        // Open folders point down, folded folders point at their hidden children.
-        const bool open = !mCollapsedFolders.count(folder.path);
-        const float cx = kFolderTextL + std::min(folder.depth, 7) * 12.f - 9.f, cy = y + kRowHeight * .5f;
-        g.PathMoveTo(cx + (open ? -3.5f : -2.5f), cy + (open ? -2.5f : -3.5f));
-        g.PathLineTo(cx + (open ? 3.5f : 2.5f), cy + (open ? -2.5f : 0.f));
-        g.PathLineTo(cx + (open ? 0.f : -2.5f), cy + (open ? 2.5f : 3.5f));
-        g.PathClose();
-        g.PathFill(muted);
+        const auto& folder = mFolders[View().folderScroll + row];
+        const float y = kListTop + row * kRowHeight;
+        const bool selected = nam_library::SamePath(folder.path, View().folder);
+        if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kFolderL + 2.f, y, kFolderScrollL, y + kRowHeight));
+        if (!folder.path.empty() && mExpandableFolders.count(folder.path))
+        {
+          // Open folders point down, folded folders point at their hidden children.
+          const bool open = !mCollapsedFolders.count(folder.path);
+          const float cx = kFolderTextL + std::min(folder.depth, 7) * 12.f - 9.f, cy = y + kRowHeight * .5f;
+          g.PathMoveTo(cx + (open ? -3.5f : -2.5f), cy + (open ? -2.5f : -3.5f));
+          g.PathLineTo(cx + (open ? 3.5f : 2.5f), cy + (open ? -2.5f : 0.f));
+          g.PathLineTo(cx + (open ? 0.f : -2.5f), cy + (open ? 2.5f : 3.5f));
+          g.PathClose();
+          g.PathFill(muted);
+        }
+        FittedText(g, Text(14.f, selected ? accent : text), folder.label.c_str(),
+                   IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR, y + kRowHeight));
       }
-      FittedText(g, Text(14.f, selected ? accent : text), folder.label.c_str(),
-                 IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR, y + kRowHeight));
+      for (int row = 0; row < Rows() && View().scroll + row < mResults.size(); ++row)
+      {
+        const auto& file = mLibrary->captures[mResults[View().scroll + row]];
+        const float y = kListTop + row * kRowHeight;
+        const bool selected = View().scroll + row == mSelectedRow;
+        if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kListL + 2, y, kListR - 10, y + kRowHeight));
+        const bool module = file.kind == nam_library::FileKind::Module;
+        // Stars mark results for this user only, never for a rig or host. Every row keeps the
+        // star column so names align, even a file the scan has not hashed yet.
+        const auto key = nam_library::StarKey(file, mFavoritesFolder);
+        if (!key.empty()) DrawBrowserStar(g, kStarCenter, y + kRowHeight * .5f, 8.f, PLUG()->GetLibraryStar(key));
+        FittedText(g, Text(14.f, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, module ? kListR - 130 : kNameR, y + kRowHeight));
+        if (module) FittedText(g, Text(12.f, muted, EAlign::Far), nam_library::PathText(file.relative.parent_path()).c_str(), IRECT(kListR - 122, y, kNameR, y + kRowHeight));
+      }
+      Scrollbar(g, kFolderScrollL, FolderBottom(), View().folderScroll, mFolders.size(), FolderRows());
+      Scrollbar(g, kListScrollL, ListBottom(), View().scroll, mResults.size(), Rows());
+      if (mResults.empty())
+      {
+        const char* message = PLUG()->IsLibraryScanning() ? "Scanning..."
+          : View().starred ? "No starred matches.\nClick the star beside a result to mark it."
+          : !mRoots.empty() ? "No matches"
+          : mKind == nam_library::FileKind::RigPreset ? "No preset folders yet.\nAdd one with Manage folders."
+          : mKind == nam_library::FileKind::IR ? "No IR folders yet.\nAdd one with Manage folders."
+          : "No NAM folders yet.\nAdd one with Manage folders.";
+        DrawClippedText(g, Text(14.f, muted), message, IRECT(kListL + 32, kListTop + 60, kListR - 32, kListTop + 180));
+      }
     }
-    for (int row = 0; row < Rows() && View().scroll + row < mResults.size(); ++row)
-    {
-      const auto& file = mLibrary->captures[mResults[View().scroll + row]];
-      const float y = kListTop + row * kRowHeight;
-      const bool selected = View().scroll + row == mSelectedRow;
-      if (selected) g.FillRect(accent.WithOpacity(.14f), IRECT(kListL + 2, y, kListR - 10, y + kRowHeight));
-      const bool module = file.kind == nam_library::FileKind::Module;
-      // Stars mark results for this user only, never for a rig or host. Every row keeps the
-      // star column so names align, even a file the scan has not hashed yet.
-      const auto key = nam_library::StarKey(file, mFavoritesFolder);
-      if (!key.empty()) DrawBrowserStar(g, kStarCenter, y + kRowHeight * .5f, 8.f, PLUG()->GetLibraryStar(key));
-      FittedText(g, Text(14.f, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, module ? kListR - 130 : kNameR, y + kRowHeight));
-      if (module) FittedText(g, Text(12.f, muted, EAlign::Far), nam_library::PathText(file.relative.parent_path()).c_str(), IRECT(kListR - 122, y, kNameR, y + kRowHeight));
-    }
-    Scrollbar(g, kFolderScrollL, FolderBottom(), View().folderScroll, mFolders.size(), FolderRows());
-    Scrollbar(g, kListScrollL, ListBottom(), View().scroll, mResults.size(), Rows());
     DrawDetails(g);
-    if (mResults.empty())
-    {
-      const char* message = PLUG()->IsLibraryScanning() ? "Scanning..."
-        : View().starred ? "No starred matches.\nClick the star beside a result to mark it."
-        : !mRoots.empty() ? "No matches"
-        : mKind == nam_library::FileKind::RigPreset ? "No preset folders yet.\nAdd one with Manage folders."
-        : mKind == nam_library::FileKind::IR ? "No IR folders yet.\nAdd one with Manage folders."
-        : "No NAM folders yet.\nAdd one with Manage folders.";
-      DrawClippedText(g, Text(14.f, muted), message, IRECT(kListL + 32, kListTop + 60, kListR - 32, kListTop + 180));
-    }
     // Errors and load results sit just above the action they concern.
     if (!mStatus.empty())
       DrawClippedText(g, Text(12.f, IColor(255, 238, 147, 122)).WithVAlign(EVAlign::Bottom), mStatus.c_str(),
                           IRECT(kDetailsTextL, FooterTop() - 44, kDetailsRight, FooterTop() - 6));
   }
 
-  void OnMouseDown(float x, float y, const IMouseMod&) override
+  void OnMouseDown(float x, float y, const IMouseMod& mod) override
   {
     if (y < kListTop || y >= ListBottom()) return;
     if (x >= kDetailsScrollX && x <= kDetailsScrollX + 7.f && y < FooterTop() - 6 && mDetailsMaximum > 0)
@@ -479,6 +559,11 @@ public:
             { View().folderScroll = std::max(0, i - FolderRows() + 1); break; }
         mSearch->Focus(); return;
       }
+    if (MapMode() && x >= kFolderL && x <= kListR)
+    {
+      HandleMapMouseDown(x, y, mod);
+      return;
+    }
     const bool folderColumn = x >= kFolderL && x <= kFolderR && y < FolderBottom();
     if (folderColumn && x >= kFolderScrollL) { mDrag = 1; DragScroll(y); return; }
     if (x >= kListScrollL && x <= kListR) { mDrag = 2; DragScroll(y); return; }
@@ -503,6 +588,21 @@ public:
   }
   void OnMouseDblClick(float x, float y, const IMouseMod& mod) override
   {
+    if (MapMode() && x >= kFolderL && x <= kListR && y >= kListTop && y < ListBottom())
+    {
+      if (MapCanvasRect().Contains(x, y))
+      {
+        const size_t hit = HitTestMapPoint(x, y, 22.f);
+        if (hit != nam_library::kToneMapNoPoint)
+        {
+          SelectMapPoint(hit, true);
+          LoadSelected();
+        }
+      }
+      else
+        HandleMapMouseDown(x, y, mod);
+      return;
+    }
     if (y >= kListTop && y < FolderBottom() && x >= kFolderL && x <= kFolderScrollL)
     {
       // Double-click folds a folder row, hiding or restoring its descendants.
@@ -527,8 +627,52 @@ public:
     const int row = View().scroll + static_cast<int>((y - kListTop) / kRowHeight);
     if (x >= kListL && x < kListScrollL && y >= kListTop && y < ListBottom() && row < mResults.size()) LoadSelected();
   }
-  void OnMouseDrag(float, float y, float, float, const IMouseMod&) override { if (mDrag) DragScroll(y); }
-  void OnMouseUp(float, float, const IMouseMod&) override { mDrag = 0; }
+  void OnMouseDrag(float x, float y, float dX, float dY, const IMouseMod& mod) override
+  {
+    if (mMapDragMode != MapDragMode::None) { HandleMapMouseDrag(x, y, dX, dY, mod); return; }
+    if (mDrag) DragScroll(y);
+  }
+  void OnMouseUp(float, float, const IMouseMod&) override
+  {
+    if (mMapDragMode != MapDragMode::None)
+    {
+      mMapDragMode = MapDragMode::None;
+      if (mMapPendingAudition && mPreview)
+      {
+        mMapPendingAudition = false;
+        mLastMapAuditionTime = std::chrono::steady_clock::now();
+        PreviewSelected();
+      }
+      SetDirty(false);
+    }
+    mDrag = 0;
+  }
+  void OnMouseOver(float x, float y, const IMouseMod& mod) override
+  {
+    IContainerBase::OnMouseOver(x, y, mod);
+    if (!MapMode()) return;
+    int hoverBtn = -1;
+    for (int i = 0; i < static_cast<int>(mMapButtons.size()); ++i)
+      if (mMapButtons[static_cast<size_t>(i)].bounds.Contains(x, y)) { hoverBtn = i; break; }
+    size_t hoverPt = nam_library::kToneMapNoPoint;
+    if (MapCanvasRect().Contains(x, y)) hoverPt = HitTestMapPoint(x, y, 16.f);
+    if (hoverBtn != mMapHoverButton || hoverPt != mMapHoveredIdx)
+    {
+      mMapHoverButton = hoverBtn;
+      mMapHoveredIdx = hoverPt;
+      SetDirty(false);
+    }
+  }
+  void OnMouseOut() override
+  {
+    IContainerBase::OnMouseOut();
+    if (mMapHoverButton != -1 || mMapHoveredIdx != nam_library::kToneMapNoPoint)
+    {
+      mMapHoverButton = -1;
+      mMapHoveredIdx = nam_library::kToneMapNoPoint;
+      SetDirty(false);
+    }
+  }
   void OnMouseWheel(float x, float y, const IMouseMod&, float delta) override
   {
     if (y < kListTop || y >= ListBottom()) return;
@@ -537,6 +681,12 @@ public:
       mDetailsScroll = std::clamp(mDetailsScroll + (delta < 0 ? 66 : -66), 0, mDetailsMaximum);
       SetDirty(false); return;
     }
+    if (MapMode() && MapCanvasRect().Contains(x, y))
+    {
+      ZoomToneMapAt(x, y, delta > 0 ? 1.25f : 0.8f);
+      return;
+    }
+    if (MapMode()) return;
     const bool folders = x < kListL;
     auto& scroll = folders ? View().folderScroll : View().scroll;
     const int maximum = std::max(0, static_cast<int>(folders ? mFolders.size() : mResults.size()) - (folders ? FolderRows() : Rows()));
@@ -550,6 +700,10 @@ public:
     if (key.VK == kVK_ESCAPE) Hide(true);
     else if (key.C && key.VK == 'F') mSearch->BeginEdit();
     else if (key.VK == kVK_RETURN) LoadSelected();
+    else if (MapMode() && !mMapSimilarOrder.empty() && (key.VK == kVK_UP || key.VK == kVK_DOWN))
+    {
+      StepMapSimilar(key.VK == kVK_UP ? -1 : 1);
+    }
     else if (key.VK == kVK_UP || key.VK == kVK_DOWN || key.VK == kVK_PRIOR || key.VK == kVK_NEXT || key.VK == kVK_HOME || key.VK == kVK_END)
     {
       int index = SelectedRow();
@@ -560,6 +714,7 @@ public:
       {
         mSelectedRow = std::clamp(index, 0, static_cast<int>(mResults.size()) - 1);
         View().selected = nam_library::PathText(mLibrary->captures[mResults[mSelectedRow]].path);
+        SyncMapSelectionFromView();
       }
       RevealSelection(); SyncResultHints(); SetDirty(false);
     }
@@ -621,11 +776,19 @@ private:
       mTabs[i]->Hide(!shown);
       if (shown) mTabs[i]->SetTargetAndDrawRECTs(TabBounds(position++));
     }
+    const bool mapMode = MapMode();
+    const bool supportsMap = SupportsMap();
     mSave->Hide(!preset);
     mFile->Hide(!HasSources());
     mDelete->Hide(!preset);
-    mFoldersButton->Hide(!HasSources());
-    mRescan->Hide(!HasSources());
+    mFoldersButton->Hide(!HasSources() || mapMode);
+    mRescan->Hide(!HasSources() || mapMode);
+    mSort->Hide(mapMode);
+    mMapRescan->Hide(!mapMode);
+    mViewList->Hide(!supportsMap);
+    mViewMap->Hide(!supportsMap);
+    mViewList->SetActive(!mapMode);
+    mViewMap->SetActive(mapMode);
     const float top = FooterTop() + 6.f, bottom = ListBottom() - 6.f;
     mFoldersButton->SetTargetAndDrawRECTs(IRECT(kFolderL + 8.f, top, kFolderR - 90.f, bottom));
     mRescan->SetTargetAndDrawRECTs(IRECT(kFolderR - 82.f, top, kFolderR - 8.f, bottom));
@@ -637,16 +800,18 @@ private:
                                           : IRECT(kDetailsL + 8.f, top, detailsMid - 4.f, bottom));
     mApply->SetTargetAndDrawRECTs(preset ? IRECT(kDetailsR - 88.f, top, kDetailsR - 8.f, bottom)
                                          : IRECT(detailsMid + 4.f, top, kDetailsR - 8.f, bottom));
+    mMapLayer = nullptr;
     SyncResultHints();
   }
   void SyncResultHints()
   {
     if (!mLibrary) return;
+    const bool mapMode = MapMode();
     const int rows = Rows();
     const int scroll = View().scroll;
     for (int row = 0; row < static_cast<int>(mResultHints.size()); ++row)
     {
-      const bool shown = row < rows && scroll + row < static_cast<int>(mResults.size());
+      const bool shown = !mapMode && row < rows && scroll + row < static_cast<int>(mResults.size());
       if (mResultHints[row]->IsHidden() == shown) mResultHints[row]->Hide(!shown);
       if (shown)
       {
@@ -709,8 +874,14 @@ private:
       : "Select to inspect. Double-click or Enter to load. Up/Down and Page Up/Down browse; click a star to mark a preset, and Starred to list only those; Ctrl/Cmd+F searches; Escape closes.");
     for (int i = 0; i < 4; ++i) mTabs[i]->SetActive(kind == kTabs[i]);
     mSearch->SetQuery(View().query);
+    ResetMapView();
+    ClearMapSimilar();
+    mMapGearFilter = 0;
+    mMapHoveredIdx = nam_library::kToneMapNoPoint;
+    mMapLayer = nullptr;
     if (!IsHidden()) { Layout(); GetUI()->SetAllControlsDirty(); }
     Rebuild();
+    if (!IsHidden() && MapMode()) EnsureToneMapLoaded();
     if (!IsHidden()) mSearch->Focus();
   }
   void Rebuild(bool folderFoldChanged = false)
@@ -802,6 +973,11 @@ private:
     }
     RevealSelection();
     SyncResultHints();
+    if (MapMode())
+    {
+      EnsureToneMapLoaded();
+      RebuildToneMapFilter();
+    }
     SetDirty(false);
   }
   int SelectedRow() const { return mSelectedRow; }
@@ -1403,6 +1579,23 @@ private:
       }
       else if (mIRProfile)
         mDetailsLines.push_back({"", {}, false, false, IRProfileHeight(*mIRProfile), DetailVisual::Profile});
+      else if (const auto* pt = FindToneMapPointForPath(file->path))
+      {
+        char summary[160]{};
+        if (pt->kind == nam_library::FileKind::IR)
+        {
+          const char* tone = pt->ir.tiltDb >= 2.5 ? "Bright" : pt->ir.tiltDb <= -2.5 ? "Dark" : "Balanced";
+          const char* len = pt->ir.decayMs >= 250. ? "Long" : pt->ir.decayMs >= 45. ? "Medium" : "Short";
+          std::snprintf(summary, sizeof(summary), "%s (%+.1f dB)  |  %s (%.0f ms)", tone, pt->ir.tiltDb, len, pt->ir.decayMs);
+        }
+        else
+        {
+          const char* tone = pt->nam.tiltDb >= 2.0 ? "Bright" : pt->nam.tiltDb <= -2.0 ? "Dark" : "Balanced";
+          const char* gain = pt->nam.gainThd30 >= 25. ? "High gain" : pt->nam.gainThd30 >= 6. ? "Crunch" : "Clean";
+          std::snprintf(summary, sizeof(summary), "%s (%+.1f dB)  |  %s (%.1f%% THD)", tone, pt->nam.tiltDb, gain, pt->nam.gainThd30);
+        }
+        appendRow({"Tone map", "", {summary}, false});
+      }
       for (size_t i = primaryRows; i < rows.size(); ++i) appendRow(rows[i]);
       mDetailsContentHeight = 0;
       for (const auto& line : mDetailsLines) mDetailsContentHeight += line.height;
@@ -1510,6 +1703,711 @@ private:
     if (mDrag == 2) SyncResultHints();
     SetDirty(false);
   }
+  // --- 2D Tone Map & Find Similar ---
+  static constexpr float kMapToolbarTop = kListTop + 2.f;
+  static constexpr float kMapToolbarBottom = kListTop + 26.f;
+  static constexpr float kMapPad = 18.f;
+  enum class MapDragMode { None, Scrub, Pan };
+  enum MapAction { kMapActGear = 1, kMapActClearFolder, kMapActCycleView, kMapActToggleSimilar, kMapActSimPrev, kMapActSimNext, kMapActResetZoom, kMapActAnalyze, kMapActClearFilters };
+  struct MapButton { IRECT bounds; int action; int param; };
+
+  IRECT MapCanvasRect() const
+  {
+    return IRECT(kFolderL + 8.f, kMapToolbarBottom + 4.f, kListR - 8.f, ListBottom() - 8.f);
+  }
+  float MapToScreenX(float nx) const
+  {
+    const auto c = MapCanvasRect();
+    const float w = std::max(1.f, c.W() - 2.f * kMapPad);
+    return c.L + kMapPad + (nx - mMapPanX) * mMapZoom * w;
+  }
+  float MapToScreenY(float ny) const
+  {
+    const auto c = MapCanvasRect();
+    const float h = std::max(1.f, c.H() - 2.f * kMapPad);
+    return c.T + kMapPad + (ny - mMapPanY) * mMapZoom * h;
+  }
+  float ScreenToMapX(float sx) const
+  {
+    const auto c = MapCanvasRect();
+    const float w = std::max(1.f, c.W() - 2.f * kMapPad);
+    return mMapPanX + (sx - (c.L + kMapPad)) / (w * mMapZoom);
+  }
+  float ScreenToMapY(float sy) const
+  {
+    const auto c = MapCanvasRect();
+    const float h = std::max(1.f, c.H() - 2.f * kMapPad);
+    return mMapPanY + (sy - (c.T + kMapPad)) / (h * mMapZoom);
+  }
+  void ClampMapPan()
+  {
+    mMapZoom = std::clamp(mMapZoom, 1.f, 16.f);
+    const float maxPan = std::max(0.f, 1.f - 1.f / mMapZoom);
+    mMapPanX = std::clamp(mMapPanX, 0.f, maxPan);
+    mMapPanY = std::clamp(mMapPanY, 0.f, maxPan);
+  }
+  void ResetMapView()
+  {
+    mMapZoom = 1.f; mMapPanX = 0.f; mMapPanY = 0.f;
+    mMapLayer = nullptr;
+  }
+  void ZoomToneMapAt(float sx, float sy, float factor)
+  {
+    const float mx = ScreenToMapX(sx), my = ScreenToMapY(sy);
+    const float oldZoom = mMapZoom;
+    mMapZoom = std::clamp(mMapZoom * factor, 1.f, 16.f);
+    if (std::abs(mMapZoom - oldZoom) < 1e-4f) return;
+    const auto c = MapCanvasRect();
+    const float w = std::max(1.f, c.W() - 2.f * kMapPad);
+    const float h = std::max(1.f, c.H() - 2.f * kMapPad);
+    mMapPanX = mx - (sx - (c.L + kMapPad)) / (w * mMapZoom);
+    mMapPanY = my - (sy - (c.T + kMapPad)) / (h * mMapZoom);
+    ClampMapPan();
+    mMapLayer = nullptr;
+    SetDirty(false);
+  }
+  void ClearMapSimilar()
+  {
+    mMapSimilarAnchor = nam_library::kToneMapNoPoint;
+    mMapSimilarOrder.clear();
+    mMapSimilarRank.clear();
+    mMapLayer = nullptr;
+  }
+  void RequestToneMap(bool analyzeMissing)
+  {
+    if (!SupportsMap() || !mLibrary) return;
+    mToneMapRequestedLib = mLibrary.get();
+    mToneMapRequestedKind = mKind;
+    mToneMapWorker.Request(mLibrary, mKind, analyzeMissing);
+    if (mMapRescan) mMapRescan->SetLabelStr("Stop");
+  }
+  void EnsureToneMapLoaded()
+  {
+    if (!SupportsMap() || !mLibrary) return;
+    if (mToneMapRequestedLib != mLibrary.get() || mToneMapRequestedKind != mKind)
+      RequestToneMap(true);
+  }
+  void PollToneMap()
+  {
+    const bool running = mToneMapWorker.Running();
+    const size_t done = mToneMapWorker.ProgressDone();
+    const size_t total = mToneMapWorker.ProgressTotal();
+    if (mMapRescan)
+    {
+      const char* want = running ? "Stop" : "Analyze";
+      if (std::string(mMapRescan->GetLabelStr()) != want) { mMapRescan->SetLabelStr(want); mMapRescan->SetDirty(false); }
+    }
+    if (auto built = mToneMapWorker.TakeResult())
+    {
+      if (built->kind == mKind)
+      {
+        mToneMap = std::move(built);
+        RebuildToneMapProjection();
+        ++mDetailsCacheGeneration;
+        SetDirty(false);
+      }
+    }
+    if (running != mLastToneMapRunning || (running && (done != mLastToneMapDone || total != mLastToneMapTotal)))
+    {
+      mLastToneMapRunning = running;
+      mLastToneMapDone = done;
+      mLastToneMapTotal = total;
+      SetDirty(false);
+    }
+  }
+  int MapViewIndex() const { return mMapView[mKind == nam_library::FileKind::IR ? 1 : 0]; }
+  void CycleMapView()
+  {
+    int& v = mMapView[mKind == nam_library::FileKind::IR ? 1 : 0];
+    v = (v + 1) % nam_library::kToneMapViews;
+    RebuildToneMapProjection();
+    SetDirty(false);
+  }
+  void RebuildToneMapProjection()
+  {
+    mMapCoords.clear();
+    mMapLayer = nullptr;
+    if (!mToneMap || mToneMap->kind != mKind) { mMapActiveMask.clear(); mMapActiveCount = 0; ClearMapSimilar(); return; }
+    nam_library::ProjectToneMap(*mToneMap, MapViewIndex(), mMapCoords);
+    mMapSpatialGrid.Build(mMapCoords, mToneMap->points);
+    if (mMapSimilarAnchor >= mToneMap->points.size()) ClearMapSimilar();
+    RebuildToneMapFilter();
+  }
+  bool MatchesMapGearPill(const nam_library::ToneMapPoint& pt) const
+  {
+    if (mMapGearFilter == 0) return true;
+    if (pt.kind == nam_library::FileKind::IR)
+    {
+      const bool isCab = nam_library::detail::IsCabIrCategory(pt.irCategory)
+        || (pt.irCategory == "other" && pt.ir.hasDecay && pt.ir.decayMs < 150.);
+      const bool isSpace = nam_library::detail::IsSpaceIrCategory(pt.irCategory)
+        || (!isCab && pt.ir.hasDecay && pt.ir.decayMs >= 150.);
+      if (mMapGearFilter == 1) return isCab;
+      if (mMapGearFilter == 2) return isSpace;
+      return !isCab && !isSpace;
+    }
+    switch (mMapGearFilter)
+    {
+      case 1: return pt.gear == nam_library::Gear::AmpCab;
+      case 2: return pt.gear == nam_library::Gear::AmpHead;
+      case 3: return pt.gear == nam_library::Gear::Cabinet;
+      case 4: return pt.gear == nam_library::Gear::Pedal;
+      default: return pt.gear != nam_library::Gear::AmpCab && pt.gear != nam_library::Gear::AmpHead
+                   && pt.gear != nam_library::Gear::Cabinet && pt.gear != nam_library::Gear::Pedal;
+    }
+  }
+  void RebuildToneMapFilter()
+  {
+    mMapLayer = nullptr;
+    mMapActiveMask.clear();
+    mMapActiveCount = 0;
+    if (!mToneMap || mToneMap->kind != mKind) return;
+    std::vector<uint8_t> inResults(mLibrary ? mLibrary->captures.size() : 0, 0);
+    for (size_t idx : mResults)
+      if (idx < inResults.size()) inResults[idx] = 1;
+    mMapActiveMask.assign(mToneMap->points.size(), 0);
+    for (size_t i = 0; i < mToneMap->points.size(); ++i)
+    {
+      const auto& pt = mToneMap->points[i];
+      const bool ok = pt.captureIndex < inResults.size() && inResults[pt.captureIndex] && MatchesMapGearPill(pt);
+      mMapActiveMask[i] = ok ? 1 : 0;
+      mMapActiveCount += ok ? 1 : 0;
+    }
+    SyncMapSelectionFromView();
+    if (mMapSimilarAnchor != nam_library::kToneMapNoPoint)
+      RecomputeMapSimilar(mMapSimilarAnchor);
+  }
+  void SyncMapSelectionFromView()
+  {
+    mMapSelectedIdx = nam_library::kToneMapNoPoint;
+    if (!mToneMap || mToneMap->kind != mKind || View().selected.empty()) return;
+    const auto target = std::filesystem::u8path(View().selected);
+    for (size_t i = 0; i < mToneMap->points.size(); ++i)
+      if (nam_library::SamePath(std::filesystem::u8path(mToneMap->points[i].pathKey), target))
+      { mMapSelectedIdx = i; break; }
+  }
+  const nam_library::ToneMapPoint* FindToneMapPointForPath(const std::filesystem::path& path) const
+  {
+    if (!mToneMap || mToneMap->kind != mKind) return nullptr;
+    for (const auto& pt : mToneMap->points)
+      if (nam_library::SamePath(std::filesystem::u8path(pt.pathKey), path)) return &pt;
+    return nullptr;
+  }
+  void RecomputeMapSimilar(size_t anchor)
+  {
+    if (!mToneMap || anchor >= mToneMap->points.size()) { ClearMapSimilar(); return; }
+    mMapSimilarAnchor = anchor;
+    mMapSimilarOrder = nam_library::FindSimilarTonePoints(*mToneMap, anchor, mMapActiveMask, 24);
+    mMapSimilarRank.assign(mToneMap->points.size(), -1);
+    mMapSimilarRank[anchor] = 0;
+    for (size_t r = 0; r < mMapSimilarOrder.size(); ++r)
+      mMapSimilarRank[mMapSimilarOrder[r]] = static_cast<int>(r + 1);
+    mMapLayer = nullptr;
+  }
+  void StepMapSimilar(int delta)
+  {
+    if (mMapSimilarOrder.empty() || !mToneMap) return;
+    int pos = -1;
+    for (int i = 0; i < static_cast<int>(mMapSimilarOrder.size()); ++i)
+      if (mMapSimilarOrder[static_cast<size_t>(i)] == mMapSelectedIdx) { pos = i; break; }
+    const int n = static_cast<int>(mMapSimilarOrder.size());
+    const int next = pos < 0 ? (delta > 0 ? 0 : n - 1) : ((pos + delta) % n + n) % n;
+    SelectMapPoint(mMapSimilarOrder[static_cast<size_t>(next)], true);
+  }
+  size_t HitTestMapPoint(float sx, float sy, float radiusPx) const
+  {
+    if (!mToneMap || mToneMap->kind != mKind || mMapCoords.empty()) return nam_library::kToneMapNoPoint;
+    const auto c = MapCanvasRect();
+    std::vector<uint8_t> mask = mMapActiveMask;
+    if (mMapSimilarAnchor != nam_library::kToneMapNoPoint && mMapSimilarRank.size() == mToneMap->points.size())
+    {
+      mask.assign(mToneMap->points.size(), 0);
+      for (size_t i = 0; i < mToneMap->points.size(); ++i)
+        if (mMapSimilarRank[i] >= 0) mask[i] = 1;
+    }
+    return mMapSpatialGrid.FindNearest(
+      mMapCoords, sx, sy, radiusPx, c.L, c.T, c.R, c.B,
+      [this](float nx) { return MapToScreenX(nx); },
+      [this](float ny) { return MapToScreenY(ny); },
+      mask);
+  }
+  void SelectMapPoint(size_t ptIdx, bool immediateAudition)
+  {
+    if (!mToneMap || ptIdx >= mToneMap->points.size()) return;
+    mMapSelectedIdx = ptIdx;
+    const auto& pt = mToneMap->points[ptIdx];
+    View().selected = pt.pathKey;
+    mSelectedRow = -1;
+    for (int i = 0; i < static_cast<int>(mResults.size()); ++i)
+      if (mResults[static_cast<size_t>(i)] == pt.captureIndex) { mSelectedRow = i; break; }
+    mStatus.clear();
+    if (immediateAudition)
+    {
+      mMapPendingAudition = false;
+      mLastMapAuditionTime = std::chrono::steady_clock::now();
+    }
+    else
+      mMapPendingAudition = true;
+    SetDirty(false);
+  }
+  void HandleMapMouseDown(float x, float y, const IMouseMod& mod)
+  {
+    for (const auto& btn : mMapButtons)
+    {
+      if (!btn.bounds.Contains(x, y)) continue;
+      switch (btn.action)
+      {
+        case kMapActGear:
+          mMapGearFilter = btn.param;
+          RebuildToneMapFilter();
+          SetDirty(false);
+          return;
+        case kMapActClearFolder:
+          View().folder.clear();
+          View().scroll = 0;
+          Rebuild();
+          return;
+        case kMapActCycleView:
+          CycleMapView();
+          return;
+        case kMapActToggleSimilar:
+          if (mMapSimilarAnchor != nam_library::kToneMapNoPoint) ClearMapSimilar();
+          else if (mMapSelectedIdx != nam_library::kToneMapNoPoint) RecomputeMapSimilar(mMapSelectedIdx);
+          SetDirty(false);
+          return;
+        case kMapActSimPrev: StepMapSimilar(-1); return;
+        case kMapActSimNext: StepMapSimilar(1); return;
+        case kMapActResetZoom: ResetMapView(); SetDirty(false); return;
+        case kMapActAnalyze: RequestToneMap(true); SetDirty(false); return;
+        case kMapActClearFilters:
+          View().query.clear(); mSearch->SetQuery("");
+          View().folder.clear(); View().starred = false;
+          mMapGearFilter = 0; ClearMapSimilar();
+          Rebuild();
+          return;
+      }
+    }
+    if (!MapCanvasRect().Contains(x, y)) return;
+    if (mod.R || mod.A)
+    {
+      mMapDragMode = MapDragMode::Pan;
+      mMapDragStartX = x; mMapDragStartY = y;
+      mMapDragPanX = mMapPanX; mMapDragPanY = mMapPanY;
+      return;
+    }
+    mMapDragMode = MapDragMode::Scrub;
+    const size_t hit = HitTestMapPoint(x, y, 22.f);
+    if (hit != nam_library::kToneMapNoPoint) SelectMapPoint(hit, true);
+  }
+  void HandleMapMouseDrag(float x, float y, float, float, const IMouseMod&)
+  {
+    if (mMapDragMode == MapDragMode::Pan)
+    {
+      const auto c = MapCanvasRect();
+      const float w = std::max(1.f, c.W() - 2.f * kMapPad);
+      const float h = std::max(1.f, c.H() - 2.f * kMapPad);
+      mMapPanX = mMapDragPanX - (x - mMapDragStartX) / (w * mMapZoom);
+      mMapPanY = mMapDragPanY - (y - mMapDragStartY) / (h * mMapZoom);
+      ClampMapPan();
+      mMapLayer = nullptr;
+      SetDirty(false);
+      return;
+    }
+    if (mMapDragMode == MapDragMode::Scrub)
+    {
+      size_t hit = HitTestMapPoint(x, y, 36.f);
+      if (hit == nam_library::kToneMapNoPoint) hit = HitTestMapPoint(x, y, 96.f);
+      if (hit != nam_library::kToneMapNoPoint && hit != mMapSelectedIdx)
+        SelectMapPoint(hit, false);
+    }
+  }
+  static int TonePointColorBucket(const nam_library::ToneMapPoint& pt)
+  {
+    if (pt.kind == nam_library::FileKind::IR)
+    {
+      if (nam_library::detail::IsCabIrCategory(pt.irCategory)
+          || (pt.irCategory == "other" && pt.ir.hasDecay && pt.ir.decayMs < 150.))
+        return 0;
+      if (nam_library::detail::IsSpaceIrCategory(pt.irCategory)
+          || (pt.ir.hasDecay && pt.ir.decayMs >= 150.))
+        return 1;
+      return 2;
+    }
+    switch (pt.gear)
+    {
+      case nam_library::Gear::AmpCab: return 0;
+      case nam_library::Gear::AmpHead: return 1;
+      case nam_library::Gear::Cabinet: return 2;
+      case nam_library::Gear::Pedal: return 3;
+      case nam_library::Gear::Spaces: return 4;
+      default: return 5;
+    }
+  }
+  static IColor ToneBucketColor(nam_library::FileKind kind, int bucket)
+  {
+    using namespace grid_ui;
+    if (kind == nam_library::FileKind::IR)
+    {
+      static const IColor kIr[3] = {cabColor, reverbColor, tuneColor};
+      return kIr[std::clamp(bucket, 0, 2)];
+    }
+    static const IColor kNam[6] = {ampColor, boostColor, cabColor, pedalColor, reverbColor, neutralColor};
+    return kNam[std::clamp(bucket, 0, 5)];
+  }
+  void DrawMapPill(IGraphics& g, const IRECT& r, const char* label, bool active, bool hovered, IColor activeColor = grid_ui::accent)
+  {
+    using namespace grid_ui;
+    g.FillRoundRect(active ? activeColor.WithOpacity(.18f) : hovered ? surface.WithOpacity(.95f) : surface.WithOpacity(.7f), r, 3.f);
+    g.DrawRoundRect(active ? activeColor : hovered ? muted : border.WithOpacity(.75f), r, 3.f);
+    g.DrawText(Text(11.5f, active ? activeColor : text, EAlign::Center), label, r);
+  }
+  void DrawToneMap(IGraphics& g)
+  {
+    using namespace grid_ui;
+    mMapButtons.clear();
+
+    // Header status line (left of List|Map toggle).
+    const bool running = mToneMapWorker.Running();
+    const size_t done = mToneMapWorker.ProgressDone();
+    const size_t total = mToneMapWorker.ProgressTotal();
+    std::string hdr;
+    if (running && total > 0)
+      hdr = "ANALYZING " + std::to_string(done) + " / " + std::to_string(total) + "...";
+    else if (mToneMap && mToneMap->kind == mKind)
+    {
+      const size_t shown = mMapSimilarAnchor != nam_library::kToneMapNoPoint ? mMapSimilarOrder.size() : mMapActiveCount;
+      hdr = std::to_string(shown) + " / " + std::to_string(mToneMap->points.size())
+          + (mKind == nam_library::FileKind::IR ? " IRS ON MAP" : " CAPTURES ON MAP");
+    }
+    else
+      hdr = mKind == nam_library::FileKind::IR ? "IR TONE MAP" : "NAM TONE MAP";
+    g.DrawText(Text(13.f, muted), hdr.c_str(), IRECT(kFolderL + 12.f, kPanelTop, kListR - 340.f, kListTop));
+
+    // Toolbar row: gear pills on the left, View / Similar / Zoom buttons on the right.
+    float leftX = kFolderL + 8.f;
+    const auto addLeftPill = [&](const char* label, int action, int param, bool active, IColor activeCol = accent) {
+      IRECT measured;
+      g.MeasureText(Text(11.5f), label, measured);
+      const float w = std::ceil(measured.W()) + 14.f;
+      const IRECT r(leftX, kMapToolbarTop, leftX + w, kMapToolbarBottom);
+      const int idx = static_cast<int>(mMapButtons.size());
+      mMapButtons.push_back({r, action, param});
+      DrawMapPill(g, r, label, active, idx == mMapHoverButton, activeCol);
+      leftX = r.R + 4.f;
+    };
+    if (mKind == nam_library::FileKind::IR)
+    {
+      static const char* kPills[4] = {"All", "Cab", "Space", "Other"};
+      for (int i = 0; i < 4; ++i)
+        addLeftPill(kPills[i], kMapActGear, i, mMapGearFilter == i, i == 0 ? accent : ToneBucketColor(mKind, i - 1));
+    }
+    else
+    {
+      static const char* kPills[6] = {"All", "Amp+Cab", "Head", "Cab", "Pedal", "Other"};
+      for (int i = 0; i < 6; ++i)
+        addLeftPill(kPills[i], kMapActGear, i, mMapGearFilter == i, i == 0 ? accent : ToneBucketColor(mKind, i == 5 ? 5 : i - 1));
+    }
+    if (!View().folder.empty())
+    {
+      std::string fname = nam_library::PathText(View().folder.filename());
+      if (fname.size() > 14) fname = fname.substr(0, 12) + "..";
+      addLeftPill((fname + " x").c_str(), kMapActClearFolder, 0, true, tuneColor);
+    }
+
+    float rightX = kListR - 8.f;
+    const auto addRightPill = [&](const char* label, int action, bool active, IColor activeCol = accent) {
+      IRECT measured;
+      g.MeasureText(Text(11.5f), label, measured);
+      const float w = std::ceil(measured.W()) + 14.f;
+      const IRECT r(rightX - w, kMapToolbarTop, rightX, kMapToolbarBottom);
+      if (r.L < leftX + 6.f) return;
+      const int idx = static_cast<int>(mMapButtons.size());
+      mMapButtons.push_back({r, action, 0});
+      DrawMapPill(g, r, label, active, idx == mMapHoverButton, activeCol);
+      rightX = r.L - 4.f;
+    };
+    const auto axes = nam_library::ToneMapAxes(mKind, MapViewIndex());
+    addRightPill(axes.name, kMapActCycleView, false);
+    const bool simActive = mMapSimilarAnchor != nam_library::kToneMapNoPoint;
+    if (simActive || mMapSelectedIdx != nam_library::kToneMapNoPoint)
+      addRightPill(simActive ? "Clear Similar" : "Find Similar", kMapActToggleSimilar, simActive, tuneColor);
+    if (simActive && !mMapSimilarOrder.empty())
+    {
+      addRightPill("Next", kMapActSimNext, false);
+      addRightPill("Prev", kMapActSimPrev, false);
+    }
+    if (mMapZoom > 1.001f || std::abs(mMapPanX) > 1e-4f || std::abs(mMapPanY) > 1e-4f)
+      addRightPill("Reset", kMapActResetZoom, false);
+
+    // Canvas frame.
+    const IRECT canvas = MapCanvasRect();
+    g.FillRoundRect(IColor(255, 7, 9, 11), canvas, 4.f);
+    g.DrawRoundRect(border.WithOpacity(.55f), canvas, 4.f);
+
+    // Subtle gridlines and center crosshair.
+    const IColor gridCol = border.WithOpacity(.18f);
+    for (float t : {0.25f, 0.5f, 0.75f})
+    {
+      const float gx = MapToScreenX(t), gy = MapToScreenY(t);
+      if (gx > canvas.L + 2.f && gx < canvas.R - 2.f)
+        g.DrawLine(t == 0.5f ? border.WithOpacity(.28f) : gridCol, gx, canvas.T + 2.f, gx, canvas.B - 2.f);
+      if (gy > canvas.T + 2.f && gy < canvas.B - 2.f)
+        g.DrawLine(t == 0.5f ? border.WithOpacity(.28f) : gridCol, canvas.L + 2.f, gy, canvas.R - 2.f, gy);
+    }
+
+    // Empty / initial scanning states.
+    const bool hasPoints = mToneMap && mToneMap->kind == mKind && !mToneMap->points.empty();
+    if (!hasPoints)
+    {
+      const float cx = canvas.MW(), cy = canvas.MH();
+      if (running)
+      {
+        const std::string msg = total > 0
+          ? ("Analyzing " + std::to_string(done) + " of " + std::to_string(total) + " files for Tone Map...\nResults are cached for instant reload.")
+          : "Preparing Tone Map...";
+        DrawClippedText(g, Text(13.5f, text, EAlign::Center), msg.c_str(), IRECT(cx - 210.f, cy - 36.f, cx + 210.f, cy + 4.f));
+        const IRECT bar(cx - 140.f, cy + 12.f, cx + 140.f, cy + 20.f);
+        g.FillRoundRect(surface, bar, 4.f);
+        const float frac = total > 0 ? std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.04f, 1.f) : 0.25f;
+        g.FillRoundRect(tuneColor, IRECT(bar.L, bar.T, bar.L + bar.W() * frac, bar.B), 4.f);
+      }
+      else if (mRoots.empty())
+      {
+        const char* msg = mKind == nam_library::FileKind::IR
+          ? "No IR folders configured yet.\nSwitch to List or open Settings to add a folder."
+          : "No NAM folders configured yet.\nSwitch to List or open Settings to add a folder.";
+        DrawClippedText(g, Text(13.5f, muted, EAlign::Center), msg, IRECT(cx - 210.f, cy - 28.f, cx + 210.f, cy + 28.f));
+      }
+      else
+      {
+        DrawClippedText(g, Text(13.5f, muted, EAlign::Center), "No tone data loaded yet.", IRECT(cx - 180.f, cy - 34.f, cx + 180.f, cy - 8.f));
+        const IRECT btn(cx - 66.f, cy + 2.f, cx + 66.f, cy + 28.f);
+        const int idx = static_cast<int>(mMapButtons.size());
+        mMapButtons.push_back({btn, kMapActAnalyze, 0});
+        DrawMapPill(g, btn, "Analyze library", true, idx == mMapHoverButton, tuneColor);
+      }
+      return;
+    }
+
+    // Cached static point layer (only rebuilt on zoom/pan/filter/data/view changes).
+    if (!g.CheckLayer(mMapLayer))
+    {
+      g.StartLayer(this, canvas);
+      g.PathClipRegion(canvas.GetPadded(-2.f));
+      const float rMatch = std::clamp(3.6f + std::log2(std::max(1.f, mMapZoom)) * 0.65f, 3.6f, 5.8f);
+      const float rDim = std::max(2.1f, rMatch * 0.62f);
+
+      // 1. Dimmed non-matching points.
+      g.PathClear();
+      bool hasDim = false;
+      for (size_t i = 0; i < mToneMap->points.size(); ++i)
+      {
+        const bool active = i < mMapActiveMask.size() && mMapActiveMask[i];
+        const bool inSim = !simActive || (i < mMapSimilarRank.size() && mMapSimilarRank[i] >= 0);
+        if (active && inSim) continue;
+        const float sx = MapToScreenX(mMapCoords[i][0]), sy = MapToScreenY(mMapCoords[i][1]);
+        if (sx < canvas.L - rDim || sx > canvas.R + rDim || sy < canvas.T - rDim || sy > canvas.B + rDim) continue;
+        g.PathCircle(sx, sy, rDim);
+        hasDim = true;
+      }
+      if (hasDim) g.PathFill(muted.WithOpacity(.15f));
+
+      // 2. Active points batched by color bucket.
+      const int buckets = mKind == nam_library::FileKind::IR ? 3 : 6;
+      for (int b = 0; b < buckets; ++b)
+      {
+        g.PathClear();
+        bool any = false;
+        for (size_t i = 0; i < mToneMap->points.size(); ++i)
+        {
+          if (i >= mMapActiveMask.size() || !mMapActiveMask[i]) continue;
+          if (simActive && (i >= mMapSimilarRank.size() || mMapSimilarRank[i] < 0)) continue;
+          if (TonePointColorBucket(mToneMap->points[i]) != b) continue;
+          const float sx = MapToScreenX(mMapCoords[i][0]), sy = MapToScreenY(mMapCoords[i][1]);
+          if (sx < canvas.L - rMatch || sx > canvas.R + rMatch || sy < canvas.T - rMatch || sy > canvas.B + rMatch) continue;
+          g.PathCircle(sx, sy, rMatch);
+          any = true;
+        }
+        if (any) g.PathFill(ToneBucketColor(mKind, b).WithOpacity(.88f));
+      }
+      g.PathClipRegion();
+      mMapLayer = g.EndLayer();
+    }
+    g.DrawLayer(mMapLayer);
+
+    // Dynamic foreground overlay (clipped to canvas).
+    g.PathClipRegion(canvas.GetPadded(-1.f));
+
+    // Find Similar connecting lines + anchor/match rings.
+    if (simActive && mMapSimilarAnchor < mMapCoords.size())
+    {
+      const float ax = MapToScreenX(mMapCoords[mMapSimilarAnchor][0]);
+      const float ay = MapToScreenY(mMapCoords[mMapSimilarAnchor][1]);
+      const size_t linkCount = std::min<size_t>(mMapSimilarOrder.size(), 8);
+      for (size_t r = 0; r < linkCount; ++r)
+      {
+        const size_t idx = mMapSimilarOrder[r];
+        if (idx >= mMapCoords.size()) continue;
+        const float tx = MapToScreenX(mMapCoords[idx][0]), ty = MapToScreenY(mMapCoords[idx][1]);
+        g.DrawLine(tuneColor.WithOpacity(.32f), ax, ay, tx, ty, nullptr, 1.1f);
+      }
+      for (size_t idx : mMapSimilarOrder)
+      {
+        if (idx >= mMapCoords.size()) continue;
+        const float tx = MapToScreenX(mMapCoords[idx][0]), ty = MapToScreenY(mMapCoords[idx][1]);
+        g.DrawCircle(tuneColor.WithOpacity(.65f), tx, ty, 5.5f, nullptr, 1.2f);
+      }
+      g.DrawCircle(tuneColor, ax, ay, 8.5f, nullptr, 1.8f);
+      g.DrawCircle(tuneColor.WithOpacity(.35f), ax, ay, 12.f, nullptr, 1.f);
+    }
+
+    // Loaded-slot halo.
+    if (!mLoadedSlotPath.empty())
+    {
+      const auto loaded = std::filesystem::u8path(mLoadedSlotPath);
+      for (size_t i = 0; i < mToneMap->points.size(); ++i)
+      {
+        if (nam_library::SamePath(std::filesystem::u8path(mToneMap->points[i].pathKey), loaded))
+        {
+          const float lx = MapToScreenX(mMapCoords[i][0]), ly = MapToScreenY(mMapCoords[i][1]);
+          g.DrawCircle(accent.WithOpacity(.55f), lx, ly, 7.2f, nullptr, 1.3f);
+          break;
+        }
+      }
+    }
+
+    // Hovered & selected highlights.
+    if (mMapHoveredIdx < mMapCoords.size() && mMapHoveredIdx != mMapSelectedIdx)
+    {
+      const float hx = MapToScreenX(mMapCoords[mMapHoveredIdx][0]), hy = MapToScreenY(mMapCoords[mMapHoveredIdx][1]);
+      g.DrawCircle(accent.WithOpacity(.85f), hx, hy, 6.2f, nullptr, 1.4f);
+    }
+    if (mMapSelectedIdx < mMapCoords.size())
+    {
+      const float sx = MapToScreenX(mMapCoords[mMapSelectedIdx][0]), sy = MapToScreenY(mMapCoords[mMapSelectedIdx][1]);
+      const IColor col = ToneBucketColor(mKind, TonePointColorBucket(mToneMap->points[mMapSelectedIdx]));
+      g.FillCircle(Brighten(col, .35f), sx, sy, 5.2f);
+      g.DrawCircle(accent, sx, sy, 7.5f, nullptr, 1.8f);
+    }
+
+    // Edge-hugging axis labels with dark pill backing.
+    const auto drawAxisTag = [&](const char* label, float cx, float cy, EAlign align) {
+      IRECT m;
+      g.MeasureText(Text(10.5f, muted), label, m);
+      const float pw = std::ceil(m.W()) + 10.f, ph = 15.f;
+      float x0 = align == EAlign::Near ? cx : align == EAlign::Far ? (cx - pw) : (cx - pw * .5f);
+      const IRECT box(x0, cy - ph * .5f, x0 + pw, cy + ph * .5f);
+      g.FillRoundRect(IColor(210, 7, 9, 11), box, 3.f);
+      g.DrawText(Text(10.5f, muted.WithOpacity(.85f), EAlign::Center), label, box);
+    };
+    drawAxisTag(axes.left, canvas.L + 6.f, canvas.MH(), EAlign::Near);
+    drawAxisTag(axes.right, canvas.R - 6.f, canvas.MH(), EAlign::Far);
+    drawAxisTag(axes.top, canvas.MW(), canvas.T + 12.f, EAlign::Center);
+    drawAxisTag(axes.bottom, canvas.MW(), canvas.B - 12.f, EAlign::Center);
+
+    // Compact color legend (top-left).
+    {
+      float lx = canvas.L + 10.f;
+      const float ly = canvas.T + 12.f;
+      const auto drawLegendDot = [&](IColor c, const char* name) {
+        g.FillCircle(c, lx + 3.5f, ly, 3.2f);
+        IRECT m;
+        g.MeasureText(Text(10.5f, muted), name, m);
+        g.DrawText(Text(10.5f, muted.WithOpacity(.85f)), name, IRECT(lx + 9.f, ly - 7.f, lx + 9.f + m.W() + 4.f, ly + 7.f));
+        lx += m.W() + 18.f;
+      };
+      if (mKind == nam_library::FileKind::IR)
+      {
+        drawLegendDot(cabColor, "Cab");
+        drawLegendDot(reverbColor, "Space");
+        drawLegendDot(tuneColor, "Other");
+      }
+      else
+      {
+        drawLegendDot(ampColor, "Amp+Cab");
+        drawLegendDot(boostColor, "Head");
+        drawLegendDot(cabColor, "Cab");
+        drawLegendDot(pedalColor, "Pedal");
+      }
+    }
+
+    // Find Similar status badge (top-right).
+    if (simActive && mMapSimilarAnchor < mToneMap->points.size())
+    {
+      std::string tag = "Similar to " + mToneMap->points[mMapSimilarAnchor].name;
+      if (tag.size() > 30) tag = tag.substr(0, 28) + "..";
+      if (mMapSelectedIdx < mMapSimilarRank.size() && mMapSimilarRank[mMapSelectedIdx] > 0)
+        tag += "  #" + std::to_string(mMapSimilarRank[mMapSelectedIdx]) + "/" + std::to_string(mMapSimilarOrder.size());
+      else
+        tag += "  (" + std::to_string(mMapSimilarOrder.size()) + ")";
+      IRECT m;
+      g.MeasureText(Text(11.f, tuneColor), tag.c_str(), m);
+      const IRECT badge(canvas.R - m.W() - 20.f, canvas.T + 5.f, canvas.R - 6.f, canvas.T + 22.f);
+      g.FillRoundRect(IColor(225, 10, 14, 16), badge, 3.f);
+      g.DrawRoundRect(tuneColor.WithOpacity(.65f), badge, 3.f);
+      g.DrawText(Text(11.f, tuneColor, EAlign::Center), tag.c_str(), badge);
+    }
+
+    // Floating point label pill for hovered (or selected) dot.
+    const size_t focusIdx = mMapHoveredIdx < mMapCoords.size() ? mMapHoveredIdx : mMapSelectedIdx;
+    if (focusIdx < mMapCoords.size())
+    {
+      const auto& pt = mToneMap->points[focusIdx];
+      const float px = MapToScreenX(mMapCoords[focusIdx][0]);
+      const float py = MapToScreenY(mMapCoords[focusIdx][1]);
+      if (px >= canvas.L && px <= canvas.R && py >= canvas.T && py <= canvas.B)
+      {
+        std::string label = pt.name;
+        if (label.size() > 34) label = label.substr(0, 32) + "..";
+        char metric[48]{};
+        if (pt.kind == nam_library::FileKind::IR)
+          std::snprintf(metric, sizeof(metric), "  %.0f ms", pt.ir.decayMs);
+        else
+          std::snprintf(metric, sizeof(metric), "  %.0f%% THD", pt.nam.gainThd30);
+        label += metric;
+        IRECT m;
+        g.MeasureText(Text(11.5f, text), label.c_str(), m);
+        const float pw = std::min(canvas.W() - 16.f, std::ceil(m.W()) + 14.f);
+        const float ph = 20.f;
+        float bx = std::clamp(px - pw * .5f, canvas.L + 6.f, canvas.R - pw - 6.f);
+        float by = py - ph - 10.f;
+        if (by < canvas.T + 24.f) by = py + 12.f;
+        const IRECT pill(bx, by, bx + pw, by + ph);
+        g.FillRoundRect(IColor(235, 16, 19, 23), pill, 4.f);
+        g.DrawRoundRect(accent.WithOpacity(.6f), pill, 4.f);
+        FittedText(g, Text(11.5f, text, EAlign::Center), label, pill.GetHPadded(-5.f));
+      }
+    }
+
+    // Background analysis progress chip (bottom-left while analyzing more files).
+    if (running && total > 0 && done < total)
+    {
+      const std::string prog = "Analyzing " + std::to_string(done) + " / " + std::to_string(total) + "...";
+      IRECT m;
+      g.MeasureText(Text(11.f, tuneColor), prog.c_str(), m);
+      const IRECT chip(canvas.L + 8.f, canvas.B - 24.f, canvas.L + m.W() + 24.f, canvas.B - 6.f);
+      g.FillRoundRect(IColor(225, 10, 14, 16), chip, 3.f);
+      g.DrawRoundRect(tuneColor.WithOpacity(.55f), chip, 3.f);
+      g.DrawText(Text(11.f, tuneColor, EAlign::Center), prog.c_str(), chip);
+    }
+
+    // 0-filter-matches overlay.
+    if (mMapActiveCount == 0)
+    {
+      const float cx = canvas.MW(), cy = canvas.MH();
+      const IRECT card(cx - 125.f, cy - 34.f, cx + 125.f, cy + 34.f);
+      g.FillRoundRect(IColor(230, 14, 17, 21), card, 5.f);
+      g.DrawRoundRect(border.WithOpacity(.7f), card, 5.f);
+      g.DrawText(Text(12.5f, muted, EAlign::Center), "No matches for current filters", IRECT(card.L + 8.f, card.T + 8.f, card.R - 8.f, card.T + 28.f));
+      const IRECT btn(cx - 52.f, card.B - 30.f, cx + 52.f, card.B - 8.f);
+      const int idx = static_cast<int>(mMapButtons.size());
+      mMapButtons.push_back({btn, kMapActClearFilters, 0});
+      DrawMapPill(g, btn, "Clear filters", true, idx == mMapHoverButton, accent);
+    }
+
+    g.PathClipRegion();
+  }
+
   nam_library::BrowserContext mContext = nam_library::BrowserContext::Library;
   nam_library::FileKind mKind = nam_library::FileKind::NAM;
   nam_library::FileKind mContextKind = nam_library::FileKind::NAM;
@@ -1519,6 +2417,33 @@ private:
   bool mPreview = false;
   bool mSecondaryIR = false;
   std::string mPreviewSelection;
+  std::string mLoadedSlotPath;
+  bool mMapModeEnabled = false;
+  std::array<int, 2> mMapView{0, 0}; // [0]=NAM, [1]=IR
+  int mMapGearFilter = 0;
+  float mMapZoom = 1.f, mMapPanX = 0.f, mMapPanY = 0.f;
+  MapDragMode mMapDragMode = MapDragMode::None;
+  float mMapDragStartX = 0.f, mMapDragStartY = 0.f, mMapDragPanX = 0.f, mMapDragPanY = 0.f;
+  size_t mMapSelectedIdx = nam_library::kToneMapNoPoint;
+  size_t mMapHoveredIdx = nam_library::kToneMapNoPoint;
+  size_t mMapSimilarAnchor = nam_library::kToneMapNoPoint;
+  std::vector<size_t> mMapSimilarOrder;
+  std::vector<int> mMapSimilarRank;
+  std::vector<uint8_t> mMapActiveMask;
+  size_t mMapActiveCount = 0;
+  std::vector<std::array<float, 2>> mMapCoords;
+  nam_library::ToneMapSpatialGrid mMapSpatialGrid;
+  nam_library::ToneMapWorker mToneMapWorker;
+  std::shared_ptr<const nam_library::ToneMapSnapshot> mToneMap;
+  const nam_library::Snapshot* mToneMapRequestedLib = nullptr;
+  nam_library::FileKind mToneMapRequestedKind = nam_library::FileKind::SlotPreset;
+  bool mLastToneMapRunning = false;
+  size_t mLastToneMapDone = 0, mLastToneMapTotal = 0;
+  bool mMapPendingAudition = false;
+  std::chrono::steady_clock::time_point mLastMapAuditionTime{};
+  std::vector<MapButton> mMapButtons;
+  int mMapHoverButton = -1;
+  ILayerPtr mMapLayer;
   std::array<State, 5> mViews;
   std::shared_ptr<const nam_library::Snapshot> mLibrary;
   std::shared_ptr<const nam_library::Snapshot> mModules, mCombined, mScanLibrary, mContextLibrary;
@@ -1560,8 +2485,9 @@ private:
   grid_ui::HintLabel* mTitle = nullptr;
   grid_ui::HintLabel* mDetailsHeading = nullptr;
   NAMBrowserStarFilter* mStarred = nullptr;
+  NAMBrowserTab *mViewList = nullptr, *mViewMap = nullptr;
   std::filesystem::path mFavoritesFolder; // Rig preset star keys are relative to it.
-  grid_ui::Button *mFoldersButton = nullptr, *mRescan = nullptr, *mDelete = nullptr, *mSort = nullptr, *mSave = nullptr,
+  grid_ui::Button *mFoldersButton = nullptr, *mRescan = nullptr, *mMapRescan = nullptr, *mDelete = nullptr, *mSort = nullptr, *mSave = nullptr,
                   *mCancel = nullptr, *mTopCancel = nullptr, *mApply = nullptr, *mFile = nullptr;
   std::array<NAMBrowserTab*, 4> mTabs{};
   std::shared_ptr<void> mLifetime = std::make_shared<int>(0);

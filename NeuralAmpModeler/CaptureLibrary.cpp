@@ -748,6 +748,8 @@ Settings ReadSettings(const std::filesystem::path& settingsFile)
     result.showVisualizations = config.value("ShowVisualizations", true);
     result.showMainMacros = config.value("ShowMainMacros", true);
     result.presetCrossfade = config.value("PresetCrossfade", false);
+    result.uiScalePercent = SnapUiScalePercent(config.value("UiScalePercent", 100));
+    result.browserTextSize = std::clamp(config.value("BrowserTextSize", 0), 0, 2);
     result.presetFolders = NormalizeFolders(config.value("PresetFolders", std::vector<std::string>{}));
     result.namChosen = config.contains("NamFolders");
     result.irChosen = config.contains("IrFolders");
@@ -772,6 +774,8 @@ bool WriteSettings(const std::filesystem::path& settingsFile, const Settings& se
                      {"ShowVisualizations", settings.showVisualizations},
                      {"ShowMainMacros", settings.showMainMacros},
                      {"PresetCrossfade", settings.presetCrossfade},
+                     {"UiScalePercent", SnapUiScalePercent(settings.uiScalePercent)},
+                     {"BrowserTextSize", std::clamp(settings.browserTextSize, 0, 2)},
                      {"PresetFolders", settings.presetFolders}}.dump(2));
     return true;
   }

@@ -4,6 +4,9 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Added **Undo / Redo** (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y`, and header Undo/Redo buttons) with coalesced parameter drags, single-step preset/preview/slot edits, and fast glitch-free recall when only parameter values changed.
+- Added **external file drag-and-drop** onto grid cards and the editor surface (`.nam`, `.wav` including dual-IR pairs, and `.ngrid` rig presets on Windows and macOS).
+- Added **UI scale** (`100–200%`, clamped to fit your display) and **Browser text size** (`Normal / Large / Larger`) preferences in **Settings**.
 - Added **Opto Compressor** under Dynamics. Slow program-dependent optical leveling with a wide knee and a two-stage release that remembers sustained passages; Threshold, Attack, Ratio, Release, Makeup, Detector cut and Mix shape it.
 - Reduced CPU use in **Stereo Module**, **Punch Compressor**, **Noise Gate**, **Room** and **Hall** without changing their sound.
 - **Smooth Compressor** holds on to sustained chords a little longer. **Punch Compressor** lets more of a hard pick through above 1 ms while keeping its fastest attack settings intact. **Butter Comp** adds more warmth in Cream and Snap. Existing rigs with these sounds will change slightly at the same settings. Silk keeps its clean sound.

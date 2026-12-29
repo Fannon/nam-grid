@@ -79,6 +79,8 @@ enum ECtrlTags
   kCtrlTagPresetNext,
   kCtrlTagPresetSave,
   kCtrlTagPresetNew,
+  kCtrlTagUndo,
+  kCtrlTagRedo,
   kCtrlTagLibraryBrowser,
   kCtrlTagRouting,
   kCtrlTagRoutingButton,
@@ -200,6 +202,16 @@ public:
   bool GetShowVisualizations() const;
   bool GetShowMainMacros() const;
   void SetShowMainMacros(bool enabled);
+  int GetUiScalePercent() const;
+  void SetUiScalePercent(int percent);
+  int GetBrowserTextSize() const;
+  void SetBrowserTextSize(int size);
+  bool CanUndo() const;
+  bool CanRedo() const;
+  void Undo();
+  void Redo();
+  // Drops external .nam, .wav, or .ngrid files onto a slot (or the main surface).
+  std::string HandleFileDrop(const std::vector<std::string>& paths, std::optional<size_t> targetSlot = std::nullopt);
   std::string GetMacroName(int macro) const;
   void SetMacroName(int macro, std::string name);
   bool IsMacroAssigned(int macro) const;
@@ -463,8 +475,30 @@ private:
   bool mLibraryScanning = false;
   bool mLibraryIndexed = false;
   bool mRescanOnStartup = true;
+  struct UndoEntry
+  {
+    nlohmann::json rig;
+    std::string name;
+    std::string directory;
+  };
+  static constexpr size_t kMaxUndoSteps = 24;
+  bool _IsUndoIgnoredParam(int paramIdx) const;
+  UndoEntry _CaptureUndoEntry() const;
+  void _PushUndoEntry(UndoEntry before);
+  void _RestoreUndoEntry(const UndoEntry& target);
+  void _UpdateUndoControls();
+  std::vector<UndoEntry> mUndoStack, mRedoStack;
+  bool mUndoRestoring = false;
+  int mUndoGestureDepth = 0;
+  std::optional<UndoEntry> mUndoGestureBefore;
+  bool mUndoGestureChanged = false;
+  int mUndoCoalesceParam = -1;
+  std::chrono::steady_clock::time_point mUndoCoalesceTime{};
+  std::optional<UndoEntry> mPreviewUndoBefore;
   bool mShowVisualizations = true;
   bool mShowMainMacros = true;
+  int mUiScalePercent = 100;
+  int mBrowserTextSize = 0;
   bool mPresetCrossfade = false;
   bool mLibraryDefaultSaveFailed = false;
   double mSampleRatePrepared = 48000.0;

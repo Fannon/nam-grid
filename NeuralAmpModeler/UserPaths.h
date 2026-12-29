@@ -110,4 +110,34 @@ inline std::filesystem::path LegacySettingsFile()
 #endif
   return local.empty() ? local : local / "nam-grid" / "library.json";
 }
+
+// Largest UI scale percentage (from {100, 110, 125, 150, 175, 200}) whose scaled window
+// fits comfortably inside the primary display work area. Never shrinks below 100%.
+inline int MaxFittingUiScalePercent(int baseWidth, int baseHeight)
+{
+#ifdef _WIN32
+  RECT work{};
+  if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0))
+  {
+    double dpiScale = 1.0;
+    if (HDC dc = GetDC(nullptr))
+    {
+      const int dpi = GetDeviceCaps(dc, LOGPIXELSX);
+      ReleaseDC(nullptr, dc);
+      if (dpi > 0) dpiScale = static_cast<double>(dpi) / 96.0;
+    }
+    const double availW = static_cast<double>(work.right - work.left) / dpiScale;
+    const double availH = static_cast<double>(work.bottom - work.top) / dpiScale;
+    int best = 100;
+    for (int pct : {100, 110, 125, 150, 175, 200})
+    {
+      const double s = static_cast<double>(pct) * 0.01;
+      if (baseWidth * s <= availW + 8. && baseHeight * s <= availH + 8.) best = pct;
+    }
+    return best;
+  }
+#endif
+  (void)baseWidth; (void)baseHeight;
+  return 200;
+}
 } // namespace user_paths

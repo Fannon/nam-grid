@@ -369,7 +369,7 @@ private:
   grid_modulation::Ring mLastRing;
 };
 // Small vector icons share the browser glyph's 16 px footprint and stroke weight.
-enum class Icon { None, Browse, Settings, Tuner, Modulation, New, Save, Folder, Close };
+enum class Icon { None, Browse, Settings, Tuner, Modulation, New, Save, Folder, Close, Undo, Redo };
 inline void DrawIcon(IGraphics& g, Icon icon, float x, float y, IColor ink)
 {
   const auto line = [&](float l, float t, float r, float b) { g.DrawLine(ink, x + l, y + t, x + r, y + b, nullptr, 1.3f); };
@@ -412,6 +412,14 @@ inline void DrawIcon(IGraphics& g, Icon icon, float x, float y, IColor ink)
     case Icon::Close:
       line(-4, -4, 4, 4); line(-4, 4, 4, -4);
       break;
+    case Icon::Undo:
+      line(-6, -2, 2, -2); line(2, -2, 6, 1); line(6, 1, 6, 5); line(6, 5, 1, 5);
+      line(-6, -2, -2, -6); line(-6, -2, -2, 2);
+      break;
+    case Icon::Redo:
+      line(6, -2, -2, -2); line(-2, -2, -6, 1); line(-6, 1, -6, 5); line(-6, 5, -1, 5);
+      line(6, -2, 2, -6); line(6, -2, 2, 2);
+      break;
     default: break;
   }
 }
@@ -436,6 +444,25 @@ inline void VisualizationBackground(IGraphics& g, const IRECT& bounds)
 {
   g.FillRoundRect(background, bounds, 3.f);
 }
+class DropBackground : public IPanelControl
+{
+public:
+  DropBackground(const IRECT& bounds, const IColor& color) : IPanelControl(bounds, color) { SetIgnoreMouse(false); }
+  void OnDrop(const char* str) override
+  {
+    if (!str || !*str) return;
+    const auto err = PLUG()->HandleFileDrop({str}, std::nullopt);
+    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop file", err.c_str());
+  }
+  void OnDropMultiple(const std::vector<const char*>& paths) override
+  {
+    std::vector<std::string> list;
+    list.reserve(paths.size());
+    for (const char* p : paths) if (p && *p) list.emplace_back(p);
+    const auto err = PLUG()->HandleFileDrop(list, std::nullopt);
+    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop files", err.c_str());
+  }
+};
 class EditorBackground : public IControl
 {
 public:
@@ -1005,15 +1032,31 @@ private:
 class Editor : public IContainerBase
 {
 public:
-  Editor(const IRECT& r, std::function<void(IGraphics&)> draw)
+  Editor(const IRECT& r, std::function<void(IGraphics&)> draw, std::optional<size_t> slot = std::nullopt)
   : IContainerBase(r)
   , mDraw(std::move(draw))
+  , mSlot(slot)
   {
   }
   void Draw(IGraphics& g) override { mDraw(g); }
+  void OnDrop(const char* str) override
+  {
+    if (!str || !*str) return;
+    const auto err = PLUG()->HandleFileDrop({str}, mSlot);
+    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop file", err.c_str());
+  }
+  void OnDropMultiple(const std::vector<const char*>& paths) override
+  {
+    std::vector<std::string> list;
+    list.reserve(paths.size());
+    for (const char* p : paths) if (p && *p) list.emplace_back(p);
+    const auto err = PLUG()->HandleFileDrop(list, mSlot);
+    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop files", err.c_str());
+  }
 
 private:
   std::function<void(IGraphics&)> mDraw;
+  std::optional<size_t> mSlot;
 };
 
 // The selected module's input and output levels, drawn in the visualization footer: RMS bar
@@ -1746,6 +1789,20 @@ public:
     if (sDrop.ui && sDrop.ui == GetUI()) sDrop = {};
     mLifetime.reset();
   }
+  void OnDrop(const char* str) override
+  {
+    if (!str || !*str) return;
+    const auto err = PLUG()->HandleFileDrop({str}, mSlot);
+    if (!err.empty() && GetUI()) grid_ui::ShowNotice(GetUI(), "Drop file", err.c_str());
+  }
+  void OnDropMultiple(const std::vector<const char*>& paths) override
+  {
+    std::vector<std::string> list;
+    list.reserve(paths.size());
+    for (const char* p : paths) if (p && *p) list.emplace_back(p);
+    const auto err = PLUG()->HandleFileDrop(list, mSlot);
+    if (!err.empty() && GetUI()) grid_ui::ShowNotice(GetUI(), "Drop files", err.c_str());
+  }
 
   void Draw(IGraphics& g) override
   {
@@ -2089,7 +2146,7 @@ public:
 
   void OnAttached() override
   {
-    mEditor = new grid_ui::Editor(IRECT(0, grid_layout::editorTop, grid_layout::visualizationRight, grid_layout::visualizationBottom), [this](IGraphics& g) { DrawEditor(g); });
+    mEditor = new grid_ui::Editor(IRECT(0, grid_layout::editorTop, grid_layout::visualizationRight, grid_layout::visualizationBottom), [this](IGraphics& g) { DrawEditor(g); }, mSlot);
     GetUI()->AttachControl(mEditor);
     mPlotHelp = new grid_ui::PlotHelp(IRECT(grid_layout::visualizationLeft + 12, grid_layout::plotTitleTop,
       grid_layout::visualizationRight - 12, grid_layout::plotFooterBottom));
@@ -4753,6 +4810,7 @@ public:
     g.DrawText(Text(13.f, muted), "RIG BEHAVIOUR · saved with the rig and scenes", IRECT(kLeft, 498, kRight, 522));
     g.DrawText(Text(13.f, muted), "Trails keeps bypassed echoes ringing. Keep dry level adds ambience without reducing the dry signal.",
                IRECT(kLeft, 572, kRight, 596));
+    g.DrawText(Text(13.f, muted), "DISPLAY · saved as a user preference", IRECT(kLeft, 600, kRight, 622));
     g.DrawText(Text(14.f), "NAM Grid " PLUG_VERSION_STR,
                IRECT(kLeft, kFooterTop - 4, 440, kFooterTop + 16));
     g.DrawText(Text(13.f, muted), "Free and open source",
@@ -4825,6 +4883,19 @@ public:
       PLUG()->SetParameterFromUI(id, PLUG()->GetParam(id)->Bool() ? 0. : 1.);
     }, "Keep dry level: OFF");
     AddChildControl(mKeepDry)->SetTooltip("Delays/reverbs only. Off: Mix crossfades dry to wet. On: dry stays at unity while Mix adds wet. At 50%: 100% dry + 50% wet. Leave off for wet-only parallel returns. Saved with this rig.");
+    mUiScale = new Button(IRECT(kLeft, 626, kLeft + 212, 658), [this](IControl*) {
+      const int cur = PLUG()->GetUiScalePercent();
+      const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT);
+      int next = nam_library::kUiScalePercents.front();
+      for (int pct : nam_library::kUiScalePercents)
+        if (pct > cur && pct <= maxPct) { next = pct; break; }
+      PLUG()->SetUiScalePercent(next);
+    }, "UI scale: 100%");
+    AddChildControl(mUiScale)->SetTooltip("Scale the plugin editor window (100% to 200%, clamped to fit your display). Saved as a user preference.");
+    mBrowserTextSize = new Button(IRECT(kLeft + 222, 626, kLeft + 466, 658), [this](IControl*) {
+      PLUG()->SetBrowserTextSize((PLUG()->GetBrowserTextSize() + 1) % 3);
+    }, "Browser text: Normal");
+    AddChildControl(mBrowserTextSize)->SetTooltip("Adjust row height and font size in the library browser list (Normal, Large, or Larger).");
     const auto link = [&](float left, float right, const char* label, const char* url, const char* help) {
       AddChildControl(new Button(IRECT(left, kFooterTop, right, kFooterTop + kFooterHeight),
         [url](IControl* control) { control->GetUI()->OpenURL(url); }, label))->SetTooltip(help);
@@ -4858,6 +4929,18 @@ public:
     const char* dry = PLUG()->GetParam(PerformanceParam(grid_performance::MixLaw))->Bool() ? "Keep dry level: ON" : "Keep dry level: OFF";
     if (mTrails && std::strcmp(mTrails->GetLabelStr(), trails) != 0) mTrails->SetLabelStr(trails);
     if (mKeepDry && std::strcmp(mKeepDry->GetLabelStr(), dry) != 0) mKeepDry->SetLabelStr(dry);
+    if (mUiScale)
+    {
+      char scaleBuf[32]{};
+      std::snprintf(scaleBuf, sizeof(scaleBuf), "UI scale: %d%%", PLUG()->GetUiScalePercent());
+      if (std::strcmp(mUiScale->GetLabelStr(), scaleBuf) != 0) mUiScale->SetLabelStr(scaleBuf);
+    }
+    if (mBrowserTextSize)
+    {
+      static constexpr const char* kSizes[3]{"Browser text: Normal", "Browser text: Large", "Browser text: Larger"};
+      const char* lbl = kSizes[std::clamp(PLUG()->GetBrowserTextSize(), 0, 2)];
+      if (std::strcmp(mBrowserTextSize->GetLabelStr(), lbl) != 0) mBrowserTextSize->SetLabelStr(lbl);
+    }
     for (int i = 0; i < 3; ++i)
     {
       const bool full = PLUG()->GetLibraryFolders(kKinds[i]).size() >= 32;
@@ -4946,6 +5029,8 @@ private:
   grid_ui::Button* mMainMacros = nullptr;
   grid_ui::Button* mTrails = nullptr;
   grid_ui::Button* mKeepDry = nullptr;
+  grid_ui::Button* mUiScale = nullptr;
+  grid_ui::Button* mBrowserTextSize = nullptr;
   std::shared_ptr<void> mLifetime = std::make_shared<int>(0);
 };
 

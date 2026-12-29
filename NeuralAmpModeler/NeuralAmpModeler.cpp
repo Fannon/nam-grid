@@ -191,6 +191,8 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
   mShowVisualizations = librarySettings.showVisualizations;
   mShowMainMacros = librarySettings.showMainMacros;
   mPresetCrossfade = librarySettings.presetCrossfade;
+  mUiScalePercent = nam_library::SnapUiScalePercent(librarySettings.uiScalePercent);
+  mBrowserTextSize = std::clamp(librarySettings.browserTextSize, 0, 2);
   mIrFolders = librarySettings.irFolders;
   mPresetFolders = librarySettings.presetFolders;
   mEmptyRig = _CurrentRig(); // A fresh instance is the empty grid New returns to.
@@ -218,7 +220,9 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
 #ifdef OS_IOS
     auto scaleFactor = GetScaleForScreen(PLUG_WIDTH, PLUG_HEIGHT) * 0.85f;
 #else
-    auto scaleFactor = 1.0f;
+    const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT);
+    const int effectivePct = std::min(mUiScalePercent, maxPct);
+    auto scaleFactor = static_cast<float>(effectivePct) * 0.01f;
 #endif
 
     return MakeGraphics(*this, PLUG_WIDTH, PLUG_HEIGHT, PLUG_FPS, scaleFactor);
@@ -238,7 +242,7 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
 #endif
     const auto b = ui->GetBounds();
     const auto compact = grid_ui::Style();
-    ui->AttachPanelBackground(COLOR_BLACK);
+    ui->AttachControl(new grid_ui::DropBackground(b, COLOR_BLACK));
     // The logo matches the header boxes' height, with equal left, top and bottom margins.
     ui->AttachControl(new grid_ui::Logo(IRECT(grid_layout::headerTop, grid_layout::headerTop, grid_layout::headerBottom, grid_layout::headerBottom)));
     ui->AttachControl(new ITextControl(IRECT(50, 8, 160, 48), PLUG_NAME, grid_ui::Text(28.f)));
@@ -255,6 +259,10 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
       if (!error.empty() && GetUI()) _ShowMessageBox(GetUI(), error.c_str(), "New rig", EMsgBoxType::kMB_OK);
     }, "New", grid_ui::Icon::New, true), kCtrlTagPresetNew)->SetTooltip("New rig: start an empty rig. Library folders and tuner settings stay.");
     ui->AttachControl(new NAMRigSaveControl(header(saveLeft, saveLeft + fileButtonWidth)), kCtrlTagPresetSave);
+    ui->AttachControl(new grid_ui::Button(header(undoLeft, undoLeft + fileButtonWidth), [this](IControl*) { Undo(); },
+      "Undo", grid_ui::Icon::Undo, true), kCtrlTagUndo)->SetTooltip("Undo last rig or parameter change (Ctrl/Cmd+Z).");
+    ui->AttachControl(new grid_ui::Button(header(redoLeft, redoLeft + fileButtonWidth), [this](IControl*) { Redo(); },
+      "Redo", grid_ui::Icon::Redo, true), kCtrlTagRedo)->SetTooltip("Redo last undone change (Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y).");
     ui->AttachControl(new grid_ui::Button(header(modulationLeft, modulationRight), [this](IControl* caller) {
       CloseSignalMonitor();
       caller->GetUI()->GetControlWithTag(kCtrlTagTuner)->Hide(true);
@@ -346,6 +354,16 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
       // Pages own the keyboard, including Delete/Backspace, even outside their child controls.
       if (!performance->IsHidden() || !tuner->IsHidden() || !settings->IsHidden() || mRoutingOpen || IsSignalMonitorOpen())
         return true;
+      if (!keyUp && key.C && !key.A && key.VK == 'Z')
+      {
+        if (key.S) Redo(); else Undo();
+        return true;
+      }
+      if (!keyUp && key.C && !key.A && !key.S && key.VK == 'Y')
+      {
+        Redo();
+        return true;
+      }
       if (!keyUp && !key.C && !key.A && !key.S && (key.VK == kVK_DELETE || key.VK == kVK_BACK))
       {
         if (GetSlotEffect(mSelectedSlot) != SlotEffect::NAM || !GetSlotPath(mSelectedSlot).empty())
@@ -356,6 +374,7 @@ NeuralAmpModeler::NeuralAmpModeler(const InstanceInfo& info)
     });
     ui->ForAllControlsFunc([](IControl* control) { control->SetDirty(false); });
     _UpdatePresetControls();
+    _UpdateUndoControls();
   };
 }
 
@@ -1027,6 +1046,9 @@ void NeuralAmpModeler::SetSlotEffect(size_t slot, SlotEffect effect, bool fromUI
   const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots || !IsValidSlotEffect(effect))
     return;
+  std::optional<UndoEntry> undoBefore;
+  if (fromUI && !mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+    undoBefore = _CaptureUndoEntry();
   try
   {
     SlotConfig config{effect};
@@ -1038,15 +1060,23 @@ void NeuralAmpModeler::SetSlotEffect(size_t slot, SlotEffect effect, bool fromUI
     SendControlMsgFromDelegate(kCtrlTagGridSlotBase + static_cast<int>(slot), kMsgTagLoadFailed);
     return;
   }
+  if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
   if (fromUI)
     _NotifyHostStateChanged();
 }
 
 std::string NeuralAmpModeler::LoadSlot(size_t slot, const char* path)
 {
+  const auto guard = _LockControls();
+  std::optional<UndoEntry> undoBefore;
+  if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+    undoBefore = _CaptureUndoEntry();
   const auto error = _StageSlot(slot, SlotEffect::NAM, path);
   if (error.empty())
+  {
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     _NotifyHostStateChanged();
+  }
   return error;
 }
 
@@ -1054,6 +1084,9 @@ std::string NeuralAmpModeler::LoadSlotIR(size_t slot, const char* path)
 {
   const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots) return "Invalid grid slot";
+  std::optional<UndoEntry> undoBefore;
+  if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+    undoBefore = _CaptureUndoEntry();
   const bool keepB = mSlotEffects[slot] == SlotEffect::CabinetIR && mSlotIR2Loaded[slot];
   const std::string pathB = keepB ? mSlotIR2Paths[slot].Get() : "";
   const std::string hashB = keepB ? mSlotIR2Hashes[slot] : "";
@@ -1069,6 +1102,7 @@ std::string NeuralAmpModeler::LoadSlotIR(size_t slot, const char* path)
       mSlotIR2Hashes[slot] = missingHashB;
       SendControlMsgFromDelegate(kCtrlTagGridSlotBase + static_cast<int>(slot), kMsgTagLoadedModel);
     }
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     _NotifyHostStateChanged();
   }
   return error;
@@ -1078,6 +1112,9 @@ std::string NeuralAmpModeler::LoadSlotIR2(size_t slot, const char* path)
 {
   const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots) return "Invalid grid slot";
+  std::optional<UndoEntry> undoBefore;
+  if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+    undoBefore = _CaptureUndoEntry();
   const bool keepA = mSlotEffects[slot] == SlotEffect::CabinetIR && mSlotIR1Loaded[slot];
   const std::string pathA = keepA ? mSlotPaths[slot].Get() : "";
   const std::string hashA = keepA ? mSlotHashes[slot] : "";
@@ -1093,6 +1130,7 @@ std::string NeuralAmpModeler::LoadSlotIR2(size_t slot, const char* path)
       mSlotHashes[slot] = missingHashA;
       SendControlMsgFromDelegate(kCtrlTagGridSlotBase + static_cast<int>(slot), kMsgTagLoadedModel);
     }
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     _NotifyHostStateChanged();
   }
   return error;
@@ -1126,6 +1164,7 @@ std::string NeuralAmpModeler::BeginSlotPreview(size_t slot)
       rollback.path.clear();
     mPreviewOriginal = std::make_unique<PreparedSlot>(PrepareSlot(std::move(rollback), mSampleRatePrepared, mMaxBlockPrepared));
     mPreviewOriginal->config = original;
+    mPreviewUndoBefore = mUndoRestoring ? std::nullopt : std::optional(_CaptureUndoEntry());
     mPreviewSlot = slot;
     mPreviewChoices.clear();
     SelectSlot(slot);
@@ -1197,6 +1236,7 @@ void NeuralAmpModeler::EndSlotPreview(bool accept)
   const auto guard = _LockControls();
   if (!mPreviewOriginal) return;
   auto original = std::move(mPreviewOriginal);
+  auto undoBefore = std::move(mPreviewUndoBefore);
   mPreviewChoices.clear();
   if (accept)
   {
@@ -1208,6 +1248,8 @@ void NeuralAmpModeler::EndSlotPreview(bool accept)
         SetParameterValue(indices[i], GetParam(indices[i])->GetNormalized());
         EndInformHostOfParamChange(indices[i]);
       }
+    if (undoBefore && !mUndoRestoring && _CurrentRig() != undoBefore->rig)
+      _PushUndoEntry(std::move(*undoBefore));
     _NotifyHostStateChanged();
   }
   else _CommitSlot(mPreviewSlot, std::move(*original), true, false);
@@ -1270,11 +1312,15 @@ std::string NeuralAmpModeler::EditSlot(size_t source, size_t destination, SlotEd
     };
     verify(source);
     if (mode == SlotEditMode::Swap) verify(destination);
+    std::optional<UndoEntry> undoBefore;
+    if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+      undoBefore = _CaptureUndoEntry();
     auto edit = PrepareSlotEdit(
       _GetSlotConfig(source), _GetSlotConfig(destination), mode, mSampleRatePrepared, mMaxBlockPrepared);
     _CommitSlot(destination, std::move(edit.destination), true);
     if (edit.source)
       _CommitSlot(source, std::move(*edit.source), true);
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     _NotifyHostStateChanged();
     return "";
   }
@@ -1286,9 +1332,15 @@ std::string NeuralAmpModeler::EditSlot(size_t source, size_t destination, SlotEd
 
 void NeuralAmpModeler::ClearSlot(size_t slot)
 {
+  const auto guard = _LockControls();
   if (slot < FixedNAMGrid::kSlots)
   {
+    std::optional<UndoEntry> undoBefore;
+    if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0
+        && (mSlotEffects[slot] != SlotEffect::NAM || mSlotPaths[slot].GetLength() > 0))
+      undoBefore = _CaptureUndoEntry();
     _ClearModel(slot);
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     _NotifyHostStateChanged();
   }
 }
@@ -1304,16 +1356,31 @@ SlotValues NeuralAmpModeler::GetSlotValues(size_t slot) const
 
 void NeuralAmpModeler::ApplyModulePreset(size_t slot, int preset)
 {
+  const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots) return;
   const auto presets = module_presets::For(GetSlotEffect(slot));
   if (preset >= 0 && preset < static_cast<int>(presets.size()))
+  {
+    std::optional<UndoEntry> undoBefore;
+    if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+      undoBefore = _CaptureUndoEntry();
+    const bool prevRestoring = mUndoRestoring;
+    mUndoRestoring = true;
     _ApplyModuleValues(slot, module_presets::Values(presets[preset]));
+    mUndoRestoring = prevRestoring;
+    if (undoBefore && _CurrentRig() != undoBefore->rig) _PushUndoEntry(std::move(*undoBefore));
+  }
 }
 
 void NeuralAmpModeler::ApplyUserModulePreset(size_t slot, const module_presets::UserPreset& preset)
 {
   const auto guard = _LockControls();
   if (slot >= FixedNAMGrid::kSlots) return;
+  std::optional<UndoEntry> undoBefore;
+  if (!mUndoRestoring && !mPreviewOriginal && mUndoGestureDepth == 0)
+    undoBefore = _CaptureUndoEntry();
+  const bool prevRestoring = mUndoRestoring;
+  mUndoRestoring = true;
   if (GetSlotEffect(slot) == SlotEffect::NoisePrint && preset.noiseProfile)
   {
     auto config = _GetSlotConfig(slot);
@@ -1326,6 +1393,8 @@ void NeuralAmpModeler::ApplyUserModulePreset(size_t slot, const module_presets::
     _NotifyHostStateChanged();
   }
   else _ApplyModuleValues(slot, preset.values);
+  mUndoRestoring = prevRestoring;
+  if (undoBefore && _CurrentRig() != undoBefore->rig) _PushUndoEntry(std::move(*undoBefore));
 }
 
 void NeuralAmpModeler::_ApplyModuleValues(size_t slot, std::span<const module_presets::Value> values)
@@ -1526,6 +1595,223 @@ void NeuralAmpModeler::SetShowMainMacros(bool enabled)
     if (auto* macros = ui->GetControlWithTag(kCtrlTagMainMacros)) macros->Hide(!enabled);
     ui->SetAllControlsDirty();
   }
+}
+int NeuralAmpModeler::GetUiScalePercent() const
+{
+  const auto guard = _LockControls();
+  return mUiScalePercent;
+}
+void NeuralAmpModeler::SetUiScalePercent(int percent)
+{
+  const auto guard = _LockControls();
+  const int snapped = nam_library::SnapUiScalePercent(percent);
+  const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT);
+  mUiScalePercent = std::min(snapped, maxPct);
+  auto settings = nam_library::ReadSettings(CaptureSettingsFile());
+  settings.uiScalePercent = mUiScalePercent;
+  mLibraryDefaultSaveFailed = !nam_library::WriteSettings(CaptureSettingsFile(), settings);
+  if (auto* ui = GetUI())
+  {
+    ui->Resize(PLUG_WIDTH, PLUG_HEIGHT, static_cast<float>(mUiScalePercent) * 0.01f, true);
+    ui->SetAllControlsDirty();
+  }
+}
+int NeuralAmpModeler::GetBrowserTextSize() const
+{
+  const auto guard = _LockControls();
+  return mBrowserTextSize;
+}
+void NeuralAmpModeler::SetBrowserTextSize(int size)
+{
+  const auto guard = _LockControls();
+  mBrowserTextSize = std::clamp(size, 0, 2);
+  auto settings = nam_library::ReadSettings(CaptureSettingsFile());
+  settings.browserTextSize = mBrowserTextSize;
+  mLibraryDefaultSaveFailed = !nam_library::WriteSettings(CaptureSettingsFile(), settings);
+  if (auto* ui = GetUI())
+    ui->SetAllControlsDirty();
+}
+
+bool NeuralAmpModeler::_IsUndoIgnoredParam(int paramIdx) const
+{
+  if (paramIdx == kTunerReference || paramIdx == kTunerMute || paramIdx == kTunerActive) return true;
+  for (size_t slot = 0; slot < FixedNAMGrid::kSlots; ++slot)
+  {
+    if (paramIdx == SlotUtilityParam(slot, uFreezeHold)
+        || paramIdx == SlotUtilityParam(slot, uShimmerFreeze)
+        || paramIdx == SlotUtilityParam(slot, uGranulatorFreeze)
+        || paramIdx == SlotUtilityParam(slot, uNoiseLearn))
+      return true;
+  }
+  return false;
+}
+
+NeuralAmpModeler::UndoEntry NeuralAmpModeler::_CaptureUndoEntry() const
+{
+  return {_CurrentRig(), mPresetName, mPresetDirectory};
+}
+
+void NeuralAmpModeler::_PushUndoEntry(UndoEntry before)
+{
+  if (mUndoRestoring) return;
+  if (mUndoStack.size() >= kMaxUndoSteps) mUndoStack.erase(mUndoStack.begin());
+  mUndoStack.push_back(std::move(before));
+  mRedoStack.clear();
+  _UpdateUndoControls();
+}
+
+void NeuralAmpModeler::_UpdateUndoControls()
+{
+  auto* ui = GetUI();
+  if (!ui) return;
+  if (auto* u = ui->GetControlWithTag(kCtrlTagUndo))
+  {
+    const bool dis = mUndoStack.empty();
+    if (u->IsDisabled() != dis) u->SetDisabled(dis);
+  }
+  if (auto* r = ui->GetControlWithTag(kCtrlTagRedo))
+  {
+    const bool dis = mRedoStack.empty();
+    if (r->IsDisabled() != dis) r->SetDisabled(dis);
+  }
+}
+
+void NeuralAmpModeler::_RestoreUndoEntry(const UndoEntry& target)
+{
+  const bool prevRestoring = mUndoRestoring;
+  mUndoRestoring = true;
+  mUndoCoalesceParam = -1;
+  try
+  {
+    const auto current = _CurrentRig();
+    static constexpr const char* kStructuralKeys[] = {
+      "SlotEffects", "SlotPaths", "SlotHashes", "SlotIR2Paths", "SlotIR2Hashes",
+      "SlotFullQuality", "SlotIRLength", "SlotNoiseProfiles", "PerformanceScenes",
+      "ActiveScene", "PresetName", "MacroNames"
+    };
+    bool structuralSame = (target.name == mPresetName && target.directory == mPresetDirectory);
+    for (const char* key : kStructuralKeys)
+    {
+      if (!structuralSame) break;
+      const auto a = current.find(key), b = target.rig.find(key);
+      if ((a == current.end()) != (b == target.rig.end()) || (a != current.end() && *a != *b))
+        structuralSame = false;
+    }
+    if (structuralSame)
+    {
+      // Fast param-only recall: updates only changed parameters with zero audio glitch or model reload.
+      for (int i = 0; i < kNumParams; ++i)
+      {
+        if (_IsUndoIgnoredParam(i)) continue;
+        const auto it = target.rig.find(GetParam(i)->GetName());
+        if (it == target.rig.end() || !it->is_number()) continue;
+        const double want = it->get<double>();
+        if (GetParam(i)->Value() == want) continue;
+        const double norm = GetParam(i)->ToNormalized(want);
+        BeginInformHostOfParamChange(i);
+        SetParameterValue(i, norm);
+        SendParameterValueFromDelegate(i, norm, true);
+        EndInformHostOfParamChange(i);
+      }
+      _SendAllParamValuesToUI();
+      _NotifyHostStateChanged();
+    }
+    else
+    {
+      _ApplyRig(target.rig, target.name, target.directory);
+    }
+  }
+  catch (...) {}
+  mUndoRestoring = prevRestoring;
+}
+
+bool NeuralAmpModeler::CanUndo() const
+{
+  const auto guard = _LockControls();
+  return !mUndoStack.empty();
+}
+
+bool NeuralAmpModeler::CanRedo() const
+{
+  const auto guard = _LockControls();
+  return !mRedoStack.empty();
+}
+
+void NeuralAmpModeler::Undo()
+{
+  const auto guard = _LockControls();
+  if (mPreviewOriginal) EndSlotPreview(false);
+  if (mUndoStack.empty()) return;
+  auto current = _CaptureUndoEntry();
+  auto target = std::move(mUndoStack.back());
+  mUndoStack.pop_back();
+  if (mRedoStack.size() >= kMaxUndoSteps) mRedoStack.erase(mRedoStack.begin());
+  mRedoStack.push_back(std::move(current));
+  _RestoreUndoEntry(target);
+  _UpdateUndoControls();
+}
+
+void NeuralAmpModeler::Redo()
+{
+  const auto guard = _LockControls();
+  if (mPreviewOriginal) EndSlotPreview(false);
+  if (mRedoStack.empty()) return;
+  auto current = _CaptureUndoEntry();
+  auto target = std::move(mRedoStack.back());
+  mRedoStack.pop_back();
+  if (mUndoStack.size() >= kMaxUndoSteps) mUndoStack.erase(mUndoStack.begin());
+  mUndoStack.push_back(std::move(current));
+  _RestoreUndoEntry(target);
+  _UpdateUndoControls();
+}
+
+std::string NeuralAmpModeler::HandleFileDrop(const std::vector<std::string>& paths, std::optional<size_t> targetSlot)
+{
+  const auto guard = _LockControls();
+  if (paths.empty()) return {};
+  _CancelSlotPreviewIfActive();
+  auto lowerExt = [](const std::filesystem::path& p) {
+    auto ext = nam_library::PathText(p.extension());
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext;
+  };
+  std::vector<std::filesystem::path> ngrids, nams, wavs;
+  for (const auto& raw : paths)
+  {
+    if (raw.empty()) continue;
+    const auto p = std::filesystem::u8path(raw);
+    const auto ext = lowerExt(p);
+    if (ext == ".ngrid") ngrids.push_back(p);
+    else if (ext == ".nam") nams.push_back(p);
+    else if (ext == ".wav") wavs.push_back(p);
+  }
+  if (!ngrids.empty())
+    return LoadRigPreset(ngrids.front());
+
+  const size_t slot = targetSlot && *targetSlot < FixedNAMGrid::kSlots ? *targetSlot : mSelectedSlot;
+  if (!nams.empty())
+  {
+    SelectSlot(slot);
+    return LoadSlot(slot, nam_library::PathText(nams.front()).c_str());
+  }
+  if (!wavs.empty())
+  {
+    SelectSlot(slot);
+    if (wavs.size() >= 2)
+    {
+      std::optional<UndoEntry> undoBefore;
+      if (!mUndoRestoring && mUndoGestureDepth == 0) undoBefore = _CaptureUndoEntry();
+      const bool prevRestoring = mUndoRestoring;
+      mUndoRestoring = true;
+      auto err = LoadSlotIR(slot, nam_library::PathText(wavs[0]).c_str());
+      if (err.empty()) err = LoadSlotIR2(slot, nam_library::PathText(wavs[1]).c_str());
+      mUndoRestoring = prevRestoring;
+      if (err.empty() && undoBefore) _PushUndoEntry(std::move(*undoBefore));
+      return err;
+    }
+    return LoadSlotIR(slot, nam_library::PathText(wavs.front()).c_str());
+  }
+  return "Drop .nam, .wav, or .ngrid files.";
 }
 void NeuralAmpModeler::SetRescanOnStartup(bool enabled)
 {
@@ -2072,7 +2358,10 @@ std::string NeuralAmpModeler::LoadRigPreset(const std::filesystem::path& path)
     auto rig = rig_preset::Read(path);
     const auto name = nam_library::PathText(path.stem());
     if (name.empty() || name.size() > 512) throw std::runtime_error("Preset filename is too long.");
+    std::optional<UndoEntry> undoBefore;
+    if (!mUndoRestoring && mUndoGestureDepth == 0) undoBefore = _CaptureUndoEntry();
     _ApplyRig(std::move(rig), name, nam_library::PathText(path.parent_path()));
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     return {};
   }
   catch (const std::exception& error) { return error.what(); }
@@ -2090,8 +2379,11 @@ std::string NeuralAmpModeler::NewRig()
   const auto guard = _LockControls();
   try
   {
+    std::optional<UndoEntry> undoBefore;
+    if (!mUndoRestoring && mUndoGestureDepth == 0) undoBefore = _CaptureUndoEntry();
     // Keep the preset folder so Save as and the arrows stay where the user works.
     _ApplyRig(mEmptyRig, "Untitled", mPresetDirectory);
+    if (undoBefore) _PushUndoEntry(std::move(*undoBefore));
     return {};
   }
   catch (const std::exception& error) { return error.what(); }
@@ -2399,6 +2691,15 @@ void NeuralAmpModeler::OnUIClose()
 void NeuralAmpModeler::BeginInformHostOfParamChangeFromUI(int paramIdx)
 {
   const auto guard = _LockControls();
+  if (!mUndoRestoring && !mPreviewOriginal && !_IsUndoIgnoredParam(paramIdx))
+  {
+    if (mUndoGestureDepth == 0)
+    {
+      mUndoGestureBefore = _CaptureUndoEntry();
+      mUndoGestureChanged = false;
+    }
+    ++mUndoGestureDepth;
+  }
   if (!mPreviewOriginal || SlotControlOwner(paramIdx) != static_cast<int>(mPreviewSlot))
     iplug::Plugin::BeginInformHostOfParamChangeFromUI(paramIdx);
 }
@@ -2406,6 +2707,22 @@ void NeuralAmpModeler::BeginInformHostOfParamChangeFromUI(int paramIdx)
 void NeuralAmpModeler::SendParameterValueFromUI(int paramIdx, double value)
 {
   const auto guard = _LockControls();
+  if (!mUndoRestoring && !mPreviewOriginal && !_IsUndoIgnoredParam(paramIdx)
+      && paramIdx >= 0 && paramIdx < NParams() && GetParam(paramIdx)->GetNormalized() != value)
+  {
+    if (mUndoGestureDepth > 0)
+      mUndoGestureChanged = true;
+    else
+    {
+      const auto now = std::chrono::steady_clock::now();
+      const bool coalesce = (paramIdx == mUndoCoalesceParam)
+        && std::chrono::duration_cast<std::chrono::milliseconds>(now - mUndoCoalesceTime).count() <= 600;
+      if (!coalesce)
+        _PushUndoEntry(_CaptureUndoEntry());
+      mUndoCoalesceParam = paramIdx;
+      mUndoCoalesceTime = now;
+    }
+  }
   if (!mPreviewOriginal || SlotControlOwner(paramIdx) != static_cast<int>(mPreviewSlot))
     iplug::Plugin::SendParameterValueFromUI(paramIdx, value);
   else
@@ -2419,6 +2736,17 @@ void NeuralAmpModeler::SendParameterValueFromUI(int paramIdx, double value)
 void NeuralAmpModeler::EndInformHostOfParamChangeFromUI(int paramIdx)
 {
   const auto guard = _LockControls();
+  if (!mUndoRestoring && mUndoGestureDepth > 0 && !_IsUndoIgnoredParam(paramIdx))
+  {
+    if (--mUndoGestureDepth == 0)
+    {
+      if (mUndoGestureChanged && mUndoGestureBefore)
+        _PushUndoEntry(std::move(*mUndoGestureBefore));
+      mUndoGestureBefore.reset();
+      mUndoGestureChanged = false;
+      mUndoCoalesceParam = -1;
+    }
+  }
   if (!mPreviewOriginal || SlotControlOwner(paramIdx) != static_cast<int>(mPreviewSlot))
     iplug::Plugin::EndInformHostOfParamChangeFromUI(paramIdx);
 }

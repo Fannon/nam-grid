@@ -557,6 +557,22 @@ int main(int argc, char** argv)
     }
     assert(PathText(std::filesystem::u8path("C:/Amps/Gr\xc3\xbcn/Cab.wAv").extension()) == ".wAv");
     assert(PathText(std::filesystem::u8path("foo.t\xc3\xa9st").extension()) == ".t\xc3\xa9st");
+    // Settings round-trip for UI scale & browser text size, plus backward-compatible defaults.
+    {
+      assert(SnapUiScalePercent(90) == 100 && SnapUiScalePercent(112) == 110 && SnapUiScalePercent(160) == 150 && SnapUiScalePercent(250) == 200);
+      const auto prefFile = favRoot / "display-settings.json";
+      Settings pref;
+      pref.uiScalePercent = 125;
+      pref.browserTextSize = 2;
+      assert(WriteSettings(prefFile, pref));
+      const auto loadedPref = ReadSettings(prefFile);
+      assert(loadedPref.uiScalePercent == 125 && loadedPref.browserTextSize == 2);
+
+      const auto legacyPrefFile = favRoot / "legacy-settings.json";
+      std::ofstream(legacyPrefFile) << R"({"RescanOnStartup":false,"ShowVisualizations":true})";
+      const auto loadedLegacy = ReadSettings(legacyPrefFile);
+      assert(loadedLegacy.uiScalePercent == 100 && loadedLegacy.browserTextSize == 0);
+    }
     std::filesystem::remove_all(favRoot);
   }
   std::cout << "Library scan, typed browser, ranked search, preset folders, metadata, selection and cancellation passed\n";

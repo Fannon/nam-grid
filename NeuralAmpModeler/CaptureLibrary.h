@@ -46,7 +46,18 @@ struct Settings
   // Whether each list was ever set; an explicitly emptied list stays empty.
   bool namChosen = false, irChosen = false, presetChosen = false;
   bool showMainMacros = true;
+  int uiScalePercent = 100; // One of {100, 110, 125, 150, 175, 200}.
+  int browserTextSize = 0;  // 0 = Normal, 1 = Large, 2 = Larger.
 };
+inline constexpr std::array<int, 6> kUiScalePercents{100, 110, 125, 150, 175, 200};
+inline int SnapUiScalePercent(int percent)
+{
+  int best = kUiScalePercents.front();
+  int bestDiff = std::abs(percent - best);
+  for (int v : kUiScalePercents)
+    if (std::abs(percent - v) < bestDiff) { best = v; bestDiff = std::abs(percent - v); }
+  return best;
+}
 Settings ReadSettings(const std::filesystem::path& settingsFile);
 struct UserSettings
 {

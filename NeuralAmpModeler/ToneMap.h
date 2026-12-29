@@ -29,8 +29,10 @@ namespace nam_library
 
 inline constexpr size_t kToneMapNoPoint = static_cast<size_t>(-1);
 inline constexpr size_t kToneMapBands = 8;
-inline constexpr int kToneMapCacheVersion = 2;
+inline constexpr int kToneMapCacheVersion = 3;
 inline constexpr size_t kMaxToneMapCacheEntries = 65536;
+inline constexpr double kNoToneValue = -1000.;
+inline bool HasToneValue(double v) { return std::isfinite(v) && v > -900.; }
 
 struct NamToneFeatures
 {
@@ -46,7 +48,9 @@ struct NamToneFeatures
   double tiltDb = 0.;        // trebleDb - midDb (Dark <-> Bright)
   double midScoopDb = 0.;    // midDb - 0.5 * (bassDb + trebleDb) (Scooped <-> Mid-forward)
   std::array<double, 3> thdLevels{-1., -1., -1.}; // THD % at -42, -30, -12 dBFS (<0 = unknown)
+  std::array<double, 3> fundGainDb{kNoToneValue, kNoToneValue, kNoToneValue}; // 1 kHz gain at -42, -30, -12 dBFS
   std::array<double, kToneMapBands> bands{};      // Mean-centered log-spaced bands (60 Hz..8 kHz)
+  std::vector<std::pair<double, double>> responseCurve; // Up to 24 (hz, gainDb) points for sidebar & slot plots
   bool hasTone = false;
   bool hasGain = false;
   bool hasMeasuredThd = false;
@@ -62,7 +66,13 @@ struct IrToneFeatures
   double decayMs = 0.;      // energy95Time in ms
   double logDecay = 0.;     // log10(clamp(decayMs, 1, 30000))
   double peakMs = 0.;       // peakTime in ms
+  double sampleRate = 48000.;
+  double duration = 0.;
+  bool stereo = false;
   std::array<double, kToneMapBands> bands{}; // Mean-centered log-spaced bands (60 Hz..10 kHz)
+  std::vector<std::pair<double, double>> responseL; // Up to 24 (hz, dB) points
+  std::vector<std::pair<double, double>> responseR; // Up to 24 (hz, dB) points if stereo
+  std::vector<std::pair<double, double>> decayCurve; // Up to 24 (seconds, dB) Schroeder decay points
   bool hasTone = false;
   bool hasDecay = false;
 };
@@ -168,6 +178,26 @@ inline bool IsSpaceIrCategory(const std::string& cat)
       || cat.find("cathedral") != std::string::npos || cat.find("church") != std::string::npos;
 }
 
+inline std::vector<std::pair<double, double>> DownsampleCurve(
+  const std::vector<CaptureProfilePoint>& curve, size_t maxPoints)
+{
+  std::vector<std::pair<double, double>> valid;
+  valid.reserve(curve.size());
+  for (const auto& p : curve)
+    if (p.gainDb && std::isfinite(*p.gainDb) && std::isfinite(p.input))
+      valid.emplace_back(p.input, std::clamp(*p.gainDb, -400., 400.));
+  if (valid.size() <= maxPoints || maxPoints < 2) return valid;
+  std::vector<std::pair<double, double>> out;
+  out.reserve(maxPoints);
+  const double step = static_cast<double>(valid.size() - 1) / static_cast<double>(maxPoints - 1);
+  for (size_t i = 0; i < maxPoints; ++i)
+  {
+    const size_t idx = std::min(valid.size() - 1, static_cast<size_t>(std::lround(static_cast<double>(i) * step)));
+    if (out.empty() || valid[idx].first > out.back().first) out.push_back(valid[idx]);
+  }
+  return out;
+}
+
 inline bool IsCabIrCategory(const std::string& cat)
 {
   return cat.find("cabinet") != std::string::npos || cat.find("cab") != std::string::npos
@@ -181,6 +211,7 @@ inline std::optional<NamToneFeatures> ExtractNamToneFeatures(const CaptureProfil
   const auto& curve = !profile.response[0].empty() ? profile.response[0] : profile.response[1];
   if (!curve.empty())
   {
+    f.responseCurve = detail::DownsampleCurve(curve, 24);
     const auto bass = detail::BandMeanDb(curve, 60., 250.);
     const auto mid = detail::BandMeanDb(curve, 400., 1500.);
     const auto treble = detail::BandMeanDb(curve, 2500., 8000.);
@@ -245,7 +276,10 @@ inline std::optional<NamToneFeatures> ExtractNamToneFeatures(const CaptureProfil
       }
       return best;
     };
-    const auto g42 = nearestGain(-42.), g12 = nearestGain(-12.);
+    const auto g42 = nearestGain(-42.), g30 = nearestGain(-30.), g12 = nearestGain(-12.);
+    if (g42) f.fundGainDb[0] = *g42;
+    if (g30) f.fundGainDb[1] = *g30;
+    if (g12) f.fundGainDb[2] = *g12;
     if (g42 && g12)
     {
       f.compressionDb = std::clamp(*g42 - *g12, -6., 60.);
@@ -297,6 +331,45 @@ inline std::optional<NamToneFeatures> ExtractNamToneFeatures(const CaptureProfil
   return f;
 }
 
+inline std::optional<CaptureProfile> BuildCaptureProfile(const NamToneFeatures& f)
+{
+  CaptureProfile profile;
+  if (f.responseCurve.size() >= 2)
+  {
+    profile.response[0].reserve(f.responseCurve.size());
+    for (const auto& [hz, db] : f.responseCurve)
+      profile.response[0].push_back({hz, db});
+  }
+  else if (f.hasTone)
+  {
+    const double logLo = std::log(60.), logHi = std::log(8000.);
+    profile.response[0].reserve(kToneMapBands);
+    for (size_t b = 0; b < kToneMapBands; ++b)
+    {
+      const double t = (static_cast<double>(b) + 0.5) / static_cast<double>(kToneMapBands);
+      profile.response[0].push_back({std::exp(logLo + t * (logHi - logLo)), f.bands[b]});
+    }
+  }
+  static constexpr std::array<double, 3> kLevels{-42., -30., -12.};
+  for (size_t i = 0; i < 3; ++i)
+  {
+    const bool hasThd = f.thdLevels[i] >= 0. && std::isfinite(f.thdLevels[i]);
+    const bool hasGain = HasToneValue(f.fundGainDb[i]);
+    if (hasGain) profile.gainSweep.push_back({kLevels[i], f.fundGainDb[i]});
+    if (hasThd || hasGain)
+    {
+      CaptureProfileSweepPoint sp;
+      sp.inputDbfs = kLevels[i];
+      if (hasGain) sp.fundamentalGainDb = f.fundGainDb[i];
+      if (hasThd) sp.thdPercent = f.thdLevels[i];
+      profile.characterSweep.push_back(sp);
+    }
+  }
+  if (profile.response[0].empty() && profile.gainSweep.empty() && profile.characterSweep.empty())
+    return std::nullopt;
+  return profile;
+}
+
 inline std::optional<IrToneFeatures> ExtractIrToneFeatures(const IRProfile& profile)
 {
   IrToneFeatures f;
@@ -340,6 +413,13 @@ inline std::optional<IrToneFeatures> ExtractIrToneFeatures(const IRProfile& prof
     f.hasTone = true;
   }
 
+  f.sampleRate = (std::isfinite(profile.rate) && profile.rate >= 8000. && profile.rate <= 384000.) ? profile.rate : 48000.;
+  f.duration = (std::isfinite(profile.duration) && profile.duration > 0.) ? profile.duration : 0.;
+  f.stereo = profile.stereo;
+  if (!profile.response[0].empty()) f.responseL = detail::DownsampleCurve(profile.response[0], 24);
+  if (profile.stereo && !profile.response[1].empty()) f.responseR = detail::DownsampleCurve(profile.response[1], 24);
+  if (!profile.decay.empty()) f.decayCurve = detail::DownsampleCurve(profile.decay, 24);
+
   const double e95 = profile.energy95Time > 0. ? profile.energy95Time : profile.duration;
   if (std::isfinite(e95) && e95 > 0.)
   {
@@ -351,6 +431,44 @@ inline std::optional<IrToneFeatures> ExtractIrToneFeatures(const IRProfile& prof
 
   if (!f.hasTone && !f.hasDecay) return std::nullopt;
   return f;
+}
+
+inline std::optional<IRProfile> BuildIrProfile(const IrToneFeatures& f)
+{
+  IRProfile profile;
+  profile.rate = (std::isfinite(f.sampleRate) && f.sampleRate >= 8000.) ? f.sampleRate : 48000.;
+  profile.duration = f.duration > 0. ? f.duration : std::max(0.001, f.decayMs * 0.001);
+  profile.sourceDuration = profile.duration;
+  profile.peakTime = std::max(0., f.peakMs * 0.001);
+  profile.energy95Time = std::max(0., f.decayMs * 0.001);
+  profile.stereo = f.stereo && !f.responseR.empty();
+  if (f.responseL.size() >= 2)
+  {
+    profile.response[0].reserve(f.responseL.size());
+    for (const auto& [hz, db] : f.responseL) profile.response[0].push_back({hz, db});
+  }
+  else if (f.hasTone)
+  {
+    const double logLo = std::log(60.), logHi = std::log(10000.);
+    profile.response[0].reserve(kToneMapBands);
+    for (size_t b = 0; b < kToneMapBands; ++b)
+    {
+      const double t = (static_cast<double>(b) + 0.5) / static_cast<double>(kToneMapBands);
+      profile.response[0].push_back({std::exp(logLo + t * (logHi - logLo)), f.bands[b]});
+    }
+  }
+  if (profile.stereo)
+  {
+    profile.response[1].reserve(f.responseR.size());
+    for (const auto& [hz, db] : f.responseR) profile.response[1].push_back({hz, db});
+  }
+  if (f.decayCurve.size() >= 2)
+  {
+    profile.decay.reserve(f.decayCurve.size());
+    for (const auto& [t, db] : f.decayCurve) profile.decay.push_back({t, db});
+  }
+  if (profile.response[0].empty() && profile.decay.empty()) return std::nullopt;
+  return profile;
 }
 
 // Persistent SHA-1 keyed tone feature cache stored in NAM Grid's cache directory.
@@ -396,6 +514,19 @@ inline ToneMapCache ReadToneMapCache(const std::filesystem::path& file)
       }
       return true;
     };
+    auto readCurve = [](const nlohmann::json& j, const char* k, double minX, double maxX,
+                        std::vector<std::pair<double, double>>& out) {
+      auto it = j.find(k);
+      if (it == j.end() || !it->is_array() || it->size() > 64) return;
+      out.reserve(it->size());
+      for (const auto& pt : *it)
+      {
+        if (!pt.is_array() || pt.size() != 2 || !pt[0].is_number() || !pt[1].is_number()) continue;
+        const double x = pt[0].get<double>(), y = pt[1].get<double>();
+        if (std::isfinite(x) && std::isfinite(y) && x >= minX && x <= maxX && std::abs(y) <= 400.)
+          out.emplace_back(x, y);
+      }
+    };
 
     if (auto nam = doc.find("NAM"); nam != doc.end() && nam->is_object())
     {
@@ -418,6 +549,10 @@ inline ToneMapCache ReadToneMapCache(const std::filesystem::path& file)
         if (auto tl = o.find("tl"); tl != o.end() && tl->is_array() && tl->size() == 3)
           for (size_t i = 0; i < 3; ++i)
             if ((*tl)[i].is_number() && std::isfinite((*tl)[i].get<double>())) f.thdLevels[i] = (*tl)[i].get<double>();
+        if (auto fg = o.find("fg"); fg != o.end() && fg->is_array() && fg->size() == 3)
+          for (size_t i = 0; i < 3; ++i)
+            if ((*fg)[i].is_number() && HasToneValue((*fg)[i].get<double>())) f.fundGainDb[i] = std::clamp((*fg)[i].get<double>(), -200., 200.);
+        readCurve(o, "rc", 1., 20000., f.responseCurve);
         f.hasTone = readBands(o, f.bands) && flag(o, "ht", false);
         f.hasGain = flag(o, "hg", false);
         f.hasMeasuredThd = flag(o, "hm", f.hasGain);
@@ -439,6 +574,12 @@ inline ToneMapCache ReadToneMapCache(const std::filesystem::path& file)
         f.decayMs = std::clamp(finite(o, "dm"), 0.5, 30000.);
         f.logDecay = std::log10(std::max(1., f.decayMs));
         f.peakMs = std::max(0., finite(o, "pm"));
+        f.sampleRate = std::clamp(finite(o, "sr", 48000.), 8000., 384000.);
+        f.duration = std::clamp(finite(o, "du", f.decayMs * 0.001), 0., 60.);
+        f.stereo = flag(o, "st", false);
+        readCurve(o, "rl", 1., 20000., f.responseL);
+        readCurve(o, "rr", 1., 20000., f.responseR);
+        readCurve(o, "dc", 0., 60., f.decayCurve);
         f.hasTone = readBands(o, f.bands) && flag(o, "ht", false);
         f.hasDecay = flag(o, "hd", false);
         if (f.hasTone || f.hasDecay) cache.ir.emplace(it.key(), f);
@@ -464,6 +605,12 @@ inline bool WriteToneMapCache(const std::filesystem::path& file, const ToneMapCa
     if (merged.ir.size() < kMaxToneMapCacheEntries || merged.ir.count(h)) merged.ir[h] = f;
 
   auto round2 = [](double v) { return std::round(v * 100.) * 0.01; };
+  auto roundCurve = [&](const std::vector<std::pair<double, double>>& pts, double xScale) {
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& [x, y] : pts)
+      arr.push_back({std::round(x * xScale) / xScale, round2(y)});
+    return arr;
+  };
   nlohmann::json namObj = nlohmann::json::object();
   size_t count = 0;
   for (const auto& [hash, f] : merged.nam)
@@ -471,17 +618,23 @@ inline bool WriteToneMapCache(const std::filesystem::path& file, const ToneMapCa
     if (hash.size() != 40 || count++ >= kMaxToneMapCacheEntries) continue;
     nlohmann::json bands = nlohmann::json::array();
     for (double b : f.bands) bands.push_back(round2(b));
-    namObj[hash] = {
+    nlohmann::json fg = nlohmann::json::array();
+    for (double g : f.fundGainDb)
+      fg.push_back(HasToneValue(g) ? nlohmann::json(round2(g)) : nlohmann::json(nullptr));
+    nlohmann::json entry = {
       {"g30", round2(f.gainThd30)}, {"g01", round2(f.gain01)},
       {"cd", round2(f.compressionDb)}, {"c01", round2(f.compression01)},
       {"pd", round2(f.pickDynamics)}, {"p01", round2(f.pick01)},
       {"ba", round2(f.bassDb)}, {"mi", round2(f.midDb)}, {"tr", round2(f.trebleDb)},
       {"ti", round2(f.tiltDb)}, {"ms", round2(f.midScoopDb)},
       {"tl", {round2(f.thdLevels[0]), round2(f.thdLevels[1]), round2(f.thdLevels[2])}},
+      {"fg", std::move(fg)},
       {"b", std::move(bands)},
       {"ht", f.hasTone}, {"hg", f.hasGain}, {"hm", f.hasMeasuredThd},
       {"hc", f.hasCompression}, {"hp", f.hasPick}
     };
+    if (!f.responseCurve.empty()) entry["rc"] = roundCurve(f.responseCurve, 10.);
+    namObj[hash] = std::move(entry);
   }
   nlohmann::json irObj = nlohmann::json::object();
   count = 0;
@@ -490,11 +643,17 @@ inline bool WriteToneMapCache(const std::filesystem::path& file, const ToneMapCa
     if (hash.size() != 40 || count++ >= kMaxToneMapCacheEntries) continue;
     nlohmann::json bands = nlohmann::json::array();
     for (double b : f.bands) bands.push_back(round2(b));
-    irObj[hash] = {
+    nlohmann::json entry = {
       {"bw", round2(f.bassWeightDb)}, {"ms", round2(f.midScoopDb)}, {"ti", round2(f.tiltDb)},
-      {"dm", round2(f.decayMs)}, {"pm", round2(f.peakMs)}, {"b", std::move(bands)},
+      {"dm", round2(f.decayMs)}, {"pm", round2(f.peakMs)},
+      {"sr", std::round(f.sampleRate)}, {"du", std::round(f.duration * 10000.) * 0.0001},
+      {"st", f.stereo}, {"b", std::move(bands)},
       {"ht", f.hasTone}, {"hd", f.hasDecay}
     };
+    if (!f.responseL.empty()) entry["rl"] = roundCurve(f.responseL, 10.);
+    if (!f.responseR.empty()) entry["rr"] = roundCurve(f.responseR, 10.);
+    if (!f.decayCurve.empty()) entry["dc"] = roundCurve(f.decayCurve, 10000.);
+    irObj[hash] = std::move(entry);
   }
   nlohmann::json doc = {
     {"Format", "nam-grid-tone-map-cache"},
@@ -1138,6 +1297,231 @@ private:
   std::array<std::vector<size_t>, kGridN * kGridN> mCells;
 };
 
+// Process-wide in-memory mirror of tone-map-cache.json so browser sidebar graphs,
+// sort-by-gain/length, row previews, and main editor slot plots share cached features
+// without re-parsing JSON on the UI thread.
+class SharedToneCache
+{
+public:
+  static SharedToneCache& Instance()
+  {
+    static SharedToneCache sInstance;
+    return sInstance;
+  }
+
+  void EnsureLoaded(const std::filesystem::path& file)
+  {
+    if (file.empty()) return;
+    {
+      std::lock_guard<std::mutex> lock(mMutex);
+      if (mLoaded && mLoadedFile == file) return;
+    }
+    auto disk = ReadToneMapCache(file);
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (!mLoaded || mLoadedFile != file)
+    {
+      for (auto& [h, f] : disk.nam) mCache.nam.emplace(h, std::move(f));
+      for (auto& [h, f] : disk.ir) mCache.ir.emplace(h, std::move(f));
+      mLoaded = true;
+      mLoadedFile = file;
+      mGeneration.fetch_add(1, std::memory_order_release);
+    }
+  }
+
+  void MergeFrom(const ToneMapCache& other)
+  {
+    std::lock_guard<std::mutex> lock(mMutex);
+    bool changed = false;
+    for (const auto& [h, f] : other.nam)
+      if (mCache.nam.size() < kMaxToneMapCacheEntries || mCache.nam.count(h)) { mCache.nam[h] = f; changed = true; }
+    for (const auto& [h, f] : other.ir)
+      if (mCache.ir.size() < kMaxToneMapCacheEntries || mCache.ir.count(h)) { mCache.ir[h] = f; changed = true; }
+    if (changed) mGeneration.fetch_add(1, std::memory_order_release);
+  }
+
+  void StoreNam(const std::string& hash, const std::string& pathKey, const NamToneFeatures& f)
+  {
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (hash.size() == 40) mCache.nam[hash] = f;
+    if (!pathKey.empty())
+    {
+      if (mNamByPath.size() >= 256 && !mNamByPath.count(pathKey)) mNamByPath.clear();
+      mNamByPath[pathKey] = f;
+    }
+    mGeneration.fetch_add(1, std::memory_order_release);
+  }
+
+  void StoreIr(const std::string& hash, const std::string& pathKey, const IrToneFeatures& f)
+  {
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (hash.size() == 40) mCache.ir[hash] = f;
+    if (!pathKey.empty())
+    {
+      if (mIrByPath.size() >= 256 && !mIrByPath.count(pathKey)) mIrByPath.clear();
+      mIrByPath[pathKey] = f;
+    }
+    mGeneration.fetch_add(1, std::memory_order_release);
+  }
+
+  std::optional<NamToneFeatures> LookupNam(const std::string& hash, const std::string& pathKey = {}) const
+  {
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (hash.size() == 40)
+      if (auto it = mCache.nam.find(hash); it != mCache.nam.end()) return it->second;
+    if (!pathKey.empty())
+      if (auto it = mNamByPath.find(pathKey); it != mNamByPath.end()) return it->second;
+    return std::nullopt;
+  }
+
+  std::optional<IrToneFeatures> LookupIr(const std::string& hash, const std::string& pathKey = {}) const
+  {
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (hash.size() == 40)
+      if (auto it = mCache.ir.find(hash); it != mCache.ir.end()) return it->second;
+    if (!pathKey.empty())
+      if (auto it = mIrByPath.find(pathKey); it != mIrByPath.end()) return it->second;
+    return std::nullopt;
+  }
+
+  uint64_t Generation() const { return mGeneration.load(std::memory_order_acquire); }
+
+private:
+  mutable std::mutex mMutex;
+  ToneMapCache mCache;
+  std::unordered_map<std::string, NamToneFeatures> mNamByPath;
+  std::unordered_map<std::string, IrToneFeatures> mIrByPath;
+  std::filesystem::path mLoadedFile;
+  bool mLoaded = false;
+  std::atomic<uint64_t> mGeneration{1};
+};
+
+// Lightweight background analyzer for a single selected NAM or IR file so sidebar & slot
+// graphs populate automatically even before a full Tone Map library scan has run.
+class SingleToneAnalyzer
+{
+public:
+  SingleToneAnalyzer() = default;
+  ~SingleToneAnalyzer()
+  {
+    {
+      std::lock_guard<std::mutex> lock(mMutex);
+      mStop = true;
+    }
+    mCv.notify_one();
+    if (mThread.joinable()) mThread.join();
+  }
+  SingleToneAnalyzer(const SingleToneAnalyzer&) = delete;
+  SingleToneAnalyzer& operator=(const SingleToneAnalyzer&) = delete;
+
+  void Configure(std::filesystem::path cacheFile, NamAnalyzerFn namFn, IrAnalyzerFn irFn)
+  {
+    std::lock_guard<std::mutex> lock(mMutex);
+    mCacheFile = std::move(cacheFile);
+    mNamFn = std::move(namFn);
+    mIrFn = std::move(irFn);
+  }
+
+  void Request(const std::filesystem::path& path, const std::string& hash, FileKind kind)
+  {
+    if (path.empty() || (kind != FileKind::NAM && kind != FileKind::IR)) return;
+    const std::string key = PathText(path);
+    {
+      std::lock_guard<std::mutex> lock(mMutex);
+      if (mFailedKeys.count(key)) return;
+      if (mPendingKey == key && mPendingKind == kind) return;
+      mPendingPath = path;
+      mPendingKey = key;
+      mPendingHash = hash;
+      mPendingKind = kind;
+      ++mRequestId;
+      if (!mThread.joinable()) mThread = std::thread([this] { Run(); });
+    }
+    mCv.notify_one();
+  }
+
+private:
+  void Run()
+  {
+    uint64_t handled = 0;
+    for (;;)
+    {
+      std::filesystem::path path, cacheFile;
+      std::string key, hash;
+      FileKind kind = FileKind::NAM;
+      NamAnalyzerFn namFn;
+      IrAnalyzerFn irFn;
+      {
+        std::unique_lock<std::mutex> lock(mMutex);
+        mCv.wait(lock, [&] { return mStop || mRequestId != handled; });
+        if (mStop) return;
+        handled = mRequestId;
+        path = mPendingPath;
+        key = mPendingKey;
+        hash = mPendingHash;
+        kind = mPendingKind;
+        cacheFile = mCacheFile;
+        namFn = mNamFn;
+        irFn = mIrFn;
+      }
+      try
+      {
+        if (kind == FileKind::NAM && namFn)
+        {
+          if (const auto feat = namFn(path))
+          {
+            SharedToneCache::Instance().StoreNam(hash, key, *feat);
+            if (hash.size() == 40 && !cacheFile.empty())
+            {
+              ToneMapCache delta;
+              delta.nam[hash] = *feat;
+              WriteToneMapCache(cacheFile, delta);
+            }
+          }
+          else
+          {
+            std::lock_guard<std::mutex> lock(mMutex);
+            if (mFailedKeys.size() > 512) mFailedKeys.clear();
+            mFailedKeys.insert(key);
+          }
+        }
+        else if (kind == FileKind::IR && irFn)
+        {
+          if (const auto feat = irFn(path))
+          {
+            SharedToneCache::Instance().StoreIr(hash, key, *feat);
+            if (hash.size() == 40 && !cacheFile.empty())
+            {
+              ToneMapCache delta;
+              delta.ir[hash] = *feat;
+              WriteToneMapCache(cacheFile, delta);
+            }
+          }
+          else
+          {
+            std::lock_guard<std::mutex> lock(mMutex);
+            if (mFailedKeys.size() > 512) mFailedKeys.clear();
+            mFailedKeys.insert(key);
+          }
+        }
+      }
+      catch (...) {}
+    }
+  }
+
+  std::mutex mMutex;
+  std::condition_variable mCv;
+  std::thread mThread;
+  std::filesystem::path mCacheFile;
+  NamAnalyzerFn mNamFn;
+  IrAnalyzerFn mIrFn;
+  std::filesystem::path mPendingPath;
+  std::string mPendingKey, mPendingHash;
+  FileKind mPendingKind = FileKind::NAM;
+  uint64_t mRequestId = 0;
+  bool mStop = false;
+  std::unordered_set<std::string> mFailedKeys;
+};
+
 // Cancelable background sidecar + in-plugin audio analyzer worker with persistent cache.
 class ToneMapWorker
 {
@@ -1245,6 +1629,7 @@ private:
         {
           mCache = ReadToneMapCache(cacheFile);
           mCacheLoaded = true;
+          SharedToneCache::Instance().MergeFrom(mCache);
         }
 
         bool dirty = false;
@@ -1269,8 +1654,11 @@ private:
                                &dirty, &mCancelCurrent, &mProgressDone, &mProgressTotal);
           if (built) std::const_pointer_cast<ToneMapSnapshot>(built)->sourceLibrary = lib;
         }
-        if (dirty && !cacheFile.empty())
-          WriteToneMapCache(cacheFile, mCache);
+        if (dirty)
+        {
+          SharedToneCache::Instance().MergeFrom(mCache);
+          if (!cacheFile.empty()) WriteToneMapCache(cacheFile, mCache);
+        }
 
         std::lock_guard<std::mutex> lock(mMutex);
         if (id == mPendingId)

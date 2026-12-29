@@ -205,13 +205,27 @@ inline std::optional<IrToneFeatures> AnalyzeIrFast(const std::filesystem::path& 
   }
   if (!(totalEnergy > 0.) || !(peak > 0.)) return std::nullopt;
 
-  // Compute energy95Time from the end for numerical precision.
+  // Compute energy95Time and a compact 24-point Schroeder energy decay curve in one O(N) reverse pass.
+  constexpr size_t kDecayPoints = 24;
+  std::array<size_t, kDecayPoints> decayFrames{};
+  for (size_t p = 0; p < kDecayPoints; ++p)
+    decayFrames[p] = (count > 1)
+      ? std::min(count - 1, static_cast<size_t>(std::lround(static_cast<double>(p) * static_cast<double>(count - 1) / static_cast<double>(kDecayPoints - 1))))
+      : size_t{0};
+  std::array<double, kDecayPoints> decayTail{};
   size_t energy95Frame = count;
   double remaining = 0.;
+  int nextDecay = static_cast<int>(kDecayPoints) - 1;
   for (size_t i = count; i > 0; --i)
   {
-    remaining += energyAt(i - 1);
-    if (remaining <= 0.05 * totalEnergy) energy95Frame = i - 1;
+    const size_t frame = i - 1;
+    remaining += energyAt(frame);
+    if (remaining <= 0.05 * totalEnergy) energy95Frame = frame;
+    while (nextDecay >= 0 && frame == decayFrames[static_cast<size_t>(nextDecay)])
+    {
+      decayTail[static_cast<size_t>(nextDecay)] = remaining;
+      --nextDecay;
+    }
   }
 
   // Align the capped 65536-sample FFT window to the IR's onset (0.1% cumulative energy)
@@ -252,6 +266,14 @@ inline std::optional<IrToneFeatures> AnalyzeIrFast(const std::filesystem::path& 
   prof.peakTime = static_cast<double>(peakFrame) / rate;
   prof.energy95Time = static_cast<double>(energy95Frame) / rate;
   prof.stereo = stereo;
+  prof.decay.reserve(kDecayPoints);
+  for (size_t p = 0; p < kDecayPoints; ++p)
+  {
+    const double t = static_cast<double>(decayFrames[p]) / rate;
+    const double db = std::max(-60., 10. * std::log10(std::max(1e-12, decayTail[p] / totalEnergy)));
+    if (prof.decay.empty() || t > prof.decay.back().input)
+      prof.decay.push_back({t, db});
+  }
 
   double refPower = 0.;
   std::array<std::vector<double>, 2> spectra;
@@ -287,6 +309,22 @@ inline std::optional<IrToneFeatures> AnalyzeIrFast(const std::filesystem::path& 
     }
   }
   return ExtractIrToneFeatures(prof);
+}
+
+inline SingleToneAnalyzer& SharedSingleToneAnalyzer(const std::filesystem::path& cacheFile)
+{
+  static SingleToneAnalyzer sAnalyzer;
+  static std::mutex sInitMutex;
+  static std::filesystem::path sConfiguredFile;
+  static bool sConfigured = false;
+  std::lock_guard<std::mutex> lock(sInitMutex);
+  if (!sConfigured || sConfiguredFile != cacheFile)
+  {
+    sAnalyzer.Configure(cacheFile, AnalyzeNamFast, AnalyzeIrFast);
+    sConfiguredFile = cacheFile;
+    sConfigured = true;
+  }
+  return sAnalyzer;
 }
 
 } // namespace nam_library

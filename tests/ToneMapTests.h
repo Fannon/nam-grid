@@ -277,6 +277,40 @@ inline void TestToneMap(const std::filesystem::path& root)
   assert(std::filesystem::is_regular_file(workerCache));
   assert(ReadToneMapCache(workerCache).nam.size() == 3); // 3 unique hashes across 4 NAM entries.
 
+  // 9. Compact curve round-trip + BuildCaptureProfile / BuildIrProfile + SharedToneCache.
+  {
+    assert(!fDarkMetal->responseCurve.empty());
+    assert(HasToneValue(fDarkMetal->fundGainDb[0]) && HasToneValue(fDarkMetal->fundGainDb[2]));
+    const auto builtNam = BuildCaptureProfile(*fDarkMetal);
+    assert(builtNam && builtNam->response[0].size() >= 6 && builtNam->gainSweep.size() == 3);
+    const auto builtChar = DeriveCharacter(*builtNam);
+    assert(builtChar && builtChar->thdPercent[1] && *builtChar->thdPercent[1] > 40.);
+
+    IRProfile stereoIr = makeIrProfile(-2., 0., +3., 0.12, true);
+    stereoIr.decay = {{0.0, 0.0}, {0.06, -10.0}, {0.12, -25.0}, {0.24, -50.0}};
+    const auto fStereo = ExtractIrToneFeatures(stereoIr);
+    assert(fStereo && fStereo->stereo && !fStereo->responseL.empty() && !fStereo->responseR.empty() && fStereo->decayCurve.size() == 4);
+    const auto builtIr = BuildIrProfile(*fStereo);
+    assert(builtIr && builtIr->stereo && !builtIr->response[0].empty() && !builtIr->response[1].empty() && builtIr->decay.size() == 4);
+
+    const auto curveCacheFile = tmDir / "curve-cache.json";
+    ToneMapCache c3;
+    const std::string hNam(40, '7'), hIr(40, '8');
+    c3.nam[hNam] = *fDarkMetal;
+    c3.ir[hIr] = *fStereo;
+    assert(WriteToneMapCache(curveCacheFile, c3));
+    const auto loaded3 = ReadToneMapCache(curveCacheFile);
+    assert(loaded3.nam.count(hNam) && loaded3.nam.at(hNam).responseCurve.size() == fDarkMetal->responseCurve.size());
+    assert(HasToneValue(loaded3.nam.at(hNam).fundGainDb[0]) && HasToneValue(loaded3.nam.at(hNam).fundGainDb[2]));
+    assert(loaded3.ir.count(hIr) && loaded3.ir.at(hIr).stereo && loaded3.ir.at(hIr).decayCurve.size() == 4);
+
+    const uint64_t g0 = SharedToneCache::Instance().Generation();
+    SharedToneCache::Instance().StoreNam(hNam, "/tmp/test.nam", *fDarkMetal);
+    assert(SharedToneCache::Instance().Generation() > g0);
+    assert(SharedToneCache::Instance().LookupNam(hNam).has_value());
+    assert(SharedToneCache::Instance().LookupNam("", "/tmp/test.nam").has_value());
+  }
+
   std::filesystem::remove_all(tmDir);
   std::cout << "Tone map feature extraction, cache, projection, Find Similar, grid and worker passed\n";
 }

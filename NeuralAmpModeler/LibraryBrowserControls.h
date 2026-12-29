@@ -120,6 +120,50 @@ private:
   std::function<void(bool)> mOnSelect;
 };
 
+// Dropdown menu button for browser sort modes (Relevance, Name, Gain, Length).
+class NAMBrowserSortMenu : public IControl
+{
+public:
+  NAMBrowserSortMenu(const IRECT& r, std::function<void(IPopupMenu&)> populate,
+                     std::function<void(int)> onChoose, const char* label)
+  : IControl(r), mPopulate(std::move(populate)), mOnChoose(std::move(onChoose)), mLabel(label ? label : "")
+  {}
+  void SetLabelStr(const char* label)
+  {
+    const std::string next = label ? label : "";
+    if (mLabel == next) return;
+    mLabel = next;
+    SetDirty(false);
+  }
+  void Draw(IGraphics& g) override
+  {
+    using namespace grid_ui;
+    g.FillRoundRect(surface, mRECT, 3.f);
+    g.DrawRoundRect(mMouseIsOver && !IsDisabled() ? muted : border, mRECT, 3.f);
+    FittedText(g, Text(13.5f, IsDisabled() ? muted : text, EAlign::Center), mLabel,
+               IRECT(mRECT.L + 6.f, mRECT.T, mRECT.R - 20.f, mRECT.B));
+    g.DrawLine(muted, mRECT.R - 14.f, mRECT.MH() - 2.f, mRECT.R - 10.f, mRECT.MH() + 2.f);
+    g.DrawLine(muted, mRECT.R - 10.f, mRECT.MH() + 2.f, mRECT.R - 6.f, mRECT.MH() - 2.f);
+  }
+  void OnMouseDown(float, float, const IMouseMod& mod) override
+  {
+    if (!mod.L || IsDisabled() || !GetUI()) return;
+    mMenu.Clear();
+    if (mPopulate) mPopulate(mMenu);
+    if (mMenu.NItems() > 0) GetUI()->CreatePopupMenu(*this, mMenu, mRECT);
+  }
+  void OnPopupMenuSelection(IPopupMenu* menu, int) override
+  {
+    if (const auto* item = menu ? menu->GetChosenItem() : nullptr)
+      if (mOnChoose) mOnChoose(item->GetTag());
+  }
+private:
+  std::function<void(IPopupMenu&)> mPopulate;
+  std::function<void(int)> mOnChoose;
+  std::string mLabel;
+  IPopupMenu mMenu;
+};
+
 // Use iPlug's existing editor for Unicode entry, selection, clipboard and undo.
 // Read its public text view while editing so filtering does not wait for Enter.
 class NAMBrowserSearchControl : public IEditableTextControl
@@ -303,12 +347,16 @@ public:
     }, [this] { Hide(true); });
     AddChildControl(mSearch);
     mSearch->SetTooltip("Match names, paths, metadata and inferred filename tags. Use quoted phrases, -exclude, maker:vox, creator:amalgam, eq:balanced, gain:clean or speaker:celestion. Ctrl/Cmd+F focuses search; the cross clears it.");
-    mSort = new Button(IRECT(kListR - 132, kPanelTop + 2, kListR - 10, kListTop - 2), [this](IControl*) {
-      mRelevance = !mRelevance; Rebuild();
-    }, "Sort: relevance");
-    mSort->SetTooltip("Relevance ranks exact and leading filename matches first; Name sorts alphabetically.");
+    mSort = new NAMBrowserSortMenu(IRECT(kListR - 146, kPanelTop + 2, kListR - 10, kListTop - 2),
+      [this](IPopupMenu& menu) { PopulateSortMenu(menu); },
+      [this](int tag) {
+        View().sort = static_cast<SortMode>(tag);
+        View().scroll = 0;
+        Rebuild();
+      }, "Sort: relevance");
+    mSort->SetTooltip("Sort results by relevance, name, gain (NAM captures), or decay length (IR files).");
     AddChildControl(mSort);
-    mMapRescan = new Button(IRECT(kListR - 132, kPanelTop + 2, kListR - 10, kListTop - 2), [this](IControl*) {
+    mMapRescan = new Button(IRECT(kListR - 146, kPanelTop + 2, kListR - 10, kListTop - 2), [this](IControl*) {
       if (mToneMapWorker.Running())
       {
         mToneMapWorker.CancelActive();
@@ -319,12 +367,12 @@ public:
     }, "Analyze");
     mMapRescan->SetTooltip("Analyze unprofiled captures or IRs in the background for the 2D Tone Map. Results are cached on disk.");
     AddChildControl(mMapRescan);
-    mStarred = new NAMBrowserStarFilter(IRECT(kListR - 238, kPanelTop + 2, kListR - 140, kListTop - 2), [this](IControl*) {
+    mStarred = new NAMBrowserStarFilter(IRECT(kListR - 248, kPanelTop + 2, kListR - 154, kListTop - 2), [this](IControl*) {
       View().starred = !View().starred; View().scroll = 0; Rebuild();
     }, "Starred");
     mStarred->SetTooltip("Show only starred results. Search and folders still apply; the browser opens showing everything.");
     AddChildControl(mStarred);
-    mViewGroup = new NAMBrowserViewGroup(IRECT(kListR - 332, kPanelTop + 2, kListR - 246, kListTop - 2), [this](bool map) {
+    mViewGroup = new NAMBrowserViewGroup(IRECT(kListR - 342, kPanelTop + 2, kListR - 256, kListTop - 2), [this](bool map) {
       SetMapMode(map);
     });
     mViewGroup->SetTooltip("Switch between the folder/file list and the 2D Tone Map.");
@@ -449,7 +497,13 @@ public:
     IContainerBase::Hide(hide);
     // This composite page and the live text editor share a single redraw region.
     if (GetUI()) GetUI()->SetStrictDrawing(!hide);
-    if (!hide) { mDetailsCacheValid = false; Layout(); }
+    if (!hide)
+    {
+      nam_library::SharedToneCache::Instance().EnsureLoaded(user_paths::ToneMapCacheFile());
+      mLastToneCacheGen = nam_library::SharedToneCache::Instance().Generation();
+      mDetailsCacheValid = false;
+      Layout();
+    }
     if (GetUI()) GetUI()->SetAllControlsDirty();
   }
   bool IsDirty() override
@@ -462,7 +516,18 @@ public:
       const auto snapshot = PLUG()->GetCaptureLibrary();
       const auto roots = Roots();
       if (snapshot != mScanLibrary || roots != mRoots) Rebuild();
-      if (MapMode()) PollToneMap();
+      if (MapMode() || mToneMapWorker.Running()) PollToneMap();
+      const uint64_t cacheGen = nam_library::SharedToneCache::Instance().Generation();
+      if (cacheGen != mLastToneCacheGen)
+      {
+        mLastToneCacheGen = cacheGen;
+        ++mDetailsCacheGeneration;
+        const auto s = EffectiveSort();
+        if (s == SortMode::GainAsc || s == SortMode::GainDesc || s == SortMode::LengthAsc || s == SortMode::LengthDesc)
+          Rebuild();
+        else
+          SetDirty(false);
+      }
       if (mPreview)
       {
         if (mMapPendingAudition)
@@ -539,8 +604,10 @@ public:
                           : mKind == nam_library::FileKind::RigPreset ? "PRESET FOLDERS"
                           : mKind == nam_library::FileKind::IR ? "IR FOLDERS" : "NAM FOLDERS";
       g.DrawText(Text(13.f, muted), folders, IRECT(kFolderTextL, kPanelTop, kFolderR - 10.f, kListTop));
-      const auto count = std::to_string(mResults.size()) + (mResults.size() == 1 ? " RESULT" : " RESULTS");
-      const float countRight = SupportsMap() ? kListR - 340.f : kListR - 246.f;
+      std::string count = std::to_string(mResults.size()) + (mResults.size() == 1 ? " RESULT" : " RESULTS");
+      if (mToneMapWorker.Running() && mToneMapWorker.ProgressTotal() > 0)
+        count += " · ANALYZING " + std::to_string(mToneMapWorker.ProgressDone()) + "/" + std::to_string(mToneMapWorker.ProgressTotal());
+      const float countRight = SupportsMap() ? kListR - 350.f : kListR - 256.f;
       g.DrawText(Text(13.f, muted), PLUG()->IsLibraryScanning() ? "SCANNING..." : count.c_str(), IRECT(kListL + 12.f, kPanelTop, countRight, kListTop));
       if (HasSources()) g.DrawLine(border.WithOpacity(.6f), kFolderTextL, FolderBottom() + 2, kFolderR - 12.f, FolderBottom() + 2);
       for (int row = 0; row < FolderRows() && View().folderScroll + row < mFolders.size(); ++row)
@@ -895,8 +962,49 @@ private:
       }
     }
   }
-  struct State { std::string query, selected; std::filesystem::path folder; int scroll = 0, folderScroll = 0; bool starred = false; };
+  enum class SortMode { Relevance, Name, GainAsc, GainDesc, LengthAsc, LengthDesc };
+  struct State { std::string query, selected; std::filesystem::path folder; int scroll = 0, folderScroll = 0; bool starred = false; SortMode sort = SortMode::Relevance; };
   State& View() { return mViews[static_cast<int>(mKind)]; }
+  SortMode EffectiveSort() const
+  {
+    const auto s = mViews[static_cast<int>(mKind)].sort;
+    if ((s == SortMode::GainAsc || s == SortMode::GainDesc) && mKind != nam_library::FileKind::NAM) return SortMode::Relevance;
+    if ((s == SortMode::LengthAsc || s == SortMode::LengthDesc) && mKind != nam_library::FileKind::IR) return SortMode::Relevance;
+    return s;
+  }
+  static const char* SortLabel(SortMode mode)
+  {
+    switch (mode)
+    {
+      case SortMode::Name: return "Sort: name";
+      case SortMode::GainAsc: return "Sort: gain (low)";
+      case SortMode::GainDesc: return "Sort: gain (high)";
+      case SortMode::LengthAsc: return "Sort: short first";
+      case SortMode::LengthDesc: return "Sort: long first";
+      default: return "Sort: relevance";
+    }
+  }
+  void PopulateSortMenu(IPopupMenu& menu) const
+  {
+    const auto cur = EffectiveSort();
+    auto add = [&](const char* title, SortMode mode) {
+      menu.AddItem(new IPopupMenu::Item(title, cur == mode ? IPopupMenu::Item::kChecked : 0, static_cast<int>(mode)));
+    };
+    add("Relevance", SortMode::Relevance);
+    add("Name", SortMode::Name);
+    if (mKind == nam_library::FileKind::NAM)
+    {
+      menu.AddSeparator();
+      add("Gain: clean to high", SortMode::GainAsc);
+      add("Gain: high to clean", SortMode::GainDesc);
+    }
+    else if (mKind == nam_library::FileKind::IR)
+    {
+      menu.AddSeparator();
+      add("Length: short to long", SortMode::LengthAsc);
+      add("Length: long to short", SortMode::LengthDesc);
+    }
+  }
   std::vector<std::string> ConfiguredRoots()
   {
     return PLUG()->GetLibraryFolders(mKind);
@@ -1024,11 +1132,68 @@ private:
     if (std::none_of(mFolders.begin(), mFolders.end(), [this](const auto& f) {
       return nam_library::SamePath(f.path, View().folder);
     })) { View().folder.clear(); }
-    mResults = nam_library::Browse(*mLibrary, mKind, View().query, View().folder, -1, mRelevance);
+    const auto sortMode = EffectiveSort();
+    mResults = nam_library::Browse(*mLibrary, mKind, View().query, View().folder, -1, sortMode != SortMode::Name);
     // A star cleared under the filter keeps its row until the next rebuild, so it can be cycled on.
     mFavoritesFolder = PLUG()->GetFavoritesFolder();
     if (View().starred)
       mResults = nam_library::KeepStarred(*mLibrary, std::move(mResults), PLUG()->GetLibraryStars(), mFavoritesFolder);
+    if ((sortMode == SortMode::GainAsc || sortMode == SortMode::GainDesc) && mKind == nam_library::FileKind::NAM)
+    {
+      auto& cache = nam_library::SharedToneCache::Instance();
+      cache.EnsureLoaded(user_paths::ToneMapCacheFile());
+      std::unordered_map<size_t, double> metrics;
+      metrics.reserve(mResults.size());
+      bool anyMissing = false;
+      for (size_t idx : mResults)
+      {
+        const auto& c = mLibrary->captures[idx];
+        auto feat = cache.LookupNam(c.hash, nam_library::PathText(c.path));
+        if (!feat)
+          if (const auto* pt = FindToneMapPointForPath(c.path)) feat = pt->nam;
+        if (feat && feat->hasGain)
+          metrics.emplace(idx, feat->hasMeasuredThd ? feat->gainThd30 : (feat->gain01 * 100.));
+        else
+          anyMissing = true;
+      }
+      const bool asc = sortMode == SortMode::GainAsc;
+      std::stable_sort(mResults.begin(), mResults.end(), [&](size_t a, size_t b) {
+        const auto ia = metrics.find(a), ib = metrics.find(b);
+        const bool ha = ia != metrics.end(), hb = ib != metrics.end();
+        if (ha != hb) return ha;
+        if (!ha) return false;
+        return asc ? (ia->second < ib->second) : (ia->second > ib->second);
+      });
+      if (anyMissing && !mToneMapWorker.Running()) EnsureToneMapLoaded();
+    }
+    else if ((sortMode == SortMode::LengthAsc || sortMode == SortMode::LengthDesc) && mKind == nam_library::FileKind::IR)
+    {
+      auto& cache = nam_library::SharedToneCache::Instance();
+      cache.EnsureLoaded(user_paths::ToneMapCacheFile());
+      std::unordered_map<size_t, double> metrics;
+      metrics.reserve(mResults.size());
+      bool anyMissing = false;
+      for (size_t idx : mResults)
+      {
+        const auto& c = mLibrary->captures[idx];
+        auto feat = cache.LookupIr(c.hash, nam_library::PathText(c.path));
+        if (!feat)
+          if (const auto* pt = FindToneMapPointForPath(c.path)) feat = pt->ir;
+        if (feat && feat->hasDecay)
+          metrics.emplace(idx, feat->decayMs);
+        else
+          anyMissing = true;
+      }
+      const bool asc = sortMode == SortMode::LengthAsc;
+      std::stable_sort(mResults.begin(), mResults.end(), [&](size_t a, size_t b) {
+        const auto ia = metrics.find(a), ib = metrics.find(b);
+        const bool ha = ia != metrics.end(), hb = ib != metrics.end();
+        if (ha != hb) return ha;
+        if (!ha) return false;
+        return asc ? (ia->second < ib->second) : (ia->second > ib->second);
+      });
+      if (anyMissing && !mToneMapWorker.Running()) EnsureToneMapLoaded();
+    }
     mStarred->SetActive(View().starred);
     mSelectedRow = -1;
     const auto selected = std::filesystem::u8path(View().selected);
@@ -1038,7 +1203,7 @@ private:
     { mSelectedRow = 0; View().selected = nam_library::PathText(mLibrary->captures[mResults.front()].path); }
     View().scroll = std::clamp(View().scroll, 0, std::max(0, static_cast<int>(mResults.size()) - Rows()));
     View().folderScroll = std::clamp(View().folderScroll, 0, std::max(0, static_cast<int>(mFolders.size()) - FolderRows()));
-    mSort->SetLabelStr(mRelevance ? "Sort: relevance" : "Sort: name");
+    mSort->SetLabelStr(SortLabel(sortMode));
     const bool preset = mKind == nam_library::FileKind::RigPreset;
     mApply->SetLabelStr(preset ? "Load" : "Apply");
     mApply->SetTooltip(preset ? "Load the selected rig preset (Enter or double-click)."
@@ -1541,8 +1706,30 @@ private:
     if (rebuildLayout)
     {
       mCaptureProfile = nam_library::ReadCaptureProfile(*mLibrary, *file);
-      mCaptureCharacter = mCaptureProfile ? nam_library::DeriveCharacter(*mCaptureProfile) : std::nullopt;
       mIRProfile = nam_library::ReadIRProfile(*mLibrary, *file);
+      if (file->kind == nam_library::FileKind::NAM && !mCaptureProfile)
+      {
+        auto& cache = nam_library::SharedToneCache::Instance();
+        cache.EnsureLoaded(user_paths::ToneMapCacheFile());
+        const auto pathKey = nam_library::PathText(file->path);
+        auto feat = cache.LookupNam(file->hash, pathKey);
+        if (!feat)
+          if (const auto* pt = FindToneMapPointForPath(file->path)) feat = pt->nam;
+        if (feat) mCaptureProfile = nam_library::BuildCaptureProfile(*feat);
+        else nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(file->path, file->hash, nam_library::FileKind::NAM);
+      }
+      else if (file->kind == nam_library::FileKind::IR && !mIRProfile)
+      {
+        auto& cache = nam_library::SharedToneCache::Instance();
+        cache.EnsureLoaded(user_paths::ToneMapCacheFile());
+        const auto pathKey = nam_library::PathText(file->path);
+        auto feat = cache.LookupIr(file->hash, pathKey);
+        if (!feat)
+          if (const auto* pt = FindToneMapPointForPath(file->path)) feat = pt->ir;
+        if (feat) mIRProfile = nam_library::BuildIrProfile(*feat);
+        else nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(file->path, file->hash, nam_library::FileKind::IR);
+      }
+      mCaptureCharacter = mCaptureProfile ? nam_library::DeriveCharacter(*mCaptureProfile) : std::nullopt;
       mDetailsProfileTooltip = mCaptureCharacter ? CharacterTooltip(*mCaptureCharacter)
                              : mIRProfile ? IRProfileTooltip(*mIRProfile) : std::string{};
       mDetailsHeadingText = nam_library::PathText(file->path.stem());
@@ -2208,7 +2395,7 @@ private:
     }
     else
       hdr = mKind == nam_library::FileKind::IR ? "IR TONE MAP" : "NAM TONE MAP";
-    g.DrawText(Text(13.f, muted), hdr.c_str(), IRECT(kFolderL + 12.f, kPanelTop, kListR - 340.f, kListTop));
+    g.DrawText(Text(13.f, muted), hdr.c_str(), IRECT(kFolderL + 12.f, kPanelTop, kListR - 350.f, kListTop));
 
     // Toolbar row: gear pills on the left, View / Similar / Zoom buttons on the right.
     float leftX = kFolderL + 8.f;
@@ -2585,7 +2772,6 @@ private:
   std::string mStatus;
   std::string mLastDetailsTooltip, mDetailsHeadingText, mDetailsProfileTooltip;
   bool mLastScanning = false;
-  bool mRelevance = true;
   int mDrag = 0;
   int mSelectedRow = -1;
   struct DetailLink { IRECT bounds; std::string query; std::filesystem::path file; };
@@ -2613,8 +2799,10 @@ private:
   grid_ui::HintLabel* mDetailsHeading = nullptr;
   NAMBrowserStarFilter* mStarred = nullptr;
   NAMBrowserViewGroup* mViewGroup = nullptr;
+  NAMBrowserSortMenu* mSort = nullptr;
+  uint64_t mLastToneCacheGen = 0;
   std::filesystem::path mFavoritesFolder; // Rig preset star keys are relative to it.
-  grid_ui::Button *mFoldersButton = nullptr, *mRescan = nullptr, *mMapRescan = nullptr, *mDelete = nullptr, *mSort = nullptr, *mSave = nullptr,
+  grid_ui::Button *mFoldersButton = nullptr, *mRescan = nullptr, *mMapRescan = nullptr, *mDelete = nullptr, *mSave = nullptr,
                   *mCancel = nullptr, *mTopCancel = nullptr, *mApply = nullptr, *mFile = nullptr;
   std::array<NAMBrowserTab*, 4> mTabs{};
   std::shared_ptr<void> mLifetime = std::make_shared<int>(0);

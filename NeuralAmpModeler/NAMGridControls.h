@@ -8,6 +8,7 @@
 #include "LevelReadout.h"
 #include "UserPaths.h"
 #include "EffectPreview.h"
+#include "ToneMapAnalyzer.h"
 #include <chrono>
 
 #define PLUG() static_cast<PLUG_CLASS_NAME*>(GetDelegate())
@@ -3803,10 +3804,14 @@ private:
   {
     const auto pathText = PLUG()->GetSlotPath(mSlot);
     const auto library = PLUG()->GetCaptureLibrary();
-    if (pathText != mNamProfilePath || library.get() != mNamProfileLibrary)
+    auto& toneCache = nam_library::SharedToneCache::Instance();
+    if (!pathText.empty()) toneCache.EnsureLoaded(user_paths::ToneMapCacheFile());
+    const uint64_t toneGen = toneCache.Generation();
+    if (pathText != mNamProfilePath || library.get() != mNamProfileLibrary || toneGen != mNamProfileToneGen)
     {
       mNamProfilePath = pathText;
       mNamProfileLibrary = library.get();
+      mNamProfileToneGen = toneGen;
       mNamProfile.reset();
       mNamCharacter.reset();
       mNamProfileHasFreq = false;
@@ -3814,12 +3819,14 @@ private:
       if (!pathText.empty())
       {
         const auto path = std::filesystem::u8path(pathText);
+        std::string hash;
         bool found = false;
         if (library)
         {
           for (const auto& entry : library->captures)
             if (nam_library::SamePath(entry.path, path))
             {
+              hash = entry.hash;
               mNamProfile = nam_library::ReadCaptureProfile(*library, entry);
               found = true;
               break;
@@ -3830,6 +3837,13 @@ private:
           nam_library::Capture entry;
           entry.path = path;
           mNamProfile = nam_library::ReadCaptureProfile(entry);
+        }
+        if (!mNamProfile)
+        {
+          if (const auto feat = toneCache.LookupNam(hash, pathText))
+            mNamProfile = nam_library::BuildCaptureProfile(*feat);
+          else
+            nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(path, hash, nam_library::FileKind::NAM);
         }
         if (mNamProfile) mNamCharacter = nam_library::DeriveCharacter(*mNamProfile);
       }
@@ -4661,6 +4675,7 @@ private:
   std::array<float, 385> mNamEQCurve{};
   std::string mNamProfilePath;
   const nam_library::Snapshot* mNamProfileLibrary = nullptr;
+  uint64_t mNamProfileToneGen = 0;
   std::optional<nam_library::CaptureProfile> mNamProfile;
   std::optional<nam_library::CaptureCharacter> mNamCharacter;
   bool mNamProfileHasFreq = false;

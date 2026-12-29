@@ -8,14 +8,14 @@ Build your rig in the grid, then use the panel below it to shape the selected mo
 
 | Area | What you can do |
 | --- | --- |
-| **Header** | Switch [scenes](performance.md#performance-scenes), load or save [rigs](presets.md), open **Modulation**, the [tuner](tuner.md), and **Settings**. |
+| **Header** | Switch [scenes](performance.md#performance-scenes), load or save [rigs](presets.md), **Undo / Redo**, open **Modulation**, the [tuner](tuner.md), and **Settings**. |
 | **Grid** | Arrange modules across Pre, lanes A/B, and Post. See [Grid & routing](grid.md). |
 | **Module editor** | Adjust the selected module, switch its mode, and view its response. |
 | **IN / OUT** | Set the level entering and leaving the whole rig. |
 | **Macros** | Adjust four assignable controls below IN. Double-click a label to name it; names and values are saved with the rig. |
 | **A/B** | Balance the two parallel lanes. **Routing** opens their [level, timing, and split controls](grid.md#routing). |
 
-Modulation and Tuner have icons beside their names, and the gear icon opens **Settings**. The page-with-plus and disk icons beside the preset arrows are **New** and **Save**; hover over them for help. A divider and subtly lighter background mark the parameter area below the grid, including when auditioning modules in the browser.
+Modulation and Tuner have icons beside their names, and the gear icon opens **Settings**. Beside the preset arrows sit **New**, **Save**, **Undo** (`Ctrl/Cmd+Z`), and **Redo** (`Ctrl/Cmd+Shift+Z` or `Ctrl/Cmd+Y`); hover over any icon for help. A divider and subtly lighter background mark the parameter area below the grid, including when auditioning modules in the browser.
 
 Visualizations use the same black as the grid, with matching space above, below and to the right of the module display.
 
@@ -24,6 +24,10 @@ Visualizations use the same black as the grid, with matching space above, below 
 Each grid card is one slot. Click **+ Add module** or a module's name to choose a module in the [library browser](browser.md), which lets you audition before you commit. Click the card's header to select it for editing, and click its slot ID (such as **A1** or **Pre1**) to bypass or enable it: a filled ID runs, an outlined, dimmed one is bypassed. A card with a mode selector shows the chosen style in muted text under the module name, and the module header repeats it next to the name, so a rig can be read at a glance.
 
 Drag cards to move, swap or copy modules, or right-click a card for **Clear**, **Copy**, **Move** and **Swap**; the [mouse and keyboard](#mouse-and-keyboard) table lists the drag modifiers. Controls and bypass travel with the module, while host automation stays with the slot. Moving modules never copies or deletes files on disk.
+
+You can also drag external files from Explorer or Finder directly onto the window: drop a `.nam` capture or `.wav` impulse response (or two `.wav` files at once for a dual-IR blend) onto any grid card or the module editor, or drop an `.ngrid` rig preset anywhere on the editor to load it.
+
+Use **Undo** (`Ctrl/Cmd+Z`) and **Redo** (`Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`) to step through up to 24 recent rig and parameter edits. Continuous knob drags coalesce into one step, and parameter-only recalls apply smoothly without reloading captures or interrupting audio.
 
 Delete or Backspace clears the selected module when the grid is open. While typing, these keys edit the text. Escape closes Settings (whose changes save immediately) or cancels the preset browser and any audition, including while searching.
 
@@ -43,7 +47,7 @@ transient and is not saved with the rig.
 
 Every module editor uses the same layout:
 
-- **Top row:** slot ID, category badges, then the module name with its selected mode. Click the slot ID to enable or bypass the module, as on its grid card; both control the same automatable Enabled parameter. Hover over the name for a description of the module. Browser and previous/next align on the right.
+- **Top row:** slot ID, category badges, then the module name with its selected mode. Click the slot ID to enable or bypass the module, as on its grid card; both control the same automatable Enabled parameter. Hover over the name for a description of the module. Quick-star, browser and previous/next align on the right.
 - **Options:** tempo sync and sound-specific choices such as **Style**, **Mode**, **Quality** or **Heads**, on the right below the top row. Click a two-choice option to toggle it; longer lists open a menu.
 - **Knobs** fill from the left, with **Output** before **Mix**. Each row fits up to five controls. Modules with up to eight knobs use four columns.
 - **Display:** a visual guide to the module's response or your playing, with that module's input, output and gain in its footer.
@@ -82,6 +86,8 @@ Previous/next stays within the current effect category or capture/IR folder. Add
 
 Displays help answer practical questions: Is the compressor working? How dark are the repeats? Where is the EQ cutting? Some show live audio; others sketch the current settings. Their labels identify which is which.
 
+Many displays are directly interactive: drag band nodes or cutoff handles on EQ graphs (use the mouse wheel over bell or dynamic nodes to adjust Q), drag threshold/ceiling/drive handles on Compressor, Limiter, Gate, and Drive plots, and double-click any handle to reset it to its starting default.
+
 Hover over a graph for its explanation, colour legend and axis ranges. Captions
 show live measurements and useful derived information. Displays whose footer would
 only repeat a legend or scale leave it to the hover help and use that row for the
@@ -110,11 +116,11 @@ keep their wider scales. The Peak Limiter history spans the full display. A red
 strip along the top marks the intervals where the input crossed Ceiling after
 Input gain. The dashed line shows the current threshold on the input scale.
 
-Use the **level meters** in the display footer to compare tones at similar volume. They read the same scale as the slot meters, -60 to +6 dBFS:
+Use the **level meters** in the display footer to compare tones at similar volume. They read the same scale as the slot meters, -60 to +6 dBFS, with `-12` and `-6 dB` reference ticks:
 
 - **Gain near 0 dB** means the module adds little overall level—useful for a fair bypass comparison.
 - The bar is RMS over the last 0.4 seconds; the tick is the held peak. The two numbers read RMS, then peak, in dB.
-- Red above 0 dBFS warns of a hot level. Between modules this is headroom information; at **OUT**, it is the level sent to your DAW.
+- Red above 0 dBFS warns of a hot level. On the main **IN** and **OUT** meters (which include `-12 / -6 / 0 dB` scale cues), click the top red clip cap to clear it, or click the meter body to open Signal Monitor. Between modules this is headroom information; at **OUT**, it is the level sent to your DAW.
 
 Turn all displays on or off in **Settings > Visualizations**. This changes only the display, never the sound or saved settings. The [module guide](modules/README.md) explains each module's display.
 
@@ -128,6 +134,8 @@ The gear icon in the header opens **Settings**, which manages your capture, IR a
 - **Main macros** shows or hides the four knobs below IN. They are shown by default; unassigned macros are dimmed. Hiding them preserves their values, names and assignments.
 - **Preset switch** chooses how rigs change while you play; see [rig presets](presets.md#switching-while-you-play).
 - **Startup rescan** rescans your folders whenever NAM Grid starts.
+- **UI scale** (under **Display**) opens a dropdown to scale the editor window from `100%` to `200%`, automatically limiting options that would exceed your monitor.
+- **Browser text** (under **Display**) opens a dropdown to choose **Small**, **Normal**, **Large**, or **Larger** row height and font size in the library browser.
 - **Settings folder** opens the folder that stores these choices; see [where settings are stored](troubleshooting.md#where-are-my-settings-stored).
 - The footer buttons open this documentation, the source code and the issue tracker.
 
@@ -173,4 +181,8 @@ ramp over 20 ms. Freeze and Stutter keep their usual Mix behaviour.
 | Browser | Escape | Leave search, then cancel |
 | **Save** | Shift-click or Alt-click | Overwrite the loaded preset |
 | Scene **1 2 3** | Click / right-click | Recall / store or clear |
+| Interactive plots | Drag handle / mouse wheel / double-click | Adjust EQ, Comp, Gate, or Drive directly; wheel adjusts Q; double-click resets |
+| Main IN / OUT meter | Click top red clip cap | Clear held clip indicator |
+| Editor / grid card | Drag external `.nam`, `.wav`, or `.ngrid` file | Load capture, single/dual IR, or rig preset |
+| Editor | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z (or Ctrl/Cmd+Y) | Undo / Redo |
 | Tuner, Routing | Escape | Return to the module editor |

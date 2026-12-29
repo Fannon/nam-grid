@@ -114,12 +114,6 @@ static int Run(int argc, char** argv)
   for (const auto& [source, target] : {std::pair{"wavenet.nam", amp1}, std::pair{"lstm.nam", amp2}})
     std::filesystem::copy_file(repository / "NeuralAmpModelerCore" / "example_models" / source, target,
                                std::filesystem::copy_options::overwrite_existing);
-  if (const char* profile = std::getenv("NAM_GRID_GALLERY_PROFILE"); profile && *profile && std::filesystem::exists(profile))
-  {
-    auto sidecar = amp1;
-    sidecar.replace_extension(".profile.json");
-    std::filesystem::copy_file(profile, sidecar, std::filesystem::copy_options::overwrite_existing);
-  }
   if (browserTextSmoke)
   {
     std::ifstream input(amp1);
@@ -355,8 +349,10 @@ static int Run(int argc, char** argv)
   if (pagesOnly)
   {
     select(2); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(800);
-    shot("browser-nam"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
-    select(3); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(800);
+    // Switch to Map first so all demo NAM captures finish background analysis and populate row previews & sidebar graphs.
+    click(508, 102); play(2600); shot("browser-tone-map");
+    click(465, 102); play(600); shot("browser-nam"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
+    select(3); click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(1200);
     shot("browser-ir"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
     { const auto [x, y] = tile(4); click(x, y); } play(800);
     shot("browser-modules"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
@@ -372,6 +368,9 @@ static int Run(int argc, char** argv)
     // The NAM and Cabinet IR module-guide panes come from the same frames.
     std::filesystem::create_directories(out / "modules");
     select(2); play(4000); shot("nam"); capture("modules/nam", 476);
+    click(grid_layout::moduleBrowseX, grid_layout::moduleButtonY); play(800);
+    click(508, 102); play(2600); shot("browser-tone-map");
+    click(465, 102); play(600); shot("browser-nam"); click(grid_layout::pageCloseX, grid_layout::pageHeaderY);
     select(3); play(1000); shot("ir"); capture("modules/cabinet-ir", 476);
     select(5); play(3000); shot("delay");
     select(12); play(3000); shot("eq");

@@ -26,7 +26,7 @@ STAGE_DOMAINS = [
 STAGE_DOMAIN_TESTS = [f'stages-{d}' for d in STAGE_DOMAINS]
 
 SUITES = {
-    'library': (['nam-library-tests', 'nam-clap-smoke', 'nam-grid-clap'], ['capture-library', 'library-startup', 'ir-profile']),
+    'library': (['nam-library-tests', 'nam-clap-smoke', 'nam-grid-clap'], ['capture-library', 'library-startup']),
     'state': (['nam-parameter-contract', 'nam-clap-smoke', 'nam-grid-clap'], ['parameter-contract', 'clap-smoke']),
     'dsp': (['nam-stage-tests', 'nam-aliasing-tests'], STAGE_DOMAIN_TESTS + ['aliasing']),
     'ir': (['nam-ir-tests', 'nam-wav-tests'], ['ir-convolution', 'wav-decoder']),
@@ -237,17 +237,12 @@ def plan_for_changed_files(paths: list[str], platform: str = sys.platform):
             add_ctest('clap-smoke')
             continue
 
-        if name in ('CaptureLibrary.h', 'CaptureLibrary.cpp') or 'Library' in name:
+        if name in ('CaptureLibrary.h', 'CaptureLibrary.cpp') or 'Library' in name or 'ToneMap' in name:
             add_target('nam-library-tests')
             add_target('nam-grid-clap')
             add_target('nam-clap-smoke')
             add_ctest('capture-library')
             add_ctest('library-startup')
-            continue
-
-        if name in ('ir-profile.cpp', 'ir_profile_tests.py', 'profile-capture.py'):
-            add_target('nam-ir-profile')
-            add_ctest('ir-profile')
             continue
 
         if name in ('AdaptiveIR.h', 'AdaptiveIR.cpp', 'SlotIR.h', 'adaptive_ir_tests.cpp', 'wav_tests.cpp') \

@@ -4689,31 +4689,15 @@ private:
       {
         const auto path = std::filesystem::u8path(pathText);
         std::string hash;
-        bool found = false;
         if (library)
         {
           for (const auto& entry : library->captures)
-            if (nam_library::SamePath(entry.path, path))
-            {
-              hash = entry.hash;
-              mNamProfile = nam_library::ReadCaptureProfile(*library, entry);
-              found = true;
-              break;
-            }
+            if (nam_library::SamePath(entry.path, path)) { hash = entry.hash; break; }
         }
-        if (!found)
-        {
-          nam_library::Capture entry;
-          entry.path = path;
-          mNamProfile = nam_library::ReadCaptureProfile(entry);
-        }
-        if (!mNamProfile)
-        {
-          if (const auto feat = toneCache.LookupNam(hash, pathText))
-            mNamProfile = nam_library::BuildCaptureProfile(*feat);
-          else
-            nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(path, hash, nam_library::FileKind::NAM);
-        }
+        if (const auto feat = toneCache.LookupNam(hash, pathText))
+          mNamProfile = nam_library::BuildCaptureProfile(*feat);
+        else
+          nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(path, hash, nam_library::FileKind::NAM);
         if (mNamProfile) mNamCharacter = nam_library::DeriveCharacter(*mNamProfile);
       }
     }

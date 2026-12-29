@@ -358,9 +358,8 @@ preferably in CI.
 | CTest | Coverage |
 | --- | --- |
 | `ir-convolution` | Adaptive direct/FFT cabinet convolution against the direct processor, variable blocks, resampling and allocation checks |
-| `capture-library` | Library scanning, metadata, search, menus and atomic preference writes |
+| `capture-library` | Library scanning, metadata, search, custom tags, folder counts, Tone Map extraction/cache/worker, menus and atomic preference writes |
 | `library-startup` | Background library startup, index recovery and library availability after plugin initialization |
-| `ir-profile` | Offline WAV profiling, stereo magnitudes, energy timing and sidecar filenames |
 | `wav-decoder` | WAV decoding and malformed-file rejection |
 | `macos-lanczos-storage-clap`, `macos-lanczos-storage-vst3` | macOS only: Lanczos tables reserve zero-filled memory in the plugin executable |
 | `resampling` | Resampler warm-up with exact WDL allocations |

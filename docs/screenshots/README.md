@@ -41,6 +41,8 @@ The generated gallery uses a demo library containing:
 | `eq.png` | Post 1 Parametric EQ over the live output spectrum |
 | `eq-shelf.png` | Post 1 Parametric EQ in low-shelf mode, with resonant end bands |
 | `browser-modules.png` | Module browser opened from A1 Juno Chorus |
+| `browser-nam.png` | NAM capture browser with inline EQ sparklines, side-by-side gain numbers, filter chips, Sort dropdown and sidebar graphs |
+| `browser-tone-map.png` | 2D Tone Map in the library browser |
 | `browser-presets.png` | Rig preset browser |
 | `settings.png` | Settings |
 | `control.png` | Modulation page: LFO source, three matrix rows and macros |

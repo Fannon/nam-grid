@@ -53,31 +53,36 @@ The details sidebar shows a NAM file's embedded make, model and **Modeled by** w
 available. You can search an embedded credit using `creator:`. The sidebar falls
 back to inferred tags when the file has no useful value.
 
-Put artwork and profile files in the same folder as the NAM or WAV. Use these
-names, keeping the WAV extension in the IR profile filename.
+Put optional artwork in the same folder as the NAM or WAV file:
 
-| Library file | Optional artwork | Optional profile |
-| --- | --- | --- |
-| `Clean Plexi.nam` | `Clean Plexi.png` | `Clean Plexi.profile.json` |
-| `Studio Cab.wav` | `Studio Cab.png` | `Studio Cab.wav.profile.json` |
+| Library file | Optional artwork |
+| --- | --- |
+| `Clean Plexi.nam` | `Clean Plexi.png` |
+| `Studio Cab.wav` | `Studio Cab.png` |
 
-Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB.
+Images load when selected and can be up to 2048 × 2048 pixels and 4 MiB. A renamed or relocated copy can display artwork beside another indexed file of the same type with identical contents; the browser checks the selected file's folder first.
 
-Run the [offline capture profiler](capture-profiling.md) with `--sidecar` to add
-a frequency response and a 1 kHz gain sweep below the main capture details. Keep
-the resulting `Clean Plexi.profile.json` beside `Clean Plexi.nam`. Select the
-capture again or reopen the library browser after generating a profile.
-The purple bars show distortion at three input levels. Hover the capture name
-to see exact distortion readings and the available character ratings.
+## Automatic tone analysis, row previews & sidebar graphs
 
-A profiled WAV displays its frequency response and energy decay in the sidebar.
-Run the same profiler script with the WAV and `--sidecar` to create a file such
-as `Cabinet.wav.profile.json`. Hover the IR name for its sample rate, duration,
-peak arrival and the time by which 95% of the energy has arrived.
+NAM Grid measures captures and impulse responses automatically in the background and caches the results on disk by content hash (`tone-map-cache.json`) so you never need external profiling scripts or sidecar files.
 
-A renamed or relocated copy can display the profile or artwork beside another
-indexed file of the same type with identical contents. The browser checks the
-selected file's folder first for each sidecar.
+![NAM capture browser with inline EQ sparklines, side-by-side gain numbers, filter chips and sidebar graphs](screenshots/browser-nam.png)
+
+- **Inline row previews:** Analyzed NAM rows show a compact EQ-curve sparkline alongside three color-coded THD% gain readouts (`-42 / -30 / -12 dBFS` — soft, medium, and hard picking). Analyzed IR rows show a response sparkline and 95% energy decay time (`ms` / `s`). Hover any row for its full filename and exact measurements.
+- **Sidebar graphs:** Selecting any NAM capture or IR automatically measures it in the background if it is not yet cached and displays its frequency response and THD/gain dynamics plot (NAM) or stereo frequency response and Schroeder energy-decay curve (IR) in the Details pane. Hover the Details heading for exact distortion, compression, and tone summaries.
+- **Folder item counts:** Each folder or category in the left sidebar shows its recursive item count.
+
+## 2D Tone Map & Find Similar
+
+For **NAM captures** and **IR files**, switch the **List | Map** segmented control in the results header to explore your library visually in 2D.
+
+![2D Tone Map in the library browser](screenshots/browser-tone-map.png)
+
+- **Axes & views:** NAM captures default to **Dark–Bright** vs **Clean–High Gain** (plus **Midrange**, **Compression**, and **Tone Space (PCA)**). IR files default to **Dark–Bright** vs **Short–Long** (plus **Midrange**, **Low End**, and **Tone Space (PCA)**). Click the view pill at the top right of the map to cycle views.
+- **Explore & audition:** Click or drag across dots to audition captures or IRs in real time, double-click (or press Enter) to apply, scroll to zoom around the pointer, and right-drag or Alt-drag to pan.
+- **Filter pills:** Filter by gear category (`Amp+Cab`, `Head`, `Cab`, `Pedal` for NAM; `Cab`, `Space`, `Other` for IR) in addition to your active search query, filter chips, folder, and **Starred** toggle.
+- **Find Similar:** Select any point and click **Find Similar** to highlight its closest tonal neighbors across the full multi-band profile (skipping identical-hash duplicates), then step through matches with **Prev / Next**.
+- **Background analysis:** Opening the map (or clicking **Analyze**) profiles any uncached files in parallel background threads and updates the cache for instant reloads. Click **Stop** to pause analysis at any time.
 
 Folder inference stays within the configured library root. The nearest matching
 folder wins for each category, and filename hints take precedence over folders.
@@ -143,13 +148,15 @@ Each effect you audition keeps its temporary adjustments during that visit. Capt
 
 Use **Open file...** for a capture, IR, or preset outside your library. This does not add its folder as a permanent source.
 
-## Stars
+## Stars & custom `#tags`
 
-Click the star left of a result to mark it: empty outline, yellow, orange, red, then empty again. Modules, NAM captures, IR files and rig presets all have stars.
+Click the star left of a result—or the star button in the module editor header—to mark it: empty outline, yellow, orange, red, then empty again. Modules, NAM captures, IR files and rig presets all have stars.
 
 Turn on **Starred** above the results to list only starred items. Search and the folder column still apply. The browser opens with the filter off, so the current module or file stays selected. A star you clear while the filter is on keeps its row until the list next changes, so you can cycle it back.
 
-Stars are your own notes, not part of a rig or DAW project. They never change what you hear, and other people opening your rigs see their own stars. What a star follows depends on what it marks:
+Add your own **`#tags`** in the Details pane via **+ Tag** (up to 16 tags per item). Click any `#tag` pill to filter by it, click its `x` to remove it, or search directly with `#tag`, `-#tag`, or `tag:name`. Your most-used `#tags` also appear as quick filter chips beside the search box.
+
+Stars and custom `#tags` are your own notes, not part of a rig or DAW project. They never change what you hear, and other people opening your rigs see their own stars and tags. What a star or tag follows depends on what it marks:
 
 - **NAM captures and IR files** are recognised by their content. Moving or renaming a file keeps its star, and identical copies in different folders share one star. Editing or re-exporting the file makes it a different capture, without a star.
 - **Rig presets** are recognised by file name and folder, because saving a preset changes its content. Renaming or moving a preset loses its star.
@@ -172,7 +179,9 @@ Search is focused whenever the browser opens, including **+ Add module**, so you
 | `mic/cab:"4x12 cabinet" mic/cab:md421` | Cabinet size and microphone in IR filenames |
 | `path:"amp heads" -name:test` | A folder phrase, excluding test filenames |
 
-Use `name:` for filenames and `gear:` for capture type. Relevance sorting puts exact filename matches first; **Sort: name** switches to alphabetical order.
+Use `name:` for filenames, `gear:` for capture type, and `#tag` / `-#tag` / `tag:` for your custom tags. One-click **filter chips** beside the search field toggle common gain, gear, EQ, IR category, and top `#tag` filters without typing.
+
+The **Sort** dropdown orders results by **Relevance** (exact and leading filename matches first), **Name** (alphabetical), **Gain: clean to high / high to clean** (NAM captures, ranked by measured `-30 dBFS` THD%), or **Length: short to long / long to short** (IR files, ranked by 95% energy decay). Choosing a Gain or Length sort automatically analyzes any uncached files in the background and places unanalyzed items at the bottom until ready.
 
 `maker:` also matches inferred device vendors. Other tag fields include `vendor:`,
 `gain:`, `channel:`, `chain:`, `mic/cab:`, `settings:`, `format:`, `platform:`,

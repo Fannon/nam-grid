@@ -439,7 +439,7 @@ public:
     Hide(true);
     mPreviewSelection.clear();
     PLUG()->ReloadLibraryStars(); // Another instance or a synced copy may have changed favorites.json.
-    LoadToneMapRowCache();
+    nam_library::SharedToneCache::Instance().EnsureLoaded(user_paths::ToneMapCacheFile());
     mRowPreviews.clear();
     mContext = context;
     mSecondaryIR = secondaryIR && kind == nam_library::FileKind::IR;
@@ -1841,9 +1841,9 @@ private:
       || mDetailsCacheRight != right || mArtworkContext != context;
     if (rebuildLayout)
     {
-      mCaptureProfile = nam_library::ReadCaptureProfile(*mLibrary, *file);
-      mIRProfile = nam_library::ReadIRProfile(*mLibrary, *file);
-      if (file->kind == nam_library::FileKind::NAM && !mCaptureProfile)
+      mCaptureProfile.reset();
+      mIRProfile.reset();
+      if (file->kind == nam_library::FileKind::NAM)
       {
         auto& cache = nam_library::SharedToneCache::Instance();
         cache.EnsureLoaded(user_paths::ToneMapCacheFile());
@@ -1854,7 +1854,7 @@ private:
         if (feat) mCaptureProfile = nam_library::BuildCaptureProfile(*feat);
         else nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(file->path, file->hash, nam_library::FileKind::NAM);
       }
-      else if (file->kind == nam_library::FileKind::IR && !mIRProfile)
+      else if (file->kind == nam_library::FileKind::IR)
       {
         auto& cache = nam_library::SharedToneCache::Instance();
         cache.EnsureLoaded(user_paths::ToneMapCacheFile());
@@ -2216,104 +2216,19 @@ private:
     if (!prev.hasCurve && !(prev.decayMs >= 0.)) return std::nullopt;
     return prev;
   }
-  // Optionally reads tone-map-cache.json (if created by Tone Map) so cached rows show sparklines & gain numbers immediately.
-  void LoadToneMapRowCache()
-  {
-    mToneMapRowCacheNam.clear();
-    mToneMapRowCacheIr.clear();
-    const auto cacheFolder = user_paths::CacheFolder();
-    if (cacheFolder.empty()) return;
-    const auto file = cacheFolder / "tone-map-cache.json";
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(file, ec)) return;
-    const auto bytes = std::filesystem::file_size(file, ec);
-    if (ec || bytes == 0 || bytes > 32u * 1024u * 1024u) return;
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return;
-    std::string raw(static_cast<size_t>(bytes), '\0');
-    if (!in.read(raw.data(), static_cast<std::streamsize>(bytes))) return;
-    nlohmann::json doc;
-    try
-    {
-      doc = nlohmann::json::parse(raw, [](int depth, nlohmann::json::parse_event_t, nlohmann::json&) {
-        return depth <= 32;
-      });
-    }
-    catch (...) { return; }
-    if (!doc.is_object()) return;
-    auto readBands = [](const nlohmann::json& o, std::array<float, RowPreview::kCurveBins>& out) {
-      auto it = o.find("b");
-      if (it == o.end() || !it->is_array() || it->size() < 4 || it->size() > 64) return false;
-      const size_t n = it->size();
-      std::vector<double> vals(n);
-      double maxDev = 6.;
-      for (size_t i = 0; i < n; ++i)
-      {
-        if (!(*it)[i].is_number()) return false;
-        vals[i] = (*it)[i].get<double>();
-        if (!std::isfinite(vals[i])) return false;
-        maxDev = std::max(maxDev, std::abs(vals[i]));
-      }
-      maxDev = std::min(maxDev, 24.);
-      for (size_t i = 0; i < RowPreview::kCurveBins; ++i)
-      {
-        const double pos = static_cast<double>(i) * static_cast<double>(n - 1) / static_cast<double>(RowPreview::kCurveBins - 1);
-        const size_t a = static_cast<size_t>(pos), b = std::min(n - 1, a + 1);
-        const double v = vals[a] + (pos - static_cast<double>(a)) * (vals[b] - vals[a]);
-        out[i] = static_cast<float>(std::clamp(0.5 + v / (2. * maxDev), 0.04, 0.96));
-      }
-      return true;
-    };
-    if (auto nam = doc.find("NAM"); nam != doc.end() && nam->is_object())
-    {
-      for (auto it = nam->begin(); it != nam->end(); ++it)
-      {
-        if (!it.value().is_object()) continue;
-        RowPreview p;
-        p.hasCurve = readBands(it.value(), p.curveNorm);
-        if (auto tl = it.value().find("tl"); tl != it.value().end() && tl->is_array() && tl->size() == 3)
-          for (size_t i = 0; i < 3; ++i)
-            if ((*tl)[i].is_number() && std::isfinite((*tl)[i].get<double>())) p.thdLevels[i] = (*tl)[i].get<double>();
-        if (p.hasCurve || p.thdLevels[0] >= 0. || p.thdLevels[1] >= 0. || p.thdLevels[2] >= 0.)
-          mToneMapRowCacheNam.emplace(it.key(), p);
-      }
-    }
-    if (auto ir = doc.find("IR"); ir != doc.end() && ir->is_object())
-    {
-      for (auto it = ir->begin(); it != ir->end(); ++it)
-      {
-        if (!it.value().is_object()) continue;
-        RowPreview p;
-        p.hasCurve = readBands(it.value(), p.curveNorm);
-        if (auto dm = it.value().find("dm"); dm != it.value().end() && dm->is_number() && std::isfinite(dm->get<double>()))
-          p.decayMs = dm->get<double>();
-        if (p.hasCurve || p.decayMs > 0.)
-          mToneMapRowCacheIr.emplace(it.key(), p);
-      }
-    }
-  }
   const RowPreview* LookupRowPreview(const nam_library::Capture& file) const
   {
     const auto key = nam_library::PathText(file.path);
     if (auto it = mRowPreviews.find(key); it != mRowPreviews.end())
       return it->second ? &*it->second : nullptr;
-    if (!file.hash.empty())
-    {
-      if (file.kind == nam_library::FileKind::NAM)
-      {
-        if (auto it = mToneMapRowCacheNam.find(file.hash); it != mToneMapRowCacheNam.end()) return &it->second;
-      }
-      else if (file.kind == nam_library::FileKind::IR)
-      {
-        if (auto it = mToneMapRowCacheIr.find(file.hash); it != mToneMapRowCacheIr.end()) return &it->second;
-      }
-    }
     return nullptr;
   }
   void LoadVisibleRowPreviews()
   {
     if (!mLibrary || (mKind != nam_library::FileKind::NAM && mKind != nam_library::FileKind::IR)) return;
-    int budget = 6;
+    auto& cache = nam_library::SharedToneCache::Instance();
+    cache.EnsureLoaded(user_paths::ToneMapCacheFile());
+    int budget = 16;
     bool updated = false;
     const int scroll = View().scroll, rows = Rows();
     for (int row = 0; row < rows && scroll + row < static_cast<int>(mResults.size()) && budget > 0; ++row)
@@ -2325,27 +2240,13 @@ private:
       std::optional<RowPreview> prev;
       if (file.kind == nam_library::FileKind::NAM)
       {
-        if (const auto prof = nam_library::ReadCaptureProfile(*mLibrary, file))
-          prev = BuildNamRowPreview(*prof);
-        if (!prev)
-        {
-          if (const auto feat = nam_library::SharedToneCache::Instance().LookupNam(file.hash, key))
-            if (const auto built = nam_library::BuildCaptureProfile(*feat)) prev = BuildNamRowPreview(*built);
-        }
-        if (!prev && !file.hash.empty())
-          if (auto it = mToneMapRowCacheNam.find(file.hash); it != mToneMapRowCacheNam.end()) prev = it->second;
+        if (const auto feat = cache.LookupNam(file.hash, key))
+          if (const auto built = nam_library::BuildCaptureProfile(*feat)) prev = BuildNamRowPreview(*built);
       }
       else if (file.kind == nam_library::FileKind::IR)
       {
-        if (const auto prof = nam_library::ReadIRProfile(*mLibrary, file))
-          prev = BuildIrRowPreview(*prof);
-        if (!prev)
-        {
-          if (const auto feat = nam_library::SharedToneCache::Instance().LookupIr(file.hash, key))
-            if (const auto built = nam_library::BuildIrProfile(*feat)) prev = BuildIrRowPreview(*built);
-        }
-        if (!prev && !file.hash.empty())
-          if (auto it = mToneMapRowCacheIr.find(file.hash); it != mToneMapRowCacheIr.end()) prev = it->second;
+        if (const auto feat = cache.LookupIr(file.hash, key))
+          if (const auto built = nam_library::BuildIrProfile(*feat)) prev = BuildIrRowPreview(*built);
       }
       if (prev) updated = true;
       mRowPreviews.emplace(key, std::move(prev));
@@ -3388,7 +3289,6 @@ private:
   std::vector<DetailLine> mDetailsLines;
   std::vector<FilterChip> mFilterChips;
   std::unordered_map<std::string, std::optional<RowPreview>> mRowPreviews;
-  std::unordered_map<std::string, RowPreview> mToneMapRowCacheNam, mToneMapRowCacheIr;
   nam_library::CustomTags mLibraryTagsSnapshot;
   std::vector<std::string> mCachedTopTags;
   std::string mDetailsStarKey;

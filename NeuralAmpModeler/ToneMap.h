@@ -849,8 +849,8 @@ inline void ComputePca2D(std::vector<ToneMapPoint>& points)
 }
 } // namespace detail
 
-// Builds a ToneMapSnapshot from (1) explicit .profile.json sidecars, (2) persistent
-// SHA-1 cache entries, and (3) optional fast in-plugin audio analysis for unprofiled files.
+// Builds a ToneMapSnapshot from (1) persistent SHA-1 cache entries and
+// (2) optional fast in-plugin audio analysis for unanalyzed files.
 inline std::shared_ptr<const ToneMapSnapshot> BuildToneMap(
   const Snapshot& library, FileKind kind, uint64_t generation,
   ToneMapCache* cache = nullptr,
@@ -893,9 +893,7 @@ inline std::shared_ptr<const ToneMapSnapshot> BuildToneMap(
     {
       if (!c.hash.empty() && namByHash.count(c.hash)) continue;
       std::optional<NamToneFeatures> feat;
-      if (const auto prof = ReadCaptureProfile(library, c))
-        feat = ExtractNamToneFeatures(*prof);
-      if (!feat && cache && !c.hash.empty())
+      if (cache && !c.hash.empty())
       {
         if (auto it = cache->nam.find(c.hash); it != cache->nam.end()) feat = it->second;
       }
@@ -914,9 +912,7 @@ inline std::shared_ptr<const ToneMapSnapshot> BuildToneMap(
     {
       if (!c.hash.empty() && irByHash.count(c.hash)) continue;
       std::optional<IrToneFeatures> feat;
-      if (const auto prof = ReadIRProfile(library, c))
-        feat = ExtractIrToneFeatures(*prof);
-      if (!feat && cache && !c.hash.empty())
+      if (cache && !c.hash.empty())
       {
         if (auto it = cache->ir.find(c.hash); it != cache->ir.end()) feat = it->second;
       }

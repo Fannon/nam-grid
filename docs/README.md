@@ -16,8 +16,7 @@ The player guides are published at **[fannon.github.io/nam-grid](https://fannon.
 | --- | --- |
 | [Editor](ui.md) | The parts of the window, adjusting modules, displays, settings and shortcuts |
 | [Grid & routing](grid.md) | Signal flow, typical placement, parallel lanes, blend and the Routing page |
-| [Library browser](browser.md) | Finding and auditioning modules, captures, IRs and rigs; library folders |
-| [Offline capture profiling](capture-profiling.md) | Measure a capture's frequency profile, gain and harmonic distortion |
+| [Library browser](browser.md) | Finding and auditioning modules, captures, IRs and rigs; 2D Tone Map, tags and library folders |
 | [Rig and module presets](presets.md) | Saving, sharing and switching rigs, plus factory recipes for individual effects |
 | [Factory presets](factory-presets.md) | Every module bank, with guitar, synth and rhythmic starting points |
 | [Tuner](tuner.md) | Tuning without leaving your rig |

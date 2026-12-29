@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Upgraded the library browser with **inline EQ-curve sparklines** and **side-by-side gain numbers** (`-42 / -30 / -12 dBFS` THD%) on profiled NAM rows (plus response sparklines and decay times on IR rows), **one-click filter chips** beside the search bar, **custom `#tags`** saved additively in `favorites.json` (editable in Details and searchable via `#tag`, `-#tag`, or `tag:...`), **per-folder item counts**, and a **quick-star button** in the module editor header.
 - Added **Opto Compressor** under Dynamics. Slow program-dependent optical leveling with a wide knee and a two-stage release that remembers sustained passages; Threshold, Attack, Ratio, Release, Makeup, Detector cut and Mix shape it.
 - Reduced CPU use in **Stereo Module**, **Punch Compressor**, **Noise Gate**, **Room** and **Hall** without changing their sound.
 - **Smooth Compressor** holds on to sustained chords a little longer. **Punch Compressor** lets more of a hard pick through above 1 ms while keeping its fastest attack settings intact. **Butter Comp** adds more warmth in Cream and Snap. Existing rigs with these sounds will change slightly at the same settings. Silk keeps its clean sound.

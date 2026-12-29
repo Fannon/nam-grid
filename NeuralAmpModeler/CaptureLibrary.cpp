@@ -1773,9 +1773,40 @@ std::filesystem::path FavoritesFile(const std::vector<std::string>& presetFolder
   return folder.empty() ? folder : folder / "favorites.json";
 }
 
-std::optional<Stars> ReadFavorites(const std::filesystem::path& file)
+std::string NormalizeTag(std::string_view raw)
 {
-  Stars result;
+  while (!raw.empty() && (raw.front() == '#' || std::isspace(static_cast<unsigned char>(raw.front()))))
+    raw.remove_prefix(1);
+  while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back())))
+    raw.remove_suffix(1);
+  std::string out;
+  out.reserve(std::min(raw.size(), kMaxTagBytes));
+  bool lastDash = false;
+  for (unsigned char ch : raw)
+  {
+    if (out.size() >= kMaxTagBytes) break;
+    if (std::isalnum(ch))
+    {
+      out.push_back(static_cast<char>(std::tolower(ch)));
+      lastDash = false;
+    }
+    else if (ch == '_' || ch == '-' || std::isspace(ch))
+    {
+      const char sep = ch == '_' ? '_' : '-';
+      if (!out.empty() && !lastDash)
+      {
+        out.push_back(sep);
+        lastDash = true;
+      }
+    }
+  }
+  while (!out.empty() && (out.back() == '-' || out.back() == '_')) out.pop_back();
+  return out;
+}
+
+std::optional<FavoritesData> ReadFavoritesData(const std::filesystem::path& file)
+{
+  FavoritesData result;
   try
   {
     std::error_code error;
@@ -1788,24 +1819,41 @@ std::optional<Stars> ReadFavorites(const std::filesystem::path& file)
       return true;
     });
     if (!config.is_object()) return std::nullopt;
-    const auto stars = config.find("Stars");
-    if (stars == config.end()) return result;
-    if (!stars->is_object()) return std::nullopt;
-    for (auto entry = stars->begin(); entry != stars->end() && result.size() < kMaxFavorites; ++entry)
+    if (const auto stars = config.find("Stars"); stars != config.end())
     {
-      // A damaged or hand-edited entry costs only that star, never the rest of the file.
-      const auto& value = entry.value();
-      if (entry.key().empty() || entry.key().size() > kMaxFavoriteKeyBytes || !value.is_object()) continue;
-      const auto level = value.find("Level");
-      if (level == value.end() || !level->is_number_integer()) continue;
-      Star star{level->get<int>()};
-      if (star.level < 1 || star.level > kStarLevels) continue;
-      if (const auto name = value.find("Name"); name != value.end() && name->is_string())
+      if (!stars->is_object()) return std::nullopt;
+      for (auto entry = stars->begin(); entry != stars->end() && result.stars.size() < kMaxFavorites; ++entry)
       {
-        const auto& text = name->get_ref<const std::string&>();
-        if (text.size() <= kMaxFavoriteNameBytes) star.name = text;
+        // A damaged or hand-edited entry costs only that star, never the rest of the file.
+        const auto& value = entry.value();
+        if (entry.key().empty() || entry.key().size() > kMaxFavoriteKeyBytes || !value.is_object()) continue;
+        const auto level = value.find("Level");
+        if (level == value.end() || !level->is_number_integer()) continue;
+        Star star{level->get<int>()};
+        if (star.level < 1 || star.level > kStarLevels) continue;
+        if (const auto name = value.find("Name"); name != value.end() && name->is_string())
+        {
+          const auto& nameText = name->get_ref<const std::string&>();
+          if (nameText.size() <= kMaxFavoriteNameBytes) star.name = nameText;
+        }
+        result.stars[entry.key()] = std::move(star);
       }
-      result[entry.key()] = std::move(star);
+    }
+    if (const auto tags = config.find("Tags"); tags != config.end() && tags->is_object())
+    {
+      for (auto entry = tags->begin(); entry != tags->end() && result.tags.size() < kMaxFavorites; ++entry)
+      {
+        if (entry.key().empty() || entry.key().size() > kMaxFavoriteKeyBytes || !entry.value().is_array()) continue;
+        std::vector<std::string> clean;
+        for (const auto& item : entry.value())
+        {
+          if (!item.is_string() || clean.size() >= kMaxTagsPerItem) continue;
+          const auto tag = NormalizeTag(item.get_ref<const std::string&>());
+          if (!tag.empty() && std::find(clean.begin(), clean.end(), tag) == clean.end())
+            clean.push_back(tag);
+        }
+        if (!clean.empty()) result.tags[entry.key()] = std::move(clean);
+      }
     }
   }
   catch (const std::exception&)
@@ -1815,13 +1863,13 @@ std::optional<Stars> ReadFavorites(const std::filesystem::path& file)
   return result;
 }
 
-bool WriteFavorites(const std::filesystem::path& file, const Stars& stars)
+bool WriteFavoritesData(const std::filesystem::path& file, const FavoritesData& data)
 {
   try
   {
-    if (file.empty() || stars.size() > kMaxFavorites) return false;
+    if (file.empty() || data.stars.size() > kMaxFavorites || data.tags.size() > kMaxFavorites) return false;
     auto entries = nlohmann::json::object();
-    for (const auto& [key, star] : stars)
+    for (const auto& [key, star] : data.stars)
     {
       if (key.empty() || key.size() > kMaxFavoriteKeyBytes || star.level < 1 || star.level > kStarLevels)
         return false;
@@ -1830,8 +1878,24 @@ bool WriteFavorites(const std::filesystem::path& file, const Stars& stars)
       if (!star.name.empty() && star.name.size() <= kMaxFavoriteNameBytes) entry["Name"] = star.name;
       entries[key] = std::move(entry);
     }
-    const auto serialized =
-      nlohmann::json{{"Format", "nam-grid-favorites"}, {"Version", 1}, {"Stars", std::move(entries)}}.dump(2);
+    auto doc = nlohmann::json{{"Format", "nam-grid-favorites"}, {"Version", 1}, {"Stars", std::move(entries)}};
+    if (!data.tags.empty())
+    {
+      auto tagEntries = nlohmann::json::object();
+      for (const auto& [key, list] : data.tags)
+      {
+        if (key.empty() || key.size() > kMaxFavoriteKeyBytes) return false;
+        nlohmann::json arr = nlohmann::json::array();
+        for (const auto& raw : list)
+        {
+          const auto tag = NormalizeTag(raw);
+          if (!tag.empty() && arr.size() < kMaxTagsPerItem) arr.push_back(tag);
+        }
+        if (!arr.empty()) tagEntries[key] = std::move(arr);
+      }
+      if (!tagEntries.empty()) doc["Tags"] = std::move(tagEntries);
+    }
+    const auto serialized = doc.dump(2);
     if (serialized.size() > kMaxFavoritesBytes) return false;
     if (const auto parent = file.parent_path(); !parent.empty())
       std::filesystem::create_directories(parent);
@@ -1842,6 +1906,18 @@ bool WriteFavorites(const std::filesystem::path& file, const Stars& stars)
   {
     return false;
   }
+}
+
+std::optional<Stars> ReadFavorites(const std::filesystem::path& file)
+{
+  auto data = ReadFavoritesData(file);
+  if (!data) return std::nullopt;
+  return std::move(data->stars);
+}
+
+bool WriteFavorites(const std::filesystem::path& file, const Stars& stars)
+{
+  return WriteFavoritesData(file, FavoritesData{stars, {}});
 }
 
 // Precomputes Lower(PathText(relative)) once per capture so sorting stays O(N) in allocations.

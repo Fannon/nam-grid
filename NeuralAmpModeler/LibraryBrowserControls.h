@@ -1,33 +1,46 @@
 #pragma once
 #include "CaptureArtwork.h"
 #include <cstdio>
+#include <fstream>
 #include <iterator>
 #include <set>
 #include <span>
+#include <unordered_map>
 #include "LibraryBrowser.h"
 #include "ITextEntryControl.h"
+#include "json.hpp"
 #include "nanovg.h"
 #include <cmath>
 
-// Browser star: an outline when unrated, filled yellow, orange or red as it is cycled.
-inline void DrawBrowserStar(IGraphics& g, float cx, float cy, float radius, int level)
+// Inline text entry helper for adding a custom #tag in the Details pane.
+class NAMTagEntryControl : public IEditableTextControl
 {
-  static const IColor colors[] = {grid_ui::muted, IColor(255, 246, 206, 74),
-                                  IColor(255, 244, 148, 56), IColor(255, 232, 82, 74)};
-  const int index = level >= 1 && level <= nam_library::kStarLevels ? level : 0;
-  g.PathClear();
-  for (int point = 0; point < 10; ++point)
+public:
+  NAMTagEntryControl(std::function<void(const std::string&, const std::string&)> onCommit)
+  : IEditableTextControl(IRECT(), "", grid_ui::Text(12.f), grid_ui::surface), mOnCommit(std::move(onCommit))
   {
-    const float angle = -1.5707963f + point * 0.62831853f; // Start at the top point.
-    const float r = point % 2 == 0 ? radius : radius * .44f;
-    const float x = cx + r * std::cos(angle), y = cy + r * std::sin(angle);
-    if (point == 0) g.PathMoveTo(x, y);
-    else g.PathLineTo(x, y);
+    SetTextEntryLength(40);
+    mText.mTextEntryBGColor = grid_ui::surface;
+    mText.mTextEntryFGColor = grid_ui::text;
+    Hide(true);
   }
-  g.PathClose();
-  if (index) g.PathFill(colors[index]);
-  else g.PathStroke(colors[0].WithOpacity(.7f), 1.2f);
-}
+  void BeginAdd(const IRECT& bounds, std::string key)
+  {
+    mKey = std::move(key);
+    SetTargetAndDrawRECTs(bounds);
+    SetStr("");
+    GetUI()->CreateTextEntry(*this, mText, bounds, "");
+  }
+  void Draw(IGraphics&) override {}
+  void OnTextEntryCompletion(const char* text, int) override
+  {
+    if (text && *text && !mKey.empty()) mOnCommit(mKey, text);
+    mKey.clear();
+  }
+private:
+  std::string mKey;
+  std::function<void(const std::string&, const std::string&)> mOnCommit;
+};
 
 class NAMBrowserTab : public grid_ui::Button
 {
@@ -54,7 +67,7 @@ public:
   {
     g.FillRoundRect(IsActive() ? grid_ui::accent.WithOpacity(.15f) : grid_ui::surface, mRECT, 3.f);
     g.DrawRoundRect(IsActive() ? grid_ui::accent : mMouseIsOver ? grid_ui::muted : grid_ui::border, mRECT, 3.f);
-    DrawBrowserStar(g, mRECT.L + 15.f, mRECT.MH(), 6.5f, IsActive() ? 1 : 0);
+    grid_ui::DrawBrowserStar(g, mRECT.L + 15.f, mRECT.MH(), 6.5f, IsActive() ? 1 : 0);
     g.DrawText(grid_ui::Text(14.f, IsActive() ? grid_ui::accent : grid_ui::text, EAlign::Near), GetLabelStr(),
                IRECT(mRECT.L + 27.f, mRECT.T, mRECT.R - 4.f, mRECT.B));
   }
@@ -237,12 +250,20 @@ public:
       }, i == 0 ? "Modules" : i == 1 ? "NAM captures" : i == 2 ? "IR files" : "Presets");
       AddChildControl(mTabs[i]);
     }
-    mSearch = new NAMBrowserSearchControl(IRECT(kFolderL, kSearchTop, kDetailsR, kSearchBottom), [this](const std::string& text) {
+    mSearch = new NAMBrowserSearchControl(IRECT(kFolderL, kSearchTop, kSearchRight, kSearchBottom), [this](const std::string& text) {
       if (View().query != text) { View().selected.clear(); View().scroll = 0; }
       View().query = text; Rebuild();
     }, [this] { Hide(true); });
     AddChildControl(mSearch);
-    mSearch->SetTooltip("Match names, paths, metadata and inferred filename tags. Use quoted phrases, -exclude, maker:vox, creator:amalgam, eq:balanced, gain:clean or speaker:celestion. Ctrl/Cmd+F focuses search; the cross clears it.");
+    mSearch->SetTooltip("Match names, paths, metadata, #tags and inferred filename tags. Use quoted phrases, -exclude, #tag, maker:vox, creator:amalgam, eq:balanced, gain:clean or speaker:celestion. Ctrl/Cmd+F focuses search; the cross clears it.");
+    mTagEntry = new NAMTagEntryControl([this](const std::string& key, const std::string& raw) {
+      if (!PLUG()->AddLibraryTag(key, raw))
+        mStatus = "Unable to save favorites.json in your preset folder; this tag lasts until NAM Grid closes.";
+      ++mDetailsCacheGeneration;
+      Rebuild();
+      mSearch->Focus();
+    });
+    AddChildControl(mTagEntry);
     mSort = new Button(IRECT(kListR - 132, kPanelTop + 2, kListR - 10, kListTop - 2), [this](IControl*) {
       mRelevance = !mRelevance; Rebuild();
     }, "Sort: relevance");
@@ -285,6 +306,8 @@ public:
     Hide(true);
     mPreviewSelection.clear();
     PLUG()->ReloadLibraryStars(); // Another instance or a synced copy may have changed favorites.json.
+    LoadToneMapRowCache();
+    mRowPreviews.clear();
     mContext = context;
     mSecondaryIR = secondaryIR && kind == nam_library::FileKind::IR;
     mContextKind = kind;
@@ -367,6 +390,7 @@ public:
       const auto snapshot = PLUG()->GetCaptureLibrary();
       const auto roots = Roots();
       if (snapshot != mScanLibrary || roots != mRoots) Rebuild();
+      LoadVisibleRowPreviews();
       if (mPreview) PreviewSelected();
       const auto* selected = Selected();
       std::string tip = selected
@@ -396,6 +420,7 @@ public:
     for (int i = 0; i < 4; ++i)
       if (mKind == kTabs[i] && !mTabs[i]->IsHidden())
       { const auto r = mTabs[i]->GetRECT(); g.FillRect(accent, IRECT(r.L, r.B + 2, r.R, r.B + 4)); }
+    DrawFilterChips(g);
     g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kFolderL, kPanelTop, kFolderR, ListBottom()), 4);
     g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kListL, kPanelTop, kListR, ListBottom()), 4);
     g.FillRoundRect(surface.WithOpacity(.5f), IRECT(kDetailsL, kPanelTop, kDetailsR, ListBottom()), 4);
@@ -423,8 +448,14 @@ public:
         g.PathClose();
         g.PathFill(muted);
       }
+      const std::string countText = std::to_string(folder.count);
+      IRECT countMeasured;
+      g.MeasureText(Text(11.5f, muted), countText.c_str(), countMeasured);
+      const float countW = std::ceil(countMeasured.W()) + 4.f;
+      g.DrawText(Text(11.5f, selected ? accent.WithOpacity(.85f) : muted.WithOpacity(.72f), EAlign::Far),
+                 countText.c_str(), IRECT(kFolderTextR - countW, y, kFolderTextR, y + kRowHeight));
       FittedText(g, Text(14.f, selected ? accent : text), folder.label.c_str(),
-                 IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR, y + kRowHeight));
+                 IRECT(kFolderTextL + std::min(folder.depth, 7) * 12.f, y, kFolderTextR - countW - 4.f, y + kRowHeight));
     }
     for (int row = 0; row < Rows() && View().scroll + row < mResults.size(); ++row)
     {
@@ -436,8 +467,14 @@ public:
       // Stars mark results for this user only, never for a rig or host. Every row keeps the
       // star column so names align, even a file the scan has not hashed yet.
       const auto key = nam_library::StarKey(file, mFavoritesFolder);
-      if (!key.empty()) DrawBrowserStar(g, kStarCenter, y + kRowHeight * .5f, 8.f, PLUG()->GetLibraryStar(key));
-      FittedText(g, Text(14.f, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, module ? kListR - 130 : kNameR, y + kRowHeight));
+      if (!key.empty()) grid_ui::DrawBrowserStar(g, kStarCenter, y + kRowHeight * .5f, 8.f, PLUG()->GetLibraryStar(key));
+      float nameRight = module ? (kListR - 130.f) : kNameR;
+      if (file.kind == nam_library::FileKind::NAM || file.kind == nam_library::FileKind::IR)
+      {
+        if (const auto* prev = LookupRowPreview(file))
+          nameRight = DrawRowPreview(g, file.kind, *prev, y);
+      }
+      FittedText(g, Text(14.f, selected ? accent : text), nam_library::PathText(file.path.stem()).c_str(), IRECT(kNameL, y, nameRight, y + kRowHeight));
       if (module) FittedText(g, Text(12.f, muted, EAlign::Far), nam_library::PathText(file.relative.parent_path()).c_str(), IRECT(kListR - 122, y, kNameR, y + kRowHeight));
     }
     Scrollbar(g, kFolderScrollL, FolderBottom(), View().folderScroll, mFolders.size(), FolderRows());
@@ -461,12 +498,42 @@ public:
 
   void OnMouseDown(float x, float y, const IMouseMod&) override
   {
+    for (const auto& chip : mFilterChips)
+      if (chip.bounds.Contains(x, y))
+      {
+        FinishSearch();
+        ToggleQueryToken(chip.token);
+        mSearch->Focus();
+        return;
+      }
     if (y < kListTop || y >= ListBottom()) return;
     if (x >= kDetailsScrollX && x <= kDetailsScrollX + 7.f && y < FooterTop() - 6 && mDetailsMaximum > 0)
     { mDrag = 3; DragScroll(y); return; }
     for (const auto& link : mDetailLinks)
       if (link.bounds.Contains(x, y))
       {
+        if (link.addTag)
+        {
+          if (!mDetailsStarKey.empty())
+          {
+            FinishSearch();
+            const IRECT entryRect(std::min(link.bounds.L, kDetailsRight - 96.f), link.bounds.T - 1.f,
+                                  kDetailsRight, link.bounds.B + 1.f);
+            mTagEntry->BeginAdd(entryRect, mDetailsStarKey);
+          }
+          return;
+        }
+        if (!link.removeTag.empty())
+        {
+          if (!mDetailsStarKey.empty())
+          {
+            if (!PLUG()->RemoveLibraryTag(mDetailsStarKey, link.removeTag))
+              mStatus = "Unable to save favorites.json in your preset folder; this change lasts until NAM Grid closes.";
+            ++mDetailsCacheGeneration;
+            Rebuild();
+          }
+          return;
+        }
         const auto query = link.query;
         const auto target = link.file;
         FinishSearch(); View().folder.clear();
@@ -573,6 +640,8 @@ private:
   static constexpr float kRowHeight = 25.f;
   static constexpr float kSearchTop = grid_layout::pageHeaderBottom + grid_layout::pageGap;
   static constexpr float kSearchBottom = kSearchTop + 32.f;
+  static constexpr float kSearchRight = 416.f;
+  static constexpr float kChipLeft = kSearchRight + 8.f;
   static constexpr float kPanelTop = kSearchBottom + grid_layout::pageGap;
   static constexpr float kListTop = kPanelTop + 28.f;
   // Columns: folders, results and details. Outer margins match full pages; pane gaps use pageGap.
@@ -629,7 +698,7 @@ private:
     const float top = FooterTop() + 6.f, bottom = ListBottom() - 6.f;
     mFoldersButton->SetTargetAndDrawRECTs(IRECT(kFolderL + 8.f, top, kFolderR - 90.f, bottom));
     mRescan->SetTargetAndDrawRECTs(IRECT(kFolderR - 82.f, top, kFolderR - 8.f, bottom));
-    mSearch->SetTargetAndDrawRECTs(IRECT(kFolderL, kSearchTop, HasSources() ? kDetailsR - 120.f : kDetailsR, kSearchBottom));
+    mSearch->SetTargetAndDrawRECTs(IRECT(kFolderL, kSearchTop, kSearchRight, kSearchBottom));
     // Presets add Delete to the footer actions, left of Close and Load.
     const float detailsMid = (kDetailsL + kDetailsR) * .5f;
     mDelete->SetTargetAndDrawRECTs(IRECT(kDetailsL + 8.f, top, kDetailsL + 88.f, bottom));
@@ -653,7 +722,26 @@ private:
         const float y = kListTop + row * kRowHeight;
         const IRECT bounds(kNameL, y, kNameR, y + kRowHeight);
         if (mResultHints[row]->GetRECT() != bounds) mResultHints[row]->SetTargetAndDrawRECTs(bounds);
-        const auto tip = nam_library::PathText(mLibrary->captures[mResults[scroll + row]].path.filename());
+        const auto& cap = mLibrary->captures[mResults[scroll + row]];
+        std::string tip = nam_library::PathText(cap.path.filename());
+        if (const auto* prev = LookupRowPreview(cap))
+        {
+          char buf[96]{};
+          if (cap.kind == nam_library::FileKind::NAM
+              && (prev->thdLevels[0] >= 0. || prev->thdLevels[1] >= 0. || prev->thdLevels[2] >= 0.))
+          {
+            std::snprintf(buf, sizeof(buf), "\nTHD (-42 / -30 / -12 dBFS): %s / %s / %s",
+                          FormatThd(prev->thdLevels[0]).c_str(),
+                          FormatThd(prev->thdLevels[1]).c_str(),
+                          FormatThd(prev->thdLevels[2]).c_str());
+            tip += buf;
+          }
+          else if (cap.kind == nam_library::FileKind::IR && prev->decayMs > 0.)
+          {
+            std::snprintf(buf, sizeof(buf), "\n95%% energy decay: %s", FormatDecay(prev->decayMs).c_str());
+            tip += buf;
+          }
+        }
         if (tip != mResultHints[row]->GetTooltip()) mResultHints[row]->SetTooltip(tip.c_str());
       }
     }
@@ -742,14 +830,21 @@ private:
       mFolderKind = mKind;
       if (mKind == nam_library::FileKind::Module)
       {
-        mUnfilteredFolders = {{{}, "All categories"}};
+        size_t totalModules = 0;
+        for (const auto& group : nam_library::kModuleGroups) totalModules += group.effects.size();
+        mUnfilteredFolders = {{{}, "All categories", 0, -1, totalModules}};
         for (const auto& group : nam_library::kModuleGroups)
-          mUnfilteredFolders.push_back({std::filesystem::u8path(group.name), group.name});
+          mUnfilteredFolders.push_back({std::filesystem::u8path(group.name), group.name, 0, -1, group.effects.size()});
       }
       else mUnfilteredFolders = nam_library::BrowserFolders(*mLibrary, mKind, mRoots);
       if (ContextApplies() && !mContextRoot.empty()
           && std::none_of(mUnfilteredFolders.begin(), mUnfilteredFolders.end(), [this](const auto& f) { return nam_library::SamePath(f.path, mContextRoot); }))
-        mUnfilteredFolders.push_back({mContextRoot, "Current folder"});
+      {
+        size_t contextCount = 0;
+        for (const auto& file : mLibrary->captures)
+          if (file.kind == mKind && nam_library::Within(file.path, mContextRoot)) ++contextCount;
+        mUnfilteredFolders.push_back({mContextRoot, "Current folder", 0, -1, contextCount});
+      }
       mExpandableFolders.clear();
       for (const auto& folder : mUnfilteredFolders)
       {
@@ -776,9 +871,10 @@ private:
     if (std::none_of(mFolders.begin(), mFolders.end(), [this](const auto& f) {
       return nam_library::SamePath(f.path, View().folder);
     })) { View().folder.clear(); }
-    mResults = nam_library::Browse(*mLibrary, mKind, View().query, View().folder, -1, mRelevance);
-    // A star cleared under the filter keeps its row until the next rebuild, so it can be cycled on.
     mFavoritesFolder = PLUG()->GetFavoritesFolder();
+    mLibraryTagsSnapshot = PLUG()->GetLibraryTags();
+    mResults = nam_library::Browse(*mLibrary, mKind, View().query, View().folder, -1, mRelevance, &mLibraryTagsSnapshot, mFavoritesFolder);
+    // A star cleared under the filter keeps its row until the next rebuild, so it can be cycled on.
     if (View().starred)
       mResults = nam_library::KeepStarred(*mLibrary, std::move(mResults), PLUG()->GetLibraryStars(), mFavoritesFolder);
     mStarred->SetActive(View().starred);
@@ -1403,6 +1499,13 @@ private:
       }
       else if (mIRProfile)
         mDetailsLines.push_back({"", {}, false, false, IRProfileHeight(*mIRProfile), DetailVisual::Profile});
+      mDetailsStarKey = nam_library::StarKey(*file, mFavoritesFolder);
+      mDetailsItemTags = mDetailsStarKey.empty() ? std::vector<std::string>{} : PLUG()->GetItemTags(mDetailsStarKey);
+      if (!mDetailsStarKey.empty())
+      {
+        const int tagRows = MeasureTagRows(g, mDetailsItemTags, right);
+        mDetailsLines.push_back({"Tags", {}, false, true, std::max(24, tagRows * 22 + 4), DetailVisual::Tags});
+      }
       for (size_t i = primaryRows; i < rows.size(); ++i) appendRow(rows[i]);
       mDetailsContentHeight = 0;
       for (const auto& line : mDetailsLines) mDetailsContentHeight += line.height;
@@ -1444,6 +1547,14 @@ private:
         {
           if (mIRProfile) DrawIRProfile(g, *mIRProfile, y, right);
           else DrawCaptureProfile(g, *mCaptureProfile, mCaptureCharacter, y, right);
+          y += line.height;
+          continue;
+        }
+        if (line.visual == DetailVisual::Tags)
+        {
+          if (line.separator) g.DrawLine(border.WithOpacity(.35f), kDetailsTextL, y - 4, right, y - 4);
+          g.DrawText(labelStyle, line.label.c_str(), IRECT(kDetailsTextL, y + 2.f, kDetailsL + 78, y + line.height));
+          DrawDetailTags(g, mDetailsItemTags, y, top, bottom, right);
           y += line.height;
           continue;
         }
@@ -1510,6 +1621,445 @@ private:
     if (mDrag == 2) SyncResultHints();
     SetDirty(false);
   }
+  // --- Inline Row Previews (EQ Sparkline + Side-by-Side Gain Numbers), Filter Chips & Custom Tags ---
+  struct RowPreview
+  {
+    static constexpr size_t kCurveBins = 16;
+    bool hasCurve = false;
+    std::array<float, kCurveBins> curveNorm{}; // [0..1]
+    std::array<double, 3> thdLevels{-1., -1., -1.}; // -42, -30, -12 dBFS THD %
+    double decayMs = -1.;
+  };
+  struct FilterChip { IRECT bounds; std::string label, token; bool active = false; };
+
+  static std::string FormatThd(double thd)
+  {
+    if (!(thd >= 0.) || !std::isfinite(thd)) return "-";
+    char buf[16]{};
+    if (thd < 1.) std::snprintf(buf, sizeof(buf), "%.1f%%", thd);
+    else if (thd < 10.) std::snprintf(buf, sizeof(buf), "%.1f%%", thd);
+    else std::snprintf(buf, sizeof(buf), "%.0f%%", std::min(thd, 999.));
+    return buf;
+  }
+  static std::string FormatDecay(double ms)
+  {
+    if (!(ms > 0.) || !std::isfinite(ms)) return "";
+    char buf[16]{};
+    if (ms >= 1000.) std::snprintf(buf, sizeof(buf), "%.1fs", ms * 0.001);
+    else std::snprintf(buf, sizeof(buf), "%.0fms", ms);
+    return buf;
+  }
+  static bool ResampleSparkline(const std::vector<nam_library::CaptureProfilePoint>& curve,
+                                double loHz, double hiHz,
+                                std::array<float, RowPreview::kCurveBins>& out)
+  {
+    std::vector<std::pair<double, double>> pts;
+    pts.reserve(curve.size());
+    for (const auto& p : curve)
+      if (p.gainDb && std::isfinite(*p.gainDb) && p.input > 1.)
+        pts.emplace_back(std::log(p.input), *p.gainDb);
+    if (pts.size() < 4) return false;
+    std::sort(pts.begin(), pts.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    const double logLo = std::log(loHz), logHi = std::log(hiHz);
+    std::array<double, RowPreview::kCurveBins> raw{};
+    double mean = 0.;
+    for (size_t i = 0; i < RowPreview::kCurveBins; ++i)
+    {
+      const double target = logLo + (static_cast<double>(i) / static_cast<double>(RowPreview::kCurveBins - 1)) * (logHi - logLo);
+      auto it = std::lower_bound(pts.begin(), pts.end(), target, [](const auto& p, double v) { return p.first < v; });
+      double val = 0.;
+      if (it == pts.begin()) val = it->second;
+      else if (it == pts.end()) val = pts.back().second;
+      else
+      {
+        const auto prev = std::prev(it);
+        const double f = std::clamp((target - prev->first) / std::max(1e-9, it->first - prev->first), 0., 1.);
+        val = prev->second + f * (it->second - prev->second);
+      }
+      raw[i] = val;
+      mean += val;
+    }
+    mean /= static_cast<double>(RowPreview::kCurveBins);
+    double maxDev = 6.;
+    for (double v : raw) maxDev = std::max(maxDev, std::abs(v - mean));
+    maxDev = std::min(maxDev, 24.);
+    for (size_t i = 0; i < RowPreview::kCurveBins; ++i)
+      out[i] = static_cast<float>(std::clamp(0.5 + ((raw[i] - mean) / (2. * maxDev)), 0.04, 0.96));
+    return true;
+  }
+  static std::optional<RowPreview> BuildNamRowPreview(const nam_library::CaptureProfile& prof)
+  {
+    RowPreview prev;
+    const auto& curve = !prof.response[0].empty() ? prof.response[0] : prof.response[1];
+    if (!curve.empty()) prev.hasCurve = ResampleSparkline(curve, 60., 8000., prev.curveNorm);
+    if (const auto ch = nam_library::DeriveCharacter(prof))
+    {
+      for (size_t i = 0; i < 3; ++i)
+        if (ch->thdPercent[i] && std::isfinite(*ch->thdPercent[i]))
+          prev.thdLevels[i] = std::max(0., *ch->thdPercent[i]);
+    }
+    const bool hasThd = prev.thdLevels[0] >= 0. || prev.thdLevels[1] >= 0. || prev.thdLevels[2] >= 0.;
+    if (!prev.hasCurve && !hasThd) return std::nullopt;
+    return prev;
+  }
+  static std::optional<RowPreview> BuildIrRowPreview(const nam_library::IRProfile& prof)
+  {
+    RowPreview prev;
+    if (!prof.response[0].empty()) prev.hasCurve = ResampleSparkline(prof.response[0], 60., 10000., prev.curveNorm);
+    const double e95 = prof.energy95Time > 0. ? prof.energy95Time : prof.duration;
+    if (std::isfinite(e95) && e95 > 0.) prev.decayMs = e95 * 1000.;
+    if (!prev.hasCurve && !(prev.decayMs > 0.)) return std::nullopt;
+    return prev;
+  }
+  // Optionally reads tone-map-cache.json (if created by Tone Map) so cached rows show sparklines & gain numbers immediately.
+  void LoadToneMapRowCache()
+  {
+    mToneMapRowCacheNam.clear();
+    mToneMapRowCacheIr.clear();
+    const auto cacheFolder = user_paths::CacheFolder();
+    if (cacheFolder.empty()) return;
+    const auto file = cacheFolder / "tone-map-cache.json";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(file, ec)) return;
+    const auto bytes = std::filesystem::file_size(file, ec);
+    if (ec || bytes == 0 || bytes > 32u * 1024u * 1024u) return;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return;
+    nlohmann::json doc;
+    try { in >> doc; } catch (...) { return; }
+    if (!doc.is_object()) return;
+    auto readBands = [](const nlohmann::json& o, std::array<float, RowPreview::kCurveBins>& out) {
+      auto it = o.find("b");
+      if (it == o.end() || !it->is_array() || it->size() < 4) return false;
+      const size_t n = it->size();
+      std::vector<double> vals(n);
+      double maxDev = 6.;
+      for (size_t i = 0; i < n; ++i)
+      {
+        if (!(*it)[i].is_number()) return false;
+        vals[i] = (*it)[i].get<double>();
+        if (!std::isfinite(vals[i])) return false;
+        maxDev = std::max(maxDev, std::abs(vals[i]));
+      }
+      maxDev = std::min(maxDev, 24.);
+      for (size_t i = 0; i < RowPreview::kCurveBins; ++i)
+      {
+        const double pos = static_cast<double>(i) * static_cast<double>(n - 1) / static_cast<double>(RowPreview::kCurveBins - 1);
+        const size_t a = static_cast<size_t>(pos), b = std::min(n - 1, a + 1);
+        const double v = vals[a] + (pos - static_cast<double>(a)) * (vals[b] - vals[a]);
+        out[i] = static_cast<float>(std::clamp(0.5 + v / (2. * maxDev), 0.04, 0.96));
+      }
+      return true;
+    };
+    if (auto nam = doc.find("NAM"); nam != doc.end() && nam->is_object())
+    {
+      for (auto it = nam->begin(); it != nam->end(); ++it)
+      {
+        if (!it.value().is_object()) continue;
+        RowPreview p;
+        p.hasCurve = readBands(it.value(), p.curveNorm);
+        if (auto tl = it.value().find("tl"); tl != it.value().end() && tl->is_array() && tl->size() == 3)
+          for (size_t i = 0; i < 3; ++i)
+            if ((*tl)[i].is_number() && std::isfinite((*tl)[i].get<double>())) p.thdLevels[i] = (*tl)[i].get<double>();
+        if (p.hasCurve || p.thdLevels[0] >= 0. || p.thdLevels[1] >= 0. || p.thdLevels[2] >= 0.)
+          mToneMapRowCacheNam.emplace(it.key(), p);
+      }
+    }
+    if (auto ir = doc.find("IR"); ir != doc.end() && ir->is_object())
+    {
+      for (auto it = ir->begin(); it != ir->end(); ++it)
+      {
+        if (!it.value().is_object()) continue;
+        RowPreview p;
+        p.hasCurve = readBands(it.value(), p.curveNorm);
+        if (auto dm = it.value().find("dm"); dm != it.value().end() && dm->is_number() && std::isfinite(dm->get<double>()))
+          p.decayMs = dm->get<double>();
+        if (p.hasCurve || p.decayMs > 0.)
+          mToneMapRowCacheIr.emplace(it.key(), p);
+      }
+    }
+  }
+  const RowPreview* LookupRowPreview(const nam_library::Capture& file) const
+  {
+    const auto key = nam_library::PathText(file.path);
+    if (auto it = mRowPreviews.find(key); it != mRowPreviews.end())
+      return it->second ? &*it->second : nullptr;
+    if (!file.hash.empty())
+    {
+      if (file.kind == nam_library::FileKind::NAM)
+      {
+        if (auto it = mToneMapRowCacheNam.find(file.hash); it != mToneMapRowCacheNam.end()) return &it->second;
+      }
+      else if (file.kind == nam_library::FileKind::IR)
+      {
+        if (auto it = mToneMapRowCacheIr.find(file.hash); it != mToneMapRowCacheIr.end()) return &it->second;
+      }
+    }
+    return nullptr;
+  }
+  void LoadVisibleRowPreviews()
+  {
+    if (!mLibrary || (mKind != nam_library::FileKind::NAM && mKind != nam_library::FileKind::IR)) return;
+    int budget = 6;
+    bool updated = false;
+    const int scroll = View().scroll, rows = Rows();
+    for (int row = 0; row < rows && scroll + row < static_cast<int>(mResults.size()) && budget > 0; ++row)
+    {
+      const auto& file = mLibrary->captures[mResults[scroll + row]];
+      const auto key = nam_library::PathText(file.path);
+      if (mRowPreviews.count(key)) continue;
+      --budget;
+      std::optional<RowPreview> prev;
+      if (file.kind == nam_library::FileKind::NAM)
+      {
+        if (const auto prof = nam_library::ReadCaptureProfile(*mLibrary, file))
+          prev = BuildNamRowPreview(*prof);
+        if (!prev && !file.hash.empty())
+          if (auto it = mToneMapRowCacheNam.find(file.hash); it != mToneMapRowCacheNam.end()) prev = it->second;
+      }
+      else if (file.kind == nam_library::FileKind::IR)
+      {
+        if (const auto prof = nam_library::ReadIRProfile(*mLibrary, file))
+          prev = BuildIrRowPreview(*prof);
+        if (!prev && !file.hash.empty())
+          if (auto it = mToneMapRowCacheIr.find(file.hash); it != mToneMapRowCacheIr.end()) prev = it->second;
+      }
+      if (prev) updated = true;
+      mRowPreviews.emplace(key, std::move(prev));
+    }
+    if (updated) { SyncResultHints(); SetDirty(false); }
+  }
+  static IColor GainColorForThd(double thd)
+  {
+    using namespace grid_ui;
+    if (!(thd >= 0.)) return muted.WithOpacity(.45f);
+    if (thd < 3.) return tuneColor.WithOpacity(.9f);
+    if (thd < 18.) return ampColor.WithOpacity(.95f);
+    return boostColor.WithOpacity(.95f);
+  }
+  // Draws inline EQ sparkline + independent horizontal side-by-side gain numbers (NAM) or decay (IR).
+  // Returns the right X bound remaining for the item filename.
+  float DrawRowPreview(IGraphics& g, nam_library::FileKind kind, const RowPreview& prev, float y) const
+  {
+    using namespace grid_ui;
+    if (kind == nam_library::FileKind::IR)
+    {
+      float right = kNameR;
+      if (prev.decayMs > 0.)
+      {
+        const auto textStr = FormatDecay(prev.decayMs);
+        g.DrawText(Text(11.f, reverbColor.WithOpacity(.9f), EAlign::Far), textStr.c_str(),
+                   IRECT(right - 46.f, y, right, y + kRowHeight));
+        right -= 52.f;
+      }
+      if (prev.hasCurve)
+      {
+        const IRECT box(right - 58.f, y + 4.f, right, y + kRowHeight - 4.f);
+        DrawSparkline(g, box, prev.curveNorm, cabColor);
+        right = box.L - 8.f;
+      }
+      return right;
+    }
+    // NAM: 3 independent horizontal gain/THD numbers (-42, -30, -12 dBFS) placed side-by-side
+    // to maximize horizontal space without adding row height.
+    float right = kNameR;
+    const bool hasAnyThd = prev.thdLevels[0] >= 0. || prev.thdLevels[1] >= 0. || prev.thdLevels[2] >= 0.;
+    if (hasAnyThd)
+    {
+      constexpr float kCellW = 33.f, kCellGap = 3.f;
+      const float baseL = right - (3.f * kCellW + 2.f * kCellGap);
+      for (int i = 0; i < 3; ++i)
+      {
+        const float cellL = baseL + i * (kCellW + kCellGap);
+        const auto label = FormatThd(prev.thdLevels[static_cast<size_t>(i)]);
+        g.DrawText(Text(11.f, GainColorForThd(prev.thdLevels[static_cast<size_t>(i)]), EAlign::Far),
+                   label.c_str(), IRECT(cellL, y, cellL + kCellW, y + kRowHeight));
+      }
+      right = baseL - 8.f;
+    }
+    if (prev.hasCurve)
+    {
+      const IRECT box(right - 56.f, y + 4.f, right, y + kRowHeight - 4.f);
+      DrawSparkline(g, box, prev.curveNorm, tuneColor);
+      right = box.L - 8.f;
+    }
+    return right;
+  }
+  static void DrawSparkline(IGraphics& g, const IRECT& box, const std::array<float, RowPreview::kCurveBins>& norm, IColor color)
+  {
+    using namespace grid_ui;
+    g.FillRoundRect(IColor(160, 10, 12, 15), box, 2.f);
+    g.DrawLine(border.WithOpacity(.3f), box.L + 1.f, box.MH(), box.R - 1.f, box.MH());
+    g.PathClear();
+    const float w = std::max(1.f, box.W() - 4.f), h = std::max(1.f, box.H() - 3.f);
+    for (size_t i = 0; i < norm.size(); ++i)
+    {
+      const float px = box.L + 2.f + w * static_cast<float>(i) / static_cast<float>(norm.size() - 1);
+      const float py = box.B - 1.5f - h * norm[i];
+      if (i == 0) g.PathMoveTo(px, py);
+      else g.PathLineTo(px, py);
+    }
+    g.PathStroke(color.WithOpacity(.9f), 1.35f);
+  }
+  bool QueryHasToken(const std::string& query, const std::string& token) const
+  {
+    const auto q = nam_library::SearchText(query);
+    const auto t = nam_library::SearchText(token);
+    if (t.empty()) return false;
+    size_t pos = 0;
+    while ((pos = q.find(t, pos)) != std::string::npos)
+    {
+      const bool leftOk = pos == 0 || std::isspace(static_cast<unsigned char>(q[pos - 1]));
+      const bool rightOk = pos + t.size() == q.size() || std::isspace(static_cast<unsigned char>(q[pos + t.size()]));
+      if (leftOk && rightOk) return true;
+      pos += t.size();
+    }
+    return false;
+  }
+  void ToggleQueryToken(const std::string& token)
+  {
+    std::string q = View().query;
+    const auto foldedQ = nam_library::SearchText(q);
+    const auto foldedT = nam_library::SearchText(token);
+    size_t pos = 0;
+    bool removed = false;
+    while ((pos = foldedQ.find(foldedT, pos)) != std::string::npos)
+    {
+      const bool leftOk = pos == 0 || std::isspace(static_cast<unsigned char>(foldedQ[pos - 1]));
+      const bool rightOk = pos + foldedT.size() == foldedQ.size() || std::isspace(static_cast<unsigned char>(foldedQ[pos + foldedT.size()]));
+      if (leftOk && rightOk)
+      {
+        size_t end = pos + foldedT.size();
+        while (end < q.size() && std::isspace(static_cast<unsigned char>(q[end]))) ++end;
+        q.erase(pos, end - pos);
+        while (!q.empty() && std::isspace(static_cast<unsigned char>(q.back()))) q.pop_back();
+        removed = true;
+        break;
+      }
+      pos += foldedT.size();
+    }
+    if (!removed)
+    {
+      if (!q.empty() && !std::isspace(static_cast<unsigned char>(q.back()))) q += ' ';
+      q += token;
+    }
+    View().query = nam_library::BoundedQuery(std::move(q));
+    View().selected.clear();
+    View().scroll = 0;
+    mSearch->SetQuery(View().query);
+    Rebuild();
+  }
+  std::vector<std::string> TopCustomTags(size_t limit) const
+  {
+    std::map<std::string, size_t> freq;
+    for (const auto& [key, tags] : mLibraryTagsSnapshot)
+      for (const auto& t : tags) ++freq[t];
+    std::vector<std::pair<std::string, size_t>> ordered(freq.begin(), freq.end());
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+      return a.second != b.second ? a.second > b.second : a.first < b.first;
+    });
+    std::vector<std::string> out;
+    for (size_t i = 0; i < std::min(limit, ordered.size()); ++i) out.push_back(ordered[i].first);
+    return out;
+  }
+  void DrawFilterChips(IGraphics& g)
+  {
+    using namespace grid_ui;
+    mFilterChips.clear();
+    const float maxR = HasSources() ? (kDetailsR - 120.f) : kDetailsR;
+    const float top = kSearchTop + 3.f, bottom = kSearchBottom - 3.f;
+    std::vector<std::pair<std::string, std::string>> defs;
+    if (mKind == nam_library::FileKind::NAM)
+    {
+      defs = {
+        {"Clean", "gain:clean"}, {"Crunch", "gain:crunch"}, {"High Gain", "gain:\"high gain\""},
+        {"Amp+Cab", "gear:\"amp + cab\""}, {"Head", "gear:\"amp head\""}, {"Pedal", "gear:pedal"},
+        {"Bright", "eq:bright"}, {"Dark", "eq:warm"}
+      };
+    }
+    else if (mKind == nam_library::FileKind::IR)
+    {
+      defs = {
+        {"Cab", "category:cabinet"}, {"Hall", "category:hall"}, {"Room", "category:room"},
+        {"Plate", "category:plate"}, {"Spring", "category:spring"}, {"Stereo", "format:stereo"}
+      };
+    }
+    for (const auto& tag : TopCustomTags(mKind == nam_library::FileKind::NAM || mKind == nam_library::FileKind::IR ? 3 : 6))
+      defs.emplace_back("#" + tag, "#" + tag);
+
+    float x = kChipLeft;
+    for (const auto& [label, token] : defs)
+    {
+      IRECT m;
+      g.MeasureText(Text(11.5f), label.c_str(), m);
+      const float w = std::ceil(m.W()) + 14.f;
+      if (x + w > maxR) break;
+      const IRECT r(x, top, x + w, bottom);
+      const bool active = QueryHasToken(View().query, token);
+      const bool isTag = !label.empty() && label[0] == '#';
+      const IColor col = isTag ? tuneColor : accent;
+      g.FillRoundRect(active ? col.WithOpacity(.18f) : surface, r, 3.f);
+      g.DrawRoundRect(active ? col : border.WithOpacity(.75f), r, 3.f);
+      g.DrawText(Text(11.5f, active ? col : text, EAlign::Center), label.c_str(), r);
+      mFilterChips.push_back({r, label, token, active});
+      x = r.R + 4.f;
+    }
+  }
+  int MeasureTagRows(IGraphics& g, const std::vector<std::string>& tags, float right) const
+  {
+    using namespace grid_ui;
+    int rows = 1;
+    float x = kDetailsValueL;
+    for (const auto& t : tags)
+    {
+      IRECT m;
+      g.MeasureText(Text(11.5f), ("#" + t).c_str(), m);
+      const float w = std::ceil(m.W()) + 22.f;
+      if (x > kDetailsValueL && x + w > right) { ++rows; x = kDetailsValueL; }
+      x += w + 4.f;
+    }
+    if (x > kDetailsValueL && x + 46.f > right) ++rows;
+    return rows;
+  }
+  void DrawDetailTags(IGraphics& g, const std::vector<std::string>& tags, float y, float clipTop, float clipBottom, float right)
+  {
+    using namespace grid_ui;
+    float x = kDetailsValueL, rowY = y + 1.f;
+    constexpr float kPillH = 19.f;
+    for (const auto& t : tags)
+    {
+      const std::string label = "#" + t;
+      IRECT m;
+      g.MeasureText(Text(11.5f), label.c_str(), m);
+      const float textW = std::ceil(m.W());
+      const float w = textW + 22.f;
+      if (x > kDetailsValueL && x + w > right) { rowY += 22.f; x = kDetailsValueL; }
+      const IRECT pill(x, rowY, std::min(right, x + w), rowY + kPillH);
+      g.FillRoundRect(tuneColor.WithOpacity(.15f), pill, 3.f);
+      g.DrawRoundRect(tuneColor.WithOpacity(.65f), pill, 3.f);
+      g.DrawText(Text(11.5f, tuneColor), label.c_str(), IRECT(pill.L + 5.f, pill.T, pill.R - 14.f, pill.B));
+      const IRECT xBtn(pill.R - 14.f, pill.T, pill.R, pill.B);
+      g.DrawText(Text(11.f, muted, EAlign::Center), "x", xBtn);
+      if (pill.B > clipTop && pill.T < clipBottom)
+      {
+        mDetailLinks.push_back({IRECT(pill.L, std::max(clipTop, pill.T), xBtn.L, std::min(clipBottom, pill.B)), "#" + t, {}, {}, false});
+        mDetailLinks.push_back({IRECT(xBtn.L, std::max(clipTop, pill.T), xBtn.R, std::min(clipBottom, pill.B)), {}, {}, t, false});
+      }
+      x = pill.R + 4.f;
+    }
+    if (tags.size() < nam_library::kMaxTagsPerItem)
+    {
+      constexpr float addW = 46.f;
+      if (x > kDetailsValueL && x + addW > right) { rowY += 22.f; x = kDetailsValueL; }
+      const IRECT addBtn(x, rowY, std::min(right, x + addW), rowY + kPillH);
+      g.FillRoundRect(surface, addBtn, 3.f);
+      g.DrawRoundRect(border.WithOpacity(.85f), addBtn, 3.f);
+      g.DrawText(Text(11.5f, muted, EAlign::Center), "+ Tag", addBtn);
+      if (addBtn.B > clipTop && addBtn.T < clipBottom)
+        mDetailLinks.push_back({IRECT(addBtn.L, std::max(clipTop, addBtn.T), addBtn.R, std::min(clipBottom, addBtn.B)), {}, {}, {}, true});
+    }
+  }
+
   nam_library::BrowserContext mContext = nam_library::BrowserContext::Library;
   nam_library::FileKind mKind = nam_library::FileKind::NAM;
   nam_library::FileKind mContextKind = nam_library::FileKind::NAM;
@@ -1536,12 +2086,18 @@ private:
   bool mRelevance = true;
   int mDrag = 0;
   int mSelectedRow = -1;
-  struct DetailLink { IRECT bounds; std::string query; std::filesystem::path file; };
+  struct DetailLink { IRECT bounds; std::string query; std::filesystem::path file; std::string removeTag; bool addTag = false; };
   struct DetailRun { std::string value, query; float x, width; std::filesystem::path file; };
-  enum class DetailVisual { Text, Artwork, Profile };
+  enum class DetailVisual { Text, Artwork, Profile, Tags };
   struct DetailLine { std::string label; std::vector<DetailRun> runs; bool secondary, separator; int height = 22; DetailVisual visual = DetailVisual::Text; };
   std::vector<DetailLink> mDetailLinks;
   std::vector<DetailLine> mDetailsLines;
+  std::vector<FilterChip> mFilterChips;
+  std::unordered_map<std::string, std::optional<RowPreview>> mRowPreviews;
+  std::unordered_map<std::string, RowPreview> mToneMapRowCacheNam, mToneMapRowCacheIr;
+  nam_library::CustomTags mLibraryTagsSnapshot;
+  std::string mDetailsStarKey;
+  std::vector<std::string> mDetailsItemTags;
   std::optional<nam_library::CaptureProfile> mCaptureProfile;
   std::optional<nam_library::IRProfile> mIRProfile;
   std::optional<nam_library::CaptureCharacter> mCaptureCharacter;
@@ -1557,6 +2113,7 @@ private:
   std::filesystem::path mDetailsPath;
   std::vector<NAMBrowserResultHoverControl*> mResultHints;
   NAMBrowserSearchControl* mSearch = nullptr;
+  NAMTagEntryControl* mTagEntry = nullptr;
   grid_ui::HintLabel* mTitle = nullptr;
   grid_ui::HintLabel* mDetailsHeading = nullptr;
   NAMBrowserStarFilter* mStarred = nullptr;

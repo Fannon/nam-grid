@@ -555,6 +555,25 @@ public:
 private:
   std::string mMode;
 };
+// Browser star: an outline when unrated, filled yellow, orange or red as it is cycled.
+inline void DrawBrowserStar(IGraphics& g, float cx, float cy, float radius, int level)
+{
+  static const IColor colors[] = {muted, IColor(255, 246, 206, 74),
+                                  IColor(255, 244, 148, 56), IColor(255, 232, 82, 74)};
+  const int index = level >= 1 && level <= nam_library::kStarLevels ? level : 0;
+  g.PathClear();
+  for (int point = 0; point < 10; ++point)
+  {
+    const float angle = -1.5707963f + point * 0.62831853f; // Start at the top point.
+    const float r = point % 2 == 0 ? radius : radius * .44f;
+    const float x = cx + r * std::cos(angle), y = cy + r * std::sin(angle);
+    if (point == 0) g.PathMoveTo(x, y);
+    else g.PathLineTo(x, y);
+  }
+  g.PathClose();
+  if (index) g.PathFill(colors[index]);
+  else g.PathStroke(colors[0].WithOpacity(.7f), 1.2f);
+}
 class BrowserButton : public Button
 {
 public:
@@ -564,6 +583,22 @@ public:
     Button::Draw(g);
     DrawIcon(g, Icon::Browse, mRECT.MW(), mRECT.MH(), muted);
   }
+};
+class StarButton : public Button
+{
+public:
+  using Button::Button;
+  void SetLevel(int level)
+  {
+    if (mLevel != level) { mLevel = level; SetDirty(false); }
+  }
+  void Draw(IGraphics& g) override
+  {
+    Button::Draw(g);
+    DrawBrowserStar(g, mRECT.MW(), mRECT.MH(), 7.f, mLevel);
+  }
+private:
+  int mLevel = 0;
 };
 // The selected side is the editor's browse target. The dot shows file status.
 class IRSideButton : public Button
@@ -1880,6 +1915,19 @@ public:
     // Built-in modules show their preset menu between the name and the browse button.
     // Its caption names the factory or user preset the controls still match.
     float nameRight = grid_layout::moduleBrowseX - 26;
+    if (mStarButton)
+    {
+      const auto starKey = PLUG()->GetSlotStarKey(mSlot, mEditIRB);
+      const bool showStar = !empty && !starKey.empty();
+      if (showStar)
+      {
+        const IRECT starBounds(nameRight - 24.f, grid_layout::moduleHeaderTop, nameRight, grid_layout::moduleHeaderBottom);
+        if (mStarButton->GetRECT() != starBounds) mStarButton->SetTargetAndDrawRECTs(starBounds);
+        mStarButton->SetLevel(PLUG()->GetLibraryStar(starKey));
+        nameRight = starBounds.L - 6.f;
+      }
+      if (!draw) mStarButton->Hide(!showStar);
+    }
     if (mPresetButton && !empty && HasModulePresets(effect))
     {
       const IRECT presetBounds(nameRight - 104.f, grid_layout::moduleHeaderTop, nameRight, grid_layout::moduleHeaderBottom);
@@ -2104,6 +2152,14 @@ public:
     mBrowserButton = new grid_ui::BrowserButton(IRECT(grid_layout::moduleBrowseX - 16, grid_layout::moduleHeaderTop, grid_layout::moduleBrowseX + 16, grid_layout::moduleHeaderBottom), [this](IControl*) { OpenBrowser(); }, "");
     mBrowserButton->SetTooltip("Browse this module's category or file folder. The current item is selected.");
     mEditor->AddChildControl(mBrowserButton);
+    mStarButton = new grid_ui::StarButton(IRECT(grid_layout::moduleBrowseX - 50, grid_layout::moduleHeaderTop, grid_layout::moduleBrowseX - 26, grid_layout::moduleHeaderBottom), [this](IControl*) {
+      const auto key = PLUG()->GetSlotStarKey(mSlot, mEditIRB);
+      if (key.empty()) return;
+      PLUG()->CycleLibraryStar(key, PLUG()->GetSlotStarName(mSlot, mEditIRB));
+      mStarButton->SetLevel(PLUG()->GetLibraryStar(key));
+    }, "");
+    mStarButton->SetTooltip("Click to star or cycle the star colour for this module, capture or IR (saved in favorites.json).");
+    mEditor->AddChildControl(mStarButton);
     mStepButtons[0] = new grid_ui::Button(IRECT(grid_layout::modulePreviousX - 12, grid_layout::moduleHeaderTop, grid_layout::modulePreviousX + 12, grid_layout::moduleHeaderBottom), [this](IControl*) { Step(-1); }, "<");
     mStepButtons[1] = new grid_ui::Button(IRECT(grid_layout::moduleNextX - 12, grid_layout::moduleHeaderTop, grid_layout::moduleNextX + 12, grid_layout::moduleHeaderBottom), [this](IControl*) { Step(1); }, ">");
     for (auto* button : mStepButtons) mEditor->AddChildControl(button);
@@ -4623,6 +4679,7 @@ private:
   PatternTapHandles* mPatternTapHandles = nullptr;
   grid_ui::ModuleButton* mModelButton = nullptr;
   grid_ui::BrowserButton* mBrowserButton = nullptr;
+  grid_ui::StarButton* mStarButton = nullptr;
   std::array<grid_ui::Button*, 2> mStepButtons{};
   grid_ui::Button* mQualityButton = nullptr;
   grid_ui::Button* mAutoWah = nullptr;

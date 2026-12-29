@@ -773,12 +773,48 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
     assert(allMatches.size() == 2000);
     assert(!queryMatches.empty() && queryMatches.size() < 200);
     assert(tree.size() == 2 + 20 + 200);
+    // Per-folder recursive counts: "All folders" and root "synth" both hold 2000; each Pack holds 100; each Sub holds 10.
+    assert(tree[0].count == 2000 && tree[1].count == 2000);
+    for (size_t idx = 2; idx < tree.size(); ++idx)
+      assert(tree[idx].depth == 1 ? tree[idx].count == 100 : tree[idx].count == 10);
     const auto ms = [](auto a, auto b) {
       return std::chrono::duration<double, std::milli>(b - a).count();
     };
     std::cout << "Synthetic 2000-entry browser timings: emptyBrowse=" << ms(t0, t1)
               << " ms, queryBrowse=" << ms(t1, t2)
               << " ms, folders=" << ms(t2, t3) << " ms\n";
+  }
+  {
+    // Custom #tags: normalization, additive persistence in favorites.json without clobbering stars,
+    // backward compatibility, and #tag / -#tag / tag:... search filtering.
+    assert(NormalizeTag(" #Lead Tone! ") == "lead-tone");
+    assert(NormalizeTag("___") == "");
+    assert(NormalizeTag("Vintage_80s") == "vintage_80s");
+
+    const auto favFile = root / "favorites-with-tags.json";
+    FavoritesData fav;
+    const std::string hA(40, 'a'), hB(40, 'b');
+    fav.stars["NAM:" + hA] = {2, "Lead.nam"};
+    fav.tags["NAM:" + hA] = {"lead", "favorite-live"};
+    fav.tags["NAM:" + hB] = {"clean"}; // Untagged star still valid!
+    assert(WriteFavoritesData(favFile, fav));
+
+    const auto reloaded = ReadFavoritesData(favFile);
+    assert(reloaded && reloaded->stars.size() == 1 && reloaded->stars.at("NAM:" + hA).level == 2);
+    assert(reloaded->tags.size() == 2 && reloaded->tags.at("NAM:" + hA).size() == 2);
+    assert(reloaded->tags.at("NAM:" + hB) == std::vector<std::string>{"clean"});
+    // Legacy ReadFavorites still reads stars cleanly.
+    const auto legacyStars = ReadFavorites(favFile);
+    assert(legacyStars && legacyStars->size() == 1 && legacyStars->at("NAM:" + hA).level == 2);
+
+    Snapshot tagLib;
+    Capture cA; cA.path = root / "AmpA.nam"; cA.kind = FileKind::NAM; cA.hash = hA;
+    Capture cB; cB.path = root / "AmpB.nam"; cB.kind = FileKind::NAM; cB.hash = hB;
+    tagLib.captures = {cA, cB};
+    assert(Browse(tagLib, FileKind::NAM, "#lead", {}, -1, true, &reloaded->tags, root).size() == 1);
+    assert(Browse(tagLib, FileKind::NAM, "tag:clean", {}, -1, true, &reloaded->tags, root).size() == 1);
+    assert(Browse(tagLib, FileKind::NAM, "-#lead", {}, -1, true, &reloaded->tags, root).size() == 1);
+    assert(Browse(tagLib, FileKind::NAM, "#lead #clean", {}, -1, true, &reloaded->tags, root).empty());
   }
   // Only this test's fixed child directory is removed.
   assert(root.parent_path() == fixtureRoot && root.filename() == "browser-fixtures");

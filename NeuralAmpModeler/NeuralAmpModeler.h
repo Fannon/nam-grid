@@ -203,6 +203,7 @@ public:
   bool GetShowMainMacros() const;
   void SetShowMainMacros(bool enabled);
   int GetUiScalePercent() const;
+  int GetEffectiveUiScalePercent() const;
   void SetUiScalePercent(int percent);
   int GetBrowserTextSize() const;
   void SetBrowserTextSize(int size);
@@ -477,21 +478,33 @@ private:
   bool mRescanOnStartup = true;
   struct UndoEntry
   {
+    bool isParamDelta = false;
+    std::vector<std::pair<int, double>> paramChanges; // (paramIdx, normalizedValue) when isParamDelta
     nlohmann::json rig;
     std::string name;
     std::string directory;
+  };
+  struct UndoSuppressGuard
+  {
+    bool& flag;
+    bool prev;
+    explicit UndoSuppressGuard(bool& f) : flag(f), prev(f) { flag = true; }
+    ~UndoSuppressGuard() { flag = prev; }
+    UndoSuppressGuard(const UndoSuppressGuard&) = delete;
+    UndoSuppressGuard& operator=(const UndoSuppressGuard&) = delete;
   };
   static constexpr size_t kMaxUndoSteps = 24;
   bool _IsUndoIgnoredParam(int paramIdx) const;
   UndoEntry _CaptureUndoEntry() const;
   void _PushUndoEntry(UndoEntry before);
-  void _RestoreUndoEntry(const UndoEntry& target);
+  void _CommitPendingGestureUndo();
+  void _ClearUndoHistory();
+  bool _RestoreUndoEntry(const UndoEntry& target, UndoEntry& reverseOut);
   void _UpdateUndoControls();
   std::vector<UndoEntry> mUndoStack, mRedoStack;
   bool mUndoRestoring = false;
-  int mUndoGestureDepth = 0;
-  std::optional<UndoEntry> mUndoGestureBefore;
-  bool mUndoGestureChanged = false;
+  std::map<int, double> mActiveGestureBefore; // paramIdx -> initial normalized value
+  bool mActiveGestureChanged = false;
   int mUndoCoalesceParam = -1;
   std::chrono::steady_clock::time_point mUndoCoalesceTime{};
   std::optional<UndoEntry> mPreviewUndoBefore;

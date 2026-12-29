@@ -112,18 +112,32 @@ inline std::filesystem::path LegacySettingsFile()
 }
 
 // Largest UI scale percentage (from {100, 110, 125, 150, 175, 200}) whose scaled window
-// fits comfortably inside the primary display work area. Never shrinks below 100%.
-inline int MaxFittingUiScalePercent(int baseWidth, int baseHeight)
+// fits inside the target monitor's work area (reserving window-chrome margin). Never shrinks below 100%.
+inline int MaxFittingUiScalePercent(int baseWidth, int baseHeight, void* nativeWindow = nullptr)
 {
 #ifdef _WIN32
   RECT work{};
-  if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0))
+  bool haveWork = false;
+  if (nativeWindow)
+  {
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (HMONITOR mon = MonitorFromWindow(static_cast<HWND>(nativeWindow), MONITOR_DEFAULTTONEAREST);
+        mon && GetMonitorInfoW(mon, &mi))
+    {
+      work = mi.rcWork;
+      haveWork = true;
+    }
+  }
+  if (!haveWork)
+    haveWork = SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != 0;
+  if (haveWork)
   {
     double dpiScale = 1.0;
-    if (HDC dc = GetDC(nullptr))
+    if (HDC dc = GetDC(nativeWindow ? static_cast<HWND>(nativeWindow) : nullptr))
     {
       const int dpi = GetDeviceCaps(dc, LOGPIXELSX);
-      ReleaseDC(nullptr, dc);
+      ReleaseDC(nativeWindow ? static_cast<HWND>(nativeWindow) : nullptr, dc);
       if (dpi > 0) dpiScale = static_cast<double>(dpi) / 96.0;
     }
     const double availW = static_cast<double>(work.right - work.left) / dpiScale;
@@ -132,12 +146,12 @@ inline int MaxFittingUiScalePercent(int baseWidth, int baseHeight)
     for (int pct : {100, 110, 125, 150, 175, 200})
     {
       const double s = static_cast<double>(pct) * 0.01;
-      if (baseWidth * s <= availW + 8. && baseHeight * s <= availH + 8.) best = pct;
+      if (baseWidth * s <= availW && baseHeight * s + 48. <= availH) best = pct;
     }
     return best;
   }
 #endif
-  (void)baseWidth; (void)baseHeight;
+  (void)baseWidth; (void)baseHeight; (void)nativeWindow;
   return 200;
 }
 } // namespace user_paths

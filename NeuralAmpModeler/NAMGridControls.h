@@ -191,6 +191,29 @@ inline void ShowNotice(IGraphics* ui, const char* title, const char* message)
 {
   ui->ShowMessageBox(message, title, kMB_OK);
 }
+// Shared external drop helper for main-surface controls (cards, editor, knobs, buttons, plots).
+// Ignores drops while a full-page modal overlay (browser, settings, modulation) is open.
+inline void HandleControlDrop(IControl* control, const std::vector<std::string>& paths, std::optional<size_t> slot)
+{
+  auto* ui = control ? control->GetUI() : nullptr;
+  if (!ui || paths.empty()) return;
+  for (int tag : {kCtrlTagLibraryBrowser, kCtrlTagSettingsBox, kCtrlTagPerformance, kCtrlTagModulePresetName})
+    if (auto* overlay = ui->GetControlWithTag(tag); overlay && !overlay->IsHidden()) return;
+  auto* plug = static_cast<PLUG_CLASS_NAME*>(control->GetDelegate());
+  const auto err = plug->HandleFileDrop(paths, slot);
+  if (!err.empty()) ShowNotice(ui, paths.size() > 1 ? "Drop files" : "Drop file", err.c_str());
+}
+inline void HandleControlDropSingle(IControl* control, const char* str, std::optional<size_t> slot)
+{
+  if (str && *str) HandleControlDrop(control, {str}, slot);
+}
+inline void HandleControlDropMultiple(IControl* control, const std::vector<const char*>& paths, std::optional<size_t> slot)
+{
+  std::vector<std::string> list;
+  list.reserve(paths.size());
+  for (const char* p : paths) if (p && *p) list.emplace_back(p);
+  HandleControlDrop(control, list, slot);
+}
 class Knob : public IVKnobControl
 {
 public:
@@ -207,6 +230,8 @@ public:
   bool IsHit(float x, float y) const override
   { return IVKnobControl::IsHit(x, y) || (!IsDisabled() && GetLabelBounds().Contains(x, y)); }
   // A text cursor makes the existing editable value below the knob discoverable.
+  void OnDrop(const char* str) override { HandleControlDropSingle(this, str, mSlot >= 0 ? std::optional<size_t>(mSlot) : std::nullopt); }
+  void OnDropMultiple(const std::vector<const char*>& paths) override { HandleControlDropMultiple(this, paths, mSlot >= 0 ? std::optional<size_t>(mSlot) : std::nullopt); }
   void OnMouseOver(float x, float y, const IMouseMod& mod) override
   {
     IVKnobControl::OnMouseOver(x, y, mod);
@@ -448,20 +473,8 @@ class DropBackground : public IPanelControl
 {
 public:
   DropBackground(const IRECT& bounds, const IColor& color) : IPanelControl(bounds, color) { SetIgnoreMouse(false); }
-  void OnDrop(const char* str) override
-  {
-    if (!str || !*str) return;
-    const auto err = PLUG()->HandleFileDrop({str}, std::nullopt);
-    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop file", err.c_str());
-  }
-  void OnDropMultiple(const std::vector<const char*>& paths) override
-  {
-    std::vector<std::string> list;
-    list.reserve(paths.size());
-    for (const char* p : paths) if (p && *p) list.emplace_back(p);
-    const auto err = PLUG()->HandleFileDrop(list, std::nullopt);
-    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop files", err.c_str());
-  }
+  void OnDrop(const char* str) override { HandleControlDropSingle(this, str, std::nullopt); }
+  void OnDropMultiple(const std::vector<const char*>& paths) override { HandleControlDropMultiple(this, paths, std::nullopt); }
 };
 class EditorBackground : public IControl
 {
@@ -486,6 +499,8 @@ public:
     SetValue(0.);
     SetDirty(false);
   }
+  void OnDrop(const char* str) override { HandleControlDropSingle(this, str, std::nullopt); }
+  void OnDropMultiple(const std::vector<const char*>& paths) override { HandleControlDropMultiple(this, paths, std::nullopt); }
   void Draw(IGraphics& g) override { DrawBox(g, mRECT.GetHPadded(-6.f)); }
 protected:
   // The box tabs, scene buttons and selectors share: 3 px corners on the full bounds, so
@@ -789,6 +804,8 @@ public:
     mBlend.mWeight = mDimmed ? .5f : 1.f;
     SetDirty(false);
   }
+  void OnDrop(const char* str) override { HandleControlDropSingle(this, str, std::nullopt); }
+  void OnDropMultiple(const std::vector<const char*>& paths) override { HandleControlDropMultiple(this, paths, std::nullopt); }
   bool IsDimmed() const { return mDimmed; }
   void Draw(IGraphics& g) override
   {
@@ -1039,20 +1056,8 @@ public:
   {
   }
   void Draw(IGraphics& g) override { mDraw(g); }
-  void OnDrop(const char* str) override
-  {
-    if (!str || !*str) return;
-    const auto err = PLUG()->HandleFileDrop({str}, mSlot);
-    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop file", err.c_str());
-  }
-  void OnDropMultiple(const std::vector<const char*>& paths) override
-  {
-    std::vector<std::string> list;
-    list.reserve(paths.size());
-    for (const char* p : paths) if (p && *p) list.emplace_back(p);
-    const auto err = PLUG()->HandleFileDrop(list, mSlot);
-    if (!err.empty() && GetUI()) ShowNotice(GetUI(), "Drop files", err.c_str());
-  }
+  void OnDrop(const char* str) override { HandleControlDropSingle(this, str, mSlot); }
+  void OnDropMultiple(const std::vector<const char*>& paths) override { HandleControlDropMultiple(this, paths, mSlot); }
 
 private:
   std::function<void(IGraphics&)> mDraw;
@@ -1789,20 +1794,8 @@ public:
     if (sDrop.ui && sDrop.ui == GetUI()) sDrop = {};
     mLifetime.reset();
   }
-  void OnDrop(const char* str) override
-  {
-    if (!str || !*str) return;
-    const auto err = PLUG()->HandleFileDrop({str}, mSlot);
-    if (!err.empty() && GetUI()) grid_ui::ShowNotice(GetUI(), "Drop file", err.c_str());
-  }
-  void OnDropMultiple(const std::vector<const char*>& paths) override
-  {
-    std::vector<std::string> list;
-    list.reserve(paths.size());
-    for (const char* p : paths) if (p && *p) list.emplace_back(p);
-    const auto err = PLUG()->HandleFileDrop(list, mSlot);
-    if (!err.empty() && GetUI()) grid_ui::ShowNotice(GetUI(), "Drop files", err.c_str());
-  }
+  void OnDrop(const char* str) override { grid_ui::HandleControlDropSingle(this, str, mSlot); }
+  void OnDropMultiple(const std::vector<const char*>& paths) override { grid_ui::HandleControlDropMultiple(this, paths, mSlot); }
 
   void Draw(IGraphics& g) override
   {
@@ -4884,8 +4877,9 @@ public:
     }, "Keep dry level: OFF");
     AddChildControl(mKeepDry)->SetTooltip("Delays/reverbs only. Off: Mix crossfades dry to wet. On: dry stays at unity while Mix adds wet. At 50%: 100% dry + 50% wet. Leave off for wet-only parallel returns. Saved with this rig.");
     mUiScale = new Button(IRECT(kLeft, 626, kLeft + 212, 658), [this](IControl*) {
-      const int cur = PLUG()->GetUiScalePercent();
-      const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT);
+      const int cur = PLUG()->GetEffectiveUiScalePercent();
+      void* win = GetUI() ? GetUI()->GetWindow() : nullptr;
+      const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT, win);
       int next = nam_library::kUiScalePercents.front();
       for (int pct : nam_library::kUiScalePercents)
         if (pct > cur && pct <= maxPct) { next = pct; break; }
@@ -4932,7 +4926,7 @@ public:
     if (mUiScale)
     {
       char scaleBuf[32]{};
-      std::snprintf(scaleBuf, sizeof(scaleBuf), "UI scale: %d%%", PLUG()->GetUiScalePercent());
+      std::snprintf(scaleBuf, sizeof(scaleBuf), "UI scale: %d%%", PLUG()->GetEffectiveUiScalePercent());
       if (std::strcmp(mUiScale->GetLabelStr(), scaleBuf) != 0) mUiScale->SetLabelStr(scaleBuf);
     }
     if (mBrowserTextSize)

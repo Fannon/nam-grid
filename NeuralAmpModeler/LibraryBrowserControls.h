@@ -486,15 +486,17 @@ public:
     if (x >= kListScrollL && x <= kListR) { mDrag = 2; DragScroll(y); return; }
     if (folderColumn)
     {
-      const int index = View().folderScroll + static_cast<int>((y - kListTop) / RowHeight());
-      if (index < mFolders.size()) {
+      const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+      const int index = View().folderScroll + localRow;
+      if (localRow >= 0 && localRow < FolderRows() && index < static_cast<int>(mFolders.size())) {
         View().folder = mFolders[index].path; View().scroll = 0; Rebuild();
       }
     }
     else if (x >= kListL && x < kListScrollL)
     {
-      const int index = View().scroll + static_cast<int>((y - kListTop) / RowHeight());
-      if (index < mResults.size())
+      const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+      const int index = View().scroll + localRow;
+      if (localRow >= 0 && localRow < Rows() && index < static_cast<int>(mResults.size()))
       {
         const auto& file = mLibrary->captures[mResults[index]];
         // The star is its own target: marking a row keeps the selection and the audition.
@@ -508,8 +510,9 @@ public:
     if (y >= kListTop && y < FolderBottom() && x >= kFolderL && x <= kFolderScrollL)
     {
       // Double-click folds a folder row, hiding or restoring its descendants.
-      const int index = View().folderScroll + static_cast<int>((y - kListTop) / RowHeight());
-      if (index >= 0 && index < static_cast<int>(mFolders.size()) && mExpandableFolders.count(mFolders[index].path))
+      const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+      const int index = View().folderScroll + localRow;
+      if (localRow >= 0 && localRow < FolderRows() && index >= 0 && index < static_cast<int>(mFolders.size()) && mExpandableFolders.count(mFolders[index].path))
       {
         const auto path = mFolders[index].path;
         if (!mCollapsedFolders.erase(path))
@@ -526,8 +529,9 @@ public:
     // cycles once more here; it must never also load the row.
     if (y >= kListTop && y < ListBottom() && x >= kStarLeft && x < kStarRight) { OnMouseDown(x, y, mod); return; }
     OnMouseDown(x, y, mod);
-    const int row = View().scroll + static_cast<int>((y - kListTop) / RowHeight());
-    if (x >= kListL && x < kListScrollL && y >= kListTop && y < ListBottom() && row < mResults.size()) LoadSelected();
+    const int localRow = static_cast<int>((y - kListTop) / RowHeight());
+    const int row = View().scroll + localRow;
+    if (x >= kListL && x < kListScrollL && y >= kListTop && y < ListBottom() && localRow >= 0 && localRow < Rows() && row < static_cast<int>(mResults.size())) LoadSelected();
   }
   void OnMouseDrag(float, float y, float, float, const IMouseMod&) override { if (mDrag) DragScroll(y); }
   void OnMouseUp(float, float, const IMouseMod&) override { mDrag = 0; }

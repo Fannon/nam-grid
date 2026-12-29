@@ -53,10 +53,10 @@ inline bool Allows(BrowserContext context, FileKind kind)
 }
 
 // Fold ASCII and common Latin accents without changing the original UTF-8 paths/labels.
-inline std::string SearchText(const std::string& text)
+inline std::string SearchText(std::string text)
 {
-  std::string result;
-  result.reserve(text.size());
+  // Each replacement fits in the bytes it consumes.
+  size_t out = 0;
   for (size_t i = 0; i < text.size(); ++i)
   {
     auto c = static_cast<unsigned char>(text[i]);
@@ -74,11 +74,18 @@ inline std::string SearchText(const std::string& text)
       else if ((next >= 0x99 && next <= 0x9c) || (next >= 0xb9 && next <= 0xbc)) fold = "u";
       else if (next == 0x9d || next == 0xbd || next == 0xbf) fold = "y";
       else if (next == 0x9f) fold = "ss";
-      if (fold) { result += fold; ++i; continue; }
+      if (fold)
+      {
+        text[out++] = fold[0];
+        if (fold[1]) text[out++] = fold[1];
+        ++i;
+        continue;
+      }
     }
-    result += c < 128 ? static_cast<char>(std::tolower(c)) : static_cast<char>(c);
+    text[out++] = c >= 'A' && c <= 'Z' ? static_cast<char>(std::tolower(c)) : static_cast<char>(c);
   }
-  return result;
+  text.resize(out);
+  return text;
 }
 
 class Search
@@ -133,8 +140,9 @@ public:
     if (mTerms.empty()) return 0;
     const auto hintValues = [&](const std::string& key) {
       std::string result;
-      for (const auto& hint : file.hints) if (hint.key == key) result += " " + hint.value + " " + hint.aliases;
-      return SearchText(result);
+      for (const auto& hint : file.hints)
+        if (hint.key == key) result.append(" ").append(hint.value).append(" ").append(hint.aliases);
+      return SearchText(std::move(result));
     };
     std::string filename, maker, model, path, gear, tagText, all;
     bool hasFilename = false, hasMaker = false, hasModel = false, hasPath = false, hasGear = false, hasTags = false, hasAll = false;
@@ -180,8 +188,12 @@ public:
       if (!hasAll)
       {
         getItemTags();
-        all = getFilename() + " " + SearchText(file.name) + " " + getMaker() + " " + getModel() + " " + getPath() + " "
-              + getGear() + " " + SearchText(HintSearchText(file)) + tagText;
+        const auto hints = SearchText(HintSearchText(file));
+        all.reserve(getFilename().size() + file.name.size() + getMaker().size() + getModel().size()
+                    + getPath().size() + getGear().size() + hints.size() + tagText.size() + 6);
+        all.append(getFilename()).append(" ").append(SearchText(file.name)).append(" ").append(getMaker())
+           .append(" ").append(getModel()).append(" ").append(getPath()).append(" ").append(getGear())
+           .append(" ").append(hints).append(tagText);
         hasAll = true;
       }
       return all;
@@ -200,7 +212,8 @@ public:
         if (const auto* tags = getItemTags())
           found = std::find(tags->begin(), tags->end(), term.text) != tags->end();
       }
-      else if (term.field.empty()) found = getAll().find(term.text) != std::string::npos;
+      else if (term.field.empty())
+        found = getFilename().find(term.text) != std::string::npos || getAll().find(term.text) != std::string::npos;
       else found = hintValues(term.field).find(term.text) != std::string::npos;
       if (found == term.exclude) return -1;
       if (!term.exclude)
@@ -336,34 +349,38 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
     const auto& root = rootPaths[i];
     // Hide roots that only hold other kinds (e.g. an IR-only folder in NAM captures).
     // Empty, missing or unscanned roots stay listed so they can still be removed.
-    bool other = false, matching = false;
+    bool other = false;
     size_t rootCount = 0;
     // Key child counts case-insensitively on Windows so differently cased ancestors never split counts.
     struct ChildInfo { std::filesystem::path path; size_t count = 0; };
     std::map<std::string, ChildInfo> childCounts;
+    // Snapshots are normally sorted by path. Reuse the ancestor counters for
+    // adjacent siblings, and look them up again if the folder reappears later.
+    std::filesystem::path lastFolder;
+    std::vector<ChildInfo*> ancestors;
     for (const auto& file : library.captures)
     {
       if (!Within(file.path, root)) continue;
-      if (file.kind == kind)
+      if (file.kind != kind) { other = true; continue; }
+      ++rootCount;
+      auto parent = file.path.parent_path();
+      if (parent != lastFolder)
       {
-        matching = true;
-        ++rootCount;
-        for (auto parent = file.path.parent_path();
-             !parent.empty() && !SamePath(parent, root) && Within(parent, root);)
+        lastFolder = parent;
+        ancestors.clear();
+        while (!parent.empty() && !SamePath(parent, root) && Within(parent, root))
         {
-          const auto normKey = SearchText(PathText(parent.lexically_normal()));
-          auto& info = childCounts[normKey];
+          auto& info = childCounts[SearchText(PathText(parent.lexically_normal()))];
           if (info.path.empty()) info.path = parent;
-          ++info.count;
-          const auto nextParent = parent.parent_path();
-          if (nextParent.empty() || nextParent == parent) break;
-          parent = nextParent;
+          ancestors.push_back(&info);
+          auto next = parent.parent_path();
+          if (next == parent) break;
+          parent = std::move(next);
         }
       }
-      else
-        other = true;
+      for (auto* ancestor : ancestors) ++ancestor->count;
     }
-    if (other && !matching) continue;
+    if (other && !rootCount) continue;
     auto label = PathText(root.filename());
     if (label.empty()) label = roots[i];
     const auto foldedLabel = SearchText(label);

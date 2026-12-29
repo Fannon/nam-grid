@@ -206,6 +206,35 @@ inline void TestToneMap(const std::filesystem::path& root)
   assert(irCoords[0][0] > irCoords[1][0]); // Bright cab right of hall.
   assert(irCoords[1][1] < irCoords[0][1]); // Long hall higher up than short cab.
 
+  // The cache can be ahead of the map during analysis. Missing points leave gaps
+  // in source indices, and identical captures keep distinct browser rows.
+  {
+    auto source = std::make_shared<Snapshot>(lib);
+    ToneMapSnapshot partial = *namSnap;
+    partial.sourceLibrary = source;
+    partial.points.erase(partial.points.begin() + 1);
+    assert(partial.PointIndex(0) == 0 && !partial.FindCapture(1));
+    assert(partial.PointIndex(2) == 1 && partial.PointIndex(3) == 2);
+    assert(!partial.FindCapture(4));
+
+    SharedToneCache live;
+    std::vector<size_t> rows{1, 3, 0, 2};
+    assert(SortByToneMetric(rows, *source, true, live, &partial));
+    assert((rows == std::vector<size_t>{0, 3, 2, 1}));
+    live.StoreNam(h2, {}, *fDarkMetal);
+    assert(!SortByToneMetric(rows, *source, false, live, &partial));
+    assert((rows == std::vector<size_t>{1, 3, 2, 0}));
+    // A replacement snapshot must never inherit measurements by index.
+    assert(SortByToneMetric(rows, lib, true, live, &partial));
+    assert((rows == std::vector<size_t>{1, 3, 2, 0}));
+
+    ToneMapSnapshot irMap = *irSnap;
+    irMap.sourceLibrary = source;
+    rows = {5, 4};
+    assert(!SortByToneMetric(rows, *source, true, live, &irMap));
+    assert((rows == std::vector<size_t>{4, 5}));
+  }
+
   // Single-point edge case.
   ToneMapSnapshot singleSnap;
   singleSnap.kind = FileKind::NAM;

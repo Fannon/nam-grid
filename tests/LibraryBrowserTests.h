@@ -785,32 +785,45 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
               << " ms, folders=" << ms(t2, t3) << " ms\n";
   }
   {
-    // Custom #tags: normalization, additive persistence in favorites.json without clobbering stars,
-    // backward compatibility, and #tag / -#tag / tag:... search filtering.
+    // Custom #tags: normalization (including Latin accent folding), additive persistence in favorites.json
+    // without clobbering stars, malformed Tags rejection, legacy WriteFavorites preserving tags, and exact #tag search.
     assert(NormalizeTag(" #Lead Tone! ") == "lead-tone");
     assert(NormalizeTag("___") == "");
     assert(NormalizeTag("Vintage_80s") == "vintage_80s");
+    assert(NormalizeTag("Caf\xc3\xa9") == "cafe");
 
     const auto favFile = root / "favorites-with-tags.json";
     FavoritesData fav;
     const std::string hA(40, 'a'), hB(40, 'b');
     fav.stars["NAM:" + hA] = {2, "Lead.nam"};
     fav.tags["NAM:" + hA] = {"lead", "favorite-live"};
-    fav.tags["NAM:" + hB] = {"clean"}; // Untagged star still valid!
+    fav.tags["NAM:" + hB] = {"leadership", "clean"};
     assert(WriteFavoritesData(favFile, fav));
 
+    // Legacy WriteFavorites must preserve existing custom Tags on disk.
+    Stars updatedStars = fav.stars;
+    updatedStars["NAM:" + hB] = {1, "Clean.nam"};
+    assert(WriteFavorites(favFile, updatedStars));
+
     const auto reloaded = ReadFavoritesData(favFile);
-    assert(reloaded && reloaded->stars.size() == 1 && reloaded->stars.at("NAM:" + hA).level == 2);
+    assert(reloaded && reloaded->stars.size() == 2 && reloaded->stars.at("NAM:" + hA).level == 2);
     assert(reloaded->tags.size() == 2 && reloaded->tags.at("NAM:" + hA).size() == 2);
-    assert(reloaded->tags.at("NAM:" + hB) == std::vector<std::string>{"clean"});
+    assert(reloaded->tags.at("NAM:" + hB) == (std::vector<std::string>{"leadership", "clean"}));
     // Legacy ReadFavorites still reads stars cleanly.
     const auto legacyStars = ReadFavorites(favFile);
-    assert(legacyStars && legacyStars->size() == 1 && legacyStars->at("NAM:" + hA).level == 2);
+    assert(legacyStars && legacyStars->size() == 2 && legacyStars->at("NAM:" + hA).level == 2);
+
+    // Malformed non-object Tags must reject the file rather than silently dropping Tags.
+    const auto badTagsFile = root / "bad-tags.json";
+    std::ofstream(badTagsFile) << R"({"Format":"nam-grid-favorites","Version":1,"Stars":{},"Tags":123})";
+    assert(!ReadFavoritesData(badTagsFile).has_value());
+    assert(!WriteFavorites(badTagsFile, updatedStars));
 
     Snapshot tagLib;
     Capture cA; cA.path = root / "AmpA.nam"; cA.kind = FileKind::NAM; cA.hash = hA;
     Capture cB; cB.path = root / "AmpB.nam"; cB.kind = FileKind::NAM; cB.hash = hB;
     tagLib.captures = {cA, cB};
+    // Exact tag matching: #lead matches AmpA ("lead") and NOT AmpB ("leadership").
     assert(Browse(tagLib, FileKind::NAM, "#lead", {}, -1, true, &reloaded->tags, root).size() == 1);
     assert(Browse(tagLib, FileKind::NAM, "tag:clean", {}, -1, true, &reloaded->tags, root).size() == 1);
     assert(Browse(tagLib, FileKind::NAM, "-#lead", {}, -1, true, &reloaded->tags, root).size() == 1);

@@ -2155,7 +2155,8 @@ public:
     mStarButton = new grid_ui::StarButton(IRECT(grid_layout::moduleBrowseX - 50, grid_layout::moduleHeaderTop, grid_layout::moduleBrowseX - 26, grid_layout::moduleHeaderBottom), [this](IControl*) {
       const auto key = PLUG()->GetSlotStarKey(mSlot, mEditIRB);
       if (key.empty()) return;
-      PLUG()->CycleLibraryStar(key, PLUG()->GetSlotStarName(mSlot, mEditIRB));
+      if (!PLUG()->CycleLibraryStar(key, PLUG()->GetSlotStarName(mSlot, mEditIRB)) && GetUI())
+        grid_ui::ShowNotice(GetUI(), "Favorites", "Unable to save favorites.json (damaged or read-only?); this star lasts until NAM Grid closes.");
       mStarButton->SetLevel(PLUG()->GetLibraryStar(key));
     }, "");
     mStarButton->SetTooltip("Click to star or cycle the star colour for this module, capture or IR (saved in favorites.json).");
@@ -4316,6 +4317,13 @@ private:
       mEnabled->Hide(empty);
       for (auto* button : mStepButtons) button->Hide(empty || ir);
       mPresetButton->Hide(empty || !HasModulePresets(effect));
+      if (mStarButton)
+      {
+        const auto starKey = PLUG()->GetSlotStarKey(mSlot, mEditIRB);
+        const bool showStar = !empty && !starKey.empty();
+        mStarButton->Hide(!showStar);
+        if (showStar) mStarButton->SetLevel(PLUG()->GetLibraryStar(starKey));
+      }
       LoadUserPresets(false);
       mBrowserButton->Hide(false);
       mBrowserButton->SetTooltip(ir ? (mEditIRB ? "Browse files for IR B." : "Browse files for IR A.")

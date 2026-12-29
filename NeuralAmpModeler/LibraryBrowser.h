@@ -105,7 +105,7 @@ public:
       if (!term.text.empty() && term.text.front() == '#')
       {
         term.field = "tag";
-        term.text.erase(0, 1);
+        term.text = NormalizeTag(term.text.substr(1));
       }
       else
       {
@@ -116,7 +116,11 @@ public:
           if (field == "name" || field == "maker" || field == "model" || field == "path" || field == "gear" || field == "tag"
               || field == "vendor" || field == "creator" || field == "eq" || field == "gain" || field == "category" || field == "collection"
               || field == "channel" || field == "chain" || field == "settings" || field == "format" || field == "platform" || field == "mic/cab" || field == "speaker")
-          { term.field = field; term.text.erase(0, colon + 1); }
+          {
+            term.field = field;
+            term.text.erase(0, colon + 1);
+            if (field == "tag") term.text = NormalizeTag(term.text);
+          }
         }
       }
       if (!term.text.empty()) mTerms.push_back(std::move(term));
@@ -194,9 +198,7 @@ public:
       else if (term.field == "tag")
       {
         if (const auto* tags = getItemTags())
-          found = std::any_of(tags->begin(), tags->end(), [&](const std::string& t) {
-            return t == term.text || t.find(term.text) != std::string::npos;
-          });
+          found = std::find(tags->begin(), tags->end(), term.text) != tags->end();
       }
       else if (term.field.empty()) found = getAll().find(term.text) != std::string::npos;
       else found = hintValues(term.field).find(term.text) != std::string::npos;
@@ -336,7 +338,9 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
     // Empty, missing or unscanned roots stay listed so they can still be removed.
     bool other = false, matching = false;
     size_t rootCount = 0;
-    std::map<std::filesystem::path, size_t> childCounts;
+    // Key child counts case-insensitively on Windows so differently cased ancestors never split counts.
+    struct ChildInfo { std::filesystem::path path; size_t count = 0; };
+    std::map<std::string, ChildInfo> childCounts;
     for (const auto& file : library.captures)
     {
       if (!Within(file.path, root)) continue;
@@ -344,8 +348,17 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
       {
         matching = true;
         ++rootCount;
-        for (auto parent = file.path.parent_path(); parent != root && Within(parent, root); parent = parent.parent_path())
-          ++childCounts[parent];
+        for (auto parent = file.path.parent_path();
+             !parent.empty() && !SamePath(parent, root) && Within(parent, root);)
+        {
+          const auto normKey = SearchText(PathText(parent.lexically_normal()));
+          auto& info = childCounts[normKey];
+          if (info.path.empty()) info.path = parent;
+          ++info.count;
+          const auto nextParent = parent.parent_path();
+          if (nextParent.empty() || nextParent == parent) break;
+          parent = nextParent;
+        }
       }
       else
         other = true;
@@ -369,10 +382,10 @@ inline std::vector<BrowserFolder> BrowserFolders(const Snapshot& library, FileKi
     };
     std::vector<OrderedFolder> ordered;
     ordered.reserve(childCounts.size());
-    for (const auto& [child, childCount] : childCounts)
+    for (const auto& [key, info] : childCounts)
     {
-      OrderedFolder entry{child, childCount, {}};
-      for (const auto& part : child.lexically_relative(root))
+      OrderedFolder entry{info.path, info.count, {}};
+      for (const auto& part : info.path.lexically_relative(root))
       {
         auto raw = PathText(part);
         auto folded = SearchText(raw);

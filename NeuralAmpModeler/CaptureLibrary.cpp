@@ -1779,18 +1779,41 @@ std::string NormalizeTag(std::string_view raw)
     raw.remove_prefix(1);
   while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back())))
     raw.remove_suffix(1);
+  // Fold common UTF-8 Latin accents before ASCII filtering so e.g. "Café" normalizes to "cafe".
+  std::string folded;
+  folded.reserve(raw.size());
+  for (size_t i = 0; i < raw.size(); ++i)
+  {
+    const auto c = static_cast<unsigned char>(raw[i]);
+    if (c == 0xc3 && i + 1 < raw.size())
+    {
+      const auto next = static_cast<unsigned char>(raw[i + 1]);
+      const char* repl = nullptr;
+      if ((next >= 0x80 && next <= 0x85) || (next >= 0xa0 && next <= 0xa5)) repl = "a";
+      else if (next == 0x87 || next == 0xa7) repl = "c";
+      else if ((next >= 0x88 && next <= 0x8b) || (next >= 0xa8 && next <= 0xab)) repl = "e";
+      else if ((next >= 0x8c && next <= 0x8f) || (next >= 0xac && next <= 0xaf)) repl = "i";
+      else if (next == 0x91 || next == 0xb1) repl = "n";
+      else if ((next >= 0x92 && next <= 0x96) || (next >= 0xb2 && next <= 0xb6) || next == 0x98 || next == 0xb8) repl = "o";
+      else if ((next >= 0x99 && next <= 0x9c) || (next >= 0xb9 && next <= 0xbc)) repl = "u";
+      else if (next == 0x9d || next == 0xbd || next == 0xbf) repl = "y";
+      else if (next == 0x9f) repl = "ss";
+      if (repl) { folded += repl; ++i; continue; }
+    }
+    folded.push_back(static_cast<char>(c));
+  }
   std::string out;
-  out.reserve(std::min(raw.size(), kMaxTagBytes));
+  out.reserve(std::min(folded.size(), kMaxTagBytes));
   bool lastDash = false;
-  for (unsigned char ch : raw)
+  for (unsigned char ch : folded)
   {
     if (out.size() >= kMaxTagBytes) break;
-    if (std::isalnum(ch))
+    if (ch < 128 && std::isalnum(ch))
     {
       out.push_back(static_cast<char>(std::tolower(ch)));
       lastDash = false;
     }
-    else if (ch == '_' || ch == '-' || std::isspace(ch))
+    else if (ch == '_' || ch == '-' || (ch < 128 && std::isspace(ch)))
     {
       const char sep = ch == '_' ? '_' : '-';
       if (!out.empty() && !lastDash)
@@ -1839,8 +1862,9 @@ std::optional<FavoritesData> ReadFavoritesData(const std::filesystem::path& file
         result.stars[entry.key()] = std::move(star);
       }
     }
-    if (const auto tags = config.find("Tags"); tags != config.end() && tags->is_object())
+    if (const auto tags = config.find("Tags"); tags != config.end())
     {
+      if (!tags->is_object()) return std::nullopt;
       for (auto entry = tags->begin(); entry != tags->end() && result.tags.size() < kMaxFavorites; ++entry)
       {
         if (entry.key().empty() || entry.key().size() > kMaxFavoriteKeyBytes || !entry.value().is_array()) continue;
@@ -1917,7 +1941,10 @@ std::optional<Stars> ReadFavorites(const std::filesystem::path& file)
 
 bool WriteFavorites(const std::filesystem::path& file, const Stars& stars)
 {
-  return WriteFavoritesData(file, FavoritesData{stars, {}});
+  auto existing = ReadFavoritesData(file);
+  if (!existing) return false; // Never clobber an unreadable/damaged file.
+  existing->stars = stars;
+  return WriteFavoritesData(file, *existing);
 }
 
 // Precomputes Lower(PathText(relative)) once per capture so sorting stays O(N) in allocations.

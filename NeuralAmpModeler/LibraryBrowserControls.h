@@ -22,6 +22,7 @@ public:
     SetTextEntryLength(40);
     mText.mTextEntryBGColor = grid_ui::surface;
     mText.mTextEntryFGColor = grid_ui::text;
+    SetIgnoreMouse(true);
     Hide(true);
   }
   void BeginAdd(const IRECT& bounds, std::string key)
@@ -31,11 +32,17 @@ public:
     SetStr("");
     GetUI()->CreateTextEntry(*this, mText, bounds, "");
   }
+  void ResetTarget()
+  {
+    mKey.clear();
+    SetTargetAndDrawRECTs(IRECT());
+  }
   void Draw(IGraphics&) override {}
   void OnTextEntryCompletion(const char* text, int) override
   {
-    if (text && *text && !mKey.empty()) mOnCommit(mKey, text);
-    mKey.clear();
+    const auto key = std::move(mKey);
+    ResetTarget();
+    if (text && *text && !key.empty()) mOnCommit(key, text);
   }
 private:
   std::string mKey;
@@ -373,7 +380,7 @@ public:
   }
   void Hide(bool hide) override
   {
-    if (hide) { FinishSearch(); if (mSearch) mSearch->Blur(); PLUG()->EndSlotPreview(false); mPreview = false; mSecondaryIR = false; }
+    if (hide) { FinishSearch(); if (mSearch) mSearch->Blur(); if (mTagEntry) mTagEntry->ResetTarget(); PLUG()->EndSlotPreview(false); mPreview = false; mSecondaryIR = false; }
     IContainerBase::Hide(hide);
     // This composite page and the live text editor share a single redraw region.
     if (GetUI()) GetUI()->SetStrictDrawing(!hide);
@@ -823,7 +830,7 @@ private:
     }
     const auto previousLibrary = mLibrary.get();
     mLibrary = mKind == nam_library::FileKind::Module ? mModules : mCombined;
-    if (mLibrary.get() != previousLibrary) ++mDetailsCacheGeneration;
+    if (mLibrary.get() != previousLibrary) { ++mDetailsCacheGeneration; mRowPreviews.clear(); }
     mRoots = roots;
     if (refreshFolders)
     {
@@ -873,6 +880,7 @@ private:
     })) { View().folder.clear(); }
     mFavoritesFolder = PLUG()->GetFavoritesFolder();
     mLibraryTagsSnapshot = PLUG()->GetLibraryTags();
+    mCachedTopTags = ComputeTopCustomTags(6);
     mResults = nam_library::Browse(*mLibrary, mKind, View().query, View().folder, -1, mRelevance, &mLibraryTagsSnapshot, mFavoritesFolder);
     // A star cleared under the filter keeps its row until the next rebuild, so it can be cycled on.
     if (View().starred)
@@ -910,6 +918,12 @@ private:
     // A module's path ends in its name; files keep theirs. Either way the name is only a hint.
     if (!PLUG()->CycleLibraryStar(key, nam_library::PathText(file.path.filename())))
       mStatus = "Unable to save favorites.json in your preset folder (damaged or read-only?); this star lasts until NAM Grid closes.";
+    else
+    {
+      mLibraryTagsSnapshot = PLUG()->GetLibraryTags();
+      mCachedTopTags = ComputeTopCustomTags(6);
+      ++mDetailsCacheGeneration;
+    }
     SetDirty(false);
   }
   void RevealSelection()
@@ -1643,7 +1657,8 @@ private:
   }
   static std::string FormatDecay(double ms)
   {
-    if (!(ms > 0.) || !std::isfinite(ms)) return "";
+    if (!(ms >= 0.) || !std::isfinite(ms)) return "";
+    if (ms < 1.) return "<1ms";
     char buf[16]{};
     if (ms >= 1000.) std::snprintf(buf, sizeof(buf), "%.1fs", ms * 0.001);
     else std::snprintf(buf, sizeof(buf), "%.0fms", ms);
@@ -1706,9 +1721,11 @@ private:
   {
     RowPreview prev;
     if (!prof.response[0].empty()) prev.hasCurve = ResampleSparkline(prof.response[0], 60., 10000., prev.curveNorm);
-    const double e95 = prof.energy95Time > 0. ? prof.energy95Time : prof.duration;
-    if (std::isfinite(e95) && e95 > 0.) prev.decayMs = e95 * 1000.;
-    if (!prev.hasCurve && !(prev.decayMs > 0.)) return std::nullopt;
+    if (std::isfinite(prof.energy95Time) && prof.energy95Time >= 0.)
+      prev.decayMs = prof.energy95Time * 1000.;
+    else if (std::isfinite(prof.duration) && prof.duration > 0.)
+      prev.decayMs = prof.duration * 1000.;
+    if (!prev.hasCurve && !(prev.decayMs >= 0.)) return std::nullopt;
     return prev;
   }
   // Optionally reads tone-map-cache.json (if created by Tone Map) so cached rows show sparklines & gain numbers immediately.
@@ -1725,12 +1742,20 @@ private:
     if (ec || bytes == 0 || bytes > 32u * 1024u * 1024u) return;
     std::ifstream in(file, std::ios::binary);
     if (!in) return;
+    std::string raw(static_cast<size_t>(bytes), '\0');
+    if (!in.read(raw.data(), static_cast<std::streamsize>(bytes))) return;
     nlohmann::json doc;
-    try { in >> doc; } catch (...) { return; }
+    try
+    {
+      doc = nlohmann::json::parse(raw, [](int depth, nlohmann::json::parse_event_t, nlohmann::json&) {
+        return depth <= 32;
+      });
+    }
+    catch (...) { return; }
     if (!doc.is_object()) return;
     auto readBands = [](const nlohmann::json& o, std::array<float, RowPreview::kCurveBins>& out) {
       auto it = o.find("b");
-      if (it == o.end() || !it->is_array() || it->size() < 4) return false;
+      if (it == o.end() || !it->is_array() || it->size() < 4 || it->size() > 64) return false;
       const size_t n = it->size();
       std::vector<double> vals(n);
       double maxDev = 6.;
@@ -1837,53 +1862,37 @@ private:
     if (thd < 18.) return ampColor.WithOpacity(.95f);
     return boostColor.WithOpacity(.95f);
   }
-  // Draws inline EQ sparkline + independent horizontal side-by-side gain numbers (NAM) or decay (IR).
-  // Returns the right X bound remaining for the item filename.
+  // Draws inline EQ sparkline + independent horizontal side-by-side gain numbers (NAM) or decay (IR)
+  // in fixed columns so partially profiled rows keep aligned sparklines.
   float DrawRowPreview(IGraphics& g, nam_library::FileKind kind, const RowPreview& prev, float y) const
   {
     using namespace grid_ui;
     if (kind == nam_library::FileKind::IR)
     {
-      float right = kNameR;
-      if (prev.decayMs > 0.)
+      const float decayL = kNameR - 46.f;
+      if (prev.decayMs >= 0.)
       {
         const auto textStr = FormatDecay(prev.decayMs);
         g.DrawText(Text(11.f, reverbColor.WithOpacity(.9f), EAlign::Far), textStr.c_str(),
-                   IRECT(right - 46.f, y, right, y + kRowHeight));
-        right -= 52.f;
+                   IRECT(decayL, y, kNameR, y + kRowHeight));
       }
-      if (prev.hasCurve)
-      {
-        const IRECT box(right - 58.f, y + 4.f, right, y + kRowHeight - 4.f);
-        DrawSparkline(g, box, prev.curveNorm, cabColor);
-        right = box.L - 8.f;
-      }
-      return right;
+      const IRECT box(decayL - 6.f - 58.f, y + 4.f, decayL - 6.f, y + kRowHeight - 4.f);
+      if (prev.hasCurve) DrawSparkline(g, box, prev.curveNorm, cabColor);
+      return box.L - 8.f;
     }
-    // NAM: 3 independent horizontal gain/THD numbers (-42, -30, -12 dBFS) placed side-by-side
-    // to maximize horizontal space without adding row height.
-    float right = kNameR;
-    const bool hasAnyThd = prev.thdLevels[0] >= 0. || prev.thdLevels[1] >= 0. || prev.thdLevels[2] >= 0.;
-    if (hasAnyThd)
+    // NAM: fixed 3-cell horizontal gain/THD readout (-42, -30, -12 dBFS) + fixed sparkline column.
+    constexpr float kCellW = 33.f, kCellGap = 3.f;
+    const float baseL = kNameR - (3.f * kCellW + 2.f * kCellGap);
+    for (int i = 0; i < 3; ++i)
     {
-      constexpr float kCellW = 33.f, kCellGap = 3.f;
-      const float baseL = right - (3.f * kCellW + 2.f * kCellGap);
-      for (int i = 0; i < 3; ++i)
-      {
-        const float cellL = baseL + i * (kCellW + kCellGap);
-        const auto label = FormatThd(prev.thdLevels[static_cast<size_t>(i)]);
-        g.DrawText(Text(11.f, GainColorForThd(prev.thdLevels[static_cast<size_t>(i)]), EAlign::Far),
-                   label.c_str(), IRECT(cellL, y, cellL + kCellW, y + kRowHeight));
-      }
-      right = baseL - 8.f;
+      const float cellL = baseL + i * (kCellW + kCellGap);
+      const auto label = FormatThd(prev.thdLevels[static_cast<size_t>(i)]);
+      g.DrawText(Text(11.f, GainColorForThd(prev.thdLevels[static_cast<size_t>(i)]), EAlign::Far),
+                 label.c_str(), IRECT(cellL, y, cellL + kCellW, y + kRowHeight));
     }
-    if (prev.hasCurve)
-    {
-      const IRECT box(right - 56.f, y + 4.f, right, y + kRowHeight - 4.f);
-      DrawSparkline(g, box, prev.curveNorm, tuneColor);
-      right = box.L - 8.f;
-    }
-    return right;
+    const IRECT box(baseL - 8.f - 56.f, y + 4.f, baseL - 8.f, y + kRowHeight - 4.f);
+    if (prev.hasCurve) DrawSparkline(g, box, prev.curveNorm, tuneColor);
+    return box.L - 8.f;
   }
   static void DrawSparkline(IGraphics& g, const IRECT& box, const std::array<float, RowPreview::kCurveBins>& norm, IColor color)
   {
@@ -1901,42 +1910,52 @@ private:
     }
     g.PathStroke(color.WithOpacity(.9f), 1.35f);
   }
+  // Tokenizes the original UTF-8 query preserving exact byte spans so chip toggling never
+  // corrupts multi-byte UTF-8 characters or alters text inside quoted phrases.
+  struct QuerySpan { size_t start, end; std::string folded; };
+  static std::vector<QuerySpan> SplitQuerySpans(const std::string& q)
+  {
+    std::vector<QuerySpan> spans;
+    for (size_t i = 0; i < q.size();)
+    {
+      while (i < q.size() && std::isspace(static_cast<unsigned char>(q[i]))) ++i;
+      if (i >= q.size()) break;
+      const size_t start = i;
+      bool quoted = false;
+      while (i < q.size())
+      {
+        const char c = q[i++];
+        if (c == '\\' && i < q.size() && (q[i] == '"' || q[i] == '\\')) { ++i; continue; }
+        if (c == '"') { quoted = !quoted; continue; }
+        if (!quoted && std::isspace(static_cast<unsigned char>(c))) { --i; break; }
+      }
+      spans.push_back({start, i, nam_library::SearchText(q.substr(start, i - start))});
+    }
+    return spans;
+  }
   bool QueryHasToken(const std::string& query, const std::string& token) const
   {
-    const auto q = nam_library::SearchText(query);
-    const auto t = nam_library::SearchText(token);
-    if (t.empty()) return false;
-    size_t pos = 0;
-    while ((pos = q.find(t, pos)) != std::string::npos)
-    {
-      const bool leftOk = pos == 0 || std::isspace(static_cast<unsigned char>(q[pos - 1]));
-      const bool rightOk = pos + t.size() == q.size() || std::isspace(static_cast<unsigned char>(q[pos + t.size()]));
-      if (leftOk && rightOk) return true;
-      pos += t.size();
-    }
+    const auto want = nam_library::SearchText(token);
+    if (want.empty()) return false;
+    for (const auto& sp : SplitQuerySpans(query))
+      if (sp.folded == want) return true;
     return false;
   }
   void ToggleQueryToken(const std::string& token)
   {
     std::string q = View().query;
-    const auto foldedQ = nam_library::SearchText(q);
-    const auto foldedT = nam_library::SearchText(token);
-    size_t pos = 0;
+    const auto want = nam_library::SearchText(token);
+    const auto spans = SplitQuerySpans(q);
     bool removed = false;
-    while ((pos = foldedQ.find(foldedT, pos)) != std::string::npos)
+    for (const auto& sp : spans)
     {
-      const bool leftOk = pos == 0 || std::isspace(static_cast<unsigned char>(foldedQ[pos - 1]));
-      const bool rightOk = pos + foldedT.size() == foldedQ.size() || std::isspace(static_cast<unsigned char>(foldedQ[pos + foldedT.size()]));
-      if (leftOk && rightOk)
-      {
-        size_t end = pos + foldedT.size();
-        while (end < q.size() && std::isspace(static_cast<unsigned char>(q[end]))) ++end;
-        q.erase(pos, end - pos);
-        while (!q.empty() && std::isspace(static_cast<unsigned char>(q.back()))) q.pop_back();
-        removed = true;
-        break;
-      }
-      pos += foldedT.size();
+      if (sp.folded != want) continue;
+      size_t end = sp.end;
+      while (end < q.size() && std::isspace(static_cast<unsigned char>(q[end]))) ++end;
+      q.erase(sp.start, end - sp.start);
+      while (!q.empty() && std::isspace(static_cast<unsigned char>(q.back()))) q.pop_back();
+      removed = true;
+      break;
     }
     if (!removed)
     {
@@ -1949,7 +1968,7 @@ private:
     mSearch->SetQuery(View().query);
     Rebuild();
   }
-  std::vector<std::string> TopCustomTags(size_t limit) const
+  std::vector<std::string> ComputeTopCustomTags(size_t limit) const
   {
     std::map<std::string, size_t> freq;
     for (const auto& [key, tags] : mLibraryTagsSnapshot)
@@ -1974,7 +1993,7 @@ private:
       defs = {
         {"Clean", "gain:clean"}, {"Crunch", "gain:crunch"}, {"High Gain", "gain:\"high gain\""},
         {"Amp+Cab", "gear:\"amp + cab\""}, {"Head", "gear:\"amp head\""}, {"Pedal", "gear:pedal"},
-        {"Bright", "eq:bright"}, {"Dark", "eq:warm"}
+        {"Bright", "eq:bright"}, {"Warm", "eq:warm"}
       };
     }
     else if (mKind == nam_library::FileKind::IR)
@@ -1984,8 +2003,9 @@ private:
         {"Plate", "category:plate"}, {"Spring", "category:spring"}, {"Stereo", "format:stereo"}
       };
     }
-    for (const auto& tag : TopCustomTags(mKind == nam_library::FileKind::NAM || mKind == nam_library::FileKind::IR ? 3 : 6))
-      defs.emplace_back("#" + tag, "#" + tag);
+    const size_t maxTags = mKind == nam_library::FileKind::NAM || mKind == nam_library::FileKind::IR ? 3 : 6;
+    for (size_t i = 0; i < std::min(maxTags, mCachedTopTags.size()); ++i)
+      defs.emplace_back("#" + mCachedTopTags[i], "#" + mCachedTopTags[i]);
 
     float x = kChipLeft;
     for (const auto& [label, token] : defs)
@@ -2037,7 +2057,7 @@ private:
       const IRECT pill(x, rowY, std::min(right, x + w), rowY + kPillH);
       g.FillRoundRect(tuneColor.WithOpacity(.15f), pill, 3.f);
       g.DrawRoundRect(tuneColor.WithOpacity(.65f), pill, 3.f);
-      g.DrawText(Text(11.5f, tuneColor), label.c_str(), IRECT(pill.L + 5.f, pill.T, pill.R - 14.f, pill.B));
+      FittedText(g, Text(11.5f, tuneColor), label, IRECT(pill.L + 5.f, pill.T, pill.R - 14.f, pill.B));
       const IRECT xBtn(pill.R - 14.f, pill.T, pill.R, pill.B);
       g.DrawText(Text(11.f, muted, EAlign::Center), "x", xBtn);
       if (pill.B > clipTop && pill.T < clipBottom)
@@ -2096,6 +2116,7 @@ private:
   std::unordered_map<std::string, std::optional<RowPreview>> mRowPreviews;
   std::unordered_map<std::string, RowPreview> mToneMapRowCacheNam, mToneMapRowCacheIr;
   nam_library::CustomTags mLibraryTagsSnapshot;
+  std::vector<std::string> mCachedTopTags;
   std::string mDetailsStarKey;
   std::vector<std::string> mDetailsItemTags;
   std::optional<nam_library::CaptureProfile> mCaptureProfile;

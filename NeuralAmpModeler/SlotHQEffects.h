@@ -163,7 +163,7 @@ public:
     mRate = std::max(1., rate);
     mWindow = std::max(64, static_cast<int>(mRate * windowSeconds));
     mJitter = std::max(0., mRate * jitterSeconds);
-    mPowerDelay = .5 * (mWindow + mJitter);
+    mPowerDelay = GrainLine::FractionalTap(.5 * (mWindow + mJitter));
     for (auto& line : mLine)
       line.Reset(mWindow + static_cast<int>(mJitter) + 8);
     mPhase[0] = 0.;
@@ -299,9 +299,11 @@ private:
     seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
     return (seed >> 8) * (1. / 16777216.);
   }
-  std::array<grid_fx::BasicDelayLine<double, true>, 2> mLine;
+  using GrainLine = grid_fx::BasicDelayLine<double, true>;
+  std::array<GrainLine, 2> mLine;
+  GrainLine::FractionalTap mPowerDelay;
   std::array<grid_fx::Memo, 2> mTarget;
-  double mRate = 48000., mSmoothing = 0., mJitter = 0., mPowerDelay = 0., mPhase[2]{};
+  double mRate = 48000., mSmoothing = 0., mJitter = 0., mPhase[2]{};
   std::array<std::array<double, kGrains>, 2> mOffset{}, mLast{};
   // 1/sqrt(1.5): unity power for incoherent grains.
   static constexpr double kIncoherent = .816496580927726;

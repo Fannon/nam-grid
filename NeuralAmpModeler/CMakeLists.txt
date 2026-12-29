@@ -334,6 +334,9 @@ iplug_add_plugin(nam-grid
 target_include_directories(_nam-grid-base INTERFACE
   ../eigen ../NeuralAmpModelerCore ../NeuralAmpModelerCore/Dependencies/nlohmann)
 target_link_libraries(_nam-grid-base INTERFACE Threads::Threads nam_a2::nam_core)
+if(MSVC)
+  target_compile_options(_nam-grid-base INTERFACE /bigobj)
+endif()
 if(APPLE)
   target_link_libraries(_nam-grid-base INTERFACE "-framework Accelerate")
 endif()

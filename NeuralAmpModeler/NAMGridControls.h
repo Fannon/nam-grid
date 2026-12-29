@@ -516,6 +516,48 @@ private:
   bool mIconOnly;
   IColor mInk;
 };
+class DropdownButton : public IControl
+{
+public:
+  DropdownButton(const IRECT& r, std::function<void(IPopupMenu&)> populate,
+                 std::function<void(int)> onChoose, const char* label)
+  : IControl(r), mPopulate(std::move(populate)), mOnChoose(std::move(onChoose)), mLabel(label ? label : "")
+  {}
+  void SetLabelStr(const char* label)
+  {
+    const std::string next = label ? label : "";
+    if (mLabel == next) return;
+    mLabel = next;
+    SetDirty(false);
+  }
+  const char* GetLabelStr() const { return mLabel.c_str(); }
+  void Draw(IGraphics& g) override
+  {
+    g.FillRoundRect(surface, mRECT, 3.f);
+    g.DrawRoundRect(mMouseIsOver && !IsDisabled() ? muted : border, mRECT, 3.f);
+    FittedText(g, Text(14.f, IsDisabled() ? muted : text, EAlign::Center), mLabel,
+               IRECT(mRECT.L + 8.f, mRECT.T, mRECT.R - 22.f, mRECT.B));
+    g.DrawLine(muted, mRECT.R - 14.f, mRECT.MH() - 2.f, mRECT.R - 10.f, mRECT.MH() + 2.f);
+    g.DrawLine(muted, mRECT.R - 10.f, mRECT.MH() + 2.f, mRECT.R - 6.f, mRECT.MH() - 2.f);
+  }
+  void OnMouseDown(float, float, const IMouseMod& mod) override
+  {
+    if (!mod.L || IsDisabled() || !GetUI()) return;
+    mMenu.Clear();
+    if (mPopulate) mPopulate(mMenu);
+    if (mMenu.NItems() > 0) GetUI()->CreatePopupMenu(*this, mMenu, mRECT);
+  }
+  void OnPopupMenuSelection(IPopupMenu* menu, int) override
+  {
+    if (const auto* item = menu ? menu->GetChosenItem() : nullptr)
+      if (mOnChoose) mOnChoose(item->GetTag());
+  }
+private:
+  std::function<void(IPopupMenu&)> mPopulate;
+  std::function<void(int)> mOnChoose;
+  std::string mLabel;
+  IPopupMenu mMenu;
+};
 class HintLabel : public ITextControl
 {
 public:
@@ -4876,19 +4918,32 @@ public:
       PLUG()->SetParameterFromUI(id, PLUG()->GetParam(id)->Bool() ? 0. : 1.);
     }, "Keep dry level: OFF");
     AddChildControl(mKeepDry)->SetTooltip("Delays/reverbs only. Off: Mix crossfades dry to wet. On: dry stays at unity while Mix adds wet. At 50%: 100% dry + 50% wet. Leave off for wet-only parallel returns. Saved with this rig.");
-    mUiScale = new Button(IRECT(kLeft, 626, kLeft + 212, 658), [this](IControl*) {
-      const int cur = PLUG()->GetEffectiveUiScalePercent();
-      void* win = GetUI() ? GetUI()->GetWindow() : nullptr;
-      const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT, win);
-      int next = nam_library::kUiScalePercents.front();
-      for (int pct : nam_library::kUiScalePercents)
-        if (pct > cur && pct <= maxPct) { next = pct; break; }
-      PLUG()->SetUiScalePercent(next);
-    }, "UI scale: 100%");
+    mUiScale = new DropdownButton(IRECT(kLeft, 626, kLeft + 212, 658),
+      [this](IPopupMenu& menu) {
+        const int cur = PLUG()->GetEffectiveUiScalePercent();
+        void* win = GetUI() ? GetUI()->GetWindow() : nullptr;
+        const int maxPct = user_paths::MaxFittingUiScalePercent(PLUG_WIDTH, PLUG_HEIGHT, win);
+        for (int pct : nam_library::kUiScalePercents)
+        {
+          char item[24]{};
+          std::snprintf(item, sizeof(item), "%d%%", pct);
+          int flags = pct == cur ? IPopupMenu::Item::kChecked : 0;
+          if (pct > maxPct) flags |= IPopupMenu::Item::kDisabled;
+          menu.AddItem(new IPopupMenu::Item(item, flags, pct));
+        }
+      },
+      [this](int pct) { PLUG()->SetUiScalePercent(pct); },
+      "UI scale: 100%");
     AddChildControl(mUiScale)->SetTooltip("Scale the plugin editor window (100% to 200%, clamped to fit your display). Saved as a user preference.");
-    mBrowserTextSize = new Button(IRECT(kLeft + 222, 626, kLeft + 466, 658), [this](IControl*) {
-      PLUG()->SetBrowserTextSize((PLUG()->GetBrowserTextSize() + 1) % 3);
-    }, "Browser text: Normal");
+    mBrowserTextSize = new DropdownButton(IRECT(kLeft + 222, 626, kLeft + 466, 658),
+      [this](IPopupMenu& menu) {
+        static constexpr const char* kNames[3]{"Normal", "Large", "Larger"};
+        const int cur = std::clamp(PLUG()->GetBrowserTextSize(), 0, 2);
+        for (int i = 0; i < 3; ++i)
+          menu.AddItem(new IPopupMenu::Item(kNames[i], i == cur ? IPopupMenu::Item::kChecked : 0, i));
+      },
+      [this](int size) { PLUG()->SetBrowserTextSize(size); },
+      "Browser text: Normal");
     AddChildControl(mBrowserTextSize)->SetTooltip("Adjust row height and font size in the library browser list (Normal, Large, or Larger).");
     const auto link = [&](float left, float right, const char* label, const char* url, const char* help) {
       AddChildControl(new Button(IRECT(left, kFooterTop, right, kFooterTop + kFooterHeight),
@@ -5023,8 +5078,8 @@ private:
   grid_ui::Button* mMainMacros = nullptr;
   grid_ui::Button* mTrails = nullptr;
   grid_ui::Button* mKeepDry = nullptr;
-  grid_ui::Button* mUiScale = nullptr;
-  grid_ui::Button* mBrowserTextSize = nullptr;
+  grid_ui::DropdownButton* mUiScale = nullptr;
+  grid_ui::DropdownButton* mBrowserTextSize = nullptr;
   std::shared_ptr<void> mLifetime = std::make_shared<int>(0);
 };
 

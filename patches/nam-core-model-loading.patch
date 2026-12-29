@@ -1,0 +1,64 @@
+diff --git a/NAM/container.cpp b/NAM/container.cpp
+--- a/NAM/container.cpp
++++ b/NAM/container.cpp
+@@ -154,4 +154,4 @@
+   (void)weights; // Container has no top-level weights
+
+-  auto submodels_json = raw_config["submodels"];
++  const auto& submodels_json = raw_config["submodels"];
+   if (!submodels_json.is_array() || submodels_json.empty())
+diff --git a/NAM/get_dsp.cpp b/NAM/get_dsp.cpp
+--- a/NAM/get_dsp.cpp
++++ b/NAM/get_dsp.cpp
+@@ -152,5 +152,5 @@
+   returnedConfig.architecture = config["architecture"].get<std::string>();
+-  returnedConfig.config = config_json;
++  returnedConfig.config = std::move(config_json);
+   returnedConfig.metadata = config.value("metadata", nlohmann::json());
+-  returnedConfig.weights = weights;
++  returnedConfig.weights = std::move(weights);
+   returnedConfig.expected_sample_rate = nam::get_sample_rate_from_nam_file(config);
+@@ -157,17 +157,4 @@
+ }
+
+-std::unique_ptr<DSP> get_dsp(const std::filesystem::path config_filename, DspLoadOptions options)
+-{
+-  dspData temp;
+-  return get_dsp(config_filename, temp, options);
+-}
+-
+-std::unique_ptr<DSP> get_dsp(const nlohmann::json& config, DspLoadOptions options)
+-{
+-  dspData temp;
+-  return get_dsp(config, temp, options);
+-}
+-
+-std::unique_ptr<DSP> get_dsp(const std::filesystem::path config_filename, dspData& returnedConfig,
+-                             DspLoadOptions options)
++static void read_dsp_data(const std::filesystem::path& config_filename, dspData& returnedConfig)
+ {
+@@ -195,3 +182,24 @@
+   }
++}
++
++// Only callers requesting a snapshot need a second copy of the model data.
++std::unique_ptr<DSP> get_dsp(const std::filesystem::path config_filename, DspLoadOptions options)
++{
++  dspData temp;
++  read_dsp_data(config_filename, temp);
++  return get_dsp(temp, options);
++}
++
++std::unique_ptr<DSP> get_dsp(const nlohmann::json& config, DspLoadOptions options)
++{
++  dspData temp;
++  populate_dsp_data(config, temp);
++  return get_dsp(temp, options);
++}
++
++std::unique_ptr<DSP> get_dsp(const std::filesystem::path config_filename, dspData& returnedConfig,
++                             DspLoadOptions options)
++{
++  read_dsp_data(config_filename, returnedConfig);
+
+   /*Copy to a new dsp_config object for get_dsp below,

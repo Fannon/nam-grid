@@ -39,6 +39,28 @@ inline void TestConcurrentA2Loads()
     loader.join();
 }
 
+inline void TestA2LoadCopies()
+{
+  const auto packed = fixture::packed();
+  nam::dspData snapshot;
+  auto warm = nam::get_dsp(packed);
+  allocations = 0;
+  tracking = true;
+  auto direct = nam::get_dsp(packed);
+  tracking = false;
+  const int directAllocations = allocations;
+  allocations = 0;
+  tracking = true;
+  auto saved = nam::get_dsp(packed, snapshot);
+  tracking = false;
+  // Skip the extra copy of both child models unless the caller keeps it.
+  assert(directAllocations < allocations);
+  assert(snapshot.config == packed.at("config"));
+  const auto& child = packed.at("config").at("submodels").at(0).at("model");
+  auto model = nam::get_dsp(child, snapshot);
+  assert(snapshot.weights == child.at("weights").get<std::vector<float>>());
+}
+
 inline void TestA2InheritedSampleRate()
 {
   static int engineCreations = 0;
@@ -89,6 +111,7 @@ inline void TestA2Engine()
   } restore;
 
   TestConcurrentA2Loads();
+  TestA2LoadCopies();
   TestA2InheritedSampleRate();
 
   auto esrDb = [](const std::vector<NAM_SAMPLE>& expected, const std::vector<NAM_SAMPLE>& actual) {

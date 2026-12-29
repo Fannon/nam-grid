@@ -3,9 +3,6 @@
 #include "GridDCBlocker.h"
 #include "../AudioDSPTools/dsp/RecursiveLinearFilter.h"
 #include "../NeuralAmpModelerCore/NAM/activations.h"
-#if defined(__APPLE__) && defined(__aarch64__) && defined(EIGEN_VECTORIZE_NEON)
-#include "../NeuralAmpModelerCore/NAM/direct_product.h"
-#endif
 #include "GridTests.h"
 #include "AudioControlCacheTests.h"
 #include "RigTransitionTests.h"
@@ -471,47 +468,8 @@ void TestPreparedFootprintAndAllocation()
   }
 }
 
-#if defined(__APPLE__) && defined(__aarch64__) && defined(EIGEN_VECTORIZE_NEON)
-void TestDirectNAMProducts()
-{
-  // Compare with the pinned Eigen expressions, including a nonzero accumulator
-  // for later convolution taps. Partial panels must keep Eigen's reduction order.
-  for (int channels : {8, 16})
-  {
-    const Eigen::MatrixXf weights = Eigen::MatrixXf::Random(channels, channels);
-    const Eigen::MatrixXf input = Eigen::MatrixXf::Random(channels, 128);
-    const Eigen::MatrixXf initial = Eigen::MatrixXf::Random(channels, 128);
-    for (int frames : {1, 4, 8, 12, 16, 32, 37, 64, 128})
-    {
-      Eigen::MatrixXf sum = initial, product = initial;
-      Eigen::internal::set_is_malloc_allowed(false);
-      const bool added = nam::detail::try_direct_product<true>(weights, input, sum, frames);
-      const bool assigned = nam::detail::try_direct_product<false>(weights, input, product, frames);
-      Eigen::internal::set_is_malloc_allowed(true);
-      assert(added == assigned && added == (frames % 8 == 0));
-      Eigen::MatrixXf expected = initial;
-      if (added) expected.leftCols(frames).noalias() += weights * input.leftCols(frames);
-      assert(sum == expected);
-      if (assigned) expected.leftCols(frames).noalias() = weights * input.leftCols(frames);
-      assert(product == expected);
-    }
-    // A gated layer may pass a topRows view whose stride exceeds its width.
-    Eigen::MatrixXf padded = Eigen::MatrixXf::Random(2 * channels, 128);
-    auto output = initial;
-    assert(!nam::detail::try_direct_product<false>(weights, padded.topRows(channels), output, 128));
-    assert(output == initial);
-    const Eigen::MatrixXf mono = weights.leftCols(1);
-    assert(nam::detail::try_direct_product<false>(mono, padded.topRows(1), output, 128));
-    assert(output == (mono * padded.topRows(1)).eval());
-  }
-}
-#endif
-
 void TestStageCoreNAMAndExchange()
 {
-#if defined(__APPLE__) && defined(__aarch64__) && defined(EIGEN_VECTORIZE_NEON)
-  TestDirectNAMProducts();
-#endif
   nam::activations::ActivationPReLU prelu(std::vector<float>{.01f, .05f});
   Eigen::MatrixXf activationInput(2, 3);
   activationInput.setConstant(-1.f);

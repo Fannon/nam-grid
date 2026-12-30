@@ -41,8 +41,8 @@ source of these changes.
 
 | Submodule | Upstream and pin | Patches | Remove when |
 | --- | --- | --- | --- |
-| `NeuralAmpModelerCore` | [sdatkinson/NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) `a17870c` (`0.7.0`) | `nam-core-inherit-child-sample-rate`: inherit the enclosing model’s sample rate when a child omits it | When upstream inherits the enclosing sample rate |
-| `nam-a2-engine` | [tone-3000/nam-a2-engine](https://github.com/tone-3000/nam-a2-engine) `69e58b7` (`v2.1.0`) | `nam-a2-engine-thread-safe-dispatch`: select the x86 kernel per instance without shared mutable state | When upstream dispatch is thread-safe |
+| `NeuralAmpModelerCore` | [sdatkinson/NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) `a17870c` (`0.7.0`) | `nam-core-inherit-child-sample-rate` inherits missing child sample rates. `nam-core-model-loading` avoids copying nested models and unused configuration snapshots | Drop the first when upstream inherits the enclosing sample rate. Recheck the second when [Core #368](https://github.com/sdatkinson/NeuralAmpModelerCore/pull/368) or equivalent lands |
+| `nam-a2-engine` | [tone-3000/nam-a2-engine](https://github.com/tone-3000/nam-a2-engine) `69e58b7` (`v2.1.0`) | `nam-a2-engine-thread-safe-dispatch` selects the x86 kernel per instance. `nam-a2-engine-vector-tails` includes the final partial vector in a larger SIMD tile when possible | Drop each when upstream provides thread-safe dispatch or equivalent processing of partial vectors, respectively |
 | `AudioDSPTools` | [sdatkinson/AudioDSPTools](https://github.com/sdatkinson/AudioDSPTools) `v0.1.2` | `audio-dsp-001` WAV decoding safety, polarity and extensible files without a `fact` chunk, `002` resampler warm-up, `003` GCC build, `004` stereo IR loading, `005` macOS Lanczos table storage | `v0.2.0` covers `004` with a different stereo API ([#28](https://github.com/sdatkinson/AudioDSPTools/pull/28)) and the alias half of `003` ([#26](https://github.com/sdatkinson/AudioDSPTools/pull/26)); `001`/`002`/`005` are local |
 | `iPlug2` | [iPlug2/iPlug2](https://github.com/iPlug2/iPlug2) `d54f690` | `iplug2-clap-enum-metadata`, `iplug2-clap-host-contract`, `iplug2-clap-latency-reporting` (CLAP adapter fixes), `iplug2-process-denormals` (scoped FTZ/DAZ guard around `IPlugCLAP::process` float32 conversion), `iplug2-vst3-process-denormals` (scope denormal handling around VST3 processing, float conversion and bypass), `iplug2-text-entry-keyboard`, `iplug2-text-entry-commit-once` (Windows text entry finishes before its completion handler runs, so a confirmation dialog cannot reopen from the display timer), `iplug2-macos-layer-ownership` (macOS layer/device lifetime fix from [upstream `7c4340e`](https://github.com/iPlug2/iPlug2/commit/7c4340e30)), `iplug2-macos-metal-prefix` (format-specific Metal class names from [upstream `96870c7`](https://github.com/iPlug2/iPlug2/commit/96870c713)), and on Linux only `iplug2-linux-support` from [iPlug2 PR #1336](https://github.com/iPlug2/iPlug2/pull/1336) | Each fix is upstream |
 | `eigen` | [libeigen/eigen](https://gitlab.com/libeigen/eigen) `ed8cda3` | None | |
@@ -172,7 +172,10 @@ asserts that only one appears.
 ARM64/ARMv7, runtime-dispatched AVX2+FMA/AVX/SSE2 on x86-64) registered through Core's
 `nam::a2::set_factory` hook, with Core's built-in `A2FastModel` as fallback. Release stage
 tests verify agreement (`ESR < -100 dB`), odd block sizes, constant-input `prewarm`, and
-zero audio-thread allocations between both engines.
+zero audio-thread allocations between both engines. The SIMD engine pads its last
+vector, so a tile fits whenever its final vector starts within the block. Only
+the requested sample count advances the delay histories. When updating this
+engine, compare both sizes at odd and aligned block lengths.
 
 macOS uses AudioFFT's Apple Accelerate backend for cabinet IR convolution.
 The Lanczos resampler reserves its runtime-generated tables in Mach-O zero-fill storage.

@@ -159,7 +159,7 @@ private:
     Hadamard(x); return x;
   }
   std::array<std::array<grid_fx::DelayLine, 8>, 5> mDiffusion;
-  using Tap = grid_fx::DelayLine::LinearTap;
+  using Tap = grid_fx::DelayLine::FractionalTap;
   std::array<std::array<Tap, 8>, 5> mFrom{}, mTo{};
   Field mSin{}, mCos{}, mSinStep{}, mCosStep{};
   unsigned mTicks = 0;

@@ -1,0 +1,20 @@
+diff --git a/engines/simd/src/a2_simd_kernel.h b/engines/simd/src/a2_simd_kernel.h
+--- a/engines/simd/src/a2_simd_kernel.h
++++ b/engines/simd/src/a2_simd_kernel.h
+@@ -151,3 +151,5 @@
+ /* A whole block through one layer: tiles of NV_LAYER vectors while they fit,
+- * then of half as many, and so on down to one vector. */
++ * then of half as many, and so on down to one vector. A tile fits when
++ * its last vector starts inside the block. The final partial vector uses
++ * the same pad as a single-vector tail, without advancing the history. */
+ K_INLINE void K_NAME(layer)(const float* conv, const float* bias, const float* mixin, const float* layer1x1,
+@@ -158,3 +160,3 @@
+ #define A2_SIMD_TILES(NV)                                                                                          \
+-    for (; NV <= NV_LAYER && f + NV * VL <= n; f += NV * VL)                                                        \
++    for (; NV <= NV_LAYER && f + (NV - 1) * VL < n; f += NV * VL)                                                   \
+         K_NAME(layer_tile)(conv, bias, mixin, layer1x1, layer1x1_bias, h, stride, tap, K, input, hs, hs_stride, d, \
+@@ -265,3 +267,3 @@
+     int f = 0;
+-    for (; f + NV_HEAD * VL <= n; f += NV_HEAD * VL)
++    for (; f + (NV_HEAD - 1) * VL < n; f += NV_HEAD * VL)
+         K_NAME(head_tile)(w->head, w->head_bias, w->head_scale, s->head_ring, hs_stride, hs_at, inst->output, f,

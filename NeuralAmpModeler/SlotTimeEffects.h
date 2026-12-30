@@ -56,18 +56,18 @@ public:
     // negative fractional position can round up to size(), an out-of-bounds read.
     // Signed conversions are single x64 instructions (unsigned ones are not on MSVC);
     // the clamped value is positive and exactly representable either way.
-    return ReadInRange(LinearTap(delay));
+    return ReadInRange(FractionalTap(delay));
   }
   // A fixed delay can reuse the integer offset and interpolation fraction
   // until its position changes. The same range precondition applies.
-  struct LinearTap
+  struct FractionalTap
   {
-    explicit LinearTap(double delay) : whole(static_cast<int64_t>(delay)), fraction(delay - static_cast<double>(whole)) {}
-    LinearTap() = default;
+    explicit FractionalTap(double delay) : whole(static_cast<int64_t>(delay)), fraction(delay - static_cast<double>(whole)) {}
+    FractionalTap() = default;
     int64_t whole = 1;
     double fraction = 0.;
   };
-  double ReadInRange(LinearTap tap) const
+  double ReadInRange(FractionalTap tap) const
   {
     const auto a = Index(static_cast<size_t>(tap.whole));
     const auto b = PowerOfTwo ? (a - 1) & Mask() : (a == 0 ? mData.size() - 1 : a - 1);
@@ -87,9 +87,12 @@ public:
   // Precondition: 2 <= delay <= MaxDelay() - 1.
   double ReadCubicInRange(double delay) const
   {
-    const auto integer = static_cast<int64_t>(delay);
-    const auto whole = static_cast<size_t>(integer);
-    const double t = delay - static_cast<double>(integer);
+    return ReadCubicInRange(FractionalTap(delay));
+  }
+  double ReadCubicInRange(FractionalTap tap) const
+  {
+    const auto whole = static_cast<size_t>(tap.whole);
+    const double t = tap.fraction;
     const size_t size = mData.size();
     const size_t ib = Index(whole);
     const size_t ia = PowerOfTwo ? (ib + 1) & Mask() : (ib + 1 == size ? 0 : ib + 1);

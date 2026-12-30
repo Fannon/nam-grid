@@ -351,17 +351,23 @@ public:
       .55 * (chirps[0] + chirps[2]) + .15 * (chirps[1] - chirps[3]),
       .55 * (chirps[1] + chirps[3]) + .15 * (chirps[0] - chirps[2])
     };
+    // Advance the two independent splash paths together through each stage.
+    std::array<double, 2> h;
+    for (int s = 0; s < 2; ++s)
+      h[s] = .5 * input[s] + mSplashGain[s] * live * splashFb[s];
+    for (int stage = 0; stage < kSplashStages; ++stage)
+    {
+      const double g = .52 + .16 * (stage / 23.);
+      for (int s = 0; s < 2; ++s)
+      {
+        const double next = grid_fx::Flush(h[s] + g * mSplash[stage][s]);
+        h[s] = -g * next + mSplash[stage][s];
+        mSplash[stage][s] = next;
+      }
+    }
     for (int s = 0; s < 2; ++s)
     {
-      double h = .5 * input[s] + mSplashGain[s] * live * splashFb[s];
-      for (int stage = 0; stage < kSplashStages; ++stage)
-      {
-        const double g = .52 + .16 * (stage / 23.);
-        const double next = grid_fx::Flush(h + g * mSplash[s][stage]);
-        h = -g * next + mSplash[s][stage];
-        mSplash[s][stage] = next;
-      }
-      mSplashLoop[s].Push(h);
+      mSplashLoop[s].Push(h[s]);
       const double splashDelay = mRate * kSplashEcho[s] + kSplashModSeconds * mRate * std::sin(mSplashPhase[s]);
       const double splash = mSplashLoop[s].ReadCubic(splashDelay);
       mSplashHP[s] = grid_fx::Flush(splash + mSplashLoopHP * (mSplashHP[s] - splash));
@@ -407,7 +413,7 @@ private:
   std::array<SpringPairs, kStages> mFracState{};
   std::array<grid_fx::DelayLine, kSprings> mLoop;
   std::array<grid_fx::DelayLine, 2> mSplashLoop;
-  std::array<std::array<double, kSplashStages>, 2> mSplash{};
+  std::array<SpringPair, kSplashStages> mSplash{};
   std::array<std::array<double, 2>, kSprings> mChirpFilterState{};
   std::array<std::array<double, 2>, 2> mSplashFilterState{};
   std::array<double, 3> mLowPass{}, mHighPass{};
@@ -448,7 +454,8 @@ public:
       {
         mDispersion[tank][section].Reset(static_cast<int>(.001 * rate) + 4);
         // Fixed taps stay within the cubic margin. Even the longest is only 0.711 ms.
-        mStretch[tank][section] = std::max(2., rate * (.00037 + .000021 * section + .000013 * tank));
+        mStretch[tank][section] = DispersionLine::FractionalTap(
+          std::max(2., rate * (.00037 + .000021 * section + .000013 * tank)));
       }
     }
   }
@@ -577,8 +584,9 @@ private:
   grid_fx::SmoothControls<1> mPredelayControl;
   std::array<grid_fx::DelayLine, 2> mPredelay;
   std::array<grid_fx::DelayLine, 3> mTank;
-  std::array<std::array<grid_fx::BasicDelayLine<double, true>, 16>, 3> mDispersion;
-  std::array<std::array<double, 16>, 3> mStretch{};
+  using DispersionLine = grid_fx::BasicDelayLine<double, true>;
+  std::array<std::array<DispersionLine, 16>, 3> mDispersion;
+  std::array<std::array<DispersionLine::FractionalTap, 16>, 3> mStretch{};
   std::array<double, 2> mInputLow{}, mDrivePrev{}, mDriveLogCosh{};
   std::array<double, 3> mDamp{}, mFeedback{};
   grid_fx::Memo mDrive, mOutput;

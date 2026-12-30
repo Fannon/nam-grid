@@ -23,15 +23,14 @@ public:
   void Clear() { mLine.Clear(); mFrom = mTo = 1.; mFade = 1.; mFirst = true; mClipped = false; }
   double Read(double samples)
   {
+    if (!mFirst && mFade >= 1. && samples == mTo)
+      return mLine.ReadInRange(mToTap);
     const double maximum = mLine.MaxDelay();
     mClipped |= !(samples >= 1.) || samples > maximum;
     samples = !(samples >= 1.) ? 1. : (samples > maximum ? maximum : samples); // NaN-safe clamp, without std::clamp reference cost
-    if (mFirst) { mFrom = mTo = samples; mFirst = false; }
-    if (mFade >= 1. && std::abs(samples - mTo) >= .25)
-    { mFrom = mTo; mTo = samples; mFade = 0.; }
-    // Both positions were clamped above; skip DelayLine's identical second clamp.
-    if (mFade >= 1.) return mLine.ReadInRange(mTo);
-    const double from = mLine.ReadInRange(mFrom), to = mLine.ReadInRange(mTo);
+    SetPosition(samples);
+    if (mFade >= 1.) return mLine.ReadInRange(mToTap);
+    const double from = mLine.ReadInRange(mFromTap), to = mLine.ReadInRange(mToTap);
     const double value = from + mFade * (to - from);
     mFade = std::min(1., mFade + mStep);
     return value;
@@ -46,17 +45,14 @@ public:
     const double maximum = mLine.MaxDelay();
     const auto clamp = [maximum](double s) { return !(s >= 1.) ? 1. : (s > maximum ? maximum : s); };
     mClipped |= !(baseSamples + offsetSamples >= 1.) || baseSamples + offsetSamples > maximum;
-    const double base = clamp(baseSamples);
-    if (mFirst) { mFrom = mTo = base; mFirst = false; }
-    if (mFade >= 1. && std::abs(base - mTo) >= .25)
-    { mFrom = mTo; mTo = base; mFade = 0.; }
+    SetPosition(clamp(baseSamples));
     const auto tap = [&](double position) {
       const double delay = clamp(position + offsetSamples);
       if constexpr (mode == Interpolation::Cubic)
       {
         // Keep the requested timing near either end of the prepared ring,
         // where a four-point read would have to move the tap.
-        if (delay >= 2. && delay <= maximum - 1.) return mLine.ReadCubic(delay);
+        if (delay >= 2. && delay <= maximum - 1.) return mLine.ReadCubicInRange(delay);
       }
       return mLine.ReadInRange(delay);
     };
@@ -68,10 +64,30 @@ public:
   }
   void Push(double value) { mLine.Push(value); }
   // An extra read-only output tap; it leaves the crossfaded read position alone.
-  double Tap(double samples) const { return mLine.Read(samples); }
+  using TapPosition = grid_fx::DelayLine::FractionalTap;
+  TapPosition ClampedTap(double samples) const { return mLine.ClampedTap(samples); }
+  double Tap(TapPosition position) const { return mLine.ReadInRange(position); }
   bool Clipped() const { return mClipped; }
 private:
+  void SetPosition(double samples)
+  {
+    if (mFirst)
+    {
+      mFrom = mTo = samples;
+      mFromTap = mToTap = TapPosition(samples);
+      mFirst = false;
+    }
+    else if (mFade >= 1. && std::abs(samples - mTo) >= .25)
+    {
+      mFrom = mTo;
+      mFromTap = mToTap;
+      mTo = samples;
+      mToTap = TapPosition(samples);
+      mFade = 0.;
+    }
+  }
   grid_fx::DelayLine mLine;
+  TapPosition mFromTap, mToTap;
   double mFrom = 1., mTo = 1., mFade = 1., mStep = 1.;
   bool mFirst = true, mClipped = false;
 };
@@ -100,7 +116,8 @@ public:
   }
   bool Clipped() const { return mDelay.Clipped(); }
   // Output tap inside the allpass delay, as in Dattorro's plate.
-  double Tap(double samples) const { return mDelay.Tap(samples); }
+  MovingDelay::TapPosition ClampedTap(double samples) const { return mDelay.ClampedTap(samples); }
+  double Tap(MovingDelay::TapPosition position) const { return mDelay.Tap(position); }
 private:
   MovingDelay mDelay;
 };

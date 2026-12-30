@@ -696,7 +696,22 @@ struct ToneMapSnapshot
   uint64_t generation = 0;
   std::shared_ptr<const Snapshot> sourceLibrary;
   size_t totalCount = 0;
+  // BuildToneMap emits points in source-library order, skipping unanalyzed captures.
   std::vector<ToneMapPoint> points;
+
+  size_t PointIndex(size_t captureIndex) const
+  {
+    const auto it = std::lower_bound(points.begin(), points.end(), captureIndex,
+      [](const ToneMapPoint& point, size_t index) { return point.captureIndex < index; });
+    if (it == points.end() || it->captureIndex != captureIndex) return kToneMapNoPoint;
+    return static_cast<size_t>(it - points.begin());
+  }
+
+  const ToneMapPoint* FindCapture(size_t captureIndex) const
+  {
+    const auto index = PointIndex(captureIndex);
+    return index == kToneMapNoPoint ? nullptr : &points[index];
+  }
 };
 
 struct ToneMapAxisInfo
@@ -1390,6 +1405,44 @@ private:
   bool mLoaded = false;
   std::atomic<uint64_t> mGeneration{1};
 };
+
+// Sort NAM results by gain or IR results by decay. Keep the browser's order for
+// ties and put unmeasured entries last in both directions. Return whether any
+// results still need background analysis.
+inline bool SortByToneMetric(std::vector<size_t>& results, const Snapshot& library, bool ascending,
+                             const SharedToneCache& cache, const ToneMapSnapshot* map)
+{
+  if (map && map->sourceLibrary.get() != &library) map = nullptr;
+  const auto measure = [&](size_t index) -> std::optional<double> {
+    const auto& file = library.captures[index];
+    if (file.kind == FileKind::NAM)
+    {
+      auto feat = cache.LookupNam(file.hash, PathText(file.path));
+      if (!feat && map)
+        if (const auto* point = map->FindCapture(index)) feat = point->nam;
+      if (feat && feat->hasGain) return feat->hasMeasuredThd ? feat->gainThd30 : feat->gain01 * 100.;
+    }
+    else if (file.kind == FileKind::IR)
+    {
+      auto feat = cache.LookupIr(file.hash, PathText(file.path));
+      if (!feat && map)
+        if (const auto* point = map->FindCapture(index)) feat = point->ir;
+      if (feat && feat->hasDecay) return feat->decayMs;
+    }
+    return std::nullopt;
+  };
+
+  struct Row { size_t index; std::optional<double> value; };
+  std::vector<Row> rows;
+  rows.reserve(results.size());
+  for (auto index : results) rows.push_back({index, measure(index)});
+  std::stable_sort(rows.begin(), rows.end(), [ascending](const Row& a, const Row& b) {
+    if (!a.value || !b.value) return a.value && !b.value;
+    return ascending ? *a.value < *b.value : *a.value > *b.value;
+  });
+  for (size_t i = 0; i < rows.size(); ++i) results[i] = rows[i].index;
+  return !rows.empty() && !rows.back().value;
+}
 
 // Lightweight background analyzer for a single selected NAM or IR file so sidebar & slot
 // graphs populate automatically even before a full Tone Map library scan has run.

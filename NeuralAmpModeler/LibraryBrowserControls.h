@@ -1268,66 +1268,19 @@ private:
     // A star cleared under the filter keeps its row until the next rebuild, so it can be cycled on.
     if (View().starred)
       mResults = nam_library::KeepStarred(*mLibrary, std::move(mResults), PLUG()->GetLibraryStars(), mFavoritesFolder);
-    if ((sortMode == SortMode::GainAsc || sortMode == SortMode::GainDesc) && mKind == nam_library::FileKind::NAM)
+    if (sortMode != SortMode::Relevance && sortMode != SortMode::Name)
     {
       auto& cache = nam_library::SharedToneCache::Instance();
       cache.EnsureLoaded(user_paths::ToneMapCacheFile());
-      std::unordered_map<size_t, double> metrics;
-      metrics.reserve(mResults.size());
-      bool anyMissing = false;
-      for (size_t idx : mResults)
-      {
-        const auto& c = mLibrary->captures[idx];
-        auto feat = cache.LookupNam(c.hash, nam_library::PathText(c.path));
-        if (!feat)
-          if (const auto* pt = FindToneMapPointForPath(c.path)) feat = pt->nam;
-        if (feat && feat->hasGain)
-          metrics.emplace(idx, feat->hasMeasuredThd ? feat->gainThd30 : (feat->gain01 * 100.));
-        else
-          anyMissing = true;
-      }
-      const bool asc = sortMode == SortMode::GainAsc;
-      std::stable_sort(mResults.begin(), mResults.end(), [&](size_t a, size_t b) {
-        const auto ia = metrics.find(a), ib = metrics.find(b);
-        const bool ha = ia != metrics.end(), hb = ib != metrics.end();
-        if (ha != hb) return ha;
-        if (!ha) return false;
-        return asc ? (ia->second < ib->second) : (ia->second > ib->second);
-      });
-      if (anyMissing && !mToneMapWorker.Running()) EnsureToneMapLoaded();
-    }
-    else if ((sortMode == SortMode::LengthAsc || sortMode == SortMode::LengthDesc) && mKind == nam_library::FileKind::IR)
-    {
-      auto& cache = nam_library::SharedToneCache::Instance();
-      cache.EnsureLoaded(user_paths::ToneMapCacheFile());
-      std::unordered_map<size_t, double> metrics;
-      metrics.reserve(mResults.size());
-      bool anyMissing = false;
-      for (size_t idx : mResults)
-      {
-        const auto& c = mLibrary->captures[idx];
-        auto feat = cache.LookupIr(c.hash, nam_library::PathText(c.path));
-        if (!feat)
-          if (const auto* pt = FindToneMapPointForPath(c.path)) feat = pt->ir;
-        if (feat && feat->hasDecay)
-          metrics.emplace(idx, feat->decayMs);
-        else
-          anyMissing = true;
-      }
-      const bool asc = sortMode == SortMode::LengthAsc;
-      std::stable_sort(mResults.begin(), mResults.end(), [&](size_t a, size_t b) {
-        const auto ia = metrics.find(a), ib = metrics.find(b);
-        const bool ha = ia != metrics.end(), hb = ib != metrics.end();
-        if (ha != hb) return ha;
-        if (!ha) return false;
-        return asc ? (ia->second < ib->second) : (ia->second > ib->second);
-      });
+      const bool ascending = sortMode == SortMode::GainAsc || sortMode == SortMode::LengthAsc;
+      const bool anyMissing = nam_library::SortByToneMetric(mResults, *mLibrary, ascending, cache,
+                                                            HasValidToneMap() ? mToneMap.get() : nullptr);
       if (anyMissing && !mToneMapWorker.Running()) EnsureToneMapLoaded();
     }
     mStarred->SetActive(View().starred);
     mSelectedRow = -1;
     const auto selected = std::filesystem::u8path(View().selected);
-    for (int i = 0; i < mResults.size(); ++i)
+    for (int i = 0; !selected.empty() && i < mResults.size(); ++i)
       if (nam_library::SamePath(mLibrary->captures[mResults[i]].path, selected)) { mSelectedRow = i; break; }
     if (mSelectedRow < 0 && !mResults.empty() && !mPendingSelection)
     { mSelectedRow = 0; View().selected = nam_library::PathText(mLibrary->captures[mResults.front()].path); }
@@ -1843,14 +1796,14 @@ private:
     {
       mCaptureProfile.reset();
       mIRProfile.reset();
+      const auto* pt = HasValidToneMap() ? mToneMap->FindCapture(mResults[mSelectedRow]) : nullptr;
       if (file->kind == nam_library::FileKind::NAM)
       {
         auto& cache = nam_library::SharedToneCache::Instance();
         cache.EnsureLoaded(user_paths::ToneMapCacheFile());
         const auto pathKey = nam_library::PathText(file->path);
         auto feat = cache.LookupNam(file->hash, pathKey);
-        if (!feat)
-          if (const auto* pt = FindToneMapPointForPath(file->path)) feat = pt->nam;
+        if (!feat && pt) feat = pt->nam;
         if (feat) mCaptureProfile = nam_library::BuildCaptureProfile(*feat);
         else nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(file->path, file->hash, nam_library::FileKind::NAM);
       }
@@ -1860,8 +1813,7 @@ private:
         cache.EnsureLoaded(user_paths::ToneMapCacheFile());
         const auto pathKey = nam_library::PathText(file->path);
         auto feat = cache.LookupIr(file->hash, pathKey);
-        if (!feat)
-          if (const auto* pt = FindToneMapPointForPath(file->path)) feat = pt->ir;
+        if (!feat && pt) feat = pt->ir;
         if (feat) mIRProfile = nam_library::BuildIrProfile(*feat);
         else nam_library::SharedSingleToneAnalyzer(user_paths::ToneMapCacheFile()).Request(file->path, file->hash, nam_library::FileKind::IR);
       }
@@ -1979,7 +1931,7 @@ private:
       }
       else if (mIRProfile)
         mDetailsLines.push_back({"", {}, false, false, IRProfileHeight(*mIRProfile), DetailVisual::Profile});
-      else if (const auto* pt = FindToneMapPointForPath(file->path))
+      else if (pt)
       {
         char summary[160]{};
         if (pt->kind == nam_library::FileKind::IR)
@@ -2701,19 +2653,8 @@ private:
   }
   void SyncMapSelectionFromView()
   {
-    mMapSelectedIdx = nam_library::kToneMapNoPoint;
-    if (!HasValidToneMap() || View().selected.empty()) return;
-    const auto target = std::filesystem::u8path(View().selected);
-    for (size_t i = 0; i < mToneMap->points.size(); ++i)
-      if (nam_library::SamePath(std::filesystem::u8path(mToneMap->points[i].pathKey), target))
-      { mMapSelectedIdx = i; break; }
-  }
-  const nam_library::ToneMapPoint* FindToneMapPointForPath(const std::filesystem::path& path) const
-  {
-    if (!HasValidToneMap()) return nullptr;
-    for (const auto& pt : mToneMap->points)
-      if (nam_library::SamePath(std::filesystem::u8path(pt.pathKey), path)) return &pt;
-    return nullptr;
+    mMapSelectedIdx = HasValidToneMap() && mSelectedRow >= 0
+      ? mToneMap->PointIndex(mResults[mSelectedRow]) : nam_library::kToneMapNoPoint;
   }
   void RecomputeMapSimilar(size_t anchor)
   {
@@ -2756,11 +2697,8 @@ private:
     mMapSelectedIdx = ptIdx;
     const auto& pt = mToneMap->points[ptIdx];
     View().selected = pt.pathKey;
-    mSelectedRow = -1;
-    const auto target = std::filesystem::u8path(pt.pathKey);
-    for (int i = 0; i < static_cast<int>(mResults.size()); ++i)
-      if (nam_library::SamePath(mLibrary->captures[mResults[static_cast<size_t>(i)]].path, target))
-      { mSelectedRow = i; break; }
+    const auto row = std::find(mResults.begin(), mResults.end(), pt.captureIndex);
+    mSelectedRow = row == mResults.end() ? -1 : static_cast<int>(row - mResults.begin());
     mStatus.clear();
     if (immediateAudition)
     {

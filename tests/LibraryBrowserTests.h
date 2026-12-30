@@ -5,6 +5,7 @@
 inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
 {
   using namespace nam_library;
+  assert(SearchText("Caf\xc3\xa9 Stra\xc3\x9f" "e \xc3\x96L") == "cafe strasse ol");
   // Catalog abbreviations expand to searchable hints without replacing metadata.
   Capture tagged;
   tagged.path = "TWO CRS + BAD Era 30 - Edge - BAL3 KOT SM57 Gain 5 - Cab - AMG.nam";
@@ -202,11 +203,12 @@ inline void TestLibraryBrowser(const std::filesystem::path& fixtureRoot)
   folderHints.hints = InferLibraryHints(folderHints);
   assert(Search("creator:\"my studio\" vendor:\"my brand\" model:\"my amp\" collection:\"my pack\"").Score(folderHints) >= 0);
   Snapshot folderOrder;
-  for (const auto& name : {"Zoo/Z.nam", "_Top10/A.nam", "Amps/Z/Z.nam", "Amps/_Best/A.nam", "Amps/A.nam"})
+  for (const auto& name : {"Zoo/Z.nam", "_Top10/A.nam", "Amps/Z/Z.nam", "Amps/_Best/A.nam", "Amps/_Best/B.nam", "Amps/A.nam", "Amps/Z/B.nam"})
   { Capture f; f.path = std::filesystem::path("library") / name; folderOrder.captures.push_back(f); }
   const auto ordered = BrowserFolders(folderOrder, FileKind::NAM, {"library"});
   assert(ordered.size() == 7 && ordered[2].label == "_Top10" && ordered[3].label == "Amps"
          && ordered[4].label == "_Best" && ordered[5].label == "Z" && ordered[6].label == "Zoo");
+  assert(ordered[3].count == 5 && ordered[4].count == 2 && ordered[5].count == 2);
   const auto root = fixtureRoot / "browser-fixtures";
   const auto captures = root / "captures", presets = root / "presets";
   std::filesystem::create_directories(captures / "Clean");

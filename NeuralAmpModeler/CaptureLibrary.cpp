@@ -127,16 +127,15 @@ Gear FolderCategory(const std::filesystem::path& folder)
   return Gear::Unknown;
 }
 
-std::string FilenameWords(std::string text)
+// A single space on each side lets aliases match whole words, including at the edges.
+std::string FilenameWords(std::string_view text)
 {
-  text = Lower(std::move(text));
-  for (auto& ch : text)
-    if (!std::isalnum(static_cast<unsigned char>(ch)))
-      ch = ' ';
-  std::istringstream input(text);
   std::string words = " ";
-  for (std::string word; input >> word;)
-    words += word + " ";
+  words.reserve(text.size() + 2);
+  for (const unsigned char c : text)
+    if (std::isalnum(c)) words += static_cast<char>(std::tolower(c));
+    else if (words.back() != ' ') words += ' ';
+  if (words.back() != ' ') words += ' ';
   return words;
 }
 
@@ -738,6 +737,41 @@ const std::vector<NormalizedModel>& OriginalModelsTable()
 const std::vector<NormalizedModel>& IrModelsTable()
 { static const auto t = MakeNormalizedModels(filename_hints::irModels); return t; }
 
+// The largest dictionaries have hundreds of phrases. Only consider entries
+// whose first word occurs in the normalized input, in original priority order.
+class FirstWordIndex
+{
+public:
+  template <typename Table>
+  explicit FirstWordIndex(const Table& table)
+  {
+    for (size_t i = 0; i < table.size(); ++i)
+    {
+      const auto& words = table[i].words;
+      mEntries[words.substr(1, words.find(' ', 1) - 1)].push_back(i);
+    }
+  }
+
+  std::vector<size_t> Candidates(const std::string& words) const
+  {
+    std::vector<size_t> matches;
+    for (size_t start = 1; start < words.size();)
+    {
+      const auto end = words.find(' ', start);
+      if (end == std::string::npos) break; // FilenameWords pads every word with spaces.
+      if (auto it = mEntries.find(words.substr(start, end - start)); it != mEntries.end())
+        matches.insert(matches.end(), it->second.begin(), it->second.end());
+      start = end + 1;
+    }
+    std::sort(matches.begin(), matches.end());
+    matches.erase(std::unique(matches.begin(), matches.end()), matches.end());
+    return matches;
+  }
+
+private:
+  std::unordered_map<std::string, std::vector<size_t>> mEntries;
+};
+
 struct ExportName
 {
   Gear gear;
@@ -984,20 +1018,11 @@ void AddIrStructureHints(std::string text, const std::string& words, const Add& 
 std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
 {
   if (capture.kind != FileKind::NAM && capture.kind != FileKind::IR) return {};
-  const auto normalize = [](const std::string& text) {
-    std::string result = " ";
-    result.reserve(text.size() + 2);
-    for (const unsigned char c : text)
-      if (std::isalnum(c)) result += static_cast<char>(std::tolower(c));
-      else if (result.back() != ' ') result += ' ';
-    if (result.back() != ' ') result += ' ';
-    return result;
-  };
   auto stem = PathText(capture.path.stem());
   // Separate a cabinet size glued to its brand or back: "Mesa2x12", "Closed1x12".
   static const std::regex gluedSize(R"(([A-Za-z])([1-8]x(?:8|10|12|15)(?![0-9])))", std::regex::icase);
   if (capture.kind == FileKind::IR) stem = std::regex_replace(stem, gluedSize, "$1 $2");
-  const auto words = normalize(stem);
+  const auto words = FilenameWords(stem);
   const auto exportName = capture.kind == FileKind::NAM ? ParseGainFirstExport(stem) : std::nullopt;
   std::vector<std::string> fields;
   for (size_t start = 0;;)
@@ -1009,7 +1034,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   }
   const bool structured = fields.size() >= 3;
   const auto setting = exportName ? exportName->setting : structured ? fields[2] : stem;
-  const auto settingsWords = normalize(setting);
+  const auto settingsWords = FilenameWords(setting);
   std::vector<LibraryHint> hints;
   const auto add = [&](const std::string& key, const std::string& value) {
     if (std::none_of(hints.begin(), hints.end(), [&](const auto& h) { return h.key == key && h.value == value; }))
@@ -1019,7 +1044,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   // Device brands precede the first spaced separator; cabinet and creator
   // brands in subsequent segments do not identify the captured device.
   const auto deviceName = stem.substr(0, stem.find(" - "));
-  const auto device = normalize(exportName ? exportName->model : deviceName);
+  const auto device = FilenameWords(exportName ? exportName->model : deviceName);
   const auto& vendors = VendorsTable();
   const auto& irVendors = IrVendorsTable();
   if (exportName)
@@ -1030,11 +1055,11 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     else
     {
       const auto split = exportName->model.find(" + ");
-      const auto first = normalize(exportName->model.substr(0, split));
-      const auto second = normalize(exportName->model.substr(split + 3));
+      const auto first = FilenameWords(exportName->model.substr(0, split));
+      const auto second = FilenameWords(exportName->model.substr(split + 3));
       for (const auto& alias : vendors)
       {
-        const auto vendor = normalize(alias.label);
+        const auto vendor = FilenameWords(alias.label);
         if (first.starts_with(vendor) || second.starts_with(vendor)) add("vendor", alias.label);
       }
     }
@@ -1042,7 +1067,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   else for (size_t start = 0;;)
   {
     const auto end = deviceName.find(" + ", start);
-    auto part = normalize(deviceName.substr(start, end == std::string::npos ? end : end - start));
+    auto part = FilenameWords(deviceName.substr(start, end == std::string::npos ? end : end - start));
     const auto slotEnd = part.find(' ', 1);
     const auto slot = part.substr(1, slotEnd - 1);
     if (slot.size() == 1 || (slot.size() == 2 && std::isdigit(static_cast<unsigned char>(slot[0])) && std::isdigit(static_cast<unsigned char>(slot[1]))))
@@ -1055,7 +1080,8 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
       if (placed && (capture.kind != FileKind::IR || !alias.vendorCode || stem.find(alias.token) != std::string::npos))
         add(alias.key, alias.label);
     };
-    for (const auto& alias : vendors) addVendor(alias);
+    static const FirstWordIndex vendorIndex(vendors);
+    for (auto i : vendorIndex.Candidates(part)) addVendor(vendors[i]);
     if (capture.kind == FileKind::IR)
       for (const auto& alias : irVendors) addVendor(alias);
     if (end == std::string::npos) break;
@@ -1064,8 +1090,11 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   if (capture.kind == FileKind::NAM && !exportName)
   {
     std::vector<std::pair<size_t, size_t>> modelSpans;
-    for (const auto& alias : ModelsTable())
+    const auto& models = ModelsTable();
+    static const FirstWordIndex modelIndex(models);
+    for (auto i : modelIndex.Candidates(device))
     {
+      const auto& alias = models[i];
       const auto pos = device.find(alias.words);
       if (pos == std::string::npos || std::any_of(modelSpans.begin(), modelSpans.end(), [&](const auto& s) {
         return pos + 1 < s.second && pos + alias.words.size() - 1 > s.first;
@@ -1106,6 +1135,11 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
             && words.compare(words.size() - alias.words.size(), alias.words.size(), alias.words) == 0))
       add(alias.key, alias.label);
   }
+  struct SettingsTableByLength
+  {
+    std::vector<NormalizedAlias> aliases;
+    FirstWordIndex index{aliases};
+  };
   const auto byLength = [](const auto& table, const auto& gear) {
     auto result = MakeNormalizedAliases(table);
     auto extra = MakeNormalizedAliases(gear);
@@ -1113,7 +1147,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
       return a.words.size() > b.words.size();
     });
-    return result;
+    return SettingsTableByLength{std::move(result)};
   };
   static const auto namSettings = byLength(filename_hints::settings, filename_hints::gearHints);
   static const auto irSettings = byLength(filename_hints::irHints, filename_hints::gearHints);
@@ -1128,8 +1162,11 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   const bool kingOfTone = capture.kind == FileKind::NAM && device.find(" king of tone ") != std::string::npos;
   // Longest aliases win where phrases overlap within one category.
   std::map<std::string, std::vector<std::pair<size_t, size_t>>> used;
-  for (const auto& alias : capture.kind == FileKind::IR ? irSettings : exportName ? exportSettings : namSettings)
+  const auto& settings = capture.kind == FileKind::IR ? irSettings : exportName ? exportSettings : namSettings;
+  const auto& text = capture.kind == FileKind::IR ? words : settingsWords;
+  for (auto i : settings.index.Candidates(text))
   {
+    const auto& alias = settings.aliases[i];
     if (alias.isCab) continue; // AddIrStructureHints decides these once it knows the name is a cabinet.
     const bool rectifierChannel = std::string_view(alias.label).ends_with("(Mesa Rectifier)");
     if (capture.kind == FileKind::NAM && rectifierChannel && !rectifier) continue;
@@ -1138,7 +1175,6 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     if (capture.kind == FileKind::NAM && !structured && !exportName && !rectifierChannel && alias.hasParenOrSource
         && std::string_view(alias.key) != "speaker" && std::string_view(alias.key) != "mic/cab")
       continue;
-    const auto& text = capture.kind == FileKind::IR ? words : settingsWords;
     const auto pos = text.find(alias.words);
     if (pos == std::string::npos) continue;
     auto& spans = used[alias.key];
@@ -1160,7 +1196,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   }
   else if (capture.kind == FileKind::NAM)
   {
-    const auto gainField = structured ? normalize(fields[1]) : std::string{};
+    const auto gainField = structured ? FilenameWords(fields[1]) : std::string{};
     const bool hasTopBoost = !structured
       && (words.find(" top boost ") != std::string::npos || words.find(" topboost ") != std::string::npos);
     for (const auto& alias : GainsTable())
@@ -1182,16 +1218,16 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
   std::smatch match;
   if (capture.kind == FileKind::NAM && !exportName && std::regex_match(stem, match, compact))
   {
-    const auto compactToken = normalize(match[3].str());
+    const auto compactToken = FilenameWords(match[3].str());
     for (const auto& alias : CompactModelsTable())
       if (compactToken == alias.words) add(alias.key, alias.label);
     static const std::map<std::string, std::string> gains{{" cl ", "Clean"}, {" ed ", "Edge of breakup"}, {" cr ", "Crunch"},
       {" dr ", "Drive"}, {" hg ", "High gain"}, {" bs ", "Boost"}, {" co ", "Color"}};
-    add("gain", gains.at(normalize(match[4].str())));
+    add("gain", gains.at(FilenameWords(match[4].str())));
     add("format", match[5].matched ? "Direct input (no cabinet)" : "Amp + Cab");
   }
   const auto claimed = [&](const std::string& token, bool includeSettings) {
-    const auto tokenWords = normalize(token);
+    const auto tokenWords = FilenameWords(token);
     for (const auto& alias : SettingsTable())
       if ((includeSettings || std::string_view(alias.key) != "settings")
           && settingsWords.find(alias.words) != std::string::npos
@@ -1219,7 +1255,7 @@ std::vector<LibraryHint> InferFilenameHints(const Capture& capture)
     add("format", exportName->gear == Gear::AmpCab ? "Amp + Cab" : "Direct input (no cabinet)");
   else if (capture.kind == FileKind::NAM)
   {
-    const auto format = structured ? normalize(fields[fields.size() - 2]) : words;
+    const auto format = structured ? FilenameWords(fields[fields.size() - 2]) : words;
     const auto hasFormat = [&](const char* tokenWords) {
       return structured ? format == tokenWords : words.find(tokenWords) != std::string::npos;
     };
@@ -1256,7 +1292,6 @@ static std::vector<LibraryHint> InferLibraryHintsWithCache(const Capture& captur
   auto hints = InferFilenameHints(capture);
   if ((capture.kind != FileKind::NAM && capture.kind != FileKind::IR)
       || capture.source.empty() || !Within(capture.path, capture.source)) return hints;
-  const auto filenameHints = hints;
   static const std::map<std::string, std::string> roles{{"creators", "creator"}, {"capturevendors", "creator"},
     {"vendors", "vendor"}, {"brands", "vendor"}, {"models", "model"}, {"packs", "collection"},
     {"collections", "collection"}};
@@ -1340,13 +1375,12 @@ static std::vector<LibraryHint> InferLibraryHintsWithCache(const Capture& captur
     if ((folderToken == "amp" || folderToken == "amps" || folderToken == "amplifiers")
         && (capture.gear == Gear::Unknown || capture.gear == Gear::AmpHead || capture.gear == Gear::AmpCab))
       candidates.push_back({"category", "Amp"});
-    const auto nearerHints = hints;
+    // Filename and nearer folder hints win. Keep all distinct values from this folder.
+    const size_t nearerCount = hints.size();
     for (const auto& hint : candidates)
     {
       if (hint.key == "settings" || hint.key == "format") continue;
-      if (std::any_of(filenameHints.begin(), filenameHints.end(), [&](const auto& f) { return f.key == hint.key; })) continue;
-      // A nearer folder already established this category: do not broaden it.
-      if (std::any_of(nearerHints.begin(), nearerHints.end(), [&](const auto& h) { return h.key == hint.key; })) continue;
+      if (std::any_of(hints.begin(), hints.begin() + nearerCount, [&](const auto& h) { return h.key == hint.key; })) continue;
       if (std::none_of(hints.begin(), hints.end(), [&](const auto& h) { return h.key == hint.key && h.value == hint.value; }))
         hints.push_back({hint.key, hint.value, true, hint.aliases});
     }
@@ -1372,7 +1406,8 @@ std::string HintText(const Capture& capture, const std::string& key, int origin)
 std::string HintSearchText(const Capture& capture)
 {
   std::string result;
-  for (const auto& hint : capture.hints) result += " " + hint.key + ": " + hint.value + " " + hint.aliases;
+  for (const auto& hint : capture.hints)
+    result.append(" ").append(hint.key).append(": ").append(hint.value).append(" ").append(hint.aliases);
   return result;
 }
 
@@ -1778,14 +1813,13 @@ static void SortCaptures(std::vector<Capture>& captures, bool tieBreakRaw)
 // Content identity exists so a renamed or moved capture can be found again after a rescan.
 // It must never shrink the menu: keep every indexed path and only count repeats, so a pack
 // folder stays complete even when a curated copy of the same bytes lives elsewhere.
-static void CountContentDuplicates(Snapshot& snapshot, bool sort = true)
+static void CountContentDuplicates(Snapshot& snapshot)
 {
   std::set<std::pair<FileKind, std::string>> identities;
   size_t duplicates = 0;
   for (const auto& capture : snapshot.captures)
     if (!capture.hash.empty() && !identities.emplace(capture.kind, capture.hash).second) ++duplicates;
   snapshot.duplicates = duplicates;
-  if (sort) SortCaptures(snapshot.captures, false);
 }
 // Bit mask of the file kinds a source list indexes.
 static constexpr unsigned Bit(FileKind kind) { return 1u << static_cast<unsigned>(kind); }
@@ -1955,12 +1989,15 @@ static Snapshot ScanSource(const std::filesystem::path& root, unsigned kinds, co
   if (error)
     result.error = "Some capture folders could not be read";
   SortCaptures(result.captures, true);
-  CountContentDuplicates(result, false);
   return result;
 }
 
 Snapshot Scan(const std::filesystem::path& root, const std::function<bool()>& cancelled)
-{ return ScanSource(root, kCaptureKinds, cancelled); }
+{
+  auto result = ScanSource(root, kCaptureKinds, cancelled);
+  CountContentDuplicates(result);
+  return result;
+}
 
 // Restoring an index does no directory walks, file reads or hashing. Root-relative fields
 // are rebuilt because the same cache can be used by instances with different folder lists.
@@ -1982,7 +2019,6 @@ static Snapshot CachedSource(const std::filesystem::path& root, unsigned kinds, 
     result.captures.push_back(std::move(capture));
   }
   SortCaptures(result.captures, true);
-  CountContentDuplicates(result, false);
   return result;
 }
 
@@ -2017,13 +2053,9 @@ static Snapshot ScanRoots(const std::vector<std::string>& roots, unsigned kinds,
       label = baseLabel + " (" + std::to_string(++occurrence) + ")";
     for (auto& capture : part.captures)
     {
-      auto key = PathText(capture.path.lexically_normal());
-#ifdef _WIN32
-      key = Lower(key);
-#endif
       if (folders.size() > 1)
         capture.relative = std::filesystem::u8path(label) / capture.relative;
-      const auto [found, inserted] = seen.emplace(key, result.captures.size());
+      const auto [found, inserted] = seen.emplace(IndexKey(capture.path), result.captures.size());
       if (!inserted)
       {
         if (capture.folderDepth < result.captures[found->second].folderDepth)
@@ -2033,6 +2065,8 @@ static Snapshot ScanRoots(const std::vector<std::string>& roots, unsigned kinds,
       result.captures.push_back(std::move(capture));
     }
   }
+  // Each completed source is already sorted. Sort when merging multiple roots or returning an interrupted scan.
+  if (folders.size() > 1 || (cancelled && cancelled())) SortCaptures(result.captures, false);
   CountContentDuplicates(result);
   return result;
 }

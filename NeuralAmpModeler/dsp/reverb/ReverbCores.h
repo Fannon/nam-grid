@@ -186,14 +186,15 @@ public:
   { return (kLong[0] + kLong[1] + kTank[0] + kTank[1] + kTank[2] + kTank[3]) * size * .5; }
   void Reset(double rate)
   {
-    mRate = rate; mPhase = 0.; mLow = {}; mFeedback = {}; mLoss = -1.;
+    mRate = rate; mPhase = 0.; mSize = std::numeric_limits<double>::quiet_NaN(); mLow = {}; mLoss = -1.;
+    mTaps = {};
     for (int i = 0; i < 4; ++i) mInput[i].Reset(rate, kInput[i] * 2. + .002);
     for (int i = 0; i < 4; ++i) mTank[i].Reset(rate, kTank[i] * 2. + .002);
     for (int ch = 0; ch < 2; ++ch) mLong[ch].Reset(static_cast<int>(rate * (kLong[ch] * 2. + .004)));
   }
   void Configure(double size, double decay, double tone, double motion)
   {
-    mSize = size; mCoefficient = Coefficient(tone, mRate); mMotion = motion;
+    mCoefficient = Coefficient(tone, mRate); mMotion = motion;
     const double branchGain = std::pow(.001, PassSeconds(size) / std::max(.001, decay));
     mHighRatio = std::clamp(std::pow(branchGain, 1. / kHighDecayRatio - 1.), 0., 1.);
     // A loop-only gain leaves the long tank allpasses ringing beyond Decay.
@@ -204,7 +205,25 @@ public:
       mInputSamples[i] = mRate * kInput[i] * size;
       mTankSamples[i] = DelaySamples(kTank[i], size);
     }
-    for (int ch = 0; ch < 2; ++ch) mLongSamples[ch] = DelaySamples(kLong[ch], size);
+    if (size != mSize)
+    {
+      mSize = size;
+      const double samples = mRate * size;
+      for (int ch = 0; ch < 2; ++ch)
+      {
+        auto& taps = mTaps[ch];
+        taps.tail = mLong[ch].ClampedTap(DelaySamples(kLong[ch], size));
+        for (size_t t = 0; t < kOwnLong.size(); ++t)
+          taps.own[t] = mLong[ch].ClampedTap(samples * kLong[ch] * kOwnLong[t]);
+        for (size_t t = 0; t < kOtherLong.size(); ++t)
+          taps.other[t] = mLong[ch].ClampedTap(samples * kLong[ch] * kOtherLong[t]);
+        const int first = ch * 2, second = first + 1;
+        const double inner = samples * kTank[second] * kInner[1];
+        taps.first = mTank[first].ClampedTap(samples * kTank[first] * kInner[0]);
+        taps.second = mTank[second].ClampedTap(inner);
+        taps.cross = mTank[second].ClampedTap(inner * .7);
+      }
+    }
     const double loss = size / decay;
     if (loss != mLoss)
     {
@@ -230,8 +249,8 @@ public:
       input = mInput[i].Tick(input, mInputSamples[i], i < 2 ? .75 : .625, mInputGain[i]);
     Stereo out{};
     // Read both old tank tails before writing either side.
-    const Stereo old{mLongGain[0] * mLong[0].Read(mLongSamples[0]),
-                     mLongGain[1] * mLong[1].Read(mLongSamples[1])};
+    const Stereo old{mLongGain[0] * mLong[0].ReadInRange(mTaps[0].tail),
+                     mLongGain[1] * mLong[1].ReadInRange(mTaps[1].tail)};
     for (int ch = 0; ch < 2; ++ch)
     {
       const double lp = LowPass(old[1 - ch], mLow[ch], mCoefficient);
@@ -245,15 +264,14 @@ public:
       // a few sparse reflections for the first 100 ms. Each tap loses the decay of the
       // time its audio has spent in the tank.
       const int other = 1 - ch;
-      const double samples = mRate * mSize;
       double y = .15 * x;
       for (size_t t = 0; t < kOwnLong.size(); ++t)
-        y += kOwnWeight[t] * mOwnGain[ch][t] * mLong[ch].Read(samples * kLong[ch] * kOwnLong[t]);
+        y += kOwnWeight[t] * mOwnGain[ch][t] * mLong[ch].ReadInRange(mTaps[ch].own[t]);
       for (size_t t = 0; t < kOtherLong.size(); ++t)
-        y += kOtherWeight[t] * mOtherGain[other][t] * mLong[other].Read(samples * kLong[other] * kOtherLong[t]);
-      y += .5 * mInnerGain[ch * 2 + 1] * mTank[ch * 2 + 1].Tap(samples * kTank[ch * 2 + 1] * kInner[1]);
-      y -= .5 * mInnerGain[other * 2 + 1] * mTank[other * 2 + 1].Tap(samples * kTank[other * 2 + 1] * kInner[1] * .7);
-      y -= .5 * mInnerGain[other * 2] * mTank[other * 2].Tap(samples * kTank[other * 2] * kInner[0]);
+        y += kOtherWeight[t] * mOtherGain[other][t] * mLong[other].ReadInRange(mTaps[other].other[t]);
+      y += .5 * mInnerGain[ch * 2 + 1] * mTank[ch * 2 + 1].Tap(mTaps[ch].second);
+      y -= .5 * mInnerGain[other * 2 + 1] * mTank[other * 2 + 1].Tap(mTaps[other].cross);
+      y -= .5 * mInnerGain[other * 2] * mTank[other * 2].Tap(mTaps[other].first);
       out[ch] = kOutput * y;
       mLong[ch].Push(x);
     }
@@ -268,7 +286,7 @@ public:
     for (auto& stage : mInput) stage.Clear();
     for (auto& stage : mTank) stage.Clear();
     for (auto& line : mLong) line.Clear();
-    mLow = {}; mFeedback = {}; mPhase = 0.;
+    mLow = {}; mPhase = 0.;
   }
 private:
   double DelaySamples(double seconds, double size) const
@@ -289,13 +307,20 @@ private:
   static constexpr double kOutput = .53, kHighDecayRatio = .35;
   std::array<Allpass, 4> mInput, mTank;
   std::array<grid_fx::DelayLine, 2> mLong;
-  Stereo mLow{}, mFeedback{};
+  Stereo mLow{};
   std::array<double, 4> mTankSamples{}, mInputSamples{}, mTankGain{}, mInputGain{}, mInnerGain{};
-  Stereo mLongSamples{};
+  struct BranchTaps
+  {
+    using Tap = grid_fx::DelayLine::FractionalTap;
+    Tap tail, first, second, cross;
+    std::array<Tap, kOwnLong.size()> own;
+    std::array<Tap, kOtherLong.size()> other;
+  };
+  std::array<BranchTaps, 2> mTaps{};
   Stereo mLongGain{};
   std::array<std::array<double, 3>, 2> mOwnGain{};
   std::array<std::array<double, 2>, 2> mOtherGain{};
-  double mRate = 48000., mSize = 1., mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1., mHighRatio = 0.;
+  double mRate = 48000., mSize = std::numeric_limits<double>::quiet_NaN(), mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1., mHighRatio = 0.;
 };
 
 using PlateTank = BasicPlateTank<false>;
@@ -359,7 +384,7 @@ public:
       const double offset = mMotion > 0. ? .0012 * mMotion * mRate * std::sin(mPhase + ch * 1.5707963267948966) : 0.;
       const double sample = mMotion > 0.
         ? mLong[ch].Read<MovingDelay::Interpolation::Cubic>(mLongSamples[ch], offset)
-        : mLong[ch].Read(mLongSamples[ch], 0.);
+        : mLong[ch].Read(mLongSamples[ch]);
       const double delayed = mLongGain[ch] * sample;
       mLong[ch].Push(wet[ch]);
       const double lp = LowPass(delayed, mLow[ch], mCoefficient);

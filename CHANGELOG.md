@@ -4,6 +4,7 @@ All notable user-facing changes to NAM Grid are documented here, newest first. S
 
 ## [Unreleased]
 
+- Reduced CPU use across **Cloud**, **Dense Plate**, **Airwindows Plate**, **Airwindows Guitar Hall**, **Galactic Space**, **Room**, **Hall**, **Shimmer**, **Classic Spring**, **Diffused Delay** and **Granulator** without changing the sound or latency of existing rigs.
 - Removed offline `*.profile.json` sidecar files and the standalone offline profiler scripts; NAM Grid now measures captures and IRs automatically in the background with a shared on-disk cache.
 - Added **Undo / Redo** (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y`, and header Undo/Redo buttons) with coalesced parameter drags, single-step preset/preview/slot edits, and fast glitch-free recall when only parameter values changed.
 - Added **external file drag-and-drop** onto grid cards and the editor surface (`.nam`, `.wav` including dual-IR pairs, and `.ngrid` rig presets on Windows and macOS).

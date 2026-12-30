@@ -37,7 +37,7 @@ public:
   void Clear() { std::fill(mData.begin(), mData.end(), 0.); mIndex = 0; }
   // NaN-safe value clamp. MSVC keeps value ternaries in registers;
   // reference-returning std::clamp costs measurably in reverb loops.
-  double Read(double delay) const { return ReadInRange(!(delay >= 1.) ? 1. : (delay > mMaxDelay ? mMaxDelay : delay)); }
+  double Read(double delay) const { return ReadInRange(ClampedTap(delay)); }
   double ReadInt(int64_t whole) const
   {
     whole = whole < 1 ? 1 : (whole > mMaxInt ? mMaxInt : whole);
@@ -67,6 +67,10 @@ public:
     int64_t whole = 1;
     double fraction = 0.;
   };
+  FractionalTap ClampedTap(double delay) const
+  {
+    return FractionalTap(!(delay >= 1.) ? 1. : (delay > mMaxDelay ? mMaxDelay : delay));
+  }
   double ReadInRange(FractionalTap tap) const
   {
     const auto a = Index(static_cast<size_t>(tap.whole));

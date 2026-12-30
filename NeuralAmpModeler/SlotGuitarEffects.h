@@ -450,6 +450,7 @@ public:
     for (int tank = 0; tank < 3; ++tank)
     {
       mTank[tank].Reset(static_cast<int>(.1 * rate));
+      mTankTap[tank] = mTank[tank].ClampedTap(rate * kTankLength[tank]);
       for (int section = 0; section < 16; ++section)
       {
         mDispersion[tank][section].Reset(static_cast<int>(.001 * rate) + 4);
@@ -465,7 +466,6 @@ public:
     mPredelayControl.Target({controls.extra.springPredelay}, uSpringPredelay);
     mTone.Target({controls.reverb[2]}, uReverbTone);
     mStereo.Target({controls.stereoReverb ? 1. : 0.}, uReverbStereo);
-    constexpr std::array<double, 3> length{.0473, .0617, .0791};
     constexpr std::array<double, 3> pan{.85, .5, .15};
     const double hp = mHpCoeff;
     // Tank: Classic or Dispersive. A switch crossfades smoothly over 30 ms; the incoming
@@ -487,7 +487,7 @@ public:
           mLastTone = tone; mLastDecay = c[0]; mLastDrip = c[2];
           mDamping = std::exp(-2. * grid_fx::pi * std::min(tone, .4 * mRate) / mRate);
           for (int t = 0; t < 3; ++t)
-            mFeedback[t] = std::pow(.001, (length[t] + .009) / c[0]);
+            mFeedback[t] = std::pow(.001, (kTankLength[t] + .009) / c[0]);
           mChirp.Configure(c[0], c[2] * .01, mDamping);
         }
       }
@@ -522,7 +522,7 @@ public:
       double wetLeft = 0., wetRight = 0.;
       for (int tank = 0; tank < 3 && mTankWeight < 1.; ++tank)
       {
-        const double tap = mTank[tank].Read(mRate * length[tank]);
+        const double tap = mTank[tank].ReadInRange(mTankTap[tank]);
         mDamp[tank] = grid_fx::Flush(tap + mDamping * (mDamp[tank] - tap));
         double wave = .4 * (1. - weight) * (pan[tank] * send[0] + (1. - pan[tank]) * send[1]) + mFeedback[tank] * live * mDamp[tank];
         for (int section = 0; section < 16; ++section)
@@ -583,7 +583,9 @@ private:
   grid_fx::SmoothControls<1> mTone, mStereo;
   grid_fx::SmoothControls<1> mPredelayControl;
   std::array<grid_fx::DelayLine, 2> mPredelay;
+  static constexpr std::array<double, 3> kTankLength{.0473, .0617, .0791};
   std::array<grid_fx::DelayLine, 3> mTank;
+  std::array<grid_fx::DelayLine::FractionalTap, 3> mTankTap;
   using DispersionLine = grid_fx::BasicDelayLine<double, true>;
   std::array<std::array<DispersionLine, 16>, 3> mDispersion;
   std::array<std::array<DispersionLine::FractionalTap, 16>, 3> mStretch{};

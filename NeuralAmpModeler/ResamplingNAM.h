@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <optional>
 #include <typeinfo>
 #include "IPlugConstants.h"
 // AudioDSPTools' upstream adapter uses an unqualified default argument.
@@ -40,7 +41,6 @@ public:
                 bool deferLinearReset = false)
   : nam::DSP(encapsulated->NumInputChannels(), encapsulated->NumOutputChannels(), expected_sample_rate)
   , mEncapsulated(std::move(encapsulated))
-  , mResampler(GetNAMSampleRate(mEncapsulated))
   {
     // Assign the encapsulated object's processing function  to this object's member so that the resampler can use it:
     auto ProcessBlockFunc = [&](NAM_SAMPLE** input, NAM_SAMPLE** output, int numFrames) {
@@ -87,17 +87,13 @@ public:
       // We can afford to be careful
       throw std::runtime_error("More frames were provided than the max expected!");
 
-    if (!NeedToResample())
-    {
-      mEncapsulated->process(input, output, num_frames);
-    }
+    if (mResampler)
+      mResampler->ProcessBlock(input, output, num_frames, mBlockProcessFunc);
     else
-    {
-      mResampler.ProcessBlock(input, output, num_frames, mBlockProcessFunc);
-    }
+      mEncapsulated->process(input, output, num_frames);
   };
 
-  int GetLatency() const { return NeedToResample() ? mResampler.GetLatency() : 0; };
+  int GetLatency() const { return mResampler ? mResampler->GetLatency() : 0; }
 
   void Reset(const double sampleRate, const int maxBlockSize) override
   {
@@ -108,13 +104,21 @@ public:
     // The upstream adapter seeds its filter with latency samples from its scratch buffer.
     // Reserve enough scratch space even when the host advertises a maximum of one frame.
     const int preparationBlock = std::max(128, maxBlockSize);
-    mResampler.Reset(sampleRate, preparationBlock);
+    const double modelRate = GetEncapsulatedSampleRate();
+    // Both Lanczos rings are unused at the native rate. Release them when
+    // returning to it so a later rate change also starts with clean history.
+    if (sampleRate == modelRate)
+      mResampler.reset();
+    else
+    {
+      if (!mResampler)
+        mResampler.emplace(modelRate);
+      mResampler->Reset(sampleRate, preparationBlock);
+    }
 
-    // Allocations in the encapsulated model (HACK)
-    // Stolen some code from the resampler; it'd be nice to have these exposed as methods? :)
-    const double mUpRatio = sampleRate / GetEncapsulatedSampleRate();
-    const auto maxEncapsulatedBlockSize = static_cast<int>(std::ceil(static_cast<double>(preparationBlock) / mUpRatio));
-    mEncapsulated->ResetAndPrewarm(GetEncapsulatedSampleRate(), maxEncapsulatedBlockSize);
+    const double ratio = sampleRate / modelRate;
+    const auto maxEncapsulatedBlockSize = static_cast<int>(std::ceil(preparationBlock / ratio));
+    mEncapsulated->ResetAndPrewarm(modelRate, maxEncapsulatedBlockSize);
     // Legacy Buffer-based models (e.g. Linear) can have zero prewarm samples and lazily
     // resize their audio buffers on the first process call. Prepare that capacity here.
     if (dynamic_cast<nam::Buffer*>(mEncapsulated.get()) && NumInputChannels() == 1 && NumOutputChannels() == 1)
@@ -135,12 +139,11 @@ public:
   { return dynamic_cast<const nam::SlimmableModel*>(mEncapsulated.get()); }
 
 private:
-  bool NeedToResample() const { return GetExpectedSampleRate() != GetEncapsulatedSampleRate(); };
   // The encapsulated NAM
   std::unique_ptr<nam::DSP> mEncapsulated;
 
   // The resampling wrapper
-  dsp::ResamplingContainer<NAM_SAMPLE, 1, 12> mResampler;
+  std::optional<dsp::ResamplingContainer<NAM_SAMPLE, 1, 12>> mResampler;
 
   // Used to check that we don't get too large a block to process.
   int mMaxExternalBlockSize = 0;

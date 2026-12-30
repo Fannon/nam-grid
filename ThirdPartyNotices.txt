@@ -126,6 +126,8 @@ nam-a2-engine
 -------------
 
 SIMD engines for NAM A2-Lite and A2-Full captures (https://github.com/tone-3000/nam-a2-engine).
+Includes AVX2 optimizations from upstream pull requests #15 and #17, adapted to
+NAM Grid's per-instance dispatch and partial-vector handling.
 
 MIT License
 
@@ -155,6 +157,8 @@ AudioDSPTools
 
 The slot EQ reuses AudioDSPTools' shelf/peak filter coefficients and biquad base with scalar
 sample histories. Slot cabinets reuse its impulse-response processing and WAV loader.
+The NAM resampler uses a modified Lanczos path that reads exact table positions
+directly, inspired by https://github.com/sdatkinson/AudioDSPTools/pull/31.
 
 MIT License
 

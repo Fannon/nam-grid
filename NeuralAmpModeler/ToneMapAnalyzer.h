@@ -21,8 +21,7 @@ inline std::optional<NamToneFeatures> AnalyzeNamFast(const std::filesystem::path
 {
   try
   {
-    nam::dspData capture;
-    auto model = nam::get_dsp(path, capture, {.prewarm = false});
+    auto model = nam::get_dsp(path, {.prewarm = false});
     if (!model || model->NumInputChannels() != 1 || model->NumOutputChannels() < 1) return std::nullopt;
     if (auto* slimmable = dynamic_cast<nam::SlimmableModel*>(model.get()))
       slimmable->SetSlimmableSize(1.);

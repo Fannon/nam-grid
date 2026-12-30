@@ -43,6 +43,33 @@ public:
 
 void TestStageAdoptionAndSampleRate()
 {
+  // A native-rate pass-through needs no resampler storage, even if the host
+  // changes block size. Switching back and forth must start with clean history.
+  {
+    ResamplingNAM model(std::make_unique<StubSampleRateDSP>(48000.), 48000.);
+    allocations = deletions = 0;
+    tracking = true;
+    model.Reset(48000., 128);
+    tracking = false;
+    assert(allocations == 0 && model.GetLatency() == 0);
+
+    std::array<NAM_SAMPLE, 128> input{}, converted{}, output{};
+    input[0] = 1.;
+    NAM_SAMPLE* in = input.data();
+    NAM_SAMPLE* out = output.data();
+    for (int pass = 0; pass < 2; ++pass)
+    {
+      model.Reset(44100., 128);
+      assert(model.GetLatency() > 0);
+      model.process(&in, &out, 128);
+      if (pass == 0) converted = output;
+      assert(output == converted && output != input);
+      model.Reset(48000., 128);
+      assert(model.GetLatency() == 0);
+      model.process(&in, &out, 128);
+      assert(output == input);
+    }
+  }
   // Item 6: Adopt() must set mFirst = true so a replaced module's input/output gains do not bleed.
   {
     const nlohmann::json unity{{"architecture", "Linear"},

@@ -176,6 +176,26 @@ inline void TestA2Engine()
         assert(esr < -100.);
       }
     }
+
+    // At every boundary the padded lanes must be overwritten before they can
+    // enter the history. Exercise all tile sizes in one stream, including
+    // transitions between the narrow and wide A2 Lite kernels.
+    auto render = [&](std::vector<NAM_SAMPLE>& result, bool vary) {
+      engine->ResetAndPrewarm(48000., 64);
+      size_t block = vary ? 1 : 64;
+      for (size_t offset = 0; offset < input.size();)
+      {
+        const auto frames = std::min(block, input.size() - offset);
+        NAM_SAMPLE* in[] = {input.data() + offset};
+        NAM_SAMPLE* out[] = {result.data() + offset};
+        engine->process(in, out, static_cast<int>(frames));
+        offset += frames;
+        if (vary) block = block % 64 + 1;
+      }
+    };
+    render(expected, false);
+    render(actual, true);
+    assert(actual == expected);
   }
 
   if (!StageSourceRoot().empty())

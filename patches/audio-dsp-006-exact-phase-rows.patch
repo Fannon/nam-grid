@@ -1,0 +1,29 @@
+Use the phase-row idea from sdatkinson/AudioDSPTools #31 only at
+existing table positions, without changing coefficients or summation.
+
+diff --git a/dsp/ResamplingContainer/Dependencies/LanczosResampler.h b/dsp/ResamplingContainer/Dependencies/LanczosResampler.h
+--- a/dsp/ResamplingContainer/Dependencies/LanczosResampler.h
++++ b/dsp/ResamplingContainer/Dependencies/LanczosResampler.h
+@@ -317,6 +317,22 @@
+     int tableIndex = static_cast<int>(tablePosition);
+     double tableFracPosition = (tablePosition - tableIndex);
+
++    // NAM Grid: use a phase row directly when it is already in the table
++    // (e.g. 48 <-> 96 kHz). Preserve the two half-filter products and
++    // accumulation order of the interpolated path.
++    if (tableFracPosition == 0.)
++    {
++      for (int c = 0; c < NCHANS; ++c)
++      {
++        const T* data = &mInputBuffer[c][bufferReadIndex - A];
++        const T* row = sTable[tableIndex];
++        T sum = 0;
++        for (size_t i = 0; i < A; ++i)
++          sum += (row[i] * data[i]) + (row[A + i] * data[A + i]);
++        outputs[c][s] = sum;
++      }
++      return;
++    }
+     T sum[NCHANS] = {0.0};
+
+     for (auto i = 0; i < A; i++)

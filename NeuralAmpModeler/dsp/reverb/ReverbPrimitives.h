@@ -17,10 +17,11 @@ public:
   void Reset(double rate, double maximumSeconds)
   {
     mLine.Reset(static_cast<int>(std::ceil(rate * maximumSeconds)) + 8);
+    mFrom = mTo = 1.; mFromTap = mToTap = {};
     mStep = 1. / std::max(1., .04 * rate); mFade = 1.; mFirst = true; mClipped = false;
   }
   // Silence the prepared ring without reallocating or forgetting its tap layout.
-  void Clear() { mLine.Clear(); mFrom = mTo = 1.; mFade = 1.; mFirst = true; mClipped = false; }
+  void Clear() { mLine.Clear(); mFrom = mTo = 1.; mFromTap = mToTap = {}; mFade = 1.; mFirst = true; mClipped = false; }
   double Read(double samples)
   {
     if (!mFirst && mFade >= 1. && samples == mTo)

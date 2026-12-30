@@ -186,7 +186,8 @@ public:
   { return (kLong[0] + kLong[1] + kTank[0] + kTank[1] + kTank[2] + kTank[3]) * size * .5; }
   void Reset(double rate)
   {
-    mRate = rate; mPhase = 0.; mSize = -1.; mLow = {}; mLoss = -1.;
+    mRate = rate; mPhase = 0.; mSize = std::numeric_limits<double>::quiet_NaN(); mLow = {}; mLoss = -1.;
+    mTaps = {};
     for (int i = 0; i < 4; ++i) mInput[i].Reset(rate, kInput[i] * 2. + .002);
     for (int i = 0; i < 4; ++i) mTank[i].Reset(rate, kTank[i] * 2. + .002);
     for (int ch = 0; ch < 2; ++ch) mLong[ch].Reset(static_cast<int>(rate * (kLong[ch] * 2. + .004)));
@@ -315,11 +316,11 @@ private:
     std::array<Tap, kOwnLong.size()> own;
     std::array<Tap, kOtherLong.size()> other;
   };
-  std::array<BranchTaps, 2> mTaps;
+  std::array<BranchTaps, 2> mTaps{};
   Stereo mLongGain{};
   std::array<std::array<double, 3>, 2> mOwnGain{};
   std::array<std::array<double, 2>, 2> mOtherGain{};
-  double mRate = 48000., mSize = 1., mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1., mHighRatio = 0.;
+  double mRate = 48000., mSize = std::numeric_limits<double>::quiet_NaN(), mCoefficient = 0., mMotion = 0., mPhase = 0., mLoss = -1., mHighRatio = 0.;
 };
 
 using PlateTank = BasicPlateTank<false>;
@@ -383,7 +384,7 @@ public:
       const double offset = mMotion > 0. ? .0012 * mMotion * mRate * std::sin(mPhase + ch * 1.5707963267948966) : 0.;
       const double sample = mMotion > 0.
         ? mLong[ch].Read<MovingDelay::Interpolation::Cubic>(mLongSamples[ch], offset)
-        : mLong[ch].Read(mLongSamples[ch], 0.);
+        : mLong[ch].Read(mLongSamples[ch]);
       const double delayed = mLongGain[ch] * sample;
       mLong[ch].Push(wet[ch]);
       const double lp = LowPass(delayed, mLow[ch], mCoefficient);
